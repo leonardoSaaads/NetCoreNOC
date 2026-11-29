@@ -10,6 +10,9 @@ then start the runs that are ready, each in a task of its own with nothing held 
   retired. A case a person took is theirs, and does not climb;
 * an idle agent whose **heartbeat** has come is woken (`timer`);
 * a run past its time limit is ended `timed_out`;
+* a run its provider cut short (busy, rate-limited) or that ran out of turns is **resumed**
+  (ADR #520): queued again on the same case, not before the pause the provider asked for, at most
+  `MAX_RESUMES` times an hour — so a free tier's per-minute limit never leaves a case half worked;
 * a **queued run** starts: a `webhook` agent is sent its signed wake-up and works over MCP until it
   reports the run finished; a `claude` or `openai` agent is run by the appliance (the runners are
   injected — they call this appliance's API in process, which this domain may not import).
@@ -37,6 +40,11 @@ __all__ = ["LOOK_EVERY_S", "Outcome", "Runner", "agent_loop", "start_ready", "ti
 log = logging.getLogger("netcorenoc")
 
 LOOK_EVERY_S = 5.0
+#: ADR #520: how many times an hour one agent's runs on one case are resumed before a person or
+#: the escalation clock must step in.
+MAX_RESUMES = 3
+#: HTTP statuses an SDK error may carry that mean "busy, try later" (529: Anthropic overloaded).
+_BUSY = frozenset({429, 500, 502, 503, 504, 529})
 
 
 @dataclass(frozen=True)
@@ -46,6 +54,8 @@ class Outcome:
     status: str  # succeeded | failed | timed_out
     summary: str = ""
     error: str = ""
+    #: ADR #520: cut short by a busy provider or a turn limit — resume after this many seconds.
+    resume_after: float | None = None
     input_tokens: int = 0
     output_tokens: int = 0
     cost_cents: float = 0.0
@@ -178,7 +188,8 @@ async def _run_in_process(
         outcome = await runner(run, agent)
     except Exception as exc:  # a failed run is recorded, never a stuck agent
         log.exception("agent %s run %s failed", agent["id"], run["id"])
-        outcome = Outcome("failed", error=type(exc).__name__)
+        busy = getattr(exc, "status_code", None) in _BUSY
+        outcome = Outcome("failed", error=type(exc).__name__, resume_after=60.0 if busy else None)
     async with store.lock:
         at = time.time()
         usage = (outcome.input_tokens, outcome.output_tokens, outcome.cost_cents)
@@ -198,7 +209,27 @@ async def _run_in_process(
             await store.noc_set_agent_status(
                 int(agent["id"]), "paused", at, "system", reason="its monthly budget is spent"
             )
+        elif outcome.resume_after is not None and run["situation_id"]:
+            await _resume(store, run, agent, outcome.resume_after, at)
         await store.commit()
+
+
+async def _resume(
+    store: Store, run: Mapping[str, Any], agent: Mapping[str, Any], after: float, at: float
+) -> None:
+    """ADR #520: queue the run's case again for its agent, after ``after`` seconds — while the case
+    is live and it has not been resumed `MAX_RESUMES` times this hour."""
+    sid, aid = int(run["situation_id"]), int(agent["id"])
+    case = await store.noc_case(sid)
+    if case is None or str(case["status"]) in ("resolved", "closed"):
+        return
+    if await store.noc_agent_resumes(aid, sid, at - 3600) >= MAX_RESUMES:
+        note = f"not resumed: {MAX_RESUMES} resumptions this hour — escalation or a person next"
+        await store.noc_agent_run_step(int(run["id"]), "error", "resume", False, note, at)
+        return
+    queued = await store.noc_agent_resume(aid, sid, at + after, at)
+    note = f"resumes in {after:.0f} s (run {queued})" if queued else "a queued run will resume it"
+    await store.noc_agent_run_step(int(run["id"]), "wake", "resume", True, note, at)
 
 
 async def start_ready(

@@ -237,6 +237,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if latest is not None and (answered is not None or update):
             to, cc = custmail.reply_recipients(latest, sender, everyone=all_ or update)
             subject = custmail.reply_subject(sid, str(latest["subject"]))
+        if update:  # ADR #521: the customer's people — never the carrier the last message went to
+            async with store.reading():
+                cfg = await store.noc_customer_mail(organization_id)
+                parties = await store.noc_customer_parties(organization_id)
+            to, cc, subject = custmail.update_recipients(
+                to, cc, subject, cfg, parties, custmail.tagged(sid, str(case.get("title") or ""))
+            )
         if update:
             text = feed.customer_update(case) if case.get("next_update_at") else ""
             doc = richtext.from_text(text or str(case.get("title") or ""))

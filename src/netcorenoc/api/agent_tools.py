@@ -22,6 +22,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from netcorenoc.api import advisor_gate, asgi_call, mcp, mcp_tools
@@ -223,9 +224,13 @@ def _device_line(device: Mapping[str, Any]) -> str:
         if device["credential"]
         else "no credential you may lease covers it"
     )
+    since = device.get("since")
+    raised = (
+        f", the first raised {since:%Y-%m-%d %H:%M:%S} UTC" if isinstance(since, datetime) else ""
+    )
     return (
         f"{device['address']} ({vendor}) — {device['alarms']} alarm(s), {device['active']} "
-        f"active; {access}"
+        f"active{raised}; {access}"
     )
 
 
@@ -253,6 +258,12 @@ def first_message(
         lines.append(f"Why it is back: {cases.CYCLE_REASONS.get(str(reason), reason)}.")
     if case.get("devices"):
         lines.append("Its devices: " + "; ".join(_device_line(d) for d in case["devices"]) + ".")
+    if run["trigger"] == "resume":  # ADR #520
+        lines.append(
+            "Your last run on this case was cut short (its provider was busy, or it ran out of "
+            "turns): your own posts on the feed say how far you got — carry on from there; do not "
+            "post again what is already there."
+        )
     if run["trigger"] == "mention":  # ADR #518
         lines.append(
             "Someone mentioned you in its feed: read the latest posts that name you, check what "

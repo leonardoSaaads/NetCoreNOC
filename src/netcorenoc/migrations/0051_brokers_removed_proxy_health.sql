@@ -1,5 +1,5 @@
--- ADRs #511-#519: removed brokers, proxy health, autonomy per broker, agents read what is released,
--- mentions, agents that advise. Forward-only.
+-- ADRs #511-#520: removed brokers, proxy health, autonomy per broker, agents read what is released,
+-- mentions, agents that advise, runs resumed after a busy provider. Forward-only.
 --
 -- A broker that never received anything may be removed. Its row could not be deleted: as soon as
 -- the broker exists its lane appends its decider's mode and its league's decisions, and those
@@ -63,7 +63,8 @@ SELECT s.grouping, s.naming, s.closing, s.severity, s.agreement_floor, s."window
 -- own trigger); a mentioned person finds it under the bell until they read it.
 ALTER TABLE noc_agent_run DROP CONSTRAINT noc_agent_run_trigger_check;
 ALTER TABLE noc_agent_run ADD CONSTRAINT noc_agent_run_trigger_check
-    CHECK (trigger IN ('timer', 'assignment', 'on_demand', 'escalation', 'external', 'mention'));
+    CHECK (trigger IN ('timer', 'assignment', 'on_demand', 'escalation', 'external', 'mention',
+                       'resume'));
 CREATE TABLE noc_notification (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id      integer NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
@@ -81,3 +82,7 @@ CREATE INDEX idx_noc_notification_user ON noc_notification (user_id, read_at, id
 -- so it is never an entry agent either.
 ALTER TABLE noc_agent ADD COLUMN advises boolean NOT NULL DEFAULT false;
 ALTER TABLE noc_agent ADD CONSTRAINT noc_agent_advisor_takes_nothing CHECK (NOT (advises AND entry));
+
+-- ADR #520: a run a busy provider cut short is queued again (trigger `resume`), not before the pause
+-- the provider asked for.
+ALTER TABLE noc_agent_run ADD COLUMN not_before timestamptz;

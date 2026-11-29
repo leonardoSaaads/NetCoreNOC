@@ -69,10 +69,12 @@ class NocRoutingMixin(StoreBase):
 
     async def noc_case_devices(self, situation_id: int) -> list[dict[str, Any]]:
         """The elements a case's alarms came from — address, vendor, alarms and how many are
-        active: what an agent woken about it is told first (ADR #478)."""
+        active, and when the first was raised: what an agent woken about it is told first (ADR
+        #478) — the time, since the lab's agent wrote its own guess in a ticket to the carrier."""
         cur = await self.conn.execute(
             "SELECT host(n.ip) AS address, n.vendor, COUNT(*) AS alarms, "
             "COUNT(*) FILTER (WHERE a.status = 'active') AS active, "
+            "min(a.first_seen) AS since, "
             "array_agg(DISTINCT c.oid) AS oids "
             "FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
             "JOIN alarm_class c ON c.id = a.class_id "
@@ -85,7 +87,9 @@ class NocRoutingMixin(StoreBase):
             # The element's vendor, or else its traps' enterprise arc's (Huawei, Ciena…).
             named = sorted({v for oid in row["oids"] if (v := known_oids.vendor_of(str(oid)))})
             vendor = row["vendor"] or (named[0] if named else None)
-            out.append({**{k: row[k] for k in ("address", "alarms", "active")}, "vendor": vendor})
+            out.append(
+                {**{k: row[k] for k in ("address", "alarms", "active", "since")}, "vendor": vendor}
+            )
         return out
 
     async def noc_agent_loads(self) -> dict[int, int]:

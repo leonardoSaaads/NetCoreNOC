@@ -7834,3 +7834,35 @@ From this release an entry is about six lines: decision, reason, release.*
   advise the owner by name, say what to verify before believing a provider or a customer, and say
   nothing when the case is going well. An agent still holding cases cannot become an advisor (409).
 
+## 520. A busy provider is waited for; a run it cut short is resumed (unreleased)
+
+- **Context**: in the CaboHOC lab the Gemini free tier refused the sixteenth call of Tier 1's first
+  run with HTTP 429 and "Please retry in 36s". The appliance's pauses (2, 6, 15 s, ADR #505) gave
+  up first; the run failed, nothing woke the agent again, and the case sat taken, with no title and
+  no customer update, until its escalation clock.
+- **Decision (waiting)**: a rate limit (429) is waited out with longer pauses than a busy server —
+  15, 30 and 60 s — and the wait the provider writes in its body (Google's `RetryInfo.retryDelay`,
+  or "retry in Ns") counts as a `Retry-After`, capped at 90 s. A quota spent for the day (Google
+  names a `...PerDay...` quota) is not waited for: the refusal says so at once.
+- **Decision (resuming)**: a run that still could not finish — its provider still busy, an SDK's
+  429/529, or out of turns — is queued again for the same agent and case (trigger `resume`,
+  migration 0051's `not_before`), not before the pause, while the case is live, at most three times
+  an hour per case; past that the run says why and escalation or a person takes over. The resumed
+  run is told its last one was cut short and to carry on from its own posts on the feed.
+
+## 521. The customer is told as the customer; a carrier is named as the carrier (unreleased)
+
+- **Context**: in the CaboHOC lab the case's first messages were the agent's ticket to Zayo.
+  The customer update's draft addressed "whoever the case's last message went to", and the agent's
+  answer to the customer's complaint reached Zayo. Zayo's own reply then reached the feed as
+  "Email from the customer", and the case went back to the queue because "the customer answered".
+- **Decision (recipients)**: the customer update goes to the recipients the customer set for its
+  updates; else to those of the case's last message without a carrier or a vendor of the
+  customer's workbook; else to the customer's own people in it — never to a carrier
+  (`custmail.update_recipients`). The agents' rules say a carrier's ticket is its own thread.
+- **Decision (labels)**: an email from an address the workbook gives a carrier or a vendor reads
+  "Email from Zayo, the carrier", its author "Zayo <repairs@zayo.example>"; the queue's reason is
+  "An email answered it". The feed also shows a person's display name, not the username they sign
+  in with, an agent's twice-escaped line breaks are restored, and the case's climb names whom it
+  reaches ("Escalates to Atlas (Tier 3)") — the old label said one tier above the case.
+

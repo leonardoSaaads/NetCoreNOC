@@ -712,7 +712,7 @@ UI_HASHES: dict[str, str] = {
         "8e3759332d9cce96972ff72f0d847e389715773f9a338bac3c13c5c002661641"
     ),
     "app/views/noc/parts/casemilestones.js": (
-        "829f6daa4c4c15a901a4af4e71e94d4df9cef74069081fb79d1852581cd1621b"
+        "95d58ed80d1c9bdf6322aba34b95ce0524a1a43dd9d07de416f321363c362248"
     ),
     "app/views/noc/parts/circuitedit.js": (
         "3910b7cfc6d9fc2a82be84b8893f25ff7656d4cbf6b0335cacca290bfbf4cf95"
@@ -727,7 +727,7 @@ UI_HASHES: dict[str, str] = {
         "7b34ac51e443ebff1e3dee849755825aa3c82e2c955f09d198b995036b4e52cc"
     ),
     "app/views/noc/parts/custbook.js": (
-        "ded33c77cb92e5c71f40d30d0de38d4bc1033d3483d5204dd722b9a376f14705"
+        "0c1c2bc478d0e7879697ef6b06aa7fc8195c9d7878df1170978d47fe386dd328"
     ),
     "app/views/noc/parts/custcontacts.js": (
         "c158aedcb28a35eadc5638869bc5de1217d4cc32b0625efd86d0a16e0e5a506e"
@@ -823,7 +823,7 @@ UI_HASHES: dict[str, str] = {
     "styles/core/widths.css": "457e0b2b769295ecf4a5a7e733d2d0a02ad5f2b685c730c12e2719f71269187d",
     "styles/noc/agents.css": "c62d5f8c06f6fa0b5d0ae7f8ffe0f684a80af5f8c4beb9a57ebce3d7683f50a2",
     "styles/noc/cases.css": "3cb67593589709b970fecf789acfc41277f42985b42db1c6685b8502150f2db3",
-    "styles/noc/customers.css": "73b61f316d52da523bf914dee605e37ea5a8b5923f0430687c5cf8a6ad590531",
+    "styles/noc/customers.css": "a52b82e9ebe88d46643d734346ab2f1c3d6801f911f308049a607d7a54038e74",
     "styles/noc/ollama.css": "87585336e4e420fd486024762dfb99fda358582408c6745401d51d29d9b5154e",
     "styles/noc/overview.css": "6dfe622851bf4c9e98d7bebfd28261665b8dfbacc787ab653009523cb92a1550",
     "styles/noc/plane.css": "21691c45402dc0fd66c0aa259e65c2605865889d3fbaaf14728de6e83f3504ee",
@@ -994,12 +994,12 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/caseemail.js": 14_021,
     "app/views/noc/parts/casefeed.js": 10_344,
     "app/views/noc/parts/caseform.js": 10_126,
-    "app/views/noc/parts/casemilestones.js": 5_162,
+    "app/views/noc/parts/casemilestones.js": 5_440,
     "app/views/noc/parts/circuitedit.js": 8_828,
     "app/views/noc/parts/circuits.js": 14_402,
     "app/views/noc/parts/credlist.js": 2_738,
     "app/views/noc/parts/custaccess.js": 5_865,
-    "app/views/noc/parts/custbook.js": 6_436,
+    "app/views/noc/parts/custbook.js": 6_673,
     "app/views/noc/parts/custcontacts.js": 9_229,
     "app/views/noc/parts/custdocs.js": 8_341,
     "app/views/noc/parts/custhead.js": 5_178,
@@ -1046,7 +1046,7 @@ UI_SIZES: dict[str, int] = {
     "styles/core/widths.css": 7_450,
     "styles/noc/agents.css": 26_074,
     "styles/noc/cases.css": 21_028,
-    "styles/noc/customers.css": 18_770,
+    "styles/noc/customers.css": 19_055,
     "styles/noc/ollama.css": 2_231,
     "styles/noc/overview.css": 8_248,
     "styles/noc/plane.css": 8_090,

@@ -53,6 +53,11 @@ async def _hire(admin: httpx.AsyncClient, name: str, adapter: str = "webhook") -
     return dict(made.json()["agent"] if "agent" in made.json() else made.json())
 
 
+def test_an_agents_twice_escaped_line_breaks_are_restored() -> None:
+    assert feed.unescape("found:\\n- LOS\\n- OCI") == "found:\n- LOS\n- OCI"
+    assert feed.unescape("a real\nbreak, and C:\\new kept") == "a real\nbreak, and C:\\new kept"
+
+
 def test_the_parser_reads_each_mention_once() -> None:
     text = "@[Iara](agent:2) look — @[Ana Lima](user:7), @[Iara](agent:2) @[x](host:1) @[](user:3)"
     assert feed.mentions(text) == [("agent", 2, "Iara"), ("user", 7, "Ana Lima")]
@@ -248,3 +253,23 @@ async def test_an_agent_is_not_woken_by_a_post_it_cannot_read(store: Store) -> N
         assert "Specified" in sent.json()["mentioned"]["not_woken"][0]["why"]
     finally:
         await admin.aclose()
+
+
+async def test_the_agent_working_the_case_is_offered_first(store: Store) -> None:
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    viewer = await authutil.client_as(app, "viewer")
+    try:
+        sid = await _case(store)
+        boss = await _hire(admin, "Atlas")
+        worker = await _hire(admin, "Kai")
+        assert (
+            await admin.post(f"/api/noc/cases/{sid}/assign", json={"agent_id": worker["id"]})
+        ).status_code == 200
+        offered = (await viewer.get(f"/api/noc/cases/{sid}/mentionable")).json()["mentionable"]
+        assert [c["id"] for c in offered][:1] == [worker["id"]], "the agent on the case first"
+        assert offered[0]["title"].startswith("working this case")
+        assert {c["id"] for c in offered} == {worker["id"], boss["id"]}
+    finally:
+        await admin.aclose()
+        await viewer.aclose()

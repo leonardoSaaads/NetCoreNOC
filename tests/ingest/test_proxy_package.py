@@ -164,7 +164,17 @@ def test_the_test_names_the_failing_step_and_what_to_do(tmp_path: Path) -> None:
         )
     )
     tcp = next(c for c in unreachable if c.step == "TCP")
-    assert tcp.state == "fail" and "firewall" in tcp.fix
+    # Port 9 on loopback refuses: the host answered and nothing listens — a wrong port or a server
+    # that is down, said before a firewall (which a refusal can also be).
+    assert tcp.state == "fail" and "nothing listens on TCP 9" in tcp.fix
+    assert "check the port in `server`" in tcp.fix and "firewall" in tcp.fix
+
+
+def test_a_dropped_connection_reads_as_a_firewall() -> None:
+    assert diagnose._tcp_kind(TimeoutError()) == "timeout"
+    assert diagnose._tcp_kind(ConnectionRefusedError()) == "refused"
+    assert diagnose._tcp_kind(OSError(113, "No route to host")) == "unreachable"
+    assert "drops TCP 443" in diagnose._TCP_ADVICE["timeout"].format(port=443)
 
 
 async def test_a_probe_and_a_heartbeat_reach_the_brokers_page(store: Store) -> None:

@@ -47,6 +47,7 @@ __all__ = [
     "mask_addresses",
     "mentions",
     "requeues",
+    "unescape",
     "unknown_readers",
     "visible",
 ]
@@ -176,3 +177,12 @@ def mentions(text: str) -> list[tuple[str, int, str]]:
             seen.add(key)
             out.append((kind, int(ident), label.strip()))
     return out[:MAX_MENTIONS]
+
+
+def unescape(text: str) -> str:
+    """An agent's text whose model escaped its line breaks twice — ``\\n`` written out, not one
+    real break — with its breaks restored (the lab's Gemini posted "port 1/2/L1:\\n- Both
+    nodes…"). Text with a real line break is left as it was."""
+    if "\n" in text or "\\n" not in text:
+        return text
+    return text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")

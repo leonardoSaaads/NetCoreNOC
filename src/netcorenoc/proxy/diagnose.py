@@ -67,8 +67,30 @@ def _dns(host: str, port: int) -> tuple[Check, list[tuple[Any, ...]]]:
     return Check("ok", "DNS", f"{host} → {', '.join(addresses[:3])}"), found
 
 
+#: What each way a connection fails says, and what to do about it. A refusal is an answer — the
+#: host is reached and nothing listens there (or a firewall rejects); silence is a drop on the way.
+_TCP_ADVICE = {
+    "refused": "the server's host answered but nothing listens on TCP {port}: check the port in "
+    "`server` (the appliance's HTTPS port) and that the appliance is running — or a firewall "
+    "on the way rejects it",
+    "timeout": "nothing answered within 5 s: a firewall or ACL between this host and the server "
+    "drops TCP {port} — allow this host to reach the server on {port} (outbound), or set the "
+    "proxy your network requires",
+    "unreachable": "this host has no route to the server: check its default gateway and the "
+    "routes towards the appliance's network",
+}
+
+
+def _tcp_kind(exc: OSError) -> str:
+    if isinstance(exc, ConnectionRefusedError):
+        return "refused"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    return "unreachable"
+
+
 def _tcp(found: list[tuple[Any, ...]], port: int) -> Check:
-    errors = []
+    errors, kinds = [], []
     for family, kind, proto, _name, address in found:
         start = time.monotonic()
         try:
@@ -78,14 +100,10 @@ def _tcp(found: list[tuple[Any, ...]], port: int) -> Check:
             ms = (time.monotonic() - start) * 1000
             return Check("ok", "TCP", f"{address[0]}:{port} answers ({ms:.0f} ms)")
         except OSError as exc:
-            errors.append(f"{address[0]}: {exc.strerror or exc}")
-    return Check(
-        "fail",
-        "TCP",
-        f"port {port} unreachable — " + "; ".join(errors),
-        f"a firewall or ACL between this host and the server blocks TCP {port}: allow this host "
-        f"to reach the server on {port} (outbound), or set the proxy your network requires",
-    )
+            kinds.append(_tcp_kind(exc))
+            errors.append(f"{address[0]}: {exc.strerror or 'timed out'}")
+    advice = _TCP_ADVICE[kinds[0] if kinds else "unreachable"].format(port=port)
+    return Check("fail", "TCP", f"port {port} unreachable — " + "; ".join(errors), advice)
 
 
 def _tls(host: str, port: int, ca_file: str | None) -> Check:

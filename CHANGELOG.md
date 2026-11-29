@@ -59,7 +59,7 @@ stored device credential is unreadable (#455).
   authenticator code. A removed broker is kept as removed (its name and port are free); removing
   one no longer fails with "internal error". Migration **0051**.
 
-### Added — mentions in a case's feed; agents that advise (#518, #519)
+### Added — mentions in a case's feed; agents that advise; runs resumed after a busy provider (#518-#520)
 
 - Type **`@`** in a case's feed to mention an agent or a person. A mentioned agent is woken about
   the case; a mentioned person finds it under the bell until they read it. Viewers mention the
@@ -67,6 +67,13 @@ stored device credential is unreadable (#455).
 - An agent may be hired to **advise only** — a supervisor that reads its reports' cases and answers
   on their feed, and never takes, updates, resolves or emails a case, leases a credential or runs a
   command. An escalation climbs past it and asks it to advise.
+- An agent's provider that is **rate-limited** (a free tier's requests per minute) is waited out —
+  the wait it asks for, up to a minute and a half — and a run it still cut short is **resumed** on
+  the same case after the pause (at most three times an hour); a quota spent for the day is said
+  at once. Customer instructions are shown as the Markdown they are written in. The proxy's
+  `test` tells a closed port (wrong port, appliance down) from a firewall that drops the traffic.
+- The **customer update** email goes to the customer's people, never to the carrier the last
+  message went to; a carrier's or vendor's email is named as theirs on the feed (#521).
 
 ### Changed — agents by customer; autonomy by broker; the people list, Quarantine, System, a credential (#513-#517)
 

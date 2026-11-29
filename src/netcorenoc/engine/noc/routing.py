@@ -47,6 +47,22 @@ def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
     return allowed is None or (customer is not None and int(customer) in allowed)
 
 
+def climbs_to(everyone: Mapping[int, Mapping[str, Any]], case: Mapping[str, Any]) -> dict[str, Any]:
+    """Where an escalation would take the case now (`escalate`'s walk, without acting): the next
+    manager who works and serves its customer, else the NOC team — and the advisors it passes,
+    who are asked to advise (ADR #519)."""
+    advisors: list[str] = []
+    current = case.get("agent_id")
+    boss = None if current is None else everyone.get(int(current), {}).get("reports_to")
+    while boss is not None and (manager := everyone.get(int(boss))) is not None:
+        if manager["status"] in WORKING and serves(manager, case.get("customer_id")):
+            if not manager.get("advises"):
+                return {"to": f"{manager['name']} (Tier {manager['tier']})", "advisors": advisors}
+            advisors.append(str(manager["name"]))
+        boss = manager.get("reports_to")
+    return {"to": "the NOC team", "advisors": advisors}
+
+
 def sid_of(case: Mapping[str, Any]) -> int:
     return int(case["situation_id"])
 

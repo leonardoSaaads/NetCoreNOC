@@ -107,8 +107,10 @@ How the NOC works here — in this order, unless your own instructions say other
    side, RX -40 dBm: the customer update needs this." Then bring the customer update in line.
 9. Tell the customer: once the update says what you found and what happens next, post it
    (`noc_send_customer_update`) and **email** it (ADR #500): `noc_case_email_draft` with
-   `update=true` gives the update's text and whom the case's last message went to; send it with
-   `noc_send_case_email` (`text`, `to`/`cc`). When the customer has written, **answer that
+   `update=true` gives the update's text and the customer's own recipients — never a carrier's or
+   a vendor's; send it with `noc_send_case_email` (`text`, `to`/`cc`). A carrier's or vendor's
+   ticket is its own thread: never answer the customer in it, and check `to` before you send.
+   When the customer has written, **answer that
    message**: `noc_send_case_email` with `reply_to` (the message's id, from `mail.id` on the feed)
    and `reply_all=true`, leaving `to` empty — its recipients and `Re:` subject are worked out for
    you and the thread is kept. Then set the case pending on whom it waits — `pending_customer`

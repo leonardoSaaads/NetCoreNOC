@@ -70,9 +70,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         emails = [int(r["id"]) for r in page if r["kind"] == "email"]
         async with store.reading():
             mails = await store.noc_mails_for_posts(emails)
+            people = await store.list_users()
+        names = {f"user:{u['id']}": str(u["display_name"]) for u in people if u["display_name"]}
         posts = []
         for row in page:
-            view = post_view(row, reader)
+            view = post_view(row, reader, names)
             if int(row["id"]) in mails:  # ADR #500: the message the post shows
                 view["mail"] = mail_view(mails[int(row["id"])], works=reader.works)
             posts.append(view)
@@ -104,8 +106,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 raise HTTPException(status_code=400, detail=f"readers: no such person {unknown[0]}")
         actor = actor_of(principal)
         now = time.time()
+        text = feed.unescape(body.body) if actor.kind == "agent" else body.body
         async with store.reading():
-            found = await case_mentions.check(store, body.body, principal.role)  # ADR #518
+            found = await case_mentions.check(store, text, principal.role)  # ADR #518
         async with write_txn():
             case = await store.noc_case(sid)
             assert case is not None
@@ -114,7 +117,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 actor.author(),
                 visibility=body.visibility,
                 kind="post",
-                body=body.body.strip() or body.body,
+                body=text.strip() or text,
                 readers=readers,
                 now=now,
             )

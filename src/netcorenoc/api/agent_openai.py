@@ -112,7 +112,13 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
             except ProviderCallError as exc:
                 # ADR #478: a local Ollama at 127.0.0.1, called from a container, says why.
                 hint = providers.loopback_hint(urlsplit(keys.base_url).hostname or "")
-                return ended("failed", error=f"{keys.provider.label}: {exc}{hint}"[:500])
+                # ADR #520: still busy after its pauses — the run resumes later, from the feed.
+                busy = exc.status in llm_http.TRANSIENT and not exc.exhausted
+                return ended(
+                    "failed",
+                    error=f"{keys.provider.label}: {exc}{hint}"[:500],
+                    resume_after=max(60.0, exc.retry_after or 0.0) if busy else None,
+                )
             usage = answer.get("usage") or {}
             used.fresh += int(usage.get("prompt_tokens") or 0)
             used.output += int(usage.get("completion_tokens") or 0)
@@ -144,6 +150,6 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                 messages.append(
                     {"role": "tool", "tool_call_id": str(call.get("id") or ""), "content": result}
                 )
-        return ended("failed", error="out of turns before it finished")
+        return ended("failed", error="out of turns before it finished", resume_after=5.0)
 
     return run_one

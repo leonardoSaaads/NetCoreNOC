@@ -119,6 +119,7 @@ TRIGGERS: dict[str, str] = {
     "escalation": "Case escalated",
     "external": "On its own (MCP)",
     "mention": "Mentioned on a case",  # ADR #518
+    "resume": "Resumed after a run was cut short",  # ADR #520
 }
 RUN_STATUSES: dict[str, str] = {
     "queued": "Queued",

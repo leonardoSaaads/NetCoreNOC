@@ -225,3 +225,7 @@ td.ckt-acts .linkish + .linkish { margin-left: var(--space-3); }
 .ai-release .icon-svg { width: 12px; height: 12px; }
 .ai-release.on { border-style: solid; border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .ai-release:disabled { cursor: default; opacity: 1; }
+/* The instructions, drawn as Markdown: its blocks wrap as paragraphs, not as typed lines. */
+.book-md { white-space: normal; }
+.book-md > :first-child { margin-top: 0; }
+.book-md h1, .book-md h2, .book-md h3 { font-size: var(--fs-md, 1rem); margin: var(--space-3) 0 var(--space-1); }

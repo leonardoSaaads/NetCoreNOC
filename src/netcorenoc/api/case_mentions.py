@@ -45,15 +45,27 @@ async def candidates(
     """Who the composer offers after ``@``: the agents that serve this case's customer, then —
     for a reader who may be shown people — every enabled person."""
     named = shaping.sees_people(role)
+    owner = case.get("agent_id")
+    serving = [
+        a
+        for a in await store.noc_agents()
+        if a["status"] in agents.WORKING and routing.serves(a, case.get("customer_id"))
+    ]
+    # The agent working the case first: a viewer, shown every agent as "NOC agent", picks it with
+    # the first match — the lab's customer reached the advisor instead (ADR #518).
+    serving.sort(key=lambda a: (owner is None or int(a["id"]) != int(owner), -int(a["tier"])))
     out = [
         {
             "kind": "agent",
             "id": int(a["id"]),
             "name": a["name"] if named else "NOC agent",
-            "title": a.get("title") or f"Tier {a['tier']}",
+            "title": (
+                "working this case · " if owner is not None and int(a["id"]) == int(owner) else ""
+            )
+            + ("advises · " if a.get("advises") else "")
+            + str(a.get("title") or f"Tier {a['tier']}"),
         }
-        for a in await store.noc_agents()
-        if a["status"] in agents.WORKING and routing.serves(a, case.get("customer_id"))
+        for a in serving
     ]
     if named:
         out += [

@@ -31,7 +31,7 @@ from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_cases import CaseFieldsIn, ReleaseIn, ResolveIn, StatusIn
 from netcorenoc.api.noc_gate import require_lead
 from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.engine.noc import case_ops, cases, feed, kpi
+from netcorenoc.engine.noc import case_ops, cases, feed, kpi, routing
 from netcorenoc.engine.noc.cases import CaseError
 
 NO_SUCH = "no such case"
@@ -103,14 +103,19 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         async with store.reading():
             cycles = await store.noc_case_cycles(sid)
             organizations = await store.noc_case_organizations(sid)
-        return case_view(
+            everyone = {int(a["id"]): a for a in await store.noc_agents()}
+        reader = reader_of(request, principal)
+        view = case_view(
             case,
-            reader_of(request, principal),
+            reader,
             now=time.time(),
             cycles=cycles,
             organizations=organizations,
             whole=scope.unrestricted,
         )
+        if shaping.sees_people(reader.role):  # ADR #519: whom a climb reaches, and who advises
+            view["climbs_to"] = routing.climbs_to(everyone, case)
+        return view
 
     async def audited(
         request: Request, principal: auth.Principal, action: str, sid: int, **details: Any
