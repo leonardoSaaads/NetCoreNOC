@@ -25,17 +25,10 @@ async function load() {
   return estate;
 }
 
-/** A person's reach in a list row: nothing when unlimited, else what it is limited to. */
+/** The super admin's mark, in the person editor (the list's row is `peoplelist.js`). */
 export function AccessBadge({ user }) {
-  if (user.owner) {
-    return html`<span class="badge badge-owner" title="Every broker and every customer, always">
-      <${Icon} name="crown" /> Super admin</span>`;
-  }
-  const a = user.access || {};
-  if (a.brokers == null && a.customers == null) return null;
-  const part = (list, one, none) => (list == null ? `every ${one}` : list.length ? plural(list.length, one) : none);
-  return html`<span class="badge badge-scope" title="What this person reaches">
-    <${Icon} name="lock" /> ${part(a.brokers, "broker", "no broker")} · ${part(a.customers, "customer", "no NOC")}</span>`;
+  return user.owner ? html`<span class="badge badge-owner" title="Every broker and every customer, always">
+    <${Icon} name="crown" /> Super admin</span>` : null;
 }
 
 /** Every / Only these / None over one list, with its checklist when narrowed. */

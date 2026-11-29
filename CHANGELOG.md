@@ -47,6 +47,30 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — the proxy as its own package; brokers removed after a step-up (#511, #512)
+
+- **The proxy** lives in `src/netcorenoc/proxy/` and installs alone: the appliance serves
+  `netcorenoc-proxy.pyz` (one file, Python 3.10+, nothing else), its Linux installer (a hardened
+  systemd service), its Windows installer (a scheduled task) and a Dockerfile at `/proxy/`, with
+  `SHA256SUMS`. It logs to a rotated file; `netcorenoc-proxy test` checks DNS, firewall, TLS, the
+  token, the listener and the buffer and says what to do; `status` shows its counters. The broker's
+  page shows its last contact, host, version, the traps waiting on its disk, drops and the last test.
+- **Removing a broker, and a proxy's new token**, ask first, then for the password and the
+  authenticator code. A removed broker is kept as removed (its name and port are free); removing
+  one no longer fails with "internal error". Migration **0051**.
+
+### Changed — agents by customer; autonomy by broker; the people list, Quarantine, System, a credential (#513-#517)
+
+- **AI agents** are hired for every customer or only some: they are routed only those customers'
+  cases and reach nothing of another's. A customer's contacts, documents and circuits are each
+  closed to agents until a person releases them (**AI on/off** on each item). The hire form has
+  the agent's summary beside it.
+- **Autonomy** is each broker's own: Brokers → a broker → Learning → Autonomy.
+- **People & access** lists people as a table with aligned columns.
+- **Quarantine** groups refused traps by source and reason, with what to do about each.
+- **Settings → System** is four sections: General, Data retention, Guarantees, Restart.
+- **Cases** show their customer; a **credential** opens as a record page.
+
 ### Added — the Default customer; brokers and NOC customers given separately; a super admin (#507, #508)
 
 - **The Default customer.** The default organization is a NOC customer named *Default* (renamed in

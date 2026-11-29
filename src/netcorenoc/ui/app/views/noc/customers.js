@@ -28,7 +28,7 @@
 import { html, Component, cx } from "../../dom.js";
 import { get, post } from "../../api.js";
 import { Destructive } from "../../destructive.js";
-import { StepUpFields, stepupBody } from "./parts/stepup.js";
+import { StepUpFields, stepupBody } from "../../stepup.js";
 import { Loader, Empty } from "../../widgets.js";
 import { can } from "../../session.js";
 import { plural, relative, timeTitle } from "../../format.js";

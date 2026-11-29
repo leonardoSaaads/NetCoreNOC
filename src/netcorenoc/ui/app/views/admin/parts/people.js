@@ -1,6 +1,6 @@
 /* People & access — the Users tab: the list, and one editor for a person (v0.25.0, ADR #403).
  *
- * The editor is the whole person on one form: photo, name, username, password (new accounts), role,
+ * The list is `peoplelist.js` (ADR #513). The editor is the whole person on one form: photo, name, username, password (new accounts), role,
  * and what they may do. Choosing a role checks that role's capabilities; unchecking one makes the
  * person's access *custom*, which is stored as that person's entry in the capability policy — a
  * narrowing, versioned and audited like every policy change, and undone by "Use role default".
@@ -16,14 +16,13 @@
 
 import { html, Component, cx } from "../../../dom.js";
 import { post, del } from "../../../api.js";
-import { Avatar, PhotoPicker, uploadPhoto } from "../../../avatar.js";
+import { PhotoPicker, uploadPhoto } from "../../../avatar.js";
 import { Icon } from "../../../icons.js";
 import { Destructive } from "../../../destructive.js";
 import { session, can, passwordPolicy } from "../../../session.js";
 import { CapGrid, sameSet, isFixed } from "./capgrid.js";
 import { PasswordReset, TwoFactorReset } from "./personsecurity.js";
 import { AccessScope, AccessBadge } from "./custscope.js";
-import { relative, timeTitle } from "../../../format.js";
 
 export const ROLES = [["viewer", "Viewer"], ["editor", "Editor"], ["admin", "Admin"]];
 
@@ -54,50 +53,6 @@ export function RoleSwitch({ value, onChange, disabled, name }) {
       aria-checked=${value === key} class=${cx("seg-btn", value === key && "on")}
       disabled=${disabled} onClick=${() => onChange(key)}>${word}</button>`)}
   </div>`;
-}
-
-export class PeopleList extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { q: "" };
-  }
-
-  render({ users, rbac, onOpen }, { q }) {
-    const me = session();
-    const needle = q.trim().toLowerCase();
-    const shown = users.filter((u) => !needle || [u.username, u.display_name, u.role]
-      .some((v) => v && v.toLowerCase().includes(needle)));
-    return html`<div class="people">
-      <div class="people-bar">
-        <input type="search" placeholder="Search people" aria-label="Search people" value=${q}
-          onInput=${(e) => this.setState({ q: e.currentTarget.value })} />
-        <button type="button" class="primary" onClick=${() => onOpen("new")}>Add user</button>
-      </div>
-      <ul class="people-list">
-        ${shown.map((u) => {
-          const access = accessOf(rbac, u.role, `user:${u.id}`);
-          return html`<li key=${u.id}>
-            <button type="button" class="person-row" onClick=${() => onOpen(u.id)}>
-              <${Avatar} id=${u.id} digest=${u.avatar} name=${u.display_name} username=${u.username} size=${40} />
-              <span class="person-id">
-                <b>${u.display_name || u.username}</b>
-                <span class="muted">@${u.username}${u.username === me.user ? " · you" : ""}</span>
-              </span>
-              <span class=${`role-pill role-${u.role}`}>${u.role}</span>
-              <span class="person-access">${access == null ? null : access.custom
-                ? html`<span class="badge badge-warn">custom · ${access.value.size}</span>`
-                : html`<span class="muted">role default</span>`}
-                <${AccessBadge} user=${u} /></span>
-              <span class="person-meta muted" title=${timeTitle(u.created_at)}>
-                ${u.must_change_password ? "must set password" : `added ${relative(u.created_at)}`}
-                ${u.two_factor ? null : html` · <span class="warn-text">no two-factor yet</span>`}</span>
-            </button>
-          </li>`;
-        })}
-      </ul>
-      ${shown.length ? null : html`<p class="muted">No one matches.</p>`}
-    </div>`;
-  }
 }
 
 function sameList(a, b) {

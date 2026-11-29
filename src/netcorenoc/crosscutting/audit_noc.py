@@ -68,6 +68,7 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         # who imported a sheet of them. Never a document's content, a contact's details or a note.
         "noc.customer.update",
         "noc.customer.memory",
+        "noc.customer.release",  # ADR #515: an item opened or closed to the customer's agents
         "noc.contact.create",
         "noc.contact.update",
         "noc.contact.delete",

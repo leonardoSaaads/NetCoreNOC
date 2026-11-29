@@ -59,9 +59,12 @@ MODULE_ORDER: tuple[str, ...] = (
     # v0.16.7 (F115): the live statistics payload, which `routes/read.py` and
     # `routes/events.py` both publish and both used to assemble for themselves. It sits
     # before `app.py` because it is a helper the route modules import, not a registration.
+    "quarantine_view.py",  # ADR #516: the refused datagrams, grouped and explained
     "livestats.py",
+    "broker_token.py",  # ADR #511: a proxy token, made by two route modules
     "broker_view.py",  # ADR #496: a read narrowed to one broker's network, for the read routes
-    "noc_gate.py",  # the vault's custody and step-up gates, which both NOC route modules import
+    "stepup_gate.py",  # ADR #511: the step-up, for the vault and for a broker's irreversible acts
+    "noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
     "case_view.py",  # how a case and its feed read, shared by both case route modules
     "routine_access.py",  # ADR #501: who may read which routine, and how one reads
     "case_close.py",  # the broker's half of resolving a case
@@ -69,6 +72,7 @@ MODULE_ORDER: tuple[str, ...] = (
     # ADRs #465-#467: an agent's identity and views, the in-process call, the MCP protocol and
     # tools, and the `claude` adapter — helpers the route modules and the runner import.
     "agent_hire.py",
+    "agent_scope.py",  # ADR #515: the customers an agent serves, in its row and its scope
     "agent_view.py",
     "asgi_call.py",
     "mcp_tools.py",
@@ -138,12 +142,15 @@ MODULE_ORDER: tuple[str, ...] = (
     # ADR #473: the customers' books.
     "routes/customers.py",
     "routes/customer_docs.py",
+    "routes/agent_release.py",  # ADR #515
     "routes/circuits.py",
     "routes/customer_mail.py",
     "routes/customer_mailbox.py",  # ADR #510
     # ADR #494: the proxy's door before `POST /api/brokers/{broker_id}`, which would read it.
     "routes/broker_ingest.py",
     "routes/brokers.py",
+    "routes/broker_admin.py",  # ADR #511
+    "routes/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
     "routes/mcp.py",
 )
 

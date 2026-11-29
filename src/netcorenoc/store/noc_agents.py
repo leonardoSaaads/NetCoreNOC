@@ -19,7 +19,7 @@ _AGENT = (
     "a.adapter, a.adapter_config, a.token_id, a.entry, a.wake_on_assignment, a.heartbeat_s, "
     "a.escalate_after_s, a.run_timeout_s, a.budget_month_cents, a.spent_cents, a.spend_month, "
     "a.status, a.pause_reason, a.paused_at, a.error_reason, a.last_run_at, a.version, "
-    "a.created_at, a.created_by, a.updated_at, a.updated_by, "
+    "a.created_at, a.created_by, a.updated_at, a.updated_by, a.customers, "
     "(a.token_sealed IS NOT NULL) AS acts_in_process, "
     "(SELECT COUNT(*) FROM noc_case c WHERE c.agent_id = a.id "
     "AND c.status NOT IN ('resolved', 'closed')) AS open_cases"
@@ -98,6 +98,12 @@ class NocAgentMixin(StoreBase):
         row = await cur.fetchone()
         assert row is not None
         return int(row[0])
+
+    async def noc_set_agent_customers(self, agent_id: int, customers: list[int] | None) -> None:
+        """ADR #515: the customers an agent serves; None for every one."""
+        await self.conn.execute(
+            "UPDATE noc_agent SET customers = ? WHERE id = ?", (customers, agent_id)
+        )
 
     async def noc_update_agent(
         self, agent_id: int, fields: Mapping[str, Any], version: int, now: float, actor: str

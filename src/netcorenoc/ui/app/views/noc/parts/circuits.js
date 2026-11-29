@@ -11,6 +11,7 @@
 import { html, Component, cx } from "../../../dom.js";
 import { get, post } from "../../../api.js";
 import { can } from "../../../session.js";
+import { AgentRelease } from "./nocui.js";
 import { plural, relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
 import { CircuitForm, CircuitImport } from "./circuitedit.js";
@@ -226,13 +227,14 @@ export class Circuits extends Component {
         <table class="ckt-table">
           <caption class="visually-hidden">${c.name}'s circuits</caption>
           <thead><tr><th scope="col">Circuit</th><th scope="col">A end → Z end</th><th scope="col">Bandwidth</th>
-            <th scope="col">Service</th><th scope="col">Status</th><th scope="col">Owner · party</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <th scope="col">Service</th><th scope="col">Status</th><th scope="col">Owner · party</th><th scope="col">AI agents</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>${list.circuits.map((k) => html`<tr key=${k.id}>
             <td><a class="mono" href=${`#/customers/${c.id}/circuits/${k.id}`}>${k.designation}</a>${k.has_notes
               ? html` <span class="ckt-noted" title="The NOC has notes on it"><${Icon} name="sparkle" /></span>` : null}</td>
             <td>${k.a_end} → ${k.z_end}</td><td>${k.bandwidth}</td><td>${k.service}</td>
             <td><${Status} status=${k.status} /></td>
             <td>${[k.owner, k.provider].filter(Boolean).join(" · ") || html`<span class="muted">—</span>`}</td>
+            <td><${AgentRelease} customer=${c.id} kind="circuit" item=${k} may=${can("cases.work")} /></td>
             <td class="ckt-acts">${removing === k.id ? html`<span class="wb-confirm">Remove ${k.designation}?${" "}
                 <button type="button" class="danger" disabled=${busy} onClick=${() => this.remove(k)}>Remove</button>
                 <button type="button" onClick=${() => this.setState({ removing: null })}>Keep</button></span>`

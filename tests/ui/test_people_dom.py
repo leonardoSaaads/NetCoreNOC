@@ -46,7 +46,7 @@ async def test_one_menu_entry_replaces_three_and_the_old_addresses_still_land(
 @dom_test
 async def test_each_person_has_a_face_and_a_name(store: Store) -> None:
     dump = (await _render(store, "admin", "#/access"))["dump"]
-    rows = re.findall(r"<button \.person-row", dump)
+    rows = re.findall(r"<button \.pl-row", dump)
     assert len(rows) >= 3, dump[-2000:]
     assert dump.count(".avatar") >= len(rows), "a person row without an avatar"
 

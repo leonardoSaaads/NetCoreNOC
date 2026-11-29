@@ -96,6 +96,10 @@ netcorenoc = [
     # `tools/trappack_build.py`. Without these lines a wheel would ship a pack that is empty.
     "ingest/trappack.tsv.gz",
     "ingest/trapobjects.tsv.gz",
+    # ADR #512: the proxy's installers, service unit, sample configuration and its guide — the
+    # appliance serves them at /proxy/ for a customer's host to download.
+    "proxy/packaging/*",
+    "proxy/README.md",
     # v0.27.0 (ADR #424): the league — one document and one manifest per model kind, plus the
     # benchmark pairs the judge times them on. Data, validated on load. Without this line a wheel
     # would ship an appliance with no model to decide.
@@ -134,6 +138,7 @@ known-local-folder = [
 "src/netcorenoc/__main__.py" = ["T20"]  # the audit CLI talks to the operator on stdout
 "src/netcorenoc/store/cli.py" = ["T20"]  # and its database commands (ADR #452)
 "src/netcorenoc/store/account_cli.py" = ["T20"]  # and its account-recovery commands (ADR #482)
+"src/netcorenoc/proxy/cli.py" = ["T20"]  # the proxy's test and status talk on stdout (ADR #512)
 "eval/synth/*" = ["T20"]  # `make train` reports each stage to the person running it (v0.26.0)
 
 [tool.mypy]

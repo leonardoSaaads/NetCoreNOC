@@ -60,22 +60,35 @@
 .access-tab.on { color: var(--fg); border-bottom-color: var(--accent); }
 .people-bar { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
 .people-bar input { flex: 1 1 auto; min-width: 0; }
-.people-list, .token-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.people-list li, .token-row { border-bottom: 1px solid var(--line); }
-.person-row {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) 5.5rem 8rem 10rem; gap: var(--space-3);
-  align-items: center; width: 100%; padding: var(--space-2); border: 0; background: none; color: var(--fg);
-  font: inherit; text-align: left; cursor: pointer; min-height: 56px;
+.token-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.token-row { border-bottom: 1px solid var(--line); }
+/* ADR #513: the list of people as a table — a header, and the same five columns on every row. */
+.pl-table { border-top: 1px solid var(--line); }
+.pl-row {
+  display: grid; grid-template-columns: minmax(14rem, 2fr) 6.5rem minmax(15rem, 2fr) 7rem 7.5rem;
+  gap: var(--space-3); align-items: center; width: 100%; padding: var(--space-2) var(--space-3);
+  border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--fg); font: inherit;
+  text-align: left; cursor: pointer; min-height: 58px;
 }
-.person-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.pl-head { cursor: default; min-height: 0; padding-block: var(--space-2); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
+.pl-person { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .person-id { display: flex; flex-direction: column; min-width: 0; }
 .person-id b, .person-id .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person-id .muted, .person-meta { font-size: var(--fs-sm); }
-@media (max-width: 760px) {
-  .person-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
-  .person-access, .person-meta { display: none; }
+.person-id .muted, .pl-added, .pl-2fa { font-size: var(--fs-sm); }
+.pl-access { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; min-width: 0; }
+.pl-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px var(--space-2); border-radius: 999px; border: 1px solid var(--line-strong); font-size: var(--fs-xs); white-space: nowrap; color: var(--fg-muted); }
+.pl-chip .icon-svg, .pl-2fa .icon-svg { width: 12px; height: 12px; }
+.pl-some { border-color: var(--accent); color: var(--accent); }
+.pl-none { border-style: dashed; color: var(--fg-dim); }
+.pl-2fa span { display: inline-flex; align-items: center; gap: 4px; }
+.pl-ok { color: var(--quiet); }
+@media (max-width: 860px) {
+  .pl-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-1); }
+  .pl-head { display: none; }
+  .pl-access { grid-column: 1 / -1; }
+  .pl-2fa, .pl-added { display: none; }
 }
-.person-access { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 /* ADR #499: which customers a person serves — the badge in the list, the choice in the editor. */
 .badge-scope { border-color: var(--accent); color: var(--accent); display: inline-flex; gap: 4px; align-items: center; }
 .badge-scope svg { width: 12px; height: 12px; }

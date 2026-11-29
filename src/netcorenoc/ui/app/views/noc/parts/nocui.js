@@ -6,7 +6,8 @@
  * word, never the colour alone (the severity rule).
  */
 
-import { html, cx } from "../../../dom.js";
+import { html, cx, Component } from "../../../dom.js";
+import { post } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 
 /** What an agent may wear (`engine/noc/agents.py` ICONS) -> the mark `icons.js` draws for it. */
@@ -89,4 +90,32 @@ export function customerEntries(customers, activeHref) {
     }
   }
   return out;
+}
+
+/** ADR #515: one contact, document or circuit, released to the customer's AI agents or not — off
+ * until a person working cases switches it on, as a credential is in Access. Read-only without the
+ * right to change it. */
+export class AgentRelease extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { on: Boolean(props.item.agent_visible), busy: false, error: null };
+  }
+
+  async toggle() {
+    const { customer, kind, item } = this.props;
+    this.setState({ busy: true, error: null });
+    try {
+      const out = await post(`/api/noc/customers/${customer}/release`, { kind, item_id: item.id, visible: !this.state.on });
+      this.setState({ on: out.agent_visible, busy: false });
+    } catch (error) {
+      this.setState({ busy: false, error: error.message });
+    }
+  }
+
+  render({ may }, { on, busy, error }) {
+    const title = on ? "AI agents can read it — click to hide it from them" : "Hidden from AI agents — click to release it to them";
+    return html`<button type="button" class=${cx("ai-release", on && "on")} disabled=${!may || busy}
+      aria-pressed=${on} title=${error || (may ? title : on ? "AI agents can read it" : "Hidden from AI agents")}
+      onClick=${() => this.toggle()}><${Icon} name="bot" /> ${on ? "AI on" : "AI off"}</button>`;
+  }
 }

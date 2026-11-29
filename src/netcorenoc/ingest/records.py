@@ -36,6 +36,7 @@ import socket
 import struct
 from typing import Any
 
+from netcorenoc.ingest import rawrecord
 from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent, Varbind
 from netcorenoc.ingest.receiver import QueueItem
 
@@ -57,19 +58,16 @@ __all__ = [
     "whole",
 ]
 
-#: After the ``R``: arrival time, address length, source port.
-RAW = struct.Struct("<dBH")
+#: After the ``R``: arrival time, address length, source port (`rawrecord.py`, ADR #512).
+RAW = rawrecord.RAW
 #: After the ``P``: the local port; after the ``X``: the broker.
 _PORT = struct.Struct("<H")
 _BROKER = struct.Struct("<I")
 _FAMILY = {4: socket.AF_INET, 16: socket.AF_INET6}
 
 
-def raw(source: str, port: int, ts: float, datagram: bytes) -> bytes:
-    """A datagram as the ingest process spools it. ``source`` is an IPv4 or IPv6 address."""
-    family = socket.AF_INET6 if ":" in source else socket.AF_INET
-    address = socket.inet_pton(family, source)
-    return b"R" + RAW.pack(ts, len(address), port) + address + datagram
+#: A datagram as the ingest process spools it — the proxy writes the same (ADR #512).
+raw = rawrecord.raw
 
 
 def on_port(local_port: int, record: bytes) -> bytes:

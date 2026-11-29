@@ -10,6 +10,7 @@
 import { html, Component } from "../../../dom.js";
 import { post } from "../../../api.js";
 import { can } from "../../../session.js";
+import { AgentRelease } from "./nocui.js";
 import { Icon } from "../../../icons.js";
 
 const KINDS = [["customer", "The customer"], ["provider", "Provider"], ["vendor", "Vendor"],
@@ -122,6 +123,7 @@ export class Workbook extends Component {
       <div class="wb-who">
         <div class="wb-name">
           <span><b>${contact.name}</b>${contact.role ? html`<span class="muted"> · ${contact.role}</span>` : null}</span>
+          <${AgentRelease} customer=${this.props.c.id} kind="contact" item=${contact} may=${can("cases.work")} />
           ${this.may() ? html`<span class="wb-acts">
             ${removing === contact.id ? html`<span class="wb-confirm">Remove ${contact.name}?${" "}
                 <button type="button" class="danger" disabled=${busy} onClick=${() => this.remove(contact)}>Remove</button>

@@ -209,3 +209,18 @@
 .cm-empty { display: grid; gap: var(--space-2); justify-items: start; }
 .cm-empty p { margin: 0; }
 .mw-own { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--bg-sunken); color: var(--fg-muted); }
+/* ADR #516: System as sections beside a side navigation, as Grafana's administration is. */
+.sys { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.sys-nav { position: sticky; top: var(--space-3); display: grid; gap: 2px; }
+.sys-nav-item { display: flex; gap: var(--space-2); align-items: flex-start; text-align: left; padding: var(--space-2) var(--space-3); border: 0; border-left: 2px solid transparent; border-radius: 0 var(--radius-1) var(--radius-1) 0; background: none; color: var(--fg); font: inherit; cursor: pointer; }
+.sys-nav-item:hover { background: var(--bg-hover); }
+.sys-nav-item.on { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.sys-nav-item .icon-svg { margin-top: 2px; flex: none; }
+.sys-nav-item span { display: grid; gap: 1px; }
+.sys-nav-item small { font-size: var(--fs-xs); }
+.sys-body { min-width: 0; display: grid; gap: var(--space-3); }
+@media (max-width: 860px) {
+  .sys { grid-template-columns: minmax(0, 1fr); }
+  .sys-nav { position: static; display: flex; overflow-x: auto; }
+  .sys-nav-item small { display: none; }
+}

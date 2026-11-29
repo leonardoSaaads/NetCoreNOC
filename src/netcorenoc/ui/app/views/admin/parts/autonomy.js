@@ -1,4 +1,5 @@
-/* Settings → Autonomy: four grades, each off until an admin switches it on (v0.26.0, ADR #412).
+/* Autonomy: four grades, each off until an admin switches it on (v0.26.0, ADR #412) — each broker's
+ * own since ADR #514 (Brokers → a broker → Learning → Autonomy; Settings while there is one broker).
  *
  *   * **grouping** — accept a model-made situation as an incident without waiting for a person;
  *   * **naming** — give it a name from its members;
@@ -42,8 +43,9 @@ export class Autonomy extends Component {
 
   async read() {
     try {
-      const status = await get("/api/autonomy");
-      const decisions = can("autonomy.audit") ? (await get("/api/autonomy/decisions")).decisions : null;
+      const id = this.props.brokerId || 1;  // ADR #514: each broker's own; the Default's here
+      const status = await get(`/api/autonomy?broker_id=${id}`);
+      const decisions = can("autonomy.audit") ? (await get(`/api/autonomy/decisions?broker_id=${id}`)).decisions : null;
       this.setState({ status, decisions, error: null });
     } catch (error) {
       this.setState({ error });
@@ -63,7 +65,7 @@ export class Autonomy extends Component {
           has confirmed is never regrouped by a model, autonomous or not.</p>
       </div>
       <${Status} status=${status} onStopped=${this.read} />
-      ${can("autonomy.write") ? html`<${Form} settings=${status.settings} onSaved=${this.read} />` : null}
+      ${can("autonomy.write") ? html`<${Form} settings=${status.settings} brokerId=${status.broker_id} onSaved=${this.read} />` : null}
       ${decisions ? html`<${Decisions} rows=${decisions} />` : null}
       <${History} rows=${status.history} />
     </div>`;
@@ -130,7 +132,7 @@ class Form extends Component {
   async save(e) {
     e.preventDefault();
     this.setState({ busy: true, error: null, saved: false });
-    const body = { reason: this.state.reason };
+    const body = { reason: this.state.reason, broker_id: this.props.brokerId || 1 };
     for (const [key] of GRADES) body[key] = Boolean(this.state.values[key]);
     for (const [key] of NUMBERS) body[key] = Number(this.state.values[key]);
     try {

@@ -42,6 +42,8 @@ class AutonomyIn(BaseModel):
     min_judged: int = Field(default=8, ge=3, le=1000)
     confidence_floor: float = Field(default=0.9, ge=0.5, lt=1.0)
     reason: str = Field(min_length=3, max_length=500)
+    #: ADR #514: whose autonomy — each broker has its own.
+    broker_id: int = Field(default=1, ge=1)
 
 
 class SituationSeverityIn(BaseModel):

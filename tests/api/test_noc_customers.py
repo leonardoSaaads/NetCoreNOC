@@ -239,6 +239,15 @@ async def test_a_customers_book_is_kept_by_people_and_its_memory_by_agents(store
         assert (await editor.get(f"{base}/circuits")).json()["total"] == 0
         applied = await editor.post(f"{base}/circuits/import", json={"text": SHEET, "apply": True})
         assert applied.json()["applied"] is True and applied.json()["new"] == 5
+        # ADR #515: closed to agents until a person releases it.
+        hidden = (await agent.get("/api/noc/circuits", params={"q": "dtm-00066"})).json()
+        assert hidden["circuits"] == [] and hidden["total"] == 0
+        listed = (await editor.get(f"{base}/circuits", params={"q": "dtm-00066"})).json()
+        released = await editor.post(
+            f"{base}/release",
+            json={"kind": "circuit", "item_id": listed["circuits"][0]["id"], "visible": True},
+        )
+        assert released.status_code == 200, released.text
         found = (await agent.get("/api/noc/circuits", params={"q": "dtm-00066"})).json()
         names = [c["designation"] for c in found["circuits"]]
         assert names == ["SILLA-TO-ALZUR 2- ETH 10G-P02-002"]
@@ -287,6 +296,12 @@ async def test_a_customers_book_is_kept_by_people_and_its_memory_by_agents(store
         assert (
             await agent.post(f"{base}/docs", params={"name": "a.txt"}, content=b"hello")
         ).status_code == 403
+        # ADR #515: an agent reads a document once a person released it to agents.
+        assert (await agent.get(f"{base}/docs/{doc}")).status_code == 404
+        opened = await editor.post(
+            f"{base}/release", json={"kind": "doc", "item_id": doc, "visible": True}
+        )
+        assert opened.status_code == 200, opened.text
         read = (await agent.get(f"{base}/docs/{doc}")).json()
         assert "row 8, cabinet 6" in read["text"] and read["next_offset"] is None
         file = await viewer.get(f"{base}/docs/{doc}/file")

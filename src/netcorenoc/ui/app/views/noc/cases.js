@@ -22,6 +22,7 @@ import { Avatar } from "../../avatar.js";
 import { Clock, NextUpdate, Priority } from "./parts/caseclock.js";
 import { CaseDetail } from "./parts/casedetail.js";
 import { AgentGlyph } from "./parts/nocui.js";
+import { Icon } from "../../icons.js";
 
 const REFRESH_MS = 15000;
 const PRIORITIES = ["critical", "major", "minor"];
@@ -203,7 +204,7 @@ export class Cases extends Loader {
   rows(data) {
     const words = this.state.find.trim().toLowerCase();
     if (!words) return data.cases;
-    return data.cases.filter((c) => `#${c.id} ${c.title || ""} ${c.situation.name || ""} ${c.status_label}`
+    return data.cases.filter((c) => `#${c.id} ${c.title || ""} ${c.situation.name || ""} ${c.status_label} ${(c.customer || {}).name || ""}`
       .toLowerCase().includes(words));
   }
 
@@ -221,7 +222,7 @@ export class Cases extends Loader {
     if (!rows.length) return html`<p class="muted">No case on screen matches “${this.state.find}”.</p>`;
     return html`<div class="table-scroll list-view"><table class="data cases-table">
       <thead><tr>
-        <th scope="col">Priority</th><th scope="col">Case</th><th scope="col">Status</th>
+        <th scope="col">Priority</th><th scope="col">Case</th><th scope="col">Customer</th><th scope="col">Status</th>
         <th scope="col">Assigned to</th><th scope="col">Take</th>
         <th scope="col" class="wide-only">Customer update</th>
         <th scope="col" class="wide-only">Next update</th><th scope="col" class="wide-only">Opened</th>
@@ -230,6 +231,8 @@ export class Cases extends Loader {
         <td><${Priority} priority=${c.priority} label=${c.priority_label} /></td>
         <td><button type="button" class="linkish case-open" onClick=${() => this.open(c.id)}>
           <span class="mono">#${c.id}</span> ${c.title || c.situation.name || "Untitled"}</button></td>
+        <td>${c.customer ? html`<a class="case-customer" href=${`#/customers/${c.customer.id}`}
+          title=${c.broker ? `Broker ${c.broker.name}` : ""}><${Icon} name="building" /> ${c.customer.name}</a>` : "—"}</td>
         <td><span class=${cx("case-status", `case-${c.super_state}`)}>${c.status_label}</span></td>
         <td><${Holder} c=${c} /></td>
         <td><${TakeCell} clock=${c.clocks && c.clocks.take} now=${now} /></td>

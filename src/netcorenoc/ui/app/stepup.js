@@ -14,9 +14,9 @@
  * field asks for the one the app shows now.
  */
 
-import { html, Component } from "../../../dom.js";
-import { PasswordInput } from "../../../password.js";
-import { session } from "../../../session.js";
+import { html, Component } from "./dom.js";
+import { PasswordInput } from "./password.js";
+import { session } from "./session.js";
 
 let fieldSeq = 0;
 const EMPTY = { username: "", password: "", otp: "" };

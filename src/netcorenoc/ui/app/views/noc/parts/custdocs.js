@@ -10,6 +10,7 @@
 import { html, Component, cx } from "../../../dom.js";
 import { api, get, post } from "../../../api.js";
 import { can } from "../../../session.js";
+import { AgentRelease } from "./nocui.js";
 import { relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
 
@@ -114,6 +115,7 @@ export class CustomerDocs extends Component {
         <span class="muted">${doc.name} · ${doc.type_label} · ${size(doc.size)} · <span title=${timeTitle(doc.created_at)}>${relative(doc.created_at)}</span>${doc.created_by ? ` by ${doc.created_by}` : ""}</span>
       </div>
       <span class="doc-acts">
+        <${AgentRelease} customer=${c.id} kind="doc" item=${doc} may=${can("cases.work")} />
         ${doc.text_chars ? html`<button type="button" class="linkish" aria-expanded=${open}
           onClick=${() => (open ? this.setState({ reading: null }) : this.read(doc))}>${open ? "Close" : "Read"}</button>`
           : html`<span class="muted" title=${doc.text_note}>no text</span>`}

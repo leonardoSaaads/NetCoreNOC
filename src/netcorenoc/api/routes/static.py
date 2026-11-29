@@ -194,6 +194,7 @@ _UI_MODULES = (
     "app/views/admin/access.js",
     "app/views/admin/parts/capgrid.js",
     "app/views/admin/parts/people.js",
+    "app/views/admin/parts/peoplelist.js",  # ADR #513
     "app/views/admin/parts/custscope.js",  # ADR #499: which customers a person serves
     "app/views/admin/parts/roles.js",
     "app/views/admin/parts/tokenspanel.js",
@@ -219,6 +220,7 @@ _UI_MODULES = (
     "app/views/admin/parts/snmp.js",
     "app/views/admin/parts/snmpuser.js",
     "app/views/admin/parts/email.js",
+    "app/views/admin/parts/system.js",  # ADR #516
     "app/views/admin/parts/apiref.js",
     "app/views/admin/parts/scopeexamples.js",
     # The NOC plane (ADRs #454-#458): the top bar's Broker | NOC switch, the Secrets screen, and
@@ -226,7 +228,7 @@ _UI_MODULES = (
     "app/plane.js",
     "app/views/noc/secrets.js",
     "app/views/noc/parts/secretform.js",
-    "app/views/noc/parts/stepup.js",
+    "app/stepup.js",  # ADR #511: shared by both planes
     "app/views/noc/parts/secretdetail.js",
     "app/views/noc/parts/nocgrants.js",
     # Cases (ADRs #459-#461): the queue, the KPIs, and one case's clocks, form, acts and feed.
@@ -247,6 +249,7 @@ _UI_MODULES = (
     "app/views/noc/parts/nocui.js",
     "app/views/noc/parts/agentkey.js",
     "app/views/noc/parts/agentform.js",
+    "app/views/noc/parts/agentcustomers.js",  # ADR #515
     "app/views/noc/parts/agentdetail.js",
     "app/views/noc/parts/agentdash.js",
     "app/views/noc/parts/agentruns.js",
@@ -286,6 +289,8 @@ _UI_MODULES = (
     "app/heading.js",
     "app/views/broker/brokers.js",
     "app/views/broker/parts/brokerhome.js",
+    "app/views/broker/parts/brokeradmin.js",  # ADR #511
+    "app/views/broker/parts/proxysetup.js",  # ADR #512
     "app/views/broker/parts/brokerlearn.js",
     "app/views/broker/parts/brokerpick.js",
     "app/views/broker/parts/brokerwizard.js",

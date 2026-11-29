@@ -247,3 +247,6 @@
 .cf-minor .cf-dot { background: var(--sev-minor-fill); }
 .case-level { min-height: var(--tap); }
 .case-filter-count { margin-left: auto; font-size: var(--fs-sm); }
+/* ADR #517: whose case it is, on every row and in the heading. */
+.case-customer { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; }
+.case-customer .icon-svg { width: 13px; height: 13px; }

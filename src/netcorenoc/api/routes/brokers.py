@@ -10,8 +10,8 @@ is created and never changes (`models_brokers.py`). What an admin may do here, a
 * **A proxy's token** is 256 random bits shown **once**, in the response that issues it; only its
   SHA-256 is kept, compared in constant time at the proxy's door (`broker_ingest.py`). Issuing one
   is a `token.create` audit row with the last four characters, never the token.
-* **Remove** only an empty broker. One that received anything is switched off instead, so its map,
-  its situations and its labels stay readable.
+* **A new token, and removing a broker** — the acts that cannot be taken back — are
+  `broker_admin.py`, each behind a step-up (ADR #511).
 * **Move an element** to another broker, refused when that broker already has the address:
   identity is (broker, address).
 
@@ -21,14 +21,13 @@ counts over what they can see — never another network's volume (F32).
 
 from __future__ import annotations
 
-import hashlib
 import re
-import secrets
 import time
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from netcorenoc.api.broker_token import issue_token
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_brokers import BrokerIn, BrokerUpdateIn, ElementBrokerIn, check_update
@@ -36,19 +35,18 @@ from netcorenoc.crosscutting import auth, shaping
 from netcorenoc.crosscutting.settings import Settings
 from netcorenoc.engine.operate import routing
 
-#: Marks a proxy token in a configuration file or a leaked log line, as `ncn_` marks an API token.
-TOKEN_PREFIX = "ncp_"  # nosec B105 - a marker in front of a random token, not a credential
 #: A proxy that sent nothing for this long is reported silent: it forwards while traps flow and says
 #: it is alive every minute when they do not, keeping them on its own disk while its link is down.
 PROXY_SILENT_S = 180.0  # three of its heartbeats (`ingest/forwarder.HEARTBEAT_S`)
 #: Columns an admin reads and nobody else needs: where a network is, and where its proxy calls from.
-_ADMIN_ONLY = ("networks", "proxy_address", "proxy_token_hint", "created_by", "updated_by")
-
-
-def issue_token() -> tuple[str, str, str]:
-    """``(token, its SHA-256, its last four characters)``. The token leaves in one response."""
-    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    return token, hashlib.sha256(token.encode()).hexdigest(), token[-4:]
+_ADMIN_ONLY = (
+    "networks",
+    "proxy_address",
+    "proxy_host",
+    "proxy_token_hint",
+    "created_by",
+    "updated_by",
+)
 
 
 def _slug(name: str, taken: set[str]) -> str:
@@ -123,7 +121,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 # Counts over what they can see; the broker's own volume is not theirs (F32).
                 row = {**row, "elements": visible[int(row["id"])], "live": None, "last_trap": None}
             out.append({**_row(row, principal.role), "status": _status(row)})
-        return {"brokers": shaping.shape(out, principal.role), "intakes": list(routing.INTAKES)}
+        return {
+            "brokers": shaping.shape(out, principal.role),
+            "intakes": list(routing.INTAKES),
+            # The appliance's own trap port, which no broker may claim: the wizard skips it.
+            "trap_port": Settings.from_env().trap_port,
+        }
 
     async def _load(broker_id: int) -> dict[str, Any]:
         async with store.reading():
@@ -144,6 +147,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if visible is not None:
             broker = {**broker, "elements": visible[broker_id]}
         out = {**_row(broker, principal.role), "status": _status(broker)}
+        if visible is None:  # ADR #511: what removing it would erase — an unrestricted reader's
+            async with store.reading():
+                out["history"] = await store.broker_history(broker_id)
         return shaping.shape(out, principal.role)
 
     async def _conflicts(
@@ -285,53 +291,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             await engine.load_scorer_config()
         return {"updated": True, **_row(await _load(broker_id), principal.role)}
-
-    @route.post("/api/brokers/{broker_id}/token")
-    async def rotate_token(
-        broker_id: int, request: Request, principal: auth.Principal = Depends(security)
-    ) -> dict[str, Any]:
-        """A new token for a proxy broker. The old one stops working at once."""
-        broker = await _load(broker_id)
-        if broker["intake"] != "proxy":
-            raise HTTPException(status_code=409, detail="only a proxy broker has a token")
-        token, digest, hint = issue_token()
-        async with write_txn():
-            await store.set_broker_token(broker_id, digest, hint, principal.actor, time.time())
-            await audit_row(
-                request,
-                principal,
-                "token.create",
-                "ok",
-                object_type="broker_proxy",
-                object_id=str(broker_id),
-                details={"hint": hint, "rotated": True},
-            )
-        return {"rotated": True, "token": token, "proxy_token_hint": hint}
-
-    @route.delete("/api/brokers/{broker_id}")
-    async def delete_broker(
-        broker_id: int, request: Request, principal: auth.Principal = Depends(security)
-    ) -> dict[str, Any]:
-        """Remove a broker that never received anything; one with history is switched off."""
-        await _load(broker_id)
-        async with write_txn():
-            if not await store.delete_broker(broker_id):
-                raise HTTPException(
-                    status_code=409,
-                    detail="this broker has elements, situations or windows (or is the Default): "
-                    "switch it off instead, so its map and its situations stay readable",
-                )
-            await audit_row(
-                request,
-                principal,
-                "config.change",
-                "ok",
-                object_type="broker",
-                object_id=str(broker_id),
-                details={"deleted": True},
-            )
-            await engine.load_scorer_config()
-        return {"deleted": True, "id": broker_id}
 
     @route.post("/api/elements/{ne_id}/broker")
     async def move_element(

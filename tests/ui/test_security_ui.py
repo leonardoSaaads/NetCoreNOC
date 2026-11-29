@@ -707,7 +707,7 @@ def test_every_destructive_control_goes_through_one_component() -> None:
     # v0.23.0 (#395): the Entities screen's two resets moved into the element it opens.
     for name in (
         "admin/audit",
-        "admin/settings",
+        "admin/parts/system",  # ADR #516: Settings → System, where the retention tiers are
         "admin/parts/people",
         "admin/parts/tokenspanel",
         "broker/parts/nedetail",

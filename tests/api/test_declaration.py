@@ -31,6 +31,7 @@ from starlette.routing import Route
 from netcorenoc.api import declare
 from netcorenoc.api.app import create_app
 from netcorenoc.api.declare import DeclaredRoutes, UndeclaredRouteError, require_declaration
+from netcorenoc.api.routes import proxy_download as routes_proxy
 from netcorenoc.api.routes import static as routes_static
 from netcorenoc.crosscutting import auth, rbac
 from netcorenoc.crosscutting.rbac import account_map as _account_map
@@ -248,6 +249,7 @@ def test_f41_a_non_api_path_outside_the_allowlist_is_refused(path: str) -> None:
 PUBLIC_SURFACE = sorted(
     {"/healthz", "/readyz", "/", "/openapi.json"}
     | {f"/{asset}" for asset in routes_static.STATIC_ASSETS}
+    | {f"/proxy/{name}" for name in routes_proxy.DOWNLOADS}  # ADR #512
 )
 
 
@@ -271,9 +273,11 @@ def test_f41_the_allowlist_matches_what_is_actually_served() -> None:
     import would be circular — so the derivation is checked here instead of performed there. Adding
     a static asset without listing it fails; listing a path that is not served fails too.
     """
-    derived = {"/healthz", "/readyz", "/", "/openapi.json"} | {
-        f"/{asset}" for asset in routes_static.STATIC_ASSETS
-    }
+    derived = (
+        {"/healthz", "/readyz", "/", "/openapi.json"}
+        | {f"/proxy/{name}" for name in routes_proxy.DOWNLOADS}
+        | {f"/{asset}" for asset in routes_static.STATIC_ASSETS}
+    )
     assert set(declare.UNAUTHENTICATED_PATHS) == derived, (
         "declare.UNAUTHENTICATED_PATHS has drifted from what routes_static.py registers:\n"
         f"  only in the allowlist: {sorted(set(declare.UNAUTHENTICATED_PATHS) - derived)}\n"
@@ -763,11 +767,13 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # routes) and the shared wizard, app/mailwizard.js
     # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/mssignin.js, split from the
     # wizard at the module byte budget
-    assert len(served) == 425, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
+    # agents (#515) and the refused traps' summary (#516), and five console modules
+    assert len(served) == 440, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 219, (
+    assert len(api_pairs) == 221, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1000,11 +1006,13 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # routes) and the shared wizard, app/mailwizard.js
     # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/mssignin.js, split from the
     # wizard at the module byte budget
-    assert len(served) == 425, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
+    # agents (#515) and the refused traps' summary (#516), and five console modules
+    assert len(served) == 440, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 219, (
+    assert len(api_pairs) == 221, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1299,7 +1307,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # element between brokers: `brokers.write`, admin.
     # ADR #499: 58 -> 59. Which customers one person serves, by `scope.write`, as the policy.
     # Unreleased: 59 -> 60, a customer renamed in place (ADR #507).
-    assert len(ADMIN_ONLY) == 60, len(ADMIN_ONLY)
+    # Unreleased: 60 -> 61, the refused datagrams by source and reason (ADR #516).
+    assert len(ADMIN_ONLY) == 61, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).
@@ -1368,7 +1377,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # elements) and one broker (targeted: one none of whose elements they see is a 404).
     # ADR #500: 80 -> 82, an email sent from one case and its editor's draft (targeted).
     # ADR #510: 82 -> 84, a customer's mailbox tried and kept (targeted).
-    assert len(SCOPED) == 84, SCOPED
+    # ADR #515: 84 -> 85, one of a customer's items released to its agents (targeted).
+    assert len(SCOPED) == 85, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1412,6 +1422,11 @@ _BODIES: dict[tuple[str, str], dict[str, Any]] = {
     # ADR #481: a customer's email settings in a shape that passes validation.
     ("POST", "/api/noc/customers/{customer_id}/mail"): {"recipients": "", "version": 0},
     ("POST", "/api/noc/customers/{customer_id}/memory"): {"memory": "guard"},
+    ("POST", "/api/noc/customers/{customer_id}/release"): {
+        "kind": "contact",
+        "item_id": 1,
+        "visible": True,
+    },
     ("POST", "/api/noc/customers/{customer_id}/contacts"): {
         "party": "guard",
         "name": "guard",

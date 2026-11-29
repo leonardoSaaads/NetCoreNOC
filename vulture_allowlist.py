@@ -415,3 +415,7 @@ try_mailbox  # unused function (netcorenoc/api/routes/customer_mailbox.py) — A
 save_mailbox  # unused function (netcorenoc/api/routes/customer_mailbox.py) — ADR #510
 start_signin  # unused function (netcorenoc/api/routes/mail_signin.py) — ADR #510
 poll_signin  # unused function (netcorenoc/api/routes/mail_signin.py) — ADR #510
+compress_type  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipInfo reads it, ADR #512
+external_attr  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipInfo reads it, ADR #512
+delete_broker  # unused function (netcorenoc/api/routes/broker_admin.py) — a route, ADR #511
+quarantine_summary  # unused function (netcorenoc/api/routes/audit.py) — a route, ADR #516

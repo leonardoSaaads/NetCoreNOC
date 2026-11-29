@@ -7,7 +7,8 @@
  *   * **To judge** — what waits for a verdict in this network (the store follows this broker);
  *   * **Models** — who decides here, and an admin's pin of one member for this broker only;
  *   * **Judge** — every member measured, and the paired comparisons on this broker's labels;
- *   * **Site training** — adapting the shipped model to this broker's labels.
+ *   * **Site training** — adapting the shipped model to this broker's labels;
+ *   * **Autonomy** — what the deciding model may do on its own here (ADR #514).
  *
  * The tab is in the address (`?view=`), beside each tab's own `?tab=`.
  */
@@ -19,12 +20,14 @@ import { Learning } from "../learning.js";
 import { Promotion } from "../promotion.js";
 import { Correlation } from "./decider.js";
 import { SearchPanel } from "./searchpanel.js";
+import { Autonomy } from "../../admin/parts/autonomy.js";
 
 const VIEWS = [
   ["judge", "To judge", "labelling", ["situations.read"]],
   ["models", "Models", "scorer", ["scorer.read"]],
   ["league", "Judge", "promotion", ["promotion.read", "model.read"]],
   ["training", "Site training", "cpu", ["model.read"]],
+  ["autonomy", "Autonomy", "auto", ["scorer.read"]],  // ADR #514: each broker's own
 ];
 
 export function BrokerLearning({ brokerId, base, query, navigate }) {
@@ -47,6 +50,7 @@ export function BrokerLearning({ brokerId, base, query, navigate }) {
       : key === "models" ? html`<${Correlation} key="models" brokerId=${brokerId} judgeHref=${judgeHref} />`
         : key === "league" ? html`<${Promotion} key="league" brokerId=${brokerId} base=${here}
             query=${query} navigate=${navigate} params=${[]} />`
-          : html`<${SearchPanel} key="training" brokerId=${brokerId} />`}
+          : key === "autonomy" ? html`<${Autonomy} key="autonomy" brokerId=${brokerId} />`
+            : html`<${SearchPanel} key="training" brokerId=${brokerId} />`}
   </div>`;
 }

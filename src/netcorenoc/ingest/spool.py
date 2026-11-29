@@ -40,12 +40,12 @@ record never follows a partial one.
 from __future__ import annotations
 
 import base64
-import fcntl
 import itertools
 import json
 import os
 import re
 import struct
+import sys
 import time
 import zlib
 from collections.abc import Sequence
@@ -66,6 +66,16 @@ __all__ = [
     "segments",
     "usage",
 ]
+
+if sys.platform == "win32":  # the proxy runs on Windows too (ADR #512)
+    import msvcrt
+else:
+    import fcntl
+
+#: Open flags beyond the mode: never inherited by a child, and binary on Windows (ADR #512).
+_PORTABLE = getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0)
+#: Data durable without the metadata where the system can; Windows and macOS sync it all.
+_datasync = getattr(os, "fdatasync", os.fsync)
 
 HEADER = struct.Struct("<IIQ")
 #: A new segment is started once the newest reaches this size.
@@ -152,7 +162,7 @@ def dead_letter(directory: Path, seq: int, payload: bytes, reason: str) -> None:
             "record_b64": base64.b64encode(payload).decode("ascii"),
         }
     )
-    fd = os.open(directory / DEAD_LETTER, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    fd = os.open(directory / DEAD_LETTER, os.O_WRONLY | os.O_APPEND | os.O_CREAT | _PORTABLE, 0o600)
     try:
         os.write(fd, line.encode() + b"\n")
         os.fsync(fd)
@@ -161,12 +171,23 @@ def dead_letter(directory: Path, seq: int, payload: bytes, reason: str) -> None:
 
 
 def _sync_directory(directory: Path) -> None:
-    """Make a new file's name durable, not only its bytes."""
+    """Make a new file's name durable, not only its bytes. Windows has no directory handle to
+    sync: NTFS journals the name with the file, so there it is a no-op (ADR #512)."""
+    if sys.platform == "win32":
+        return
     fd = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def _lock_exclusively(fd: int) -> None:
+    """Hold the spool's one-writer lock, or raise OSError when another process holds it."""
+    if sys.platform == "win32":
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class SpoolWriter:
@@ -176,9 +197,9 @@ class SpoolWriter:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.directory = directory
         self.max_bytes = max_bytes
-        self._lock = os.open(directory / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+        self._lock = os.open(directory / LOCK_NAME, os.O_RDWR | os.O_CREAT | _PORTABLE, 0o600)
         try:
-            fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _lock_exclusively(self._lock)
         except OSError as exc:
             os.close(self._lock)
             raise RuntimeError(f"another process is writing the spool in {directory}") from exc
@@ -211,7 +232,7 @@ class SpoolWriter:
 
     def _open_segment(self) -> None:
         path = self.directory / f"{self.next_seq:020d}.seg"
-        self._fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o600)
+        self._fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | _PORTABLE, 0o600)
         self._size = os.fstat(self._fd).st_size
         _sync_directory(self.directory)
 
@@ -233,7 +254,7 @@ class SpoolWriter:
             view = memoryview(buffer)
             while view:
                 view = view[os.write(self._fd, view) :]
-            os.fdatasync(self._fd)
+            _datasync(self._fd)
         except OSError:
             os.ftruncate(self._fd, self._size)
             raise

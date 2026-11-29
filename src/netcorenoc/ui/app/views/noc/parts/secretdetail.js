@@ -20,7 +20,7 @@ import { get, post } from "../../../api.js";
 import { Destructive } from "../../../destructive.js";
 import { can } from "../../../session.js";
 import { relative, timeTitle } from "../../../format.js";
-import { StepUp, StepUpFields, stepupBody } from "./stepup.js";
+import { StepUp, StepUpFields, stepupBody } from "../../../stepup.js";
 import { SecretForm } from "./secretform.js";
 import { KindMark, providerOf } from "./vaultui.js";
 import { ModelAdvice, OllamaModels } from "./ollamamodels.js";
@@ -220,56 +220,55 @@ export class SecretDetail extends Component {
     const writable = can("secrets.write");
     const ai = Boolean(providerOf(d.kind));
     const ssh = ["ssh_password", "ssh_key", "sftp"].includes(d.kind);
+    const fact = (label, value, title) => html`<div><dt>${label}</dt><dd title=${title || ""}>${value}</dd></div>`;
+    const tone = (LIGHT[d.status.state] || LIGHT.unknown)[0];
     return html`<section class="secret-detail panel-block" aria-label=${`Credential ${d.name}`}>
-      <div class="pe-head">
-        <h3><${KindMark} kind=${d.kind} size=${32} /> ${d.name} <${StatusLight} status=${d.status} /></h3>
-        <button type="button" onClick=${onClose}>Close</button>
-      </div>
-      <p class="muted">${d.status.reason}${d.status.state === "up"
+      <header class="sd-head">
+        <${KindMark} kind=${d.kind} size=${40} />
+        <div class="sd-title">
+          <h3>${d.name} <${StatusLight} status=${d.status} /></h3>
+          <p class="muted">${d.kind_label} · <span class="mono">${d.host}:${d.port}</span>${!ai && d.customer_id
+            ? html` · <a href=${`#/customers/${d.customer_id}/access`}>${d.customer_name}</a>` : ""}</p>
+        </div>
+        <div class="sd-acts">
+          ${can("secrets.reveal") ? html`<button type="button" class="primary"
+            onClick=${() => this.setState({ mode: "reveal", revealed: null })}>Reveal…</button>` : null}
+          <button type="button" disabled=${busy}
+            onClick=${() => this.act(() => post(`/api/noc/secrets/${d.id}/check`))}>Check now</button>
+          ${writable ? html`<button type="button" onClick=${() => this.setState({ mode: "edit" })}>Change…</button>` : null}
+          <button type="button" class="btn-ghost" onClick=${onClose} aria-label="Close">✕</button>
+        </div>
+      </header>
+      <p class=${cx("sd-reason", `sd-${tone}`)}>${d.status.reason}${d.status.state === "up"
         ? " The endpoint answers; whether the credential is accepted is not tested yet." : ""}</p>
-      <dl class="secret-facts">
-        <div><dt>Type</dt><dd>${d.kind_label}${d.protocol_version ? ` · ${d.protocol_version}` : ""}</dd></div>
-        <div><dt>Where</dt><dd class="mono">${d.host}:${d.port}</dd></div>
-        ${ai ? null : html`<div><dt>Customer</dt><dd>${d.customer_id
-          ? html`<a href=${`#/customers/${d.customer_id}/access`}>${d.customer_name}</a>`
-          : html`<span class="muted">not assigned — Change… to choose one</span>`}</dd></div>`}
-        ${ai ? null : html`<div><dt>Grants</dt><dd>${d.access_label}</dd></div>`}
-        <div><dt>Version</dt><dd>${d.version}</dd></div>
-        <div><dt>Stored</dt><dd title=${timeTitle(d.created_at)}>${relative(d.created_at)} by ${d.created_by}</dd></div>
-        <div><dt>Last read</dt><dd title=${timeTitle(d.revealed_at)}>${d.revealed_at
-          ? `${relative(d.revealed_at)} by ${d.revealed_by}` : "never"}</dd></div>
-        <div><dt>Agents</dt><dd>${d.agent_access ? "may lease it" : "off"}</dd></div>
-        ${ssh ? html`<div><dt>SSH host key</dt><dd title=${timeTitle(d.host_key_at)}>${d.host_key_at
-          ? `pinned ${relative(d.host_key_at)}` : "not pinned yet"}${writable && d.host_key_at
-          ? html` <button type="button" class="linkish"
-              onClick=${() => this.setState({ mode: "hostkey" })}>Forget…</button>` : null}</dd></div>` : null}
-      </dl>
-      <div class="secret-acts">
-        <button type="button" disabled=${busy}
-          onClick=${() => this.act(() => post(`/api/noc/secrets/${d.id}/check`))}>Check now</button>
-        ${can("secrets.reveal") ? html`<button type="button" class="primary"
-          onClick=${() => this.setState({ mode: "reveal", revealed: null })}>Reveal…</button>` : null}
-        ${writable ? html`<button type="button" onClick=${() => this.setState({ mode: "edit" })}>Change…</button>` : null}
-        ${writable && !d.agent_access ? html`<button type="button"
-          onClick=${() => this.setState({ mode: "agents" })}>Let agents use it…</button>` : null}
-        ${writable && d.agent_access ? html`<button type="button" class="danger" disabled=${busy}
-          onClick=${() => this.act(() => post(`/api/noc/secrets/${d.id}/agents`, { enabled: false }))}>
-          Switch agents off</button>` : null}
+      <div class="sd-cards">
+        <section class="sd-card"><h4>Connection</h4><dl class="secret-facts">
+          ${fact("Type", `${d.kind_label}${d.protocol_version ? ` · ${d.protocol_version}` : ""}`)}
+          ${fact("Where", html`<span class="mono">${d.host}:${d.port}</span>`)}
+          ${ssh ? fact("SSH host key", html`${d.host_key_at ? `pinned ${relative(d.host_key_at)}` : "not pinned yet"}${writable && d.host_key_at
+            ? html` <button type="button" class="linkish" onClick=${() => this.setState({ mode: "hostkey" })}>Forget…</button>` : null}`,
+            timeTitle(d.host_key_at)) : null}
+        </dl></section>
+        <section class="sd-card"><h4>Access</h4><dl class="secret-facts">
+          ${ai ? null : fact("Customer", d.customer_id ? html`<a href=${`#/customers/${d.customer_id}/access`}>${d.customer_name}</a>`
+            : html`<span class="muted">not assigned — Change… to choose one</span>`)}
+          ${ai ? null : fact("Grants", d.access_label)}
+          ${fact("AI agents", html`<span class=${cx("sd-pill", d.agent_access && "on")}>${d.agent_access ? "May lease it" : "Off"}</span>
+            ${writable && !d.agent_access ? html`<button type="button" class="linkish" onClick=${() => this.setState({ mode: "agents" })}>Let agents use it…</button>` : null}
+            ${writable && d.agent_access ? html`<button type="button" class="linkish danger-text" disabled=${busy}
+              onClick=${() => this.act(() => post(`/api/noc/secrets/${d.id}/agents`, { enabled: false }))}>Switch off</button>` : null}`)}
+        </dl></section>
+        <section class="sd-card"><h4>Custody</h4><dl class="secret-facts">
+          ${fact("Stored", `${relative(d.created_at)} by ${d.created_by}`, timeTitle(d.created_at))}
+          ${fact("Last read", d.revealed_at ? `${relative(d.revealed_at)} by ${d.revealed_by}` : "never", timeTitle(d.revealed_at))}
+          ${fact("Version", d.version)}
+        </dl></section>
       </div>
       ${note ? html`<p class="err" role="alert">${note}</p>` : null}
       ${this.body(d)}
       ${ai ? html`<${Models} id=${d.id} provider=${(catalogue.providers || [])
         .find((p) => p.id === providerOf(d.kind))} />` : null}
-      ${writable ? html`<${Destructive} compact title=${`Delete ${d.name}`} previewLabel="Delete…"
-        confirmLabel=${`Delete ${d.name}`}
-        consequence=${"The credential, its checks and its leases are destroyed; an agent holding a lease loses it at once. Its audit history stays."}
-        preview=${async () => ({ measured: true })}
-        renderPreview=${() => html`<${StepUpFields} secondFactor=${secondFactor}
-          onChange=${(v) => { this.deleting = v; }} />`}
-        apply=${async () => post(`/api/noc/secrets/${d.id}/delete`,
-          { stepup: stepupBody(this.deleting || { username: "", password: "", otp: "" }) })}
-        onDone=${() => this.props.onDeleted()} />` : null}
-      <h4>Leases</h4>
+      <h4 class="sd-section">Leases</h4>
       ${d.leases.length ? html`<ul class="lease-list">${d.leases.map((l) => html`<li key=${l.id}>
         <b>${l.subject_name}</b>
         <span class="muted" title=${timeTitle(l.issued_at)}>issued ${relative(l.issued_at)}</span>
@@ -279,13 +278,22 @@ export class SecretDetail extends Component {
         ${!l.revoked_at && l.expires_at * 1000 > Date.now() ? html`<button type="button" class="linkish"
           onClick=${() => this.act(() => post(`/api/noc/leases/${l.id}/revoke`))}>End</button>` : null}
       </li>`)}</ul>` : html`<p class="muted">No agent has leased it.</p>`}
-      <h4>History</h4>
+      <h4 class="sd-section">History</h4>
       <ol class="secret-history">${d.history.map((h) => html`<li key=${h.id}
           class=${cx(h.outcome !== "ok" && "history-denied")}>
         <span title=${timeTitle(h.ts)}>${relative(h.ts)}</span>
         <b>${h.actor}</b>
         <span>${ACTION[h.action] || h.action}${h.outcome === "ok" ? "" : ` — ${h.outcome}`}</span>
       </li>`)}</ol>
+      ${writable ? html`<div class="sd-danger"><h4>Delete this credential</h4><${Destructive} compact title=${`Delete ${d.name}`} previewLabel="Delete…"
+        confirmLabel=${`Delete ${d.name}`}
+        consequence=${"The credential, its checks and its leases are destroyed; an agent holding a lease loses it at once. Its audit history stays."}
+        preview=${async () => ({ measured: true })}
+        renderPreview=${() => html`<${StepUpFields} secondFactor=${secondFactor}
+          onChange=${(v) => { this.deleting = v; }} />`}
+        apply=${async () => post(`/api/noc/secrets/${d.id}/delete`,
+          { stepup: stepupBody(this.deleting || { username: "", password: "", otp: "" }) })}
+        onDone=${() => this.props.onDeleted()} /></div>` : null}
     </section>`;
   }
 }

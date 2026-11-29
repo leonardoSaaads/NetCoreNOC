@@ -89,7 +89,7 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
         overdue = await store.noc_agent_runs_overdue(at)
         loads = dict(await store.noc_agent_loads())
     climbing = [(c, why) for c in routed if (why := _climb_reason(c, everyone, at))]
-    entry = routing.pick_entry(everyone, loads)
+    entry = routing.pick_entry(everyone, loads, any_customer=True)
     if not ((unrouted and entry) or climbing or due or overdue):
         return counts
     async with store.lock:
@@ -98,7 +98,9 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
             case = await store.noc_case(sid)
             if case is None or case["status"] != "queue" or case["agent_id"]:
                 continue
-            entry = routing.pick_entry(everyone, loads, int(case.get("tier") or 1))
+            entry = routing.pick_entry(
+                everyone, loads, int(case.get("tier") or 1), case.get("customer_id")
+            )
             if entry is None:
                 continue
             await routing.assign(store, case, entry, SYSTEM, at, note="Routed from the queue.")

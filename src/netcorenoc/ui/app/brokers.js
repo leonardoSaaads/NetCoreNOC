@@ -50,6 +50,10 @@ export function brokerIcon(broker) { return broker && broker.intake === "proxy" 
 /** The brokers last read, or null before the first read. */
 export function brokerList() { return brokers; }
 
+/** The appliance's own trap port, which no broker may take (the list says which it is). */
+let trapPort = 162;
+export function standardPort() { return trapPort; }
+
 export function brokerById(id) {
   return (brokers || []).find((b) => String(b.id) === String(id)) || null;
 }
@@ -73,7 +77,9 @@ export function onBrokers(listener) {
 export async function refreshBrokers() {
   if (!can("brokers.read")) return;
   try {
-    brokers = (await get("/api/brokers")).brokers;
+    const listed = await get("/api/brokers");
+    brokers = listed.brokers;
+    trapPort = listed.trap_port || trapPort;
     for (const listener of listeners) listener(brokers);
   } catch { /* the list stays as it was; the next read tries again */ }
 }

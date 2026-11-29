@@ -130,6 +130,7 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/search/stop"): Entry(MODELS, "Stop the running search"),
     ("GET", "/api/judge"): Entry(MODELS, "The judge: the league, ranked on this site's labels"),
     ("GET", "/api/quarantine"): Entry(AUDIT, "Datagrams the receiver refused, and why"),
+    ("GET", "/api/quarantine/summary"): Entry(AUDIT, "Refused datagrams by source and reason"),
     ("GET", "/api/audit"): Entry(AUDIT, "The audit log, by period, person, section and outcome"),
     ("GET", "/api/audit/facets"): Entry(AUDIT, "Who and what the audit log holds, as counts"),
     ("GET", "/api/audit/export"): Entry(AUDIT, "Export the audit log as JSON lines"),
@@ -156,7 +157,9 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/brokers"): Entry(BROKERS, "Add a broker: own port, remote proxy or ranges"),
     ("POST", "/api/brokers/{broker_id}"): Entry(BROKERS, "Change a broker or switch it off"),
     ("POST", "/api/brokers/{broker_id}/token"): Entry(BROKERS, "Issue a new proxy token (once)"),
-    ("DELETE", "/api/brokers/{broker_id}"): Entry(BROKERS, "Remove a broker that received nothing"),
+    ("POST", "/api/brokers/{broker_id}/delete"): Entry(
+        BROKERS, "Remove a broker that received nothing (step-up)"
+    ),
     ("POST", "/api/elements/{ne_id}/broker"): Entry(BROKERS, "Move an element to another broker"),
     ("POST", "/api/brokers/ingest"): Entry(BROKERS, "A remote proxy's batch of traps"),
     ("GET", "/api/timezones"): Entry(MAINT, "Time zones this appliance can resolve"),
@@ -277,6 +280,9 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ),
     ("POST", "/api/noc/customers/{customer_id}/memory"): Entry(
         CUSTOMERS, "Add to or condense the NOC's memory of it"
+    ),
+    ("POST", "/api/noc/customers/{customer_id}/release"): Entry(
+        CUSTOMERS, "Open or close one contact, document or circuit to agents"
     ),
     ("POST", "/api/noc/customers/{customer_id}/contacts"): Entry(
         CUSTOMERS, "Add a contact to a customer's workbook"

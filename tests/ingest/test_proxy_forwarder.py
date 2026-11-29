@@ -22,7 +22,8 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.ingest import forwarder, records
+from netcorenoc.ingest import records
+from netcorenoc.proxy import forwarder
 from netcorenoc.store import Store
 
 import authutil

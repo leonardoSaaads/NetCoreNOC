@@ -183,6 +183,13 @@ def case_view(
             reader,
             case.get("owner_avatar"),
         ),
+        # ADR #517: whose case it is, on every row — the customer its broker belongs to.
+        "customer": None
+        if case.get("customer_id") is None
+        else {"id": case["customer_id"], "name": case.get("customer_name")},
+        "broker": None
+        if case.get("broker_id") is None
+        else {"id": case["broker_id"], "name": case.get("broker_name")},
         "opened_at": case["opened_at"],
         "status_at": case["status_at"],
         "age_s": round(now - float(case["opened_at"]), 1),

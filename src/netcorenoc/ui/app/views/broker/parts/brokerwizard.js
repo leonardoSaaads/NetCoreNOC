@@ -7,7 +7,7 @@
  *   * **Own port + ranges** (the default) — its own UDP port on this server; repeated addresses
  *     across brokers are fine there. Its ranges also claim sources on the standard port.
  *   * **Remote proxy** — a NetCoreNOC proxy in its network forwards over HTTPS with a token,
- *     shown once when the broker is added, with the command that starts the proxy.
+ *     shown once when the broker is added, with the installers (`proxysetup.js`, ADR #512).
  *   * **Ranges only** — the standard port, by source range. Addresses may not repeat.
  *
  * Every check is the server's (a port, a name or a range another broker holds); this form says
@@ -17,7 +17,8 @@
 import { html, Component, cx } from "../../../dom.js";
 import { get, post } from "../../../api.js";
 import { Icon } from "../../../icons.js";
-import { INTAKE, brokerList } from "../../../brokers.js";
+import { INTAKE, brokerList, standardPort } from "../../../brokers.js";
+import { ProxyInstall } from "./proxysetup.js";
 
 const MODES = [
   ["port", "network", "Yes"],
@@ -28,7 +29,7 @@ const STEPS = ["How its traps arrive", "Its network", "Review"];
 
 /** The next port no broker holds, from 1162 up: what an operator would type anyway. */
 function nextPort() {
-  const taken = new Set((brokerList() || []).map((b) => b.udp_port).filter(Boolean));
+  const taken = new Set([standardPort(), ...(brokerList() || []).map((b) => b.udp_port).filter(Boolean)]);
   let port = 1162;
   while (taken.has(port)) port += 1;
   return port;
@@ -163,9 +164,7 @@ export class BrokerWizard extends Component {
 
 /** After adding: where to send the traps — and, for a proxy, its token, shown this once. */
 export function BrokerReady({ broker, onDone, title }) {
-  const here = globalThis.location || {};
-  const host = here.hostname || "this-server";
-  const origin = here.origin || "https://this-server";
+  const host = (globalThis.location || {}).hostname || "this-server";
   return html`<section class="panel-block brk-ready" aria-labelledby="brk-ready-title">
     <h3 id="brk-ready-title"><${Icon} name="check" /> ${title || `${broker.name} is added`}</h3>
     ${broker.intake === "port" ? html`<p>Point its devices' traps at <code class="mono">${host}:${broker.udp_port}</code>.
@@ -173,14 +172,11 @@ export function BrokerReady({ broker, onDone, title }) {
     ${broker.intake === "cidr" ? html`<p>Traps from its ranges on the standard port are its own from now on.</p>` : null}
     ${broker.token ? html`
       <p><b>The proxy's token, shown once.</b> This appliance keeps only its hash: lost, it is replaced,
-        never shown again. Save it on the proxy's host in a file only its user can read.</p>
+        never shown again. Keep it for a moment — the installer asks for it on the proxy's host.</p>
       <pre class="key-value mono">${broker.token}</pre>
       <${CopyText} text=${broker.token} label="Copy the token" />
-      <p>On a host in its network (Python 3.12 and NetCoreNOC installed):</p>
-      <pre class="mono brk-cmd">install -m 600 /dev/null /etc/netcorenoc/proxy.token   # then paste the token in it
-python -m netcorenoc proxy --server ${origin} \\
-  --token-file /etc/netcorenoc/proxy.token --listen 0.0.0.0:162 --spool /var/lib/netcorenoc/proxy</pre>
-      <p class="hint">It keeps every trap on its own disk while the link is down, and sends them when it returns.</p>` : null}
+      <h4 class="px-title">Install the proxy on a host in its network</h4>
+      <${ProxyInstall} />` : null}
     <button type="button" class="primary" onClick=${onDone}>Done</button>
   </section>`;
 }

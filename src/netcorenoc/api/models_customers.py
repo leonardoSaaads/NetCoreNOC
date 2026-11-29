@@ -21,6 +21,7 @@ __all__ = [
     "HopIn",
     "InstructionsIn",
     "MemoryIn",
+    "ReleaseIn",
 ]
 
 
@@ -127,3 +128,13 @@ class CustomerEndIn(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     stepup: StepUpIn
+
+
+class ReleaseIn(BaseModel):
+    """ADR #515: one contact, document or circuit of a customer, opened or closed to its agents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["contact", "doc", "circuit"]
+    item_id: int = Field(ge=1)
+    visible: bool

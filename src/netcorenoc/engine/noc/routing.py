@@ -29,7 +29,22 @@ from netcorenoc.engine.noc.cases import CaseError
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["WORKING", "assign", "escalate", "pick_entry", "tier_label", "with_people"]
+__all__ = [
+    "WORKING",
+    "assign",
+    "escalate",
+    "pick_entry",
+    "serves",
+    "tier_label",
+    "with_people",
+]
+
+
+def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
+    """ADR #515: an agent hired for some customers works their cases and no other's; one hired for
+    every customer (``customers`` NULL) works any."""
+    allowed = agent.get("customers")
+    return allowed is None or (customer is not None and int(customer) in allowed)
 
 
 async def assign(
@@ -48,6 +63,10 @@ async def assign(
     sid = int(case["situation_id"])
     if str(case["status"]) in ("resolved", "closed"):
         raise CaseError("a resolved case is not routed")
+    if not serves(agent, case.get("customer_id")):
+        raise CaseError(
+            f"{agent['name']} does not serve {case.get('customer_name') or 'this'}'s cases"
+        )
     if agent["status"] not in WORKING:
         raise CaseError(f"{agent['name']} is {agent['status']}: it takes no cases now")
     level = max(int(case.get("tier") or 1), int(tier or agent["tier"]))
@@ -89,7 +108,7 @@ async def escalate(
         manager = everyone.get(int(boss))
         if manager is None:
             break
-        if manager["status"] in WORKING:
+        if manager["status"] in WORKING and serves(manager, case.get("customer_id")):
             tier = min(4, int(case.get("tier") or 1) + 1)
             await assign(
                 store,
@@ -109,18 +128,23 @@ async def escalate(
 
 
 def pick_entry(
-    everyone: Mapping[int, Mapping[str, Any]], loads: Mapping[int, int], tier: int = 1
+    everyone: Mapping[int, Mapping[str, Any]],
+    loads: Mapping[int, int],
+    tier: int = 1,
+    customer: int | None = None,
+    *,
+    any_customer: bool = False,
 ) -> Mapping[str, Any] | None:
     """The agent with the fewest live cases (the lowest id on a tie), or None: an entry agent for
     a case at tier 1; for a case that had climbed (ADR #481: back from the customer), an agent at
-    its tier, else an entry agent."""
+    its tier, else an entry agent. ADR #515: only one that serves the case's customer — unless
+    ``any_customer``, the quick "is anyone at all ready?" before the cases are read."""
+    team = [a for a in everyone.values() if any_customer or serves(a, customer)]
     if tier > 1:
-        at_tier = [
-            a for a in everyone.values() if int(a["tier"]) == tier and a["status"] in WORKING
-        ]
+        at_tier = [a for a in team if int(a["tier"]) == tier and a["status"] in WORKING]
         if at_tier:
             return min(at_tier, key=lambda a: (loads.get(int(a["id"]), 0), int(a["id"])))
-    ready = [a for a in everyone.values() if a["entry"] and a["status"] in WORKING]
+    ready = [a for a in team if a["entry"] and a["status"] in WORKING]
     if not ready:
         return None
     return min(ready, key=lambda a: (loads.get(int(a["id"]), 0), int(a["id"])))

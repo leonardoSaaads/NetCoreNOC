@@ -7711,3 +7711,91 @@ From this release an entry is about six lines: decision, reason, release.*
   nothing. `POST …/mail/account` keeps a customer's mailbox: its login sealed in the **vault** as the
   customer's SMTP (and IMAP) credential — the same box, custodians only, every act audited — and
   its email settings pointed at them. Access lists host credentials only.
+
+## 511. A broker is removed after a step-up, and kept as removed (unreleased)
+
+- **Context**: removing an empty broker answered "internal error". As soon as a broker exists its
+  lane appends its decider's mode and its league's decisions, and those tables are append-only: the
+  broker's row could not be deleted under them. The owner also asked that removing a broker, and
+  issuing a proxy a new token, ask first and then for the password and the authenticator code.
+- **Decision**: a broker that never received anything — no element, situation or window — is
+  **removed**, not deleted (migration **0051**): its row stays, switched off, with who removed it
+  and when; nothing lists or routes to it, its proxy's token is replaced by a digest nobody holds,
+  and its name, slug and port are unique among the brokers that exist only, so they are free
+  again. A broker with history is switched off instead, as before; its page says what it holds.
+- **Decision (step-up)**: `POST /api/brokers/{id}/delete` and `POST /api/brokers/{id}/token` take
+  the person's username, password and current authenticator code (`api/stepup_gate.py`, split from
+  the vault's gate for both planes); a refusal is audited before it is answered. The console asks
+  the question in plain words first, then the step-up (`brokeradmin.js`). Both stay `brokers.write`,
+  which a limited admin does not hold (#508).
+
+## 512. The proxy: its own folder, one file to install, a test of every step (unreleased)
+
+- **Context**: installing a broker's proxy meant installing the whole appliance and a command with
+  no log, no way to tell what blocks it and nothing to show the integration works. Zabbix's proxy
+  is installed alone from a package, keeps a buffer, logs, and shows on the server when it last
+  called and what it holds.
+- **Decision**: everything the proxy is lives in `src/netcorenoc/proxy/` — its code (the Python
+  standard library only), its installers, its systemd unit, a Dockerfile, a sample configuration
+  and its guide (`README.md`). The appliance serves it at `/proxy/` as **one file**,
+  `netcorenoc-proxy.pyz` (a zip application built from the appliance's own modules, byte-stable),
+  with `SHA256SUMS` the installers verify. These are public: code and documents, no secret.
+- **Decision (operating it)**: one INI file (`proxy.conf`); a rotated log file; a status file the
+  running proxy rewrites every 5 s; `netcorenoc-proxy test` checks, in the order a trap travels,
+  the configuration, the token file's permissions, DNS, TCP, TLS, the token (a **probe** the
+  broker's page shows by its identifier — never counted as a batch), the local listener (a probe
+  datagram never forwarded as a trap) and the buffer, each failure with what to do; `status` prints
+  the counters. Its heartbeat reports the traps waiting on its disk, the ones it dropped and its host
+  (migration 0051), which the broker's page shows beside its install tabs (Linux, Windows, Docker).
+- **Consequence**: the Linux installer runs it as its own user with one capability (UDP 162) under a
+  hardened unit; the Windows installer as a scheduled task with a firewall rule. The buffer is the
+  same durable spool as the appliance's, portable to Windows.
+
+## 513. The people list is a table (unreleased)
+
+- **Decision**: People & access lists people under a header in five aligned columns — person,
+  role, what they reach (brokers and NOC customers as two chips, or the super admin's crown),
+  two-factor, added — and folds the reach under the name on a phone (`peoplelist.js`).
+
+## 514. Autonomy is each broker's own (unreleased)
+
+- **Context**: Settings showed one Autonomy for every network, while each broker already has its own
+  decider and judge (#495): a grade switched on for one customer's network acted on all of them.
+- **Decision**: a setting row per broker (migration 0051 copies the one setting every broker had to
+  each); the sweep runs broker by broker on that broker's situations, verdicts and floor, and
+  suspends that broker alone. Brokers → a broker → Learning → **Autonomy**; Settings keeps the tab
+  only while there is one broker. The top bar says whether autonomy acts in any broker; the kill
+  switch stops it in every one.
+- **Not yet**: SNMP acceptance (versions, communities, SNMPv3 users) is still the receiver's, for
+  every broker: it is decided in the decoder, before a standard-port trap's broker is known. Each
+  broker choosing which of the appliance's communities and users it accepts, enforced once the
+  broker is resolved, is the next step.
+
+## 515. An AI agent serves its customers, and reads what a person released (unreleased)
+
+- **Context**: telecom regulation and demanding customers ask that an AI agent never see another
+  provider, and see of its own customer only what it needs.
+- **Decision (customers)**: an agent is hired for every customer or only some. Its customers are kept
+  in its row, which routing reads — a case goes only to an agent serving its customer, on the way in,
+  up the chain and by hand — and as its token's `org:` entry in the visibility policy, which every
+  route it calls already enforces, written in the same transaction (`api/agent_scope.py`).
+- **Decision (release)**: a customer's contacts, documents and circuits are each **closed to agents**
+  until a person working cases opens that item (`POST /api/noc/customers/{id}/release`, audited
+  `noc.customer.release`); closed, the item does not exist for an agent. An agent can never open one.
+  What existed before migration 0051 starts closed: privacy is the default.
+- **The hire form** keeps a summary of the agent beside it, filling the right of a wide screen.
+
+## 516. Quarantine is a triage; System is in sections (unreleased)
+
+- **Quarantine** groups the refused datagrams of the last hour, day or week by source and reason,
+  each reason in words with what to do and the screen that fixes it (`api/quarantine_view.py`,
+  `GET /api/quarantine/summary`, audited like the list).
+- **Settings → System** is four sections beside a side navigation — General, Data retention,
+  Guarantees, Restart (`parts/system.js`) — instead of one long page.
+
+## 517. A case names its customer; a credential reads as a record page (unreleased)
+
+- **Decision**: every case carries the customer its broker belongs to (and the broker): a column in
+  the queue, a link in the case's heading. A credential in Access opens as a record page — its acts
+  in the header, the reason its light shows, three cards (connection, access, custody), its leases
+  and history, and deletion at its foot.

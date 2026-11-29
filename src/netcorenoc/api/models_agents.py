@@ -44,6 +44,8 @@ class AgentIn(BaseModel):
     escalate_after_s: int | None = Field(default=None, ge=60, le=86400)
     run_timeout_s: int = Field(default=900, ge=60, le=7200)
     budget_month_cents: int = Field(default=0, ge=0, le=100_000_000)
+    #: ADR #515: the customers it serves; None for every one.
+    customers: list[int] | None = Field(default=None, max_length=500)
 
 
 class AgentPatchIn(BaseModel):
@@ -68,6 +70,7 @@ class AgentPatchIn(BaseModel):
     escalate_after_s: int | None = Field(default=None, ge=0, le=86400)
     run_timeout_s: int | None = Field(default=None, ge=60, le=7200)
     budget_month_cents: int | None = Field(default=None, ge=0, le=100_000_000)
+    customers: list[int] | None = Field(default=None, max_length=500)
 
 
 class InvokeIn(BaseModel):

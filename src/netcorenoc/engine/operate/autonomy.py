@@ -51,7 +51,7 @@ from netcorenoc.ingest import trappack
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge
     from netcorenoc.engine.operate.engine import Engine
 
-__all__ = ["GRADES", "Settings", "status", "sweep"]
+__all__ = ["GRADES", "Settings", "sweep"]
 
 GRADES = ("grouping", "naming", "closing", "severity")
 MAX_ACTS = 50
@@ -122,49 +122,30 @@ def _p(score: float, threshold: float) -> float:
     return 1.0 / (1.0 + math.exp(-z))
 
 
-async def status(engine: Engine) -> dict[str, Any]:
-    """What the console's top bar shows on every screen."""
-    settings = Settings.from_row(await engine.store.autonomy_setting())
-    verdicts = await engine.store.recent_verdicts(settings.window)
-    agreed = verdicts.count("agreed")
-    return {
-        "active": bool(settings.enabled),
-        "grades": list(settings.enabled),
-        "suspended": settings.suspended,
-        "set_by": settings.set_by,
-        "reason": settings.reason,
-        "decider": engine.decider_ref,
-        "model_decider": not engine.decider_ref.startswith("additive"),
-        "agreement": {
-            "judged": len(verdicts),
-            "agreed": agreed,
-            "rate": agreed / len(verdicts) if verdicts else None,
-            "floor": settings.agreement_floor,
-            "window": settings.window,
-            "min_judged": settings.min_judged,
-        },
-    }
-
-
 async def sweep(engine: Engine, now: float) -> None:
-    """One autonomy pass. Caller holds ``store.lock`` and commits."""
+    """One autonomy pass, broker by broker (ADR #514). Caller holds ``store.lock`` and commits."""
     store = engine.store
-    settings = Settings.from_row(await store.autonomy_setting())
-    if not settings.enabled:
-        return
-    await judge(engine, now)
-    verdicts = await store.recent_verdicts(settings.window)
-    if len(verdicts) >= settings.min_judged:
-        rate = verdicts.count("agreed") / len(verdicts)
-        if rate < settings.agreement_floor:
-            await _suspend(engine, now, settings, rate, len(verdicts))
-            return
-    budget = MAX_ACTS  # ADR #495: a formula's situation is skipped in `_act`, one by one
-    candidates = await store.autonomy_candidates(now - SETTLE_S, limit=200)
-    for row in candidates:
-        if budget <= 0:
-            break
-        budget -= await _act(engine, settings, row, now)
+    judged = False
+    for broker in await store.brokers():
+        broker_id = int(broker["id"])
+        settings = Settings.from_row(await store.autonomy_setting(broker_id))
+        if not settings.enabled:
+            continue
+        if not judged:  # the verdicts, once for every broker's acts
+            await judge(engine, now)
+            judged = True
+        verdicts = await store.recent_verdicts(settings.window, broker_id)
+        if len(verdicts) >= settings.min_judged:
+            rate = verdicts.count("agreed") / len(verdicts)
+            if rate < settings.agreement_floor:
+                await _suspend(engine, now, settings, rate, len(verdicts), broker_id)
+                continue
+        budget = MAX_ACTS  # ADR #495: a formula's situation is skipped in `_act`, one by one
+        candidates = await store.autonomy_candidates(now - SETTLE_S, 200, broker_id)
+        for row in candidates:
+            if budget <= 0:
+                break
+            budget -= await _act(engine, settings, row, now)
 
 
 async def _act(engine: Engine, settings: Settings, row: dict[str, Any], now: float) -> int:
@@ -377,14 +358,14 @@ async def _record(
 
 
 async def _suspend(
-    engine: Engine, now: float, settings: Settings, rate: float, judged: int
+    engine: Engine, now: float, settings: Settings, rate: float, judged: int, broker_id: int = 1
 ) -> None:
     reason = (
         f"agreement with the operators was {rate:.0%} over the last {judged} judged decisions, "
         f"below the {settings.agreement_floor:.0%} floor"
     )
     off = settings.values(grouping=0, naming=0, closing=0, severity=0)
-    await engine.store.set_autonomy(off, "autonomy", now, reason)
+    await engine.store.set_autonomy(off, "autonomy", now, reason, broker_id)
     await audit.write_event(
         engine.store,
         ts=now,
@@ -395,5 +376,10 @@ async def _suspend(
         outcome="ok",
         object_type="autonomy",
         object_id=None,
-        details={"rate": round(rate, 4), "judged": judged, "floor": settings.agreement_floor},
+        details={
+            "rate": round(rate, 4),
+            "judged": judged,
+            "floor": settings.agreement_floor,
+            "broker_id": broker_id,
+        },
     )

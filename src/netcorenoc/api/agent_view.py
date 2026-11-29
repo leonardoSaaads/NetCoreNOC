@@ -105,6 +105,8 @@ def agent_view(
         "last_run_at": agent["last_run_at"],
         "last_run_at_iso": _iso(agent["last_run_at"]),
         "open_cases": agent["open_cases"],
+        # ADR #515: the customers it serves; None for every one.
+        "customers": agent.get("customers"),
         "has_token": agent["token_id"] is not None,
         "acts_in_process": agent["acts_in_process"],
         "version": agent["version"],

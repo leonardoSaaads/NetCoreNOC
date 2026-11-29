@@ -76,6 +76,7 @@ CLIENT_GETS: list[tuple[str, str]] = [
     ("rbac.read", "/api/rbac"),
     ("scope.read", "/api/scope"),
     ("quarantine.read", "/api/quarantine?limit=100"),
+    ("quarantine.read", "/api/quarantine/summary?hours=24"),  # ADR #516: the grouped view
     ("audit.read", "/api/audit?limit=200"),
     # v0.13.0: three routes that had no UI surface before this release and now have one
     # (UI-0.13-DRAFT §4). They are captured for the same reason as every other entry — a screen
@@ -114,6 +115,9 @@ CLIENT_GETS: list[tuple[str, str]] = [
     ("scorer.read", "/api/decider"),
     ("scorer.read", "/api/autonomy"),
     ("autonomy.audit", "/api/autonomy/decisions"),
+    # ADR #514: a broker's autonomy (the Default's, where Settings shows it).
+    ("scorer.read", "/api/autonomy?broker_id=1"),
+    ("autonomy.audit", "/api/autonomy/decisions?broker_id=1"),
     ("model.read", "/api/search"),
     ("model.read", "/api/judge"),
     # v0.29.0: the Overview's models card — the brief form of the same route.

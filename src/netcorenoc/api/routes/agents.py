@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api import agent_hire
+from netcorenoc.api import agent_hire, agent_scope
 from netcorenoc.api.agent_view import agent_view, catalogue, org_tree, run_view
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
@@ -154,6 +154,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             identity = await agent_hire.issue(
                 store, agent_id, body.name, body.adapter, now, principal.actor
             )
+            await agent_scope.apply(
+                store, agent_id, identity.token_id, body.customers, principal.actor
+            )
             await audited(
                 request,
                 principal,
@@ -244,6 +247,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 await agent_hire.retire(store, agent["token_id"], now, principal.actor)
                 identity = await agent_hire.issue(
                     store, agent_id, name, fields["adapter"], now, principal.actor
+                )
+            if moved or "customers" in given:  # ADR #515: its customers, on its current token
+                await agent_scope.apply(
+                    store,
+                    agent_id,
+                    identity.token_id if identity else agent["token_id"],
+                    given.get("customers", agent["customers"]),
+                    principal.actor,
+                    retired_token=agent["token_id"] if identity else None,
                 )
             elif "name" in fields and agent["token_id"] is not None:
                 if await store.noc_token_name_taken(name):

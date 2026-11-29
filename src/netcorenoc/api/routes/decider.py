@@ -31,7 +31,7 @@ from netcorenoc.api.models import AutonomyIn, DeciderIn, SearchIn, SituationSeve
 from netcorenoc.api.shipped_view import search_blocked
 from netcorenoc.crosscutting import auth
 from netcorenoc.engine.model import site, site_labels, site_search
-from netcorenoc.engine.operate import autonomy
+from netcorenoc.engine.operate import autonomy, autonomy_view
 
 __all__ = ["register"]
 
@@ -105,33 +105,41 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     # -- autonomy ----------------------------------------------------------------------------
 
     @route.get("/api/autonomy", dependencies=guarded)
-    async def get_autonomy() -> dict[str, Any]:
-        """Status for every screen's top bar, and the settings. `viewer+`, unscoped: counts and
-        switches, no situation named."""
+    async def get_autonomy(broker_id: int | None = None) -> dict[str, Any]:
+        """A broker's autonomy — status, settings, history (ADR #514) — or, with no broker, every
+        broker's at a glance for the top bar. `viewer+`, unscoped: counts and switches, no
+        situation named."""
         async with store.reading():
-            state = await autonomy.status(engine)
-            settings = autonomy.Settings.from_row(await store.autonomy_setting())
-            history = await store.autonomy_history(10)
+            if broker_id is None:
+                return await autonomy_view.overall(store)
+            if await store.broker(broker_id) is None:
+                raise HTTPException(status_code=404, detail="no such broker")
+            state = await autonomy_view.status(engine, broker_id)
+            settings = autonomy.Settings.from_row(await store.autonomy_setting(broker_id))
+            history = await store.autonomy_history(10, broker_id)
         return {**state, "settings": settings.values(), "history": history}
 
     @route.get("/api/autonomy/decisions", dependencies=guarded)
-    async def autonomy_decisions() -> dict[str, Any]:
-        """Every recent autonomous act with its explanation and verdict. Admin (it names
-        situations across every scope)."""
+    async def autonomy_decisions(broker_id: int | None = None) -> dict[str, Any]:
+        """Every recent autonomous act with its explanation and verdict — one broker's when
+        named. Admin (it names situations across every scope)."""
         async with store.reading():
-            rows = await store.autonomy_decisions(limit=100)
+            rows = await store.autonomy_decisions(limit=100, broker_id=broker_id)
         return {"decisions": rows}
 
     @route.post("/api/autonomy")
     async def set_autonomy(
         body: AutonomyIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """Switch grades on or off and set the self-suspension trigger. Admin."""
+        """Switch a broker's grades on or off and set its self-suspension trigger. Admin."""
         now = time.time()
-        values = body.model_dump(exclude={"reason"})
+        await _broker(body.broker_id)
+        values = body.model_dump(exclude={"reason", "broker_id"})
         values = {k: (int(v) if isinstance(v, bool) else v) for k, v in values.items()}
         async with write_txn():
-            new_id = await store.set_autonomy(values, principal.actor, now, body.reason)
+            new_id = await store.set_autonomy(
+                values, principal.actor, now, body.reason, body.broker_id
+            )
             await audit_row(
                 request,
                 principal,
@@ -139,35 +147,40 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "ok",
                 object_type="autonomy",
                 object_id=str(new_id),
-                details={**values, "reason": body.reason},
+                details={**values, "reason": body.reason, "broker_id": body.broker_id},
             )
-        return {"id": new_id, **values}
+        return {"id": new_id, "broker_id": body.broker_id, **values}
 
     @route.post("/api/autonomy/stop")
     async def stop_autonomy(
         request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """**The kill switch.** Every grade off, now, attributed. Editor+ (`autonomy.stop`).
-        Idempotent: when nothing is on, it writes nothing."""
+        """**The kill switch.** Every grade off in every broker, now, attributed. Editor+
+        (`autonomy.stop`). Idempotent: a broker where nothing is on gets no new row."""
         now = time.time()
+        stopped: list[int] = []
         async with write_txn():
-            current = autonomy.Settings.from_row(await store.autonomy_setting())
-            if not current.enabled:
-                # Already off: pressing the kill switch again changes nothing and writes nothing,
-                # so two operators hitting it in the same second leave one row, not two.
-                return {"id": None, "active": False}
-            off = current.values(grouping=0, naming=0, closing=0, severity=0)
-            new_id = await store.set_autonomy(off, principal.actor, now, "stopped from the console")
-            await audit_row(
-                request,
-                principal,
-                "autonomy.stop",
-                "ok",
-                object_type="autonomy",
-                object_id=str(new_id),
-                details={"was": list(current.enabled)},
-            )
-        return {"id": new_id, "active": False}
+            for broker in await store.brokers():
+                broker_id = int(broker["id"])
+                current = autonomy.Settings.from_row(await store.autonomy_setting(broker_id))
+                if not current.enabled:
+                    continue
+                off = current.values(grouping=0, naming=0, closing=0, severity=0)
+                await store.set_autonomy(
+                    off, principal.actor, now, "stopped from the console", broker_id
+                )
+                stopped.append(broker_id)
+            if stopped:
+                await audit_row(
+                    request,
+                    principal,
+                    "autonomy.stop",
+                    "ok",
+                    object_type="autonomy",
+                    object_id=None,
+                    details={"brokers": stopped},
+                )
+        return {"stopped": stopped, "active": False}
 
     @route.post("/api/situations/{sid}/severity")
     async def situation_severity(

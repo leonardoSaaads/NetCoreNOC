@@ -98,6 +98,8 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/noc/customers/{customer_id}"): "cases.read",
     ("POST", "/api/noc/customers/{customer_id}"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/memory"): "cases.work",
+    # ADR #515: a contact, document or circuit opened or closed to the customer's agents.
+    ("POST", "/api/noc/customers/{customer_id}/release"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/contacts"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/contacts/{contact_id}"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/contacts/{contact_id}/delete"): "cases.work",
@@ -234,6 +236,7 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("GET", "/api/noc/customers/{customer_id}"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/memory"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/release"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/contacts"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/contacts/{contact_id}"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/contacts/{contact_id}/delete"): "scoped",

@@ -294,6 +294,18 @@ class ReadModelsMixin(ClassRuleMixin):
             for r in await cur.fetchall()
         ]
 
+    async def quarantine_groups(self, since: float, limit: int = 300) -> list[dict[str, Any]]:
+        """ADR #516: refused datagrams since ``since``, by source and reason: how many, when the
+        first and the last arrived. Metadata only, never a payload (F4)."""
+        cur = await self.conn.execute(
+            "SELECT source, split_part(reason, ':', 1) AS reason, count(*) AS count, "
+            "min(received_at) AS first_at, max(received_at) AS last_at FROM quarantine "
+            "WHERE received_at >= ? GROUP BY source, split_part(reason, ':', 1) "
+            "ORDER BY count(*) DESC, source LIMIT ?",
+            (since, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
     async def list_quarantine(self, limit: int) -> list[dict[str, Any]]:
         """Quarantine metadata only — never the raw payload (F4)."""
         cur = await self.conn.execute(

@@ -17,9 +17,10 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.context import AppContext
-from netcorenoc.api.customer_view import circuit_view, editor_of, visible_customer
+from netcorenoc.api.customer_view import circuit_view, editor_of, released, visible_customer
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_customers import CircuitImportIn, CircuitIn, CircuitNotesIn
+from netcorenoc.api.noc_gate import is_agent
 from netcorenoc.crosscutting import auth
 from netcorenoc.engine.noc import circuits, customers, office
 from netcorenoc.engine.noc.circuits import CircuitError
@@ -101,9 +102,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if len(q) > 200:
             raise HTTPException(status_code=400, detail="q: at most 200 characters")
         scope = await scope_for(principal)
+        agent = await is_agent(ctx, principal)  # ADR #515: only what a person released to agents
         async with store.reading():
             ids = None if scope.unrestricted else sorted(scope.orgs)
-            rows, total = await store.noc_circuits(ids, query=q, limit=min(max(limit, 1), MAX_LIST))
+            rows, total = await store.noc_circuits(
+                ids, query=q, limit=min(max(limit, 1), MAX_LIST), released_only=agent
+            )
         return {
             "circuits": [circuit_view(r, principal.role, whole=False) for r in rows],
             "total": total,
@@ -123,6 +127,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         await visible_customer(ctx, principal, customer_id)
         if len(q) > 200 or len(status) > 40:
             raise HTTPException(status_code=400, detail="q or status: too long")
+        agent = await is_agent(ctx, principal)
         async with store.reading():
             rows, total = await store.noc_circuits(
                 [customer_id],
@@ -130,6 +135,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 status=status,
                 limit=min(max(limit, 1), MAX_LIST),
                 offset=max(offset, 0),
+                released_only=agent,
             )
         return {
             "circuits": [circuit_view(r, principal.role, whole=False) for r in rows],
@@ -261,7 +267,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         hop by hop (site, segment, shelf/slot/port, ODF positions…) and the NOC's notes on it."""
         await visible_customer(ctx, principal, customer_id)
         async with store.reading():
-            row = await own_circuit(customer_id, circuit_id)
+            row = released(
+                await own_circuit(customer_id, circuit_id), await is_agent(ctx, principal)
+            )
+        if row is None:
+            raise HTTPException(status_code=404, detail=NO_CIRCUIT)
         return circuit_view(row, principal.role, whole=True)
 
     @route.post(

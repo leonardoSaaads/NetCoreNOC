@@ -1,0 +1,261 @@
+"""`netcorenoc-proxy test`: every step between a device and the server, checked in order (ADR #512).
+
+What an administrator asks when traps do not arrive — *is it the firewall? the certificate? the
+token? is the proxy even running?* — answered one line each, in the order a packet travels, and
+each failure with what to do about it::
+
+    [ OK ] configuration    /etc/netcorenoc-proxy/proxy.conf
+    [ OK ] DNS              noc.example.com → 203.0.113.10
+    [ OK ] TCP              203.0.113.10:443 answers (23 ms)
+    [ OK ] TLS              certificate valid for noc.example.com until 2027-03-01
+    [FAIL] token            HTTP 401: the token was refused …
+           → issue a new token on the broker's page and paste it into /etc/netcorenoc-proxy/…
+
+The probe that reaches the server carries an identifier the broker's page shows ("last test …"),
+so the person at the console sees the same test arrive. Nothing here sends a trap.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import socket
+import ssl
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from netcorenoc.proxy.config import ConfigError, ProxyConfig
+from netcorenoc.proxy.forwarder import PROBE_MAGIC
+from netcorenoc.proxy.link import Link, probe_body
+
+__all__ = ["Check", "checks", "read_status", "render"]
+
+#: A status file older than this means the service is not running (it rewrites it every 5 s).
+STALE_S = 30.0
+
+
+@dataclass(frozen=True)
+class Check:
+    state: str  # "ok", "warn", "fail", "skip"
+    step: str
+    detail: str
+    fix: str = ""
+
+
+def read_status(path: Path) -> dict[str, Any] | None:
+    try:
+        return dict(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
+def _dns(host: str, port: int) -> tuple[Check, list[tuple[Any, ...]]]:
+    try:
+        found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        return Check(
+            "fail",
+            "DNS",
+            f"{host} does not resolve ({exc.strerror})",
+            "check the server's name, or this host's DNS servers (/etc/resolv.conf)",
+        ), []
+    addresses = sorted({str(a[4][0]) for a in found})
+    return Check("ok", "DNS", f"{host} → {', '.join(addresses[:3])}"), found
+
+
+def _tcp(found: list[tuple[Any, ...]], port: int) -> Check:
+    errors = []
+    for family, kind, proto, _name, address in found:
+        start = time.monotonic()
+        try:
+            with socket.socket(family, kind, proto) as sock:
+                sock.settimeout(5)
+                sock.connect(address)
+            ms = (time.monotonic() - start) * 1000
+            return Check("ok", "TCP", f"{address[0]}:{port} answers ({ms:.0f} ms)")
+        except OSError as exc:
+            errors.append(f"{address[0]}: {exc.strerror or exc}")
+    return Check(
+        "fail",
+        "TCP",
+        f"port {port} unreachable — " + "; ".join(errors),
+        f"a firewall or ACL between this host and the server blocks TCP {port}: allow this host "
+        f"to reach the server on {port} (outbound), or set the proxy your network requires",
+    )
+
+
+def _tls(host: str, port: int, ca_file: str | None) -> Check:
+    context = ssl.create_default_context(cafile=ca_file)
+    try:
+        with (
+            socket.create_connection((host, port), timeout=10) as raw,
+            context.wrap_socket(raw, server_hostname=host) as tls,
+        ):
+            cert = tls.getpeercert() or {}
+            version = tls.version()
+    except ssl.SSLCertVerificationError as exc:
+        return Check(
+            "fail",
+            "TLS",
+            f"the server's certificate is not trusted: {exc.verify_message}",
+            "give the proxy the CA that signed it (ca_file = /path/ca.pem), or use a certificate "
+            "from a public CA on the appliance",
+        )
+    except (ssl.SSLError, OSError) as exc:
+        return Check(
+            "fail",
+            "TLS",
+            f"no TLS session: {exc}",
+            "something on the path answers without TLS — a captive proxy or the wrong port",
+        )
+    until = str(cert.get("notAfter", "")) or "an unknown date"
+    return Check("ok", "TLS", f"{version}, certificate valid for {host} until {until}")
+
+
+def _token(config: ProxyConfig, probe_id: str) -> Check:
+    report = {"backlog": 0, "dropped": 0, "host": socket.gethostname()[:64]}
+    body = probe_body("test-" + secrets.token_hex(8), config.version, probe_id, report)
+    try:
+        status, answer = Link(config).post(body)
+    except ConnectionError as exc:
+        return Check("fail", "token", f"no answer: {exc}", "see the TCP and TLS lines above")
+    if status == 200:
+        return Check("ok", "token", f"accepted — the broker's page shows test {probe_id}")
+    fixes = {
+        401: "issue a new token on the broker's page (Administer → New token) and paste it into "
+        "the file token_file names, then restart the proxy",
+        403: "switch the broker on in NetCoreNOC",
+        404: "the server is not NetCoreNOC, or is older than brokers: check the server URL",
+        429: "wait a minute: this address sent too many requests",
+    }
+    return Check(
+        "fail",
+        "token",
+        f"HTTP {status}: {answer.get('detail', '')}".strip(),
+        fixes.get(status, "see the server's answer above"),
+    )
+
+
+def _service(config: ProxyConfig) -> Iterator[Check]:
+    status = read_status(config.status_file)
+    age = time.time() - float(status.get("written_at", 0)) if status else None
+    if status is None or age is None or age > STALE_S:
+        yield Check(
+            "fail",
+            "service",
+            f"the proxy is not running (no fresh status in {config.status_file})",
+            "start it: systemctl enable --now netcorenoc-proxy (Linux) or "
+            "Start-ScheduledTask 'NetCoreNOC Proxy' (Windows); its log says why it stopped",
+        )
+        return
+    yield Check(
+        "ok",
+        "service",
+        f"running (pid {status['pid']}), listening on UDP "
+        f"{status['listen']}, {status['received']} trap(s) received",
+    )
+    target = "127.0.0.1" if ":" not in config.host else "::1"
+    before = int(status.get("probes", 0))
+    try:
+        with socket.socket(
+            socket.AF_INET6 if ":" in target else socket.AF_INET, socket.SOCK_DGRAM
+        ) as sock:
+            sock.sendto(PROBE_MAGIC + secrets.token_hex(4).encode(), (target, config.port))
+    except OSError as exc:
+        yield Check("fail", "listener", f"cannot send to UDP {config.port}: {exc}")
+        return
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        time.sleep(1)
+        now = read_status(config.status_file) or {}
+        if int(now.get("probes", 0)) > before:
+            yield Check("ok", "listener", f"a test datagram to UDP {config.port} was received")
+            break
+    else:
+        yield Check(
+            "warn",
+            "listener",
+            f"a test datagram to UDP {config.port} was not seen in 8 s",
+            "the proxy listens on another address (listen =), or a local firewall drops UDP",
+        )
+    if status.get("last_error") and (status.get("last_error_at") or 0) > (
+        status.get("last_ok_at") or 0
+    ):
+        yield Check(
+            "warn",
+            "link",
+            f"its last attempt failed: {status['last_error']}",
+            "the lines above say where; it retries by itself and loses nothing",
+        )
+    yield from _buffer(status)
+
+
+def _buffer(status: dict[str, Any]) -> Iterator[Check]:
+    backlog, dropped = int(status.get("backlog", 0)), int(status.get("dropped", 0))
+    used = int(status.get("buffer_bytes", 0)) / 1024 / 1024
+    most = int(status.get("buffer_max_bytes", 1)) / 1024 / 1024
+    if dropped:
+        yield Check(
+            "fail",
+            "buffer",
+            f"{dropped} trap(s) dropped: the buffer was full ({used:.0f} of {most:.0f} MB)",
+            "raise spool_max_mb, or restore the link sooner",
+        )
+    elif backlog:
+        yield Check(
+            "warn",
+            "buffer",
+            f"{backlog} trap(s) wait on disk ({used:.1f} of {most:.0f} "
+            "MB) — they are sent as soon as the server answers",
+        )
+    else:
+        yield Check(
+            "ok", "buffer", f"empty — everything received was delivered ({most:.0f} MB available)"
+        )
+
+
+def checks(load: Callable[[], ProxyConfig], *, probe_id: str | None = None) -> Iterator[Check]:
+    """Run the checks in the order a trap travels; stop at the first one the rest depend on."""
+    try:
+        config = load()
+    except ConfigError as exc:
+        yield Check("fail", "configuration", str(exc), "correct the setting it names")
+        return
+    yield Check("ok", "configuration", config.source or "from the command line")
+    parts = urlsplit(config.server)
+    host = parts.hostname or ""
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    found_check, found = _dns(host, port)
+    yield found_check
+    if not found:
+        return
+    tcp = _tcp(found, port)
+    yield tcp
+    if tcp.state != "ok":
+        return
+    if parts.scheme == "https":
+        tls = _tls(host, port, config.ca_file)
+        yield tls
+        if tls.state != "ok":
+            return
+    else:
+        yield Check("skip", "TLS", "http:// to a server on this host — nothing to encrypt")
+    token = _token(config, probe_id or secrets.token_hex(3))
+    yield token
+    yield from _service(config)
+
+
+SYMBOL = {"ok": "[ OK ]", "warn": "[WARN]", "fail": "[FAIL]", "skip": "[SKIP]"}
+
+
+def render(results: list[Check]) -> str:
+    lines = []
+    for check in results:
+        lines.append(f"{SYMBOL[check.state]} {check.step:<13} {check.detail}")
+        if check.fix:
+            lines.append(f"{'':>21}→ {check.fix}")
+    return "\n".join(lines)

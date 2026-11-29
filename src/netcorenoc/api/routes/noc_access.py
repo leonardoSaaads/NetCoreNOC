@@ -21,6 +21,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api import noc_gate as gate
+from netcorenoc.api import stepup_gate
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_noc import GrantIn, IntrospectIn, LeaseIn
@@ -130,7 +131,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
         detail: dict[str, Any] = {"role": body.role, "enabled": body.enabled, "name": name}
         if body.enabled:
-            outcome = await gate.confirm(
+            outcome = await stepup_gate.confirm(
                 ctx,
                 request,
                 principal,
