@@ -169,3 +169,22 @@ async def test_a_resolved_case_is_not_resumed(store: Store) -> None:
     async with store.reading():
         runs = await store.noc_agent_runs(int(agent["id"]))
     assert all(r["trigger"] != "resume" for r in runs)
+
+
+async def test_a_wake_up_about_another_case_is_not_lost(store: Store) -> None:
+    """ADR #521: merged into a run about case 2, the customer's mention on case 1 was lost."""
+    first, agent = await _case_and_agent(store)
+    now = time.time()
+    async with store.lock:
+        second = await store.create_situation(now, None)
+        await store.noc_case_open(second, now)
+        aid = int(agent["id"])
+        a = await store.noc_wake(aid, "assignment", second, "test", now)
+        b = await store.noc_wake(aid, "mention", first, "test", now)
+        c = await store.noc_wake(aid, "mention", first, "test", now)
+        d = await store.noc_wake(aid, "timer", None, "test", now)
+        await store.commit()
+        runs = await store.noc_agent_runs(aid)
+    assert a != b and b == c, "another case gets its own run; the same case is merged"
+    assert d in {a, b}, "a wake-up about no case joins a queued one"
+    assert {r["situation_id"] for r in runs if r["status"] == "queued"} == {first, second}

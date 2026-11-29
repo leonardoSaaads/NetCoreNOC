@@ -165,7 +165,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if body.doc is not None:
                 doc = richtext.validate(body.doc)
             else:
-                doc = richtext.validate(richtext.from_text(body.text or ""))
+                said = body.text or ""
+                if principal.is_token:  # an agent's model may escape its breaks twice (#521)
+                    said = feed.unescape(said)
+                doc = richtext.validate(richtext.from_text(said))
         except richtext.RichTextError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         subject = body.subject.strip()

@@ -129,6 +129,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 await case_ops.requeue(
                     store, sid, "customer_post", now, note=f"{actor.name} posted."
                 )
+            elif case["status"] == "validate" and actor.kind == "person":
+                await case_ops.wake_holder(store, sid, now)  # ADR #521: someone is waiting
             await audit_row(
                 request,
                 principal,

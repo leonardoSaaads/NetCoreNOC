@@ -371,15 +371,27 @@ async def _back_to_agent(store: Store, sid: int, now: float) -> str:
 
 
 async def validate(store: Store, sid: int, now: float, why: str) -> None:
-    """The situation resolved while someone owned the case: they confirm it is over."""
+    """The situation resolved while someone owned the case: they confirm it is over (ADR #521)."""
     await store.noc_cycle_left(sid, now)
     await store.noc_case_move(sid, "validate", now, "system")
+    woken = await wake_holder(store, sid, now)
     await event(
         store,
         sid,
-        f"The situation resolved: {why}. Confirm the service is restored, then resolve the case.",
+        f"The situation resolved: {why}. Confirm the service is restored, then resolve the case."
+        + (f" {woken}" if woken else ""),
         now,
     )
+
+
+async def wake_holder(store: Store, sid: int, now: float) -> str:
+    """Wake the working agent the case is routed to, if any; what to tell the feed."""
+    case = await store.noc_case(sid) or {}
+    agent = None if case.get("with_people") else await store.noc_agent(case.get("agent_id") or 0)
+    if agent is None or agent["status"] not in WORKING or agent["adapter"] == "external":
+        return ""
+    await store.noc_wake(int(agent["id"]), "assignment", sid, "system", now)
+    return f"{agent['name']} is woken to confirm it."
 
 
 async def auto_resolve(store: Store, sid: int, now: float, resolution: str, why: str) -> None:

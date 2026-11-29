@@ -303,6 +303,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         scope = await scope_for(principal)
         await visible_case(sid, scope)
         fields = body.model_dump(exclude_none=True, exclude={"summaries", "version"})
+        if principal.is_token:  # ADR #521: an agent's twice-escaped line breaks, restored
+            fields = {k: feed.unescape(v) if isinstance(v, str) else v for k, v in fields.items()}
         summaries = body.summaries or {}
         async with store.reading():
             orgs = frozenset(int(o["id"]) for o in await store.noc_case_organizations(sid))

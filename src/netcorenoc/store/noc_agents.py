@@ -174,12 +174,16 @@ class NocAgentMixin(StoreBase):
     async def noc_wake(
         self, agent_id: int, trigger: str, situation_id: int | None, by: str, now: float
     ) -> int:
-        """Queue a run — or merge into the one already queued for the agent (Paperclip coalesces
-        wake-ups): one queued run per agent, which keeps the first case named."""
+        """Queue a run — or merge into the one already queued for the agent about the same case,
+        or about none (Paperclip coalesces wake-ups). A wake-up about another case is a run of
+        its own: merged, the lab's customer's mention on case 1 was lost in a run about case 2
+        (ADR #521). The agent still runs one at a time."""
         cur = await self.conn.execute(
             "UPDATE noc_agent_run SET situation_id = COALESCE(situation_id, ?) "
-            "WHERE agent_id = ? AND status = 'queued' RETURNING id",
-            (situation_id, agent_id),
+            "WHERE id = (SELECT id FROM noc_agent_run WHERE agent_id = ? AND status = 'queued' "
+            "AND (situation_id IS NULL OR ?::bigint IS NULL OR situation_id = ?) "
+            "ORDER BY id LIMIT 1) RETURNING id",
+            (situation_id, agent_id, situation_id, situation_id),
         )
         row = await cur.fetchone()
         if row is not None:
@@ -229,13 +233,13 @@ class NocAgentMixin(StoreBase):
         self, agent_id: int, situation_id: int, not_before: float, now: float
     ) -> int | None:
         """ADR #520: the agent's run on the case again, not before ``not_before`` — unless a run of
-        it is already queued, which will look at the case anyway."""
+        it about that case (or about none) is already queued, which will look at it anyway."""
         cur = await self.conn.execute(
             "INSERT INTO noc_agent_run (agent_id, trigger, situation_id, status, queued_at, "
             "requested_by, not_before) SELECT ?, 'resume', ?, 'queued', ?, 'system', "
             "to_timestamp(?) WHERE NOT EXISTS (SELECT 1 FROM noc_agent_run WHERE agent_id = ? "
-            "AND status = 'queued') RETURNING id",
-            (agent_id, situation_id, now, not_before, agent_id),
+            "AND status = 'queued' AND (situation_id IS NULL OR situation_id = ?)) RETURNING id",
+            (agent_id, situation_id, now, not_before, agent_id, situation_id),
         )
         row = await cur.fetchone()
         return None if row is None else int(row[0])

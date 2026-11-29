@@ -74,6 +74,8 @@ stored device credential is unreadable (#455).
   `test` tells a closed port (wrong port, appliance down) from a firewall that drops the traffic.
 - The **customer update** email goes to the customer's people, never to the carrier the last
   message went to; a carrier's or vendor's email is named as theirs on the feed (#521).
+- A case whose alarms cleared while an agent held it **wakes the agent** to confirm on the
+  devices; a mention about one case is no longer lost in a run about another (#521).
 
 ### Changed — agents by customer; autonomy by broker; the people list, Quarantine, System, a credential (#513-#517)
 

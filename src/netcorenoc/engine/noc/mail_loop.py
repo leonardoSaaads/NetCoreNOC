@@ -249,7 +249,7 @@ async def _receive(store: Store, oid: int, raw: bytes, now: float) -> str:
     await kept("posted", sid, post=post)
     if case["status"] in cases.PENDING:
         await case_ops.requeue(store, sid, "customer_email", now, rebalance=True)
-    elif case["status"] == "working" and case.get("agent_id") is not None:
+    elif case["status"] in ("working", "validate") and case.get("agent_id") is not None:
         agent = await store.noc_agent(int(case["agent_id"]))
         if agent is not None and agent["status"] in WORKING and agent["adapter"] != "external":
             await store.noc_wake(int(agent["id"]), "assignment", sid, "system", now)

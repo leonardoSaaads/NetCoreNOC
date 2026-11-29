@@ -112,3 +112,19 @@ class NocRoutingMixin(StoreBase):
             (agent_id, agent_id, limit),
         )
         return [dict(r) for r in await cur.fetchall()]
+
+    async def noc_case_neighbours(self, situation_id: int, since: float) -> list[dict[str, Any]]:
+        """Other cases on the same devices as this one — live, or changed since ``since`` — newest
+        first: what an agent needs to send a customer to the case their alarm belongs to (ADR
+        #521; the lab's agent called a second span's outage on the same node a "transient")."""
+        cur = await self.conn.execute(
+            "SELECT c.situation_id, c.title, c.status FROM noc_case c "
+            "WHERE c.situation_id <> ? AND c.situation_id IN ("
+            "SELECT sa.situation_id FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
+            "WHERE a.ne_id IN (SELECT a2.ne_id FROM situation_alarm sa2 "
+            "JOIN alarm a2 ON a2.id = sa2.alarm_id WHERE sa2.situation_id = ?)) "
+            "AND (c.status NOT IN ('resolved', 'closed') OR c.updated_at >= to_timestamp(?)) "
+            "ORDER BY c.situation_id DESC LIMIT 5",
+            (situation_id, situation_id, since),
+        )
+        return [dict(r) for r in await cur.fetchall()]

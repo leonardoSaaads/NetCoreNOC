@@ -205,6 +205,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         devices = await store.noc_case_devices(sid)
         cycles = await store.noc_case_cycles(sid)
         vault = await store.noc_list_secrets()
+        neighbours = await store.noc_case_neighbours(sid, time.time() - 86400)
     leasable = {
         str(s["host"])
         for s in vault
@@ -214,6 +215,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         **case,
         "devices": [{**d, "credential": str(d["address"]) in leasable} for d in devices],
         "reason": cycles[-1]["reason"] if cycles else None,
+        "neighbours": neighbours,
     }
 
 
@@ -258,6 +260,38 @@ def first_message(
         lines.append(f"Why it is back: {cases.CYCLE_REASONS.get(str(reason), reason)}.")
     if case.get("devices"):
         lines.append("Its devices: " + "; ".join(_device_line(d) for d in case["devices"]) + ".")
+    neighbours = case.get("neighbours") or []
+    live = [n for n in neighbours if str(n["status"]) not in ("resolved", "closed")]
+    if live:  # ADR #521: a customer's alarm may be another case's — say which, by number
+        lines.append(
+            "LIVE NOW on these same devices: "
+            + "; ".join(
+                f"case #{n['situation_id']} {n['title'] or '(no title yet)'} "
+                f"({cases.STATUSES.get(str(n['status']), n['status'])})"
+                for n in live
+            )
+            + ". An alarm someone reports now is most likely that case's: check the device's "
+            "alarms on every port (not only this case's), and tell them which case it is."
+        )
+    elif neighbours:
+        lines.append(
+            "Other cases on these devices in the last day: "
+            + "; ".join(
+                f"#{n['situation_id']} {n['title'] or '(no title yet)'}" for n in neighbours
+            )
+            + "."
+        )
+    if str(case.get("status")) in ("resolved", "closed") and run["trigger"] == "mention":
+        lines.append(
+            "This case is resolved. If the post reports a fault now, read the device's active "
+            "alarms on every port before you answer — do not repeat an earlier answer."
+        )
+    if case.get("status") == "validate":  # ADR #521
+        lines.append(
+            "Its situation resolved on the Broker: every alarm cleared. Confirm on the devices "
+            "that the service is restored before you believe it, tell the customer, then resolve "
+            "the case (`noc_resolve_case`, `alarms_verified_clear` only if you checked on them)."
+        )
     if run["trigger"] == "resume":  # ADR #520
         lines.append(
             "Your last run on this case was cut short (its provider was busy, or it ran out of "

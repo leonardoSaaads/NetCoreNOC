@@ -7865,4 +7865,12 @@ From this release an entry is about six lines: decision, reason, release.*
   "An email answered it". The feed also shows a person's display name, not the username they sign
   in with, an agent's twice-escaped line breaks are restored, and the case's climb names whom it
   reaches ("Escalates to Atlas (Tier 3)") — the old label said one tier above the case.
+- **Decision (nobody left waiting)**: a case whose situation clears while an agent holds it moves
+  to "Validate resolution" and **wakes that agent** to confirm on the devices; an email, or a
+  person's post, that arrives while it waits for validation wakes it too. And a wake-up about
+  another case is a run of its own: wake-ups still coalesce, but only for the same case (or for
+  none) — merged into a run about case 2, the lab's customer's mention on case 1 was lost.
+- **Decision (the neighbouring case)**: an agent woken about a case is told of the other cases on
+  the same devices, live or changed in the last day — the lab's customer reported alarms on a
+  node a second case was about, and the agent, told only of its own, called them a transient.
 
