@@ -233,6 +233,11 @@ def first_message(
     run: Mapping[str, Any], case: Mapping[str, Any] | None, *, advises: bool = False
 ) -> str:
     why = agents.TRIGGERS.get(str(run["trigger"]), run["trigger"])
+    if case is None and advises:  # ADR #519
+        return (
+            f"You were woken ({why}, run {run['id']}). Call noc_me, look at the live cases of the "
+            "agents below you, advise on the feed of each that needs it, and finish the run."
+        )
     if case is None:
         return (
             f"You were woken ({why}, run {run['id']}). Call noc_me, look at the cases routed to "

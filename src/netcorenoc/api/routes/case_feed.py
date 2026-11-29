@@ -118,7 +118,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 readers=readers,
                 now=now,
             )
-            mentioned = await case_mentions.deliver(store, case, post_id, found, actor, now)
+            mentioned = await case_mentions.deliver(
+                store, case, post_id, found, actor, now, visibility=body.visibility
+            )
             requeued = feed.requeues(case, author_kind=actor.kind, author_ref=actor.ref)
             if requeued:
                 await case_ops.requeue(

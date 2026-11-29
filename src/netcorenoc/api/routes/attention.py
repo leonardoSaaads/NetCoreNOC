@@ -24,6 +24,7 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from netcorenoc.api import case_mentions
 from netcorenoc.api.case_view import reader_of
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
@@ -148,11 +149,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if sid is None or not await ctx.perimeter.situation_in_scope(int(sid), scope):
                 continue
             out.append(
-                {
-                    k: row[k]
-                    for k in ("id", "situation_id", "post_id", "actor", "text", "created_at")
+                {k: row[k] for k in ("id", "situation_id", "post_id", "created_at")}
+                | {
+                    "text": case_mentions.line(row, principal.role),
+                    "read": row["read_at"] is not None,
                 }
-                | {"read": row["read_at"] is not None}
             )
         return {"mentions": out, "unread": sum(1 for m in out if not m["read"])}
 

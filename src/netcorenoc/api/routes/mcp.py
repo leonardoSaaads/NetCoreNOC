@@ -96,7 +96,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         own = (
             me.body["agent"].get("instructions", "") if me.ok and isinstance(me.body, dict) else ""
         )
-        return (own.strip() + "\n\n" if own.strip() else "") + mcp.GUIDE
+        advises = me.ok and isinstance(me.body, dict) and me.body["agent"].get("advises")
+        guide = f"{mcp.ADVISOR}\n\n{mcp.GUIDE}" if advises else mcp.GUIDE
+        return (own.strip() + "\n\n" if own.strip() else "") + guide
 
     async def answer(
         request: Request, method: str, rid: Any, params: dict[str, Any]

@@ -26,7 +26,17 @@ from netcorenoc.engine.noc import agents, feed, routing
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.store import Store
 
-__all__ = ["candidates", "check", "deliver"]
+__all__ = ["candidates", "check", "deliver", "line"]
+
+
+def line(row: Mapping[str, Any], role: str | None) -> str:
+    """A mention under the bell, for its reader: who mentioned them only when they may be shown
+    people (ADR #402), and the case's title with its addresses masked when they may not see them."""
+    who = row["actor"] if shaping.sees_people(role) else "The NOC"
+    title = str(row["text"])
+    if not shaping.sees_raw_addresses(role):
+        title = feed.mask_addresses(title)
+    return f"{who} mentioned you on case #{row['situation_id']} — {title}"
 
 
 async def candidates(
@@ -76,6 +86,8 @@ async def deliver(
     found: list[tuple[str, int, str]],
     actor: Actor,
     now: float,
+    *,
+    visibility: str,
 ) -> dict[str, list[Any]]:
     """Notify the people and wake the agents ``found`` names; what was done, and what was not."""
     sid = int(case["situation_id"])
@@ -87,17 +99,16 @@ async def deliver(
             if actor.ref == f"user:{ident}":
                 continue
             await store.noc_notify(
-                ident,
-                situation_id=sid,
-                post_id=post_id,
-                actor=actor.name,
-                text=f"{actor.name} mentioned you on case #{sid} — {title}",
-                now=now,
+                ident, situation_id=sid, post_id=post_id, actor=actor.name, text=title, now=now
             )
             out["notified"].append(ident)
             continue
         agent = everyone[ident]
-        if agent["status"] not in agents.WORKING:
+        if visibility == "specified":
+            out["not_woken"].append(
+                {"id": ident, "why": f"a Specified post is not {label}'s to read"}
+            )
+        elif agent["status"] not in agents.WORKING:
             out["not_woken"].append({"id": ident, "why": f"{label} is {agent['status']}"})
         elif not routing.serves(agent, case.get("customer_id")):
             out["not_woken"].append({"id": ident, "why": f"{label} does not serve this customer"})

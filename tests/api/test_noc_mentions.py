@@ -207,3 +207,44 @@ async def test_a_viewer_mentions_agents_only_and_never_sees_their_names(store: S
     finally:
         await admin.aclose()
         await viewer.aclose()
+
+
+async def test_a_viewer_is_not_told_who_mentioned_it(store: Store) -> None:
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    viewer = await authutil.client_as(app, "viewer")
+    try:
+        sid = await _case(store)
+        viewer_id = await _uid(store, "viewer")
+        sent = await admin.post(
+            f"/api/noc/cases/{sid}/feed",
+            json={"body": f"@[v](user:{viewer_id}) the span is back", "visibility": "all"},
+        )
+        assert sent.json()["mentioned"]["notified"] == [viewer_id]
+        (mention,) = (await viewer.get("/api/me/mentions")).json()["mentions"]
+        assert mention["text"].startswith(f"The NOC mentioned you on case #{sid}")
+        assert authutil.ROLE_USER["admin"] not in mention["text"]
+    finally:
+        await admin.aclose()
+        await viewer.aclose()
+
+
+async def test_an_agent_is_not_woken_by_a_post_it_cannot_read(store: Store) -> None:
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        sid = await _case(store)
+        agent = await _hire(admin, "Iara")
+        editor_id = await _uid(store, "editor")
+        sent = await admin.post(
+            f"/api/noc/cases/{sid}/feed",
+            json={
+                "body": f"@[Iara](agent:{agent['id']}) private",
+                "visibility": "specified",
+                "readers": [editor_id],
+            },
+        )
+        assert sent.json()["mentioned"]["woken"] == []
+        assert "Specified" in sent.json()["mentioned"]["not_woken"][0]["why"]
+    finally:
+        await admin.aclose()
