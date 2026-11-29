@@ -1,4 +1,5 @@
--- ADRs #511, #512, #514, #515: removed brokers, proxy health, autonomy per broker, agents read what is released. Forward-only.
+-- ADRs #511-#519: removed brokers, proxy health, autonomy per broker, agents read what is released,
+-- mentions, agents that advise. Forward-only.
 --
 -- A broker that never received anything may be removed. Its row could not be deleted: as soon as
 -- the broker exists its lane appends its decider's mode and its league's decisions, and those
@@ -57,3 +58,26 @@ SELECT s.grouping, s.naming, s.closing, s.severity, s.agreement_floor, s."window
   FROM (SELECT * FROM autonomy_setting ORDER BY id DESC LIMIT 1) s
  CROSS JOIN broker b
  WHERE NOT b.is_default AND b.removed_at IS NULL;
+
+-- ADR #518: mentions in a case's feed. A mentioned agent is woken about the case (a run of its
+-- own trigger); a mentioned person finds it under the bell until they read it.
+ALTER TABLE noc_agent_run DROP CONSTRAINT noc_agent_run_trigger_check;
+ALTER TABLE noc_agent_run ADD CONSTRAINT noc_agent_run_trigger_check
+    CHECK (trigger IN ('timer', 'assignment', 'on_demand', 'escalation', 'external', 'mention'));
+CREATE TABLE noc_notification (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id      integer NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+    kind         text COLLATE "C" NOT NULL CHECK (kind IN ('mention')),
+    situation_id bigint REFERENCES noc_case (situation_id),
+    post_id      bigint,
+    actor        text COLLATE "C" NOT NULL CHECK (length(actor) <= 200),
+    text         text COLLATE "C" NOT NULL CHECK (length(text) <= 400),
+    created_at   timestamptz NOT NULL,
+    read_at      timestamptz
+);
+CREATE INDEX idx_noc_notification_user ON noc_notification (user_id, read_at, id DESC);
+
+-- ADR #519: an agent that advises — it reads, posts and mentions, and never takes or works a case,
+-- so it is never an entry agent either.
+ALTER TABLE noc_agent ADD COLUMN advises boolean NOT NULL DEFAULT false;
+ALTER TABLE noc_agent ADD CONSTRAINT noc_agent_advisor_takes_nothing CHECK (NOT (advises AND entry));

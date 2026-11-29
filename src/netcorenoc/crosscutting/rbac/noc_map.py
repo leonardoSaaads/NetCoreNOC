@@ -62,6 +62,8 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/cases/{sid}/email"): "cases.work",  # ADR #500
     ("GET", "/api/noc/cases/{sid}/email/draft"): "cases.work",
     ("GET", "/api/noc/people"): "cases.work",
+    # ADR #518: who a post may mention — anyone who may post on the case.
+    ("GET", "/api/noc/cases/{sid}/mentionable"): "cases.post",
     # -- the executor and playbooks (ADRs #462, #463) --
     # An act on a device is a use of a lease; the handler checks the lease as introspection does.
     ("POST", "/api/noc/exec"): "secrets.lease",
@@ -184,6 +186,8 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("GET", "/api/noc/cases/{sid}/email/draft"): "scoped",
     # The accounts a `specified` post may name: people, not elements; every scope reads the same.
     ("GET", "/api/noc/people"): "unscoped",
+    # The case must be in the caller's scope (404 otherwise), so what it lists follows the policy.
+    ("GET", "/api/noc/cases/{sid}/mentionable"): "scoped",
     # Acting on a device with a lease: decided by the lease, its agent grant and the credential's
     # switch, never by scope — the same gate as asking for the lease.
     ("POST", "/api/noc/exec"): "unscoped",

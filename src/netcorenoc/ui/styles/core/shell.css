@@ -249,3 +249,10 @@
 .health-ok { color: var(--quiet); }
 .health-behind { color: var(--warn); }
 .health-dropping { color: var(--alarm); }
+
+/* ADR #518: the bell's mentions, above the warnings. */
+.mention-inbox { margin-bottom: var(--space-3); }
+.mention-inbox-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
+.mention-inbox .notice-list > li { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
+.mention-unread .mention-link { font-weight: 600; }
+.mention-unread::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); align-self: center; }

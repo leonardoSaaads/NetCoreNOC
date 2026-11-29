@@ -7799,3 +7799,37 @@ From this release an entry is about six lines: decision, reason, release.*
   the queue, a link in the case's heading. A credential in Access opens as a record page — its acts
   in the header, the reason its light shows, three cards (connection, access, custody), its leases
   and history, and deletion at its foot.
+
+## 518. Mentions in a case's feed wake an agent and ring a person's bell (unreleased)
+
+- **Context**: as in Salesforce's Chatter, the NOC and its customers name someone in a case's feed
+  to have them look — a demanding customer names the agent; an agent names its manager.
+- **Decision (writing)**: typing `@` in the composer lists who the post may mention
+  (`GET /api/noc/cases/{sid}/mentionable`): the working agents that serve the case's customer, and
+  every enabled person for a reader who may be shown people. The pick is written as
+  `@[Name](agent:ID)` / `@[Name](user:ID)` and drawn as a chip. A viewer (who is not shown people,
+  #402) is offered agents as "NOC agent" only and may not mention a person (403). An id that names
+  nobody is refused before anything is written; at most ten per post.
+- **Decision (agent)**: a mention wakes a working agent that serves the case's customer — a run of
+  trigger `mention`, coalesced as every wake-up is — whose first message says to read the post and
+  check its claims on the devices before repeating them. A paused agent, or one serving other
+  customers, is not woken, and the post's answer says why.
+- **Decision (person)**: a mention is a row under the bell (`noc_notification`, migration 0051)
+  until read (`GET /api/me/mentions`, `POST /api/me/mentions/read`); never the author's own. The
+  list shows only mentions on cases the reader's scope opens and posts they may read, so a mention
+  never discloses a case.
+
+## 519. An agent that advises: the supervisor helps Tier 1 and never does its work (unreleased)
+
+- **Context**: the owner wants a Tier 2 supervisor (a stronger model) above a Tier 1 agent that
+  helps it — and never takes the case or does Tier 1's work.
+- **Decision**: an agent may be hired to **advise** (`advises`, migration 0051). It is never an
+  entry agent (a CHECK and a 400), a case is never routed to it (409), and an escalation climbs past
+  it to the next manager or the NOC team, waking it (trigger `escalation`) with a feed event "X was
+  asked to advise". Its token is refused, at the perimeter (`api/advisor_gate.py`), every route that
+  works a case — take, update, pending, release, resolve, customer update, email, delegate,
+  escalate, open — and a lease or a command on a device; those tools are not offered to it (MCP
+  `tools/list`, the appliance's own loop). It reads, posts and mentions (#518): its prompt says to
+  advise the owner by name, say what to verify before believing a provider or a customer, and say
+  nothing when the case is going well. An agent still holding cases cannot become an advisor (409).
+

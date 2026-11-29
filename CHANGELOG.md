@@ -59,6 +59,15 @@ stored device credential is unreadable (#455).
   authenticator code. A removed broker is kept as removed (its name and port are free); removing
   one no longer fails with "internal error". Migration **0051**.
 
+### Added — mentions in a case's feed; agents that advise (#518, #519)
+
+- Type **`@`** in a case's feed to mention an agent or a person. A mentioned agent is woken about
+  the case; a mentioned person finds it under the bell until they read it. Viewers mention the
+  NOC's agents only.
+- An agent may be hired to **advise only** — a supervisor that reads its reports' cases and answers
+  on their feed, and never takes, updates, resolves or emails a case, leases a credential or runs a
+  command. An escalation climbs past it and asks it to advise.
+
 ### Changed — agents by customer; autonomy by broker; the people list, Quarantine, System, a credential (#513-#517)
 
 - **AI agents** are hired for every customer or only some: they are routed only those customers'

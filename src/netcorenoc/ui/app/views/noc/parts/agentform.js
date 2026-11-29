@@ -30,7 +30,7 @@ function initial(agent) {
   const config = a.adapter_config || {};
   return {
     name: a.name || "", title: a.title || "", role: a.role || "engineer", icon: a.icon || "bot",
-    tier: a.tier || 1, reports_to: a.reports_to || 0, entry: Boolean(a.entry),
+    tier: a.tier || 1, reports_to: a.reports_to || 0, entry: Boolean(a.entry), advises: Boolean(a.advises),
     adapter: a.adapter || "claude", instructions: a.instructions || "",
     provider: config.provider || (a.adapter === "openai" ? "" : "anthropic"),
     capabilities: a.capabilities || "", wake_on_assignment: a.wake_on_assignment !== false,
@@ -67,7 +67,7 @@ function body(st, agent) {
   const all = {
     name: st.name.trim(), title: st.title.trim(), role: st.role, icon: st.icon,
     tier: Number(st.tier), reports_to: Number(st.reports_to) || (agent ? 0 : null),
-    entry: st.entry, adapter: st.adapter, adapter_config: adapterConfig(st),
+    entry: st.entry && !st.advises, advises: st.advises, adapter: st.adapter, adapter_config: adapterConfig(st),
     instructions: st.instructions, capabilities: st.capabilities,
     wake_on_assignment: st.wake_on_assignment, heartbeat_s: Number(st.heartbeat_s),
     escalate_after_s: Number(st.escalate_after_s) || (agent ? 0 : null),
@@ -172,8 +172,11 @@ export class AgentForm extends Component {
             ${managers.map((a) => html`<option key=${a.id} value=${a.id}>${a.name} — ${a.role_label}, Tier ${a.tier}</option>`)}
           </select>`, "Its cases climb to this manager; past the top, to the NOC team.")}
         </div>
-        <label class="check-row"><input type="checkbox" checked=${st.entry} onChange=${this.set("entry")} />
-          Entry point: cases from the queue start with it, at Tier 1</label>
+        <label class="check-row"><input type="checkbox" checked=${st.advises}
+          onChange=${(e) => this.setState({ advises: e.currentTarget.checked, entry: e.currentTarget.checked ? false : st.entry })} />
+          Advises only: it reads its reports' cases and answers on their feed — it never takes or works a case</label>
+        ${st.advises ? null : html`<label class="check-row"><input type="checkbox" checked=${st.entry} onChange=${this.set("entry")} />
+          Entry point: cases from the queue start with it, at Tier 1</label>`}
         ${!st.entry && !(agents || []).some((a) => a.entry && a.status !== "terminated" && (!agent || a.id !== agent.id))
           ? html`<p class="warnbox">No agent is an entry point: cases from the queue will wait for a
             person. Tick it on at least one agent.</p>` : null}

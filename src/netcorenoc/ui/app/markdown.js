@@ -11,13 +11,14 @@
  */
 
 import { html } from "./dom.js";
+import { chip } from "./mentions.js";
 
 const SAFE_URL = /^(https?:\/\/|mailto:)[^\s<>"']+$/i;
 
-/** Inline spans: `code`, **bold**, *italic* / _italic_, [text](url). */
+/** Inline spans: `code`, **bold**, *italic* / _italic_, [text](url), and a mention (ADR #518). */
 export function inline(text, key = "i") {
   const out = [];
-  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(\[[^\]\n]+\]\([^)\s]+\))/g;
+  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(@\[[^\]\n]{1,80}\]\((?:user|agent):\d{1,9}\))|(\[[^\]\n]+\]\([^)\s]+\))/g;
   let last = 0;
   let n = 0;
   for (const m of text.matchAll(pattern)) {
@@ -27,7 +28,10 @@ export function inline(text, key = "i") {
     if (m[1]) out.push(html`<code key=${k} class="md-code">${token.slice(1, -1)}</code>`);
     else if (m[2]) out.push(html`<strong key=${k}>${inline(token.slice(2, -2), k)}</strong>`);
     else if (m[3]) out.push(html`<em key=${k}>${inline(token.slice(1, -1), k)}</em>`);
-    else {
+    else if (m[4]) {
+      const [, label, kind] = token.match(/^@\[([^\]]+)\]\((user|agent):/);
+      out.push(chip(label, kind, k));
+    } else {
       const [, label, url] = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
       out.push(SAFE_URL.test(url)
         ? html`<a key=${k} href=${url} target="_blank" rel="noopener noreferrer">${inline(label, k)}</a>`

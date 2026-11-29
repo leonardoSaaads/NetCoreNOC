@@ -175,6 +175,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # v0.16.4: the two disclosures in the top bar — the bell and the health control — split out
         # of `shell.js` (DECISIONS #288, #289).
         "/app/notices.js",
+        "/app/mentions.js",  # ADR #518
         "/app/health.js",
         "/app/info.js",
         "/app/layout.js",

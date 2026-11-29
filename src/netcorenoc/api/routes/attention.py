@@ -7,6 +7,9 @@
   warning, for oneself. **A security warning's snooze always expires** (24 h or 7 days); only an
   operational one may be snoozed "until it changes". Only a warning currently emitted can be
   snoozed: a digest of text nobody is shown is refused rather than stored.
+* `GET /api/me/mentions`, `POST /api/me/mentions/read` — where someone mentioned you on a case's
+  feed (ADR #518), under the bell: unread first; only the cases you may open and the posts you may
+  read are listed, so a mention never shows a case past your scope.
 * `POST /api/alarms/{aid}/outlived/ack` — the marker on a fault that outlived a maintenance window
   has been seen (item 8, ADR #388). The alarm stays active and stays where it is.
 
@@ -21,10 +24,18 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from netcorenoc.api.case_view import reader_of
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.crosscutting import auth, posture, rbac
+from netcorenoc.engine.noc import feed
 from netcorenoc.store.attention import notice_digest
+
+
+class MentionsReadIn(BaseModel):
+    """Mark mentions read: these ``ids``, or (none named) every one."""
+
+    ids: list[int] | None = Field(default=None, max_length=200)
 
 
 class SnoozeIn(BaseModel):
@@ -117,6 +128,44 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 request, principal, "notice.unsnooze", "ok", object_type="notice", object_id=digest
             )
         return {"status": "restored"}
+
+    @route.get("/api/me/mentions")
+    async def my_mentions(
+        request: Request, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """Where someone mentioned you on a case's feed, unread first (ADR #518)."""
+        if principal.user_id is None:
+            return {"mentions": [], "unread": 0}
+        scope = await scope_for(principal)
+        reader = reader_of(request, principal)
+        async with store.reading():
+            rows = await store.noc_notifications(principal.user_id)
+        out = []
+        for row in rows:
+            sid = row["situation_id"]
+            if row["visibility"] is None or not feed.visible(row, reader):
+                continue
+            if sid is None or not await ctx.perimeter.situation_in_scope(int(sid), scope):
+                continue
+            out.append(
+                {
+                    k: row[k]
+                    for k in ("id", "situation_id", "post_id", "actor", "text", "created_at")
+                }
+                | {"read": row["read_at"] is not None}
+            )
+        return {"mentions": out, "unread": sum(1 for m in out if not m["read"])}
+
+    @route.post("/api/me/mentions/read")
+    async def read_mentions(
+        body: MentionsReadIn, principal: auth.Principal = Depends(security)
+    ) -> dict[str, int]:
+        """Mark your mentions read: those ``ids`` name, or every one. Your own rows only."""
+        if principal.user_id is None:
+            return {"read": 0}
+        async with write_txn():
+            changed = await store.noc_notifications_read(principal.user_id, body.ids, time.time())
+        return {"read": changed}
 
     @route.post("/api/alarms/{aid}/outlived/ack")
     async def acknowledge_outlived(

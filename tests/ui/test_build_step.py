@@ -383,11 +383,12 @@ UI_HASHES: dict[str, str] = {
     "app/login.js": "4316945989de1e1526389182db7e54dfdbeed4eab85d5d00821290ffc519dabf",
     "app/logo.js": "163352a0c9a8064f151396f17fa948fecb0334a41a7a4e068de24907845b52dd",
     "app/mailwizard.js": "7949b74b58aeec04522524c5821966357687e9df5487b1e99f496cdf26e3defb",
-    "app/markdown.js": "489b4bfdac0ef83e06f2547d580afcfb62d3c0bec2d4435980f506a1c512960e",
+    "app/markdown.js": "d308289d8f6d8395419c46d44e887e5a6003e422c86adfdf2eec994af67396ac",
+    "app/mentions.js": "6f643aeea67dfc18e18575aededcfcc0753ed851ac52fcfc8aaa1a1d482eb76d",
     "app/modelcharts.js": "b5a2afc2b92bcb12d15fb0794cd21d0cd928472d7360616660df3c4805efff46",
     "app/mssignin.js": "239400e0d230589bcb93a57077286007fe9f34862e027ccf00dd22b761e546db",
     "app/netgraph.js": "30c308afc4fc650550ce0751d212a54145c293629552028ecf58c2061951251a",
-    "app/notices.js": "a6d15665d53bff109c8d5e5be6e1116f4d1a014b1ba10e141b80cf9de7e62261",
+    "app/notices.js": "2148d0456296a7f91477d1c1b83ff2446420f8c072701c75832c86739f89f027",
     "app/parameters.js": "6c5cf807535cc2ef87d4b1d54f2ab2abb34f595f74c64cc272b26bb88113b1f4",
     "app/password.js": "24e6e0c3927e67542aacef55051cb289c5310c93cd9ab4844a581a5256a7d87c",
     "app/plane.js": "60590abc1b498e9f2474777f588f99a97516b7ae13b67ebd7e3bcc0640ef257f",
@@ -672,10 +673,10 @@ UI_HASHES: dict[str, str] = {
         "587dcf0823b65ea2d1bf3d16ea18bc29b4f6daee501928e80fa2ea80e3295643"
     ),
     "app/views/noc/parts/agentdetail.js": (
-        "4b9539daac779b0977dbdc75ea7e3445b5758ac0766a23b3b06bb39a490127ff"
+        "579a5edc220e08af721f7eb7080a59a2e9e473a819690debcb42713ce1c0f3e7"
     ),
     "app/views/noc/parts/agentform.js": (
-        "e443f6da9fd3af0f8e5491407a9368ab650012cd5a35d27649efcd7dec034570"
+        "703857b350d4181318075e3ca4eaba9dc07f5d78111138681b0f676871d536b3"
     ),
     "app/views/noc/parts/agentkey.js": (
         "787004559acfc1ca5d27e04b55344f19155bb1fa2ded984eb0bd0323ee8512ba"
@@ -705,7 +706,7 @@ UI_HASHES: dict[str, str] = {
         "40d7cad5776f4383860999107a9a7b2beb97233186fc6dfd444ce857b9389a33"
     ),
     "app/views/noc/parts/casefeed.js": (
-        "ed8f102189babc7eefdb7141d6cbd41917bcf9533d13923bb111a262063e0cb8"
+        "7440ee35b5c9f75b9bbbc231fff99c15f73d62477d33355e494a4af9f0b48def"
     ),
     "app/views/noc/parts/caseform.js": (
         "8e3759332d9cce96972ff72f0d847e389715773f9a338bac3c13c5c002661641"
@@ -816,12 +817,12 @@ UI_HASHES: dict[str, str] = {
     ),
     "styles/core/marks.css": "e4ddc1f69078a19d74928a7959159e1513042cc291ca67b498d744a97ac5a162",
     "styles/core/panels.css": "280adac5fae48e83e1abbc530b6ab0bc1ac0fb2e417379c6009c8a9e9169ace1",
-    "styles/core/shell.css": "d28faf03d4d69feccc43e8fc0236c0e194c10cac5115c1e5443922fe55feb503",
+    "styles/core/shell.css": "d378b9abe37d34d24febdbd93ad2f1c6341ae8e60765a24f3914ed531f02578b",
     "styles/core/sign-in.css": "f6dbf93af39880d7572dc03f6f804e8421c7d79aa22049a6fd65a14d5b643f9a",
     "styles/core/tokens.css": "8a69f87ab999e0cdadcfcc5ff24a5d7bf1a172ee4e37864f311b46bbc3524b48",
     "styles/core/widths.css": "457e0b2b769295ecf4a5a7e733d2d0a02ad5f2b685c730c12e2719f71269187d",
     "styles/noc/agents.css": "c62d5f8c06f6fa0b5d0ae7f8ffe0f684a80af5f8c4beb9a57ebce3d7683f50a2",
-    "styles/noc/cases.css": "885c5c865a113edf96fda1b76f4e9d45d7b66d81dcedce2a0cd064670620c8f8",
+    "styles/noc/cases.css": "3cb67593589709b970fecf789acfc41277f42985b42db1c6685b8502150f2db3",
     "styles/noc/customers.css": "73b61f316d52da523bf914dee605e37ea5a8b5923f0430687c5cf8a6ad590531",
     "styles/noc/ollama.css": "87585336e4e420fd486024762dfb99fda358582408c6745401d51d29d9b5154e",
     "styles/noc/overview.css": "6dfe622851bf4c9e98d7bebfd28261665b8dfbacc787ab653009523cb92a1550",
@@ -865,11 +866,12 @@ UI_SIZES: dict[str, int] = {
     "app/login.js": 8_780,
     "app/logo.js": 1_573,
     "app/mailwizard.js": 13_833,
-    "app/markdown.js": 5_404,
+    "app/markdown.js": 5_652,
+    "app/mentions.js": 7_208,
     "app/modelcharts.js": 17_564,
     "app/mssignin.js": 4_521,
     "app/netgraph.js": 11_593,
-    "app/notices.js": 14_771,
+    "app/notices.js": 15_236,
     "app/parameters.js": 10_388,
     "app/password.js": 6_064,
     "app/plane.js": 4_075,
@@ -979,8 +981,8 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/agentadmin.js": 8_066,
     "app/views/noc/parts/agentcustomers.js": 4_557,
     "app/views/noc/parts/agentdash.js": 15_464,
-    "app/views/noc/parts/agentdetail.js": 9_448,
-    "app/views/noc/parts/agentform.js": 13_252,
+    "app/views/noc/parts/agentdetail.js": 9_611,
+    "app/views/noc/parts/agentform.js": 13_680,
     "app/views/noc/parts/agentkey.js": 4_342,
     "app/views/noc/parts/agentrun.js": 11_660,
     "app/views/noc/parts/agentruns.js": 4_149,
@@ -990,7 +992,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/caseclock.js": 2_735,
     "app/views/noc/parts/casedetail.js": 12_443,
     "app/views/noc/parts/caseemail.js": 14_021,
-    "app/views/noc/parts/casefeed.js": 9_717,
+    "app/views/noc/parts/casefeed.js": 10_344,
     "app/views/noc/parts/caseform.js": 10_126,
     "app/views/noc/parts/casemilestones.js": 5_162,
     "app/views/noc/parts/circuitedit.js": 8_828,
@@ -1038,12 +1040,12 @@ UI_SIZES: dict[str, int] = {
     "styles/core/components.css": 5_940,
     "styles/core/marks.css": 417,
     "styles/core/panels.css": 6_401,
-    "styles/core/shell.css": 14_257,
+    "styles/core/shell.css": 14_840,
     "styles/core/sign-in.css": 11_836,
     "styles/core/tokens.css": 10_489,
     "styles/core/widths.css": 7_450,
     "styles/noc/agents.css": 26_074,
-    "styles/noc/cases.css": 19_814,
+    "styles/noc/cases.css": 21_028,
     "styles/noc/customers.css": 18_770,
     "styles/noc/ollama.css": 2_231,
     "styles/noc/overview.css": 8_248,

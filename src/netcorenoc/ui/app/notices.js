@@ -12,6 +12,7 @@ import { Icon } from "./icons.js";
 import { absolute, count, plural } from "./format.js";
 import { get, post, del } from "./api.js";
 import { warningTarget } from "./parameters.js";
+import { MentionList, watchMentions } from "./mentions.js";
 
 /**
  * One word for the whole appliance, **derived from the numbers beside it and never from a fourth**.
@@ -209,11 +210,18 @@ const SNOOZES = [["24h", "24 h"], ["7d", "7 days"], ["change", "until it changes
 export class Bell extends Component {
   constructor(props) {
     super(props);
-    this.state = { snoozes: {}, security: {}, offer: null, showSnoozed: false, error: null };
+    this.state = { snoozes: {}, security: {}, offer: null, showSnoozed: false, error: null,
+      inbox: { mentions: [], unread: 0 } };
     this.seen = "";
   }
 
-  componentDidMount() { this.read(); }
+  componentDidMount() {
+    this.read();
+    // ADR #518: where someone mentioned this person on a case, under the same bell.
+    this.stop = watchMentions((inbox) => this.setState({ inbox }));
+  }
+
+  componentWillUnmount() { this.stop?.(); }
 
   componentDidUpdate() {
     const now = (this.props.stats?.warnings ?? []).join("\n");
@@ -259,16 +267,17 @@ export class Bell extends Component {
     }
   }
 
-  render({ stats }, { snoozes, security, offer, showSnoozed, error }) {
+  render({ stats }, { snoozes, security, offer, showSnoozed, error, inbox }) {
     const items = notices(stats);
+    const unread = inbox.unread;
     const live = items.filter((item) => item.urgent || !snoozes[item.text]);
     const quiet = items.filter((item) => !item.urgent && snoozes[item.text]);
     const urgent = live.some((item) => item.urgent);
-    const label = live.length
+    const label = (unread ? `${plural(unread, "unread mention")}. ` : "") + (live.length
       ? `${plural(live.length, "warning")}${quiet.length ? `, ${count(quiet.length)} snoozed` : ""}`
         + " — open the list"
       : quiet.length ? `${plural(quiet.length, "snoozed warning")}. Open the list.`
-        : "No warnings. Open the list.";
+        : "No warnings. Open the list.");
     const row = (item, snoozed) => html`<li key=${item.text}
         class=${cx(item.urgent && "notice-urgent", snoozed && "notice-snoozed")}>
       <${Icon} name=${item.urgent ? "warn" : "info"} />
@@ -298,10 +307,11 @@ export class Bell extends Component {
     </li>`;
     return html`<${Disclosure} id="noticePanel" icon="bell" label=${label}
         title="What needs attention"
-        tone=${urgent ? "alarm" : live.length ? "warn" : null}
-        badge=${live.length || (quiet.length ? html`<span class="notice-muted-count">${quiet.length}</span>`
+        tone=${urgent ? "alarm" : live.length || unread ? "warn" : null}
+        badge=${live.length + unread || (quiet.length ? html`<span class="notice-muted-count">${quiet.length}</span>`
           : null)}>
       ${error ? html`<p class="hint">${error.message}</p>` : null}
+      <${MentionList} inbox=${inbox} />
       ${live.length === 0 && !quiet.length
         ? html`<p class="hint">Nothing to attend to.</p>`
         : html`<ul class="notice-list">${live.map((item) => row(item, null))}</ul>`}

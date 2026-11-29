@@ -419,3 +419,6 @@ compress_type  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipI
 external_attr  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipInfo reads it, ADR #512
 delete_broker  # unused function (netcorenoc/api/routes/broker_admin.py) — a route, ADR #511
 quarantine_summary  # unused function (netcorenoc/api/routes/audit.py) — a route, ADR #516
+my_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
+read_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
+mentionable  # unused function (netcorenoc/api/routes/case_feed.py) — a route, ADR #518

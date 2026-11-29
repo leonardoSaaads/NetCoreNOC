@@ -114,6 +114,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 raise _fail(exc) from exc
         if out.get("heartbeat_s") and not 60 <= out["heartbeat_s"] <= 86400:
             raise HTTPException(400, "heartbeat_s: 0 (off) or 60 to 86400 seconds")
+        try:
+            agents.check_advisor(out, current)  # ADR #519
+        except agents.AgentError as exc:
+            raise _fail(exc) from exc
         if out.get("escalate_after_s") == 0:
             out["escalate_after_s"] = None  # back to the handbook's per priority
         return out

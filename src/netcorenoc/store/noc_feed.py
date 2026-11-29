@@ -73,3 +73,55 @@ class NocFeedMixin(StoreBase):
             "SELECT id, username, role FROM app_user WHERE NOT disabled ORDER BY username"
         )
         return [dict(r) for r in await cur.fetchall()]
+
+    # -- mentions (ADR #518) -----------------------------------------------------------------
+
+    async def noc_notify(
+        self,
+        user_id: int,
+        *,
+        situation_id: int,
+        post_id: int,
+        actor: str,
+        text: str,
+        now: float,
+    ) -> int:
+        """A person was mentioned on a case's feed: one notification, unread."""
+        cur = await self.conn.execute(
+            "INSERT INTO noc_notification (user_id, kind, situation_id, post_id, actor, text, "
+            "created_at) VALUES (?, 'mention', ?, ?, ?, ?, ?) RETURNING id",
+            (user_id, situation_id, post_id, actor[:200], text[:400], now),
+        )
+        row = await cur.fetchone()
+        assert row is not None
+        return int(row[0])
+
+    async def noc_notifications(self, user_id: int, limit: int = 30) -> list[dict[str, Any]]:
+        """A person's notifications, unread first, then the newest — each with its post's
+        visibility, author and readers, so the route shows only what the person may still read."""
+        cur = await self.conn.execute(
+            "SELECT n.id, n.kind, n.situation_id, n.post_id, n.actor, n.text, n.created_at, "
+            "n.read_at, p.visibility, p.author_ref, "
+            "COALESCE((SELECT array_agg(r.user_id) FROM noc_case_post_reader r "
+            "WHERE r.post_id = n.post_id), '{}') AS readers "
+            "FROM noc_notification n LEFT JOIN noc_case_post p ON p.id = n.post_id "
+            "WHERE n.user_id = ? ORDER BY n.read_at IS NOT NULL, n.id DESC LIMIT ?",
+            (user_id, limit),
+        )
+        return [{**dict(r), "readers": list(r["readers"])} for r in await cur.fetchall()]
+
+    async def noc_notifications_read(self, user_id: int, ids: list[int] | None, now: float) -> int:
+        """Mark a person's notifications read — these ``ids``, or every one. How many changed."""
+        if ids is None:
+            cur = await self.conn.execute(
+                "UPDATE noc_notification SET read_at = ? WHERE user_id = ? AND read_at IS NULL "
+                "RETURNING id",
+                (now, user_id),
+            )
+        else:
+            cur = await self.conn.execute(
+                "UPDATE noc_notification SET read_at = ? WHERE user_id = ? AND read_at IS NULL "
+                "AND id = ANY(?::bigint[]) RETURNING id",
+                (now, user_id, ids),
+            )
+        return len(await cur.fetchall())

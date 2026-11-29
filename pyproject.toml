@@ -140,6 +140,10 @@ known-local-folder = [
 "src/netcorenoc/store/account_cli.py" = ["T20"]  # and its account-recovery commands (ADR #482)
 "src/netcorenoc/proxy/cli.py" = ["T20"]  # the proxy's test and status talk on stdout (ADR #512)
 "eval/synth/*" = ["T20"]  # `make train` reports each stage to the person running it (v0.26.0)
+# The CaboHOC lab's devices and mail server print what a device's CLI and a mail log print, in
+# their columns (ADR #518's lab); a line is as wide as the transcript it reproduces.
+"tests/lab/cabohoc.py" = ["E501"]
+"tests/lab/labmail.py" = ["E501"]
 
 [tool.mypy]
 strict = true

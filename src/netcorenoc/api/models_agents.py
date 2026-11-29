@@ -39,6 +39,8 @@ class AgentIn(BaseModel):
     adapter: Literal["webhook", "claude", "openai", "external"]
     adapter_config: dict[str, Any] = Field(default_factory=dict)
     entry: bool = False
+    #: ADR #519: it advises — reads, posts, mentions — and never takes or works a case.
+    advises: bool = False
     wake_on_assignment: bool = True
     heartbeat_s: int = Field(default=0, ge=0, le=86400)
     escalate_after_s: int | None = Field(default=None, ge=60, le=86400)
@@ -65,6 +67,7 @@ class AgentPatchIn(BaseModel):
     adapter: Literal["webhook", "claude", "openai", "external"] | None = None
     adapter_config: dict[str, Any] | None = None
     entry: bool | None = None
+    advises: bool | None = None
     wake_on_assignment: bool | None = None
     heartbeat_s: int | None = Field(default=None, ge=0, le=86400)
     escalate_after_s: int | None = Field(default=None, ge=0, le=86400)

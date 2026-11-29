@@ -769,11 +769,11 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
-    assert len(served) == 440, f"the served surface moved: {len(served)} method/path pairs"
+    assert len(served) == 444, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 221, (
+    assert len(api_pairs) == 224, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1008,11 +1008,11 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
-    assert len(served) == 440, f"the served surface moved: {len(served)} method/path pairs"
+    assert len(served) == 444, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 221, (
+    assert len(api_pairs) == 224, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1121,7 +1121,7 @@ def test_every_unscoped_declaration_carries_a_written_justification() -> None:
     # version is read under its own tier and customer as the routine is.
     # ADR #510: 67 -> 69 — starting and polling a Microsoft sign-in for a mailbox: an account at
     # Microsoft, held for the person who started it, naming no network element.
-    assert len(entries) == 69, entries
+    assert len(entries) == 70, entries
     unjustified = [lines[i].strip() for i in entries if not lines[i - 1].strip().startswith("#")]
     assert not unjustified, (
         "every `unscoped` route must be preceded by a comment saying why it is not scoped:\n  "
@@ -1332,7 +1332,7 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #492: 65 -> 66, running a routine on a case, named there too.
     # ADR #501: 66 -> 67, an earlier version of a routine, named there too.
     # Unreleased: 67 -> 69, a mailbox signed in with Microsoft — start and poll (ADR #510).
-    assert len(UNSCOPED) == 69, UNSCOPED
+    assert len(UNSCOPED) == 70, UNSCOPED
     # v0.16.0: 12 -> 17. Every one of the five gestures names a network element and every one
     # is below `admin`, so every one is `scoped` — the write perimeter F34 established,
     # widened by exactly the routes this release adds.
@@ -1378,7 +1378,7 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #500: 80 -> 82, an email sent from one case and its editor's draft (targeted).
     # ADR #510: 82 -> 84, a customer's mailbox tried and kept (targeted).
     # ADR #515: 84 -> 85, one of a customer's items released to its agents (targeted).
-    assert len(SCOPED) == 85, SCOPED
+    assert len(SCOPED) == 87, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1599,6 +1599,8 @@ SCOPED_TARGETED = [
     # ADR #500: an email written from one case, and what its editor opens with.
     ("POST", "/api/noc/cases/{sid}/email"),
     ("GET", "/api/noc/cases/{sid}/email/draft"),
+    # ADR #518: who a post may mention names its case.
+    ("GET", "/api/noc/cases/{sid}/mentionable"),
     # ADR #480: Start working this names one situation, whose case it opens.
     ("POST", "/api/noc/cases/{sid}/open"),
     # ADR #467: routing and escalating one case — the same 404 for one the caller cannot see.
@@ -1704,6 +1706,8 @@ async def test_scoped_collection_routes_answer_differently_under_a_policy(
     method, path = route
     if path.startswith(("/api/noc/cases", "/api/noc/overview")):
         await _open_every_situation(store)
+    if path == "/api/me/mentions":
+        await _mention_on_every_case(store)
     if path.startswith(("/api/noc/customers", "/api/noc/circuits")):
         # ADR #473: a customer whose one element is on the hidden /24, with a circuit.
         await _out_of_scope_customer(store, hidden_ids["ne"])
@@ -1844,6 +1848,30 @@ async def _open_every_situation(store: Store) -> None:
             await store.noc_case_open(int(row["id"]), BASE + 10)  # ADR #480: the button
         await store.commit()
     await case_loop.tick(store)
+
+
+async def _mention_on_every_case(store: Store) -> None:
+    """ADR #518: the editor mentioned on every case's feed — the hidden one's included, which a
+    policy must take out of the list."""
+    await _open_every_situation(store)
+    async with store.lock:
+        editor = await store.get_user_by_name(authutil.ROLE_USER["editor"])
+        assert editor is not None
+        author = {"ref": "user:0", "name": "guard", "kind": "person", "role": "admin"}
+        for case in await store.noc_cases(statuses=None):
+            sid = int(case["situation_id"])
+            post = await store.noc_post(
+                sid, author, visibility="all", kind="post", body="@[e](user:1)", now=BASE + 20
+            )
+            await store.noc_notify(
+                int(editor["id"]),
+                situation_id=sid,
+                post_id=post,
+                actor="guard",
+                text="x",
+                now=BASE + 20,
+            )
+        await store.commit()
 
 
 async def _out_of_scope_ids(store: Store, engine: Any, queue: Any) -> dict[str, int]:

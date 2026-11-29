@@ -102,6 +102,8 @@ CLIENT_GETS: list[tuple[str, str]] = [
     ("timeline.read", "/api/activity/lanes?range_s=3600&buckets=48&top=8"),
     ("timeline.read", "/api/activity/groups?range_s=3600&kind=both&limit=25&offset=0"),
     ("stats.read", "/api/notices"),
+    # ADR #518: the bell reads the caller's mentions on mount and every 20 seconds.
+    ("self.read", "/api/me/mentions"),
     ("classes.read", "/api/catalogue?limit=25&offset=0"),
     ("classes.read", "/api/catalogue/rules?source=imported&limit=1"),
     ("classes.read", "/api/catalogue/tree?node=1.3.6.1.4.1"),

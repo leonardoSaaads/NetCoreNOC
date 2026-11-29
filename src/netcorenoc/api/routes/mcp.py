@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 
-from netcorenoc.api import asgi_call, mcp, mcp_tools
+from netcorenoc.api import advisor_gate, asgi_call, mcp, mcp_tools
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.crosscutting import auth
@@ -118,7 +118,16 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             return mcp.result(rid, {})
         if method == "tools/list":
             allowed = request.state.capabilities
-            listed = [t.listing() for t in tools().values() if t.capability in allowed]
+            who: auth.Principal = request.state.principal
+            me = None
+            if who.is_token and who.token_id is not None:
+                async with store.reading():
+                    me = await store.noc_agent_by_token(who.token_id)
+            listed = [
+                t.listing()
+                for t in tools().values()
+                if t.capability in allowed and not advisor_gate.hidden(t.method, t.path, me)
+            ]
             return mcp.result(rid, {"tools": listed})
         if method == "prompts/list":
             return mcp.result(rid, {"prompts": [PROMPT]})

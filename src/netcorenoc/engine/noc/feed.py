@@ -39,11 +39,13 @@ from netcorenoc.engine.noc.cases import FIELD_LIMITS, PENDING
 __all__ = [
     "MAX_BODY",
     "MAX_READERS",
+    "MENTION",
     "VISIBILITIES",
     "Reader",
     "author_label",
     "customer_update",
     "mask_addresses",
+    "mentions",
     "requeues",
     "unknown_readers",
     "visible",
@@ -55,6 +57,10 @@ VISIBILITIES: dict[str, str] = {
     "all": "All with access to the case, the customer included",
 }
 MAX_BODY = 8000
+#: ADR #518: a mention as the console writes it — ``@[Ana Lima](user:7)``, ``@[Iara](agent:2)``.
+MENTION = re.compile(r"@\[([^\]\n]{1,80})\]\((user|agent):(\d{1,9})\)")
+#: The most a post may mention: a feed is not a mailing list.
+MAX_MENTIONS = 10
 #: The most people one `specified` post may name.
 MAX_READERS = 20
 
@@ -158,3 +164,15 @@ def customer_update(case: Mapping[str, Any]) -> str:
         excess -= cut - 1
     body = [f"{FIELD_LIMITS[k][0]}:\n{v}" for k, v in parts.items() if v]
     return "\n\n".join([head, *body, tail])[:MAX_BODY]
+
+
+def mentions(text: str) -> list[tuple[str, int, str]]:
+    """``(kind, id, label)`` for each distinct person or agent ``text`` mentions, in order."""
+    seen: set[tuple[str, int]] = set()
+    out: list[tuple[str, int, str]] = []
+    for label, kind, ident in MENTION.findall(text):
+        key = (kind, int(ident))
+        if key not in seen:
+            seen.add(key)
+            out.append((kind, int(ident), label.strip()))
+    return out[:MAX_MENTIONS]

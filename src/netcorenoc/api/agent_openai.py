@@ -72,11 +72,14 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
             keys = await open_keys(store, agent, config, run, adapter="openai")
         except PermissionError as exc:
             return Outcome("failed", error=str(exc))
-        headers, tools = await toolbox(app, keys.token)
+        headers, tools = await toolbox(app, keys.token, agent)
         case = await briefing(store, run)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": system_prompt(agent)},
-            {"role": "user", "content": first_message(run, case)},
+            {
+                "role": "user",
+                "content": first_message(run, case, advises=bool(agent.get("advises"))),
+            },
         ]
         functions = _functions(tools)
         model = str(config["model"])

@@ -89,6 +89,7 @@ def agent_view(
         "adapter": agent["adapter"],
         "adapter_label": agents.ADAPTERS.get(str(agent["adapter"]), agent["adapter"]),
         "entry": agent["entry"],
+        "advises": bool(agent.get("advises")),  # ADR #519
         "wake_on_assignment": agent["wake_on_assignment"],
         "heartbeat_s": agent["heartbeat_s"],
         "escalate_after_s": agent["escalate_after_s"],

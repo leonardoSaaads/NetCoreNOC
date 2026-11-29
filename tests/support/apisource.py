@@ -52,6 +52,7 @@ MODULE_ORDER: tuple[str, ...] = (
     # v0.22.0: the trap-list parser the catalogue's import route calls.
     "catalogue_import.py",
     "governance_cache.py",
+    "advisor_gate.py",  # ADR #519: an advising agent's refusals, which the perimeter imports
     "perimeter.py",
     "ratelimit.py",  # ADR #508: the perimeter's token bucket, split at the size guard
     "body_limit.py",  # v0.28.0: the request-body ceiling, wrapped by the perimeter
@@ -66,6 +67,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "stepup_gate.py",  # ADR #511: the step-up, for the vault and for a broker's irreversible acts
     "noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
     "case_view.py",  # how a case and its feed read, shared by both case route modules
+    "case_mentions.py",  # ADR #518: what a mention on a case's feed does
     "routine_access.py",  # ADR #501: who may read which routine, and how one reads
     "case_close.py",  # the broker's half of resolving a case
     "customer_view.py",  # ADR #473: how a customer's book reads, shared by its three route modules

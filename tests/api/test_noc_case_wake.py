@@ -279,7 +279,7 @@ def test_the_agents_are_told_what_to_do_with_nothing_typed() -> None:
     assert mcp.GUIDE_END[0] in mcp.GUIDE
     assert "Pending connectivity" in mcp.DEFAULT_INSTRUCTIONS
     prompt = agent_tools.system_prompt({"instructions": ""})
-    assert prompt.endswith("13. End your turn: what you did and whether it worked.\n")
+    assert prompt.endswith("14. End your turn: what you did and whether it worked.\n")
 
 
 def test_the_overview_says_what_the_noc_still_lacks() -> None:

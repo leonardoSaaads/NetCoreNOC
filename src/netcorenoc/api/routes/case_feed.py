@@ -24,6 +24,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from netcorenoc.api import case_mentions
 from netcorenoc.api.case_view import actor_of, post_view, reader_of
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
@@ -103,6 +104,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 raise HTTPException(status_code=400, detail=f"readers: no such person {unknown[0]}")
         actor = actor_of(principal)
         now = time.time()
+        async with store.reading():
+            found = await case_mentions.check(store, body.body, principal.role)  # ADR #518
         async with write_txn():
             case = await store.noc_case(sid)
             assert case is not None
@@ -115,6 +118,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 readers=readers,
                 now=now,
             )
+            mentioned = await case_mentions.deliver(store, case, post_id, found, actor, now)
             requeued = feed.requeues(case, author_kind=actor.kind, author_ref=actor.ref)
             if requeued:
                 await case_ops.requeue(
@@ -132,9 +136,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     "visibility": body.visibility,
                     "readers": len(readers),
                     "requeued": requeued,
+                    "mentions": len(found),
                 },
             )
-        return {"id": post_id, "requeued": requeued}
+        return {"id": post_id, "requeued": requeued, "mentioned": mentioned}
 
     @route.post("/api/noc/cases/{sid}/customer-update", operation_id="noc_send_customer_update")
     async def send_update(
@@ -173,6 +178,17 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 details={"post": post_id, "version": case["version"]},
             )
         return {"id": post_id, "sent": True}
+
+    @route.get("/api/noc/cases/{sid}/mentionable", operation_id="noc_case_mentionable")
+    async def mentionable(
+        sid: int, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """Who you may mention on this case's feed (ADR #518): its customer's agents, and the
+        people — when you may be shown who people are. Write ``@[Name](agent:ID)``."""
+        case = await visible_case(sid, await scope_for(principal))
+        async with store.reading():
+            found = await case_mentions.candidates(store, case, principal.role)
+        return {"mentionable": found}
 
     @route.get("/api/noc/people", operation_id="noc_list_people")
     async def people(principal: auth.Principal = Depends(security)) -> dict[str, Any]:

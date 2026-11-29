@@ -474,6 +474,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/broker/parts/marks.js"),
     ("GET", "/app/views/broker/parts/evidence.js"),
     ("GET", "/app/notices.js"),
+    ("GET", "/app/mentions.js"),
     ("GET", "/app/health.js"),
     ("GET", "/app/info.js"),
     ("GET", "/app/layout.js"),
@@ -727,6 +728,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/notices"),
     ("POST", "/api/notices/snooze"),
     ("DELETE", "/api/notices/snooze/{digest}"),
+    ("GET", "/api/me/mentions"),
+    ("POST", "/api/me/mentions/read"),
     ("POST", "/api/alarms/{aid}/outlived/ack"),
     ("GET", "/api/catalogue"),
     ("GET", "/api/catalogue/tree"),
@@ -779,6 +782,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/cases/{sid}/feed"),
     ("POST", "/api/noc/cases/{sid}/feed"),
     ("POST", "/api/noc/cases/{sid}/customer-update"),
+    ("GET", "/api/noc/cases/{sid}/mentionable"),
     ("GET", "/api/noc/people"),
     ("POST", "/api/noc/cases/{sid}/email"),
     ("GET", "/api/noc/cases/{sid}/email/draft"),
@@ -993,7 +997,7 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #510: a customer's mailbox, tried and kept — 219.
     # ADRs #515, #516: one of a customer's items released to its agents, and the refused traps'
     # summary — 221.
-    assert len(live) == 221, (
+    assert len(live) == 224, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1644,8 +1648,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "751520c9f58e8a9559dc10c801d0a3af9b13a66d2267967cb225ccb92874cd0a"
-SRC_FILE_COUNT = 637
+SRC_TREE_DIGEST = "b5617e755af124343c22514a923a942ac5d02e45f1b7ea1c001efa540b83235d"
+SRC_FILE_COUNT = 640
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

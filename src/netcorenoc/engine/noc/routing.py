@@ -47,6 +47,10 @@ def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
     return allowed is None or (customer is not None and int(customer) in allowed)
 
 
+def sid_of(case: Mapping[str, Any]) -> int:
+    return int(case["situation_id"])
+
+
 async def assign(
     store: Store,
     case: Mapping[str, Any],
@@ -69,6 +73,8 @@ async def assign(
         )
     if agent["status"] not in WORKING:
         raise CaseError(f"{agent['name']} is {agent['status']}: it takes no cases now")
+    if agent.get("advises"):
+        raise CaseError(f"{agent['name']} advises: it takes no case (ADR #519)")
     level = max(int(case.get("tier") or 1), int(tier or agent["tier"]))
     await store.noc_case_assign(sid, int(agent["id"]), now, tier=level, escalated=escalated)
     verb = "Escalated" if escalated else "Assigned"
@@ -108,7 +114,15 @@ async def escalate(
         manager = everyone.get(int(boss))
         if manager is None:
             break
-        if manager["status"] in WORKING and serves(manager, case.get("customer_id")):
+        working = manager["status"] in WORKING and serves(manager, case.get("customer_id"))
+        if working and manager.get("advises"):
+            # ADR #519: an advisor is told, never given the case — it climbs on past it.
+            if manager["adapter"] != "external":
+                await store.noc_wake(int(manager["id"]), "escalation", sid_of(case), actor.ref, now)
+            await case_ops.event(
+                store, sid_of(case), f"{manager['name']} was asked to advise: {why}", now, actor
+            )
+        elif working:
             tier = min(4, int(case.get("tier") or 1) + 1)
             await assign(
                 store,
@@ -139,7 +153,11 @@ def pick_entry(
     a case at tier 1; for a case that had climbed (ADR #481: back from the customer), an agent at
     its tier, else an entry agent. ADR #515: only one that serves the case's customer — unless
     ``any_customer``, the quick "is anyone at all ready?" before the cases are read."""
-    team = [a for a in everyone.values() if any_customer or serves(a, customer)]
+    team = [
+        a
+        for a in everyone.values()
+        if (any_customer or serves(a, customer)) and not a.get("advises")  # ADR #519
+    ]
     if tier > 1:
         at_tier = [a for a in team if int(a["tier"]) == tier and a["status"] in WORKING]
         if at_tier:

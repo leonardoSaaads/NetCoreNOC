@@ -175,6 +175,8 @@ _UI_MODULES = (
     # v0.16.4: the two disclosures in the top bar — the bell and the health control — split out
     # of `shell.js` (DECISIONS #288, #289).
     "app/notices.js",
+    # ADR #518: mentions in a case's feed — the composer's `@`, the chips, the bell's list.
+    "app/mentions.js",
     "app/health.js",
     "app/info.js",
     "app/layout.js",

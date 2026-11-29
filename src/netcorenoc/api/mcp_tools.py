@@ -103,6 +103,14 @@ TOOLS: tuple[Tool, ...] = (
     _t("noc_take_case", "POST", "/api/noc/cases/{sid}/take", "Take a case", idempotent=True),
     _t("noc_update_case", "POST", "/api/noc/cases/{sid}", "Update the customer update"),
     _t("noc_post_to_case", "POST", "/api/noc/cases/{sid}/feed", "Post to a case's feed"),
+    # ADR #518: whom a post may mention — the case's agents, and people when the token may see them.
+    _t(
+        "noc_case_mentionable",
+        "GET",
+        "/api/noc/cases/{sid}/mentionable",
+        "Who you may mention on a case",
+        **_READ,
+    ),
     _t(
         "noc_send_customer_update",
         "POST",
