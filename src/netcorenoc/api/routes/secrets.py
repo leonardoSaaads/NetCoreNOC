@@ -23,6 +23,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api import noc_gate as gate
+from netcorenoc.api import stepup_gate
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_noc import AgentAccessIn, SecretIn, StepUpOnly
@@ -201,7 +202,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         meta, fields = _bound(body, body.fields)
         await customer_exists(meta["organization_id"])
         await gate.require_customer(ctx, principal, meta["organization_id"])
-        outcome = await gate.confirm(
+        outcome = await stepup_gate.confirm(
             ctx,
             request,
             principal,
@@ -270,7 +271,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     ) -> dict[str, str]:
         await gate.require_custodian(ctx, request, principal)
         row = await secret_or_404(secret_id, principal)
-        outcome = await gate.confirm(
+        outcome = await stepup_gate.confirm(
             ctx,
             request,
             principal,
@@ -304,7 +305,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         carries one, and every one of them is in the audit log with the person who asked."""
         await gate.require_custodian(ctx, request, principal)
         row = await secret_or_404(secret_id, principal, sealed=True)
-        outcome = await gate.confirm(
+        outcome = await stepup_gate.confirm(
             ctx,
             request,
             principal,
@@ -354,7 +355,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         row = await secret_or_404(secret_id, principal)
         detail: dict[str, Any] = {"enabled": body.enabled}
         if body.enabled:
-            outcome = await gate.confirm(
+            outcome = await stepup_gate.confirm(
                 ctx,
                 request,
                 principal,

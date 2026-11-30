@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import stat
 from pathlib import Path
 
 import pytest
 
 from netcorenoc.ingest import records, spool
+from netcorenoc.ingest import spool as spool_module
 from netcorenoc.ingest.spool import (
     HEADER,
     SpoolFullError,
@@ -153,15 +153,15 @@ def test_a_failed_write_leaves_no_partial_record(
     writer = SpoolWriter(directory, BIG)
     try:
         writer.append(_payloads(2))
-        real = os.fdatasync
 
         def refuse(fd: int) -> None:
             raise OSError(28, "No space left on device")
 
-        monkeypatch.setattr(os, "fdatasync", refuse)
+        # ADR #512: the spool syncs through `_datasync` (fdatasync, or fsync where there is none).
+        monkeypatch.setattr(spool_module, "_datasync", refuse)
         with pytest.raises(OSError):
             writer.append(_payloads(3, 2))  # written, then refused: cut back
-        monkeypatch.setattr(os, "fdatasync", real)
+        monkeypatch.undo()
         assert writer.append(_payloads(1, 5)) == 3, "numbering continues from the last whole one"
     finally:
         writer.close()

@@ -89,6 +89,7 @@ def agent_view(
         "adapter": agent["adapter"],
         "adapter_label": agents.ADAPTERS.get(str(agent["adapter"]), agent["adapter"]),
         "entry": agent["entry"],
+        "advises": bool(agent.get("advises")),  # ADR #519
         "wake_on_assignment": agent["wake_on_assignment"],
         "heartbeat_s": agent["heartbeat_s"],
         "escalate_after_s": agent["escalate_after_s"],
@@ -105,6 +106,8 @@ def agent_view(
         "last_run_at": agent["last_run_at"],
         "last_run_at_iso": _iso(agent["last_run_at"]),
         "open_cases": agent["open_cases"],
+        # ADR #515: the customers it serves; None for every one.
+        "customers": agent.get("customers"),
         "has_token": agent["token_id"] is not None,
         "acts_in_process": agent["acts_in_process"],
         "version": agent["version"],

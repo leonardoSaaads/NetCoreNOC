@@ -47,6 +47,7 @@ __all__ = [
     "WORKING",
     "AgentError",
     "chain",
+    "check_advisor",
     "cost_cents",
     "cycle",
     "escalate_after",
@@ -117,6 +118,8 @@ TRIGGERS: dict[str, str] = {
     "on_demand": "Invoked",
     "escalation": "Case escalated",
     "external": "On its own (MCP)",
+    "mention": "Mentioned on a case",  # ADR #518
+    "resume": "Resumed after a run was cut short",  # ADR #520
 }
 RUN_STATUSES: dict[str, str] = {
     "queued": "Queued",
@@ -251,6 +254,16 @@ def validate_config(adapter: str, config: Any) -> dict[str, Any]:
     if config:
         raise AgentError("adapter_config: an external agent has no configuration here")
     return {}
+
+
+def check_advisor(fields: Mapping[str, Any], current: Mapping[str, Any] | None) -> None:
+    """ADR #519: an agent that advises takes no case — not as an entry agent, and not while it
+    still holds one."""
+    advises = fields.get("advises", (current or {}).get("advises", False))
+    if advises and fields.get("entry", (current or {}).get("entry", False)):
+        raise AgentError("an agent that advises never takes a case, so it is not an entry agent")
+    if fields.get("advises") and int((current or {}).get("open_cases") or 0):
+        raise AgentError("it still holds open cases: hand them over before it only advises", 409)
 
 
 def cycle(agents: Mapping[int, Mapping[str, Any]], agent_id: int, reports_to: int | None) -> bool:

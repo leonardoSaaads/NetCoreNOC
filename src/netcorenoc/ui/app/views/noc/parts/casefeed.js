@@ -19,6 +19,7 @@ import { roster } from "../../../roster.js";
 import { AgentGlyph } from "./nocui.js";
 import { EmailComposer, EmailCard, draftFor } from "./caseemail.js";
 import { Markdown } from "../../../markdown.js";
+import { MentionBox, withMentions } from "../../../mentions.js";
 
 const SHORT = { internal: "Internal", specified: "Specified", all: "All with access" };
 
@@ -37,7 +38,7 @@ function Author({ author }) {
 /** An event's text, its "situation #95" a link: a fault that came back after its situation
  * resolved is a new situation on the Broker, and the case's history names it (ADR #474). */
 function Body({ post: p }) {
-  if (p.kind !== "event") return p.body;
+  if (p.kind !== "event") return withMentions(p.body);
   const out = [];
   let at = 0;
   for (const m of p.body.matchAll(/situation #(\d+)/g)) {
@@ -45,6 +46,14 @@ function Body({ post: p }) {
     at = m.index + m[0].length;
   }
   return out.length ? [...out, p.body.slice(at)] : p.body;
+}
+
+/** What the server did with a post's mentions, in a sentence each (ADR #518). */
+function mentionNotes(m) {
+  if (!m) return [];
+  return [m.woken.length ? `Woke ${m.woken.length === 1 ? "the agent" : `${m.woken.length} agents`} you mentioned.` : null,
+    m.notified.length ? `Notified ${m.notified.length === 1 ? "the person" : `${m.notified.length} people`} you mentioned.` : null,
+    ...m.not_woken.map((n) => `${n.why}, so it was not woken.`)];
 }
 
 export class CaseFeed extends Component {
@@ -87,8 +96,9 @@ export class CaseFeed extends Component {
         body: st.body, visibility: st.visibility,
         readers: st.visibility === "specified" ? st.readers : [],
       });
-      this.setState({ busy: false, body: "", readers: [], note: sent.requeued
-        ? "Posted — the case is back in the NOC queue for someone to read it." : null });
+      this.setState({ busy: false, body: "", readers: [], note: [sent.requeued
+        ? "Posted — the case is back in the NOC queue for someone to read it." : null,
+      ...mentionNotes(sent.mentioned)].filter(Boolean).join(" ") || null });
       this.read();
       if (sent.requeued) this.props.onRequeued();
     } catch (error) {
@@ -138,8 +148,9 @@ export class CaseFeed extends Component {
     }
     return html`<form class="feed-compose" onSubmit=${(e) => this.submit(e)}>
       <label for=${`${id}-body`} class="visually-hidden">Post</label>
-      <textarea id=${`${id}-body`} rows="3" maxlength="8000" placeholder="Share an update…"
-        value=${st.body} onInput=${(e) => this.setState({ body: e.currentTarget.value })}></textarea>
+      <${MentionBox} id=${`${id}-body`} sid=${this.props.id} value=${st.body}
+        placeholder="Share an update… type @ to mention an agent or a person"
+        onInput=${(body) => this.setState({ body })} />
       <div class="feed-compose-row">
         <div class="feed-vis" role="radiogroup" aria-label="Who can read it">
           ${feed.can_post.map((v) => html`<label key=${v} class=${cx("feed-vis-opt", st.visibility === v && "on")}>

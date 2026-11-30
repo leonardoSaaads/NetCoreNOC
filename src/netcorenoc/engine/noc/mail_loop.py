@@ -235,19 +235,21 @@ async def _receive(store: Store, oid: int, raw: bytes, now: float) -> str:
         return await kept("unmatched", None, "names no open case of this customer")
     if not any(int(o["id"]) == oid for o in await store.noc_case_organizations(sid)):
         return await kept("unmatched", None, "names a case of another customer")
-    author = {"ref": f"email:{reply.sender}", "name": reply.sender, "kind": "customer"}
+    party = await store.noc_contact_party(oid, reply.sender)  # ADR #521: Zayo, not "the customer"
+    named = f"{party[0]} <{reply.sender}>" if party and party[1] != "customer" else reply.sender
+    author = {"ref": f"email:{reply.sender}", "name": named, "kind": "customer"}
     post = await store.noc_post(
         sid,
         {**author, "role": None},
         visibility="all",
         kind="email",
-        body=custmail.post_body(reply),
+        body=custmail.post_body(reply, custmail.sender_label(party)),
         now=now,
     )
     await kept("posted", sid, post=post)
     if case["status"] in cases.PENDING:
         await case_ops.requeue(store, sid, "customer_email", now, rebalance=True)
-    elif case["status"] == "working" and case.get("agent_id") is not None:
+    elif case["status"] in ("working", "validate") and case.get("agent_id") is not None:
         agent = await store.noc_agent(int(case["agent_id"]))
         if agent is not None and agent["status"] in WORKING and agent["adapter"] != "external":
             await store.noc_wake(int(agent["id"]), "assignment", sid, "system", now)

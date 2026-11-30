@@ -28,29 +28,34 @@ _SETTING_COLUMNS = (
 class AutonomyMixin(StoreBase):
     # -- settings --------------------------------------------------------------------------
 
-    async def autonomy_setting(self) -> dict[str, Any] | None:
-        cur = await self.conn.execute("SELECT * FROM autonomy_setting ORDER BY id DESC LIMIT 1")
+    async def autonomy_setting(self, broker_id: int = 1) -> dict[str, Any] | None:
+        """A broker's autonomy (ADR #514): its newest setting row."""
+        cur = await self.conn.execute(
+            "SELECT * FROM autonomy_setting WHERE broker_id = ? ORDER BY id DESC LIMIT 1",
+            (broker_id,),
+        )
         row = await cur.fetchone()
         return dict(row) if row else None
 
-    async def autonomy_history(self, limit: int = 20) -> list[dict[str, Any]]:
+    async def autonomy_history(self, limit: int = 20, broker_id: int = 1) -> list[dict[str, Any]]:
         cur = await self.conn.execute(
-            "SELECT * FROM autonomy_setting ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT * FROM autonomy_setting WHERE broker_id = ? ORDER BY id DESC LIMIT ?",
+            (broker_id, limit),
         )
         return [dict(r) for r in await cur.fetchall()]
 
     async def set_autonomy(
-        self, values: dict[str, Any], set_by: str, ts: float, reason: str
+        self, values: dict[str, Any], set_by: str, ts: float, reason: str, broker_id: int = 1
     ) -> int:
         cols = [c for c in _SETTING_COLUMNS if c in values]
-        marks = ", ".join("?" * (len(cols) + 3))
+        marks = ", ".join("?" * (len(cols) + 4))
         # Quoted, because `window` is a reserved word in PostgreSQL.
         names = ", ".join(f'"{c}"' for c in cols)
         cur = await self.conn.execute(
             # nosec B608 - column names come from the fixed tuple above; every value is bound.
-            f"INSERT INTO autonomy_setting ({names}, set_by, set_at, reason) "  # nosec B608
+            f"INSERT INTO autonomy_setting ({names}, set_by, set_at, reason, broker_id) "  # nosec B608
             f"VALUES ({marks}) RETURNING id",
-            (*[values[c] for c in cols], set_by, ts, reason),
+            (*[values[c] for c in cols], set_by, ts, reason, broker_id),
         )
         row = await cur.fetchone()
         assert row is not None
@@ -87,9 +92,17 @@ class AutonomyMixin(StoreBase):
         return int(row[0])
 
     async def autonomy_decisions(
-        self, *, limit: int = 50, situation_id: int | None = None, pending: bool = False
+        self,
+        *,
+        limit: int = 50,
+        situation_id: int | None = None,
+        pending: bool = False,
+        broker_id: int | None = None,
     ) -> list[dict[str, Any]]:
         where, args = [], []
+        if broker_id is not None:  # ADR #514: one broker's acts
+            where.append("situation_id IN (SELECT id FROM situation WHERE broker_id = ?)")
+            args.append(broker_id)
         if situation_id is not None:
             where.append("situation_id = ?")
             args.append(situation_id)
@@ -115,12 +128,18 @@ class AutonomyMixin(StoreBase):
             (verdict, at, by, why, decision_id),
         )
 
-    async def recent_verdicts(self, window: int) -> list[str]:
-        """The last ``window`` judged decisions' verdicts, newest first."""
+    async def recent_verdicts(self, window: int, broker_id: int | None = None) -> list[str]:
+        """The last ``window`` judged decisions' verdicts, newest first — one broker's (ADR #514)
+        when ``broker_id`` is given."""
+        mine = (
+            ""
+            if broker_id is None
+            else ("AND situation_id IN (SELECT id FROM situation WHERE broker_id = ?) ")
+        )
         cur = await self.conn.execute(
-            "SELECT verdict FROM autonomy_decision WHERE verdict IS NOT NULL "
-            "ORDER BY verdict_at DESC, id DESC LIMIT ?",
-            (window,),
+            "SELECT verdict FROM autonomy_decision WHERE verdict IS NOT NULL "  # nosec B608
+            f"{mine}ORDER BY verdict_at DESC, id DESC LIMIT ?",
+            (window,) if broker_id is None else (broker_id, window),
         )
         return [str(r[0]) for r in await cur.fetchall()]
 
@@ -138,14 +157,17 @@ class AutonomyMixin(StoreBase):
         )
         return [dict(r) for r in await cur.fetchall()]
 
-    async def autonomy_candidates(self, settled_before: float, limit: int) -> list[dict[str, Any]]:
-        """Live situations formed at least a settling period ago, newest activity first."""
+    async def autonomy_candidates(
+        self, settled_before: float, limit: int, broker_id: int = 1
+    ) -> list[dict[str, Any]]:
+        """A broker's live situations formed at least a settling period ago, newest activity
+        first (ADR #514)."""
         cur = await self.conn.execute(
             # nosec B608 - `LIVE` is the store's one module literal; every value is bound.
             "SELECT id, status, created_at, updated_at, decider, operator_name, model_name, "
             f"severity, severity_by FROM situation WHERE {LIVE} AND created_at <= ? "  # nosec B608
-            "ORDER BY updated_at DESC, id DESC LIMIT ?",
-            (settled_before, limit),
+            "AND broker_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+            (settled_before, broker_id, limit),
         )
         return [dict(r) for r in await cur.fetchall()]
 

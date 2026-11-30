@@ -47,6 +47,48 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — the proxy as its own package; brokers removed after a step-up (#511, #512)
+
+- **The proxy** lives in `src/netcorenoc/proxy/` and installs alone: the appliance serves
+  `netcorenoc-proxy.pyz` (one file, Python 3.10+, nothing else), its Linux installer (a hardened
+  systemd service), its Windows installer (a scheduled task) and a Dockerfile at `/proxy/`, with
+  `SHA256SUMS`. It logs to a rotated file; `netcorenoc-proxy test` checks DNS, firewall, TLS, the
+  token, the listener and the buffer and says what to do; `status` shows its counters. The broker's
+  page shows its last contact, host, version, the traps waiting on its disk, drops and the last test.
+- **Removing a broker, and a proxy's new token**, ask first, then for the password and the
+  authenticator code. A removed broker is kept as removed (its name and port are free); removing
+  one no longer fails with "internal error". Migration **0051**.
+
+### Added — mentions in a case's feed; agents that advise; runs resumed after a busy provider (#518-#520)
+
+- Type **`@`** in a case's feed to mention an agent or a person. A mentioned agent is woken about
+  the case; a mentioned person finds it under the bell until they read it. Viewers mention the
+  NOC's agents only.
+- An agent may be hired to **advise only** — a supervisor that reads its reports' cases and answers
+  on their feed, and never takes, updates, resolves or emails a case, leases a credential or runs a
+  command. An escalation climbs past it and asks it to advise.
+- An agent's provider that is **rate-limited** (a free tier's requests per minute) is waited out —
+  the wait it asks for, up to a minute and a half — and a run it still cut short is **resumed** on
+  the same case after the pause (at most three times an hour); a quota spent for the day is said
+  at once. Customer instructions are shown as the Markdown they are written in. The proxy's
+  `test` tells a closed port (wrong port, appliance down) from a firewall that drops the traffic.
+- The **customer update** email goes to the customer's people, never to the carrier the last
+  message went to; a carrier's or vendor's email is named as theirs on the feed (#521).
+- A case whose alarms cleared while an agent held it **wakes the agent** to confirm on the
+  devices; a mention about one case is no longer lost in a run about another (#521).
+
+### Changed — agents by customer; autonomy by broker; the people list, Quarantine, System, a credential (#513-#517)
+
+- **AI agents** are hired for every customer or only some: they are routed only those customers'
+  cases and reach nothing of another's. A customer's contacts, documents and circuits are each
+  closed to agents until a person releases them (**AI on/off** on each item). The hire form has
+  the agent's summary beside it.
+- **Autonomy** is each broker's own: Brokers → a broker → Learning → Autonomy.
+- **People & access** lists people as a table with aligned columns.
+- **Quarantine** groups refused traps by source and reason, with what to do about each.
+- **Settings → System** is four sections: General, Data retention, Guarantees, Restart.
+- **Cases** show their customer; a **credential** opens as a record page.
+
 ### Added — the Default customer; brokers and NOC customers given separately; a super admin (#507, #508)
 
 - **The Default customer.** The default organization is a NOC customer named *Default* (renamed in

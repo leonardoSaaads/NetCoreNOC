@@ -30,7 +30,12 @@ _CASE = (
     "s.status AS situation_status, s.severity, "
     "s.resolution AS situation_resolution, "
     "COALESCE(s.operator_name, s.model_name, s.derived_name) AS situation_name, "
-    "(SELECT COUNT(*) FROM situation_alarm sa WHERE sa.situation_id = c.situation_id) AS members"
+    "(SELECT COUNT(*) FROM situation_alarm sa WHERE sa.situation_id = c.situation_id) AS members, "
+    # ADR #517: whose case it is — the customer its broker belongs to, and the broker.
+    "s.broker_id, (SELECT b.name FROM broker b WHERE b.id = s.broker_id) AS broker_name, "
+    "(SELECT b.organization_id FROM broker b WHERE b.id = s.broker_id) AS customer_id, "
+    "(SELECT o.name FROM broker b JOIN organization o ON o.id = b.organization_id "
+    "WHERE b.id = s.broker_id) AS customer_name"
 )
 _CYCLE = (
     "id, situation_id, reason, priority, entered_at, taken_at, taken_by, documented_at, "

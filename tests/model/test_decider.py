@@ -169,11 +169,15 @@ async def test_the_kill_switch_is_an_editor_gesture_and_enabling_is_admin(
     on = {"grouping": True, "naming": True, "reason": "trying it on the lab"}
     assert (await editor.post("/api/autonomy", json=on)).status_code == 403
     assert (await admin.post("/api/autonomy", json=on)).status_code == 200
-    status = (await editor.get("/api/autonomy")).json()
+    status = (await editor.get("/api/autonomy?broker_id=1")).json()
     assert status["active"] and status["grades"] == ["grouping", "naming"]
-    assert (await editor.post("/api/autonomy/stop")).status_code == 200
+    # ADR #514: the top bar's view — acting in any broker, and which.
+    overall = (await editor.get("/api/autonomy")).json()
+    assert overall["active"] and [b["id"] for b in overall["brokers"] if b["active"]] == [1]
+    assert (await editor.post("/api/autonomy/stop")).json()["stopped"] == [1]
     again = await editor.post("/api/autonomy/stop")
-    assert again.json() == {"id": None, "active": False}, "a second press writes nothing"
-    status = (await editor.get("/api/autonomy")).json()
+    assert again.json() == {"stopped": [], "active": False}, "a second press writes nothing"
+    status = (await editor.get("/api/autonomy?broker_id=1")).json()
     assert not status["active"] and not status["suspended"], "stopped by a person, not suspended"
     assert status["history"][0]["reason"] == "stopped from the console"
+    assert (await editor.get("/api/autonomy?broker_id=999")).status_code == 404

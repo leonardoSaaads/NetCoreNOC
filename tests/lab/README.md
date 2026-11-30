@@ -140,3 +140,28 @@ is a line of `state/truth.jsonl`, to compare with what the appliance shows.
 
 Store each element's SSH password and SNMP community (`nocLab`) in *NOC → Secrets* with agent use
 on. `test_noc_estate.py` drives a cut and its repair through the appliance's own executor.
+
+
+## CaboHOC: a carrier's fibre, a customer who pushes, a proxy in front (ADRs #518-#521)
+
+The round that ran a whole incident with real AI agents. `cabohoc.py` is three Nokia 1830 PSS
+nodes of a US Midwest 100G ring — Chicago `cbh-chi-ols01` (127.0.70.1), Indianapolis
+`cbh-ind-ols01` (127.0.70.2), Columbus `cbh-cmh-ols01` (127.0.70.3) — on three spans of leased
+Zayo fibre, each a CaboHOC circuit (`CBH-100G-CHI-IND-0101`, `-IND-CMH-0102`, `-CMH-CHI-0103`).
+Each answers read-only SSH as `noc-view` (`show alarms`, `show interface 1/2/L1`, `show log`…) and
+sends linkDown/linkUp traps — to the NetCoreNOC proxy, since the nodes sit in a network the
+appliance cannot reach. `labmail.py` is the customer's mailbox: SMTP (2525, TLS 2465) keeps what
+the NOC sends, IMAP (1143, TLS 1993) serves the replies; give the appliance its CA
+(`state/labmail/tls/ca.pem`) in `SSL_CERT_FILE`. Whoever plays the carrier answers with `reply`.
+
+    CBH_LAB_PASSWORD='…' python tests/lab/cabohoc.py serve
+    CBH_MAIL_PASSWORD='…' python tests/lab/labmail.py serve
+    python tests/lab/cabohoc.py cut A-B --target 127.0.0.1:11162     # the proxy's listener
+    python tests/lab/labmail.py list --to repairs@zayo.example
+    python tests/lab/labmail.py reply 2 --sender 'Zayo Repair Desk <repairs@zayo.example>' \
+        --body-file zayo.txt
+    python tests/lab/cabohoc.py repair A-B --target 127.0.0.1:11162
+    python tests/lab/cabohoc.py maintenance A-C --minutes 10 --target 127.0.0.1:11162
+
+State is in `state/` (git-ignored). The round's findings, and what was changed for them, are
+ADRs #518 to #521.

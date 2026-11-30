@@ -8,24 +8,20 @@ Route modules never import one another (`routes/__init__.py`), so what `routes/s
   one by role — the admin role is never narrowed (#443), so holding `secrets.grants` says so.
 * **Leads** (ADR #470). The NOC's measures and its playbooks are read by an admin, an editor an
   admin named a lead, or an agent (a token holding the agent grant) — not by every editor.
-* **Step-up.** `crosscutting/stepup.py` decides whether the person just proved who they are; this
-  writes the refusal to the audit log **before** refusing — a failed confirmation is an attempt on a
-  credential, and the log must have it even though the request fails.
+* **Step-up** lives in `stepup_gate.py` since a broker's removal and its proxy token asked for it
+  too (ADR #511).
 * **What a credential looks like from outside**: its metadata and its status light, never its seal.
 """
 
 from __future__ import annotations
 
-import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, Request
 
-from netcorenoc.api.models_noc import StepUpIn
-from netcorenoc.api.perimeter import _client_ip
-from netcorenoc.crosscutting import auth, stepup
+from netcorenoc.crosscutting import auth
 from netcorenoc.engine.noc import health, lease
 from netcorenoc.engine.noc.kinds import ACCESS_LEVELS, KINDS
 
@@ -44,7 +40,6 @@ NOT_LEAD = (
     "Only an admin, an editor an admin has named a NOC lead, or an agent may open the NOC's "
     "measures and its playbooks. Ask an admin (NOC → Vault access → Custodians & agents)."
 )
-STEP_UP_REQUIRED = "stepup: confirm your username and password to do this"
 
 
 async def is_custodian(ctx: AppContext, request: Request, principal: auth.Principal) -> bool:
@@ -103,45 +98,6 @@ async def is_lead(ctx: AppContext, request: Request, principal: auth.Principal) 
 async def require_lead(ctx: AppContext, request: Request, principal: auth.Principal) -> None:
     if not await is_lead(ctx, request, principal):
         raise HTTPException(status_code=403, detail=NOT_LEAD)
-
-
-async def confirm(
-    ctx: AppContext,
-    request: Request,
-    principal: auth.Principal,
-    given: StepUpIn | None,
-    *,
-    action: str,
-    object_type: str,
-    object_id: str,
-) -> stepup.StepUpOutcome:
-    """The step-up, or a 403 after its refusal is in the audit log under ``action``."""
-    if given is None:
-        raise HTTPException(status_code=400, detail=STEP_UP_REQUIRED)
-    outcome = await stepup.confirm(
-        ctx.store,
-        ctx.throttle,
-        principal,
-        username=given.username,
-        password=given.password,
-        code=given.otp,
-        source_ip=_client_ip(request),
-        now=time.time(),
-    )
-    if not outcome.ok:
-        async with ctx.write_txn():
-            await ctx.perimeter.audit_row(
-                request,
-                principal,
-                action,
-                "denied",
-                object_type=object_type,
-                object_id=object_id,
-                details=outcome.audit(),
-            )
-            await ctx.store.commit()  # durable although the request is refused
-        raise HTTPException(status_code=403, detail=stepup.refusal(outcome))
-    return outcome
 
 
 @dataclass(frozen=True)

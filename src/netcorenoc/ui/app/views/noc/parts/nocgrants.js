@@ -19,7 +19,7 @@ import { html, Component } from "../../../dom.js";
 import { get, post } from "../../../api.js";
 import { Avatar } from "../../../avatar.js";
 import { Icon } from "../../../icons.js";
-import { StepUp } from "./stepup.js";
+import { StepUp } from "../../../stepup.js";
 import { Toggle } from "./vaultui.js";
 
 const WHAT = {

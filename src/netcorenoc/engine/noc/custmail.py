@@ -137,6 +137,31 @@ def reply_recipients(
     return to, (cc if everyone else [])
 
 
+def update_recipients(
+    to: list[str],
+    cc: list[str],
+    subject: str,
+    settings: Mapping[str, Any] | None,
+    parties: Mapping[str, set[str]],
+    fresh_subject: str,
+) -> tuple[list[str], list[str], str]:
+    """(To, Cc, subject) for the customer update (ADR #521): the recipients the customer set for
+    its updates; else those of the case's last message, without a provider or a vendor in the
+    customer's workbook; else its own people. The lab's agent sent the customer's answer to the
+    carrier, because the last message was the carrier's ticket."""
+    outside = parties.get("provider", set()) | parties.get("vendor", set())
+    if settings and addresses(str(settings.get("recipients") or "")):
+        return (
+            addresses(str(settings["recipients"])),
+            addresses(str(settings.get("cc") or "")),
+            fresh_subject,
+        )
+    kept = [a for a in to if a.lower() not in outside]
+    if kept:
+        return kept, [a for a in cc if a.lower() not in outside], subject
+    return sorted(parties.get("customer", set())), [], fresh_subject
+
+
 def compose(
     sid: int,
     *,
@@ -260,9 +285,21 @@ def match(reply: Reply, sent_case: int | None) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def post_body(reply: Reply) -> str:
-    """What the case's feed shows of a reply."""
-    head = f"Email from the customer ({reply.sender}) — {reply.subject.strip() or '(no subject)'}"
+#: How the feed names who an email came from, by the party kind of its sender's workbook entry.
+_FROM = {"provider": "{party}, the carrier", "vendor": "{party}, the vendor", "other": "{party}"}
+
+
+def sender_label(party: tuple[str, str] | None) -> str:
+    """ "the customer" — or, for an address the workbook gives a carrier or a vendor, that party
+    (ADR #521): the lab's agent read "Email from the customer" over Zayo's repair report."""
+    if party is None or party[1] not in _FROM:
+        return "the customer"
+    return _FROM[party[1]].format(party=party[0])
+
+
+def post_body(reply: Reply, sender: str = "the customer") -> str:
+    """What the case's feed shows of a reply; ``sender`` is `sender_label`'s."""
+    head = f"Email from {sender} ({reply.sender}) — {reply.subject.strip() or '(no subject)'}"
     return f"{head}\n\n{reply.text or '(the message had no readable text)'}"[:7900]
 
 

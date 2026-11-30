@@ -19,7 +19,7 @@ import pytest
 from netcorenoc.api.livestats import live_stats
 from netcorenoc.crosscutting.shaping import UNRESTRICTED
 from netcorenoc.engine.dataset import gestures
-from netcorenoc.engine.operate import autonomy
+from netcorenoc.engine.operate import autonomy, autonomy_view
 from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.store import Store
 
@@ -72,7 +72,7 @@ async def test_off_by_default_and_nothing_happens(store: Store, test_model: obje
     await _one_situation(engine, store)
     await _sweep(engine, store, LATER)
     assert await store.autonomy_decisions() == []
-    status = await autonomy.status(engine)
+    status = await autonomy_view.status(engine)
     assert not status["active"] and not status["suspended"]
 
 
@@ -158,7 +158,7 @@ async def test_autonomy_stops_itself_below_the_floor(store: Store, test_model: o
     await _switch(store)
     await _judged(store, sid, ["disagreed"] * 3 + ["agreed"] * 3)  # 50 % < 80 %, 6 >= 5 judged
     await _sweep(engine, store, LATER)
-    status = await autonomy.status(engine)
+    status = await autonomy_view.status(engine)
     assert not status["active"], "autonomy stayed on below its agreement floor"
     assert status["suspended"] and status["set_by"] == "autonomy"
     assert "0.50" in status["reason"] or "50" in status["reason"], status["reason"]
@@ -179,7 +179,7 @@ async def test_agreement_above_the_floor_keeps_it_on(store: Store, test_model: o
     await _switch(store)
     await _judged(store, sid, ["disagreed"] + ["agreed"] * 5)
     await _sweep(engine, store, LATER)
-    assert (await autonomy.status(engine))["active"]
+    assert (await autonomy_view.status(engine))["active"]
 
 
 async def test_fewer_judged_than_the_minimum_cannot_stop_it(
@@ -190,7 +190,7 @@ async def test_fewer_judged_than_the_minimum_cannot_stop_it(
     await _switch(store)
     await _judged(store, sid, ["disagreed"] * 4)  # 0 % but 4 < 5 judged
     await _sweep(engine, store, LATER)
-    assert (await autonomy.status(engine))["active"]
+    assert (await autonomy_view.status(engine))["active"]
 
 
 async def test_an_operator_rename_is_a_disagreement(store: Store, test_model: object) -> None:

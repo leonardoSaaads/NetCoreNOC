@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request, Response
 
+from netcorenoc.api import advisor_gate
 from netcorenoc.api.governance_cache import GovernancePolicies
 from netcorenoc.api.ratelimit import (
     PREVIEW_RATE_CAPACITY as PREVIEW_RATE_CAPACITY,
@@ -315,6 +316,8 @@ class Perimeter:
                     )
                     await self._store.commit()
             raise HTTPException(status_code=403, detail="insufficient role")
+        if (method, path) in advisor_gate.REFUSED:
+            await advisor_gate.refuse(self._store, principal)  # ADR #519
         request.state.principal = principal
         return principal
 

@@ -23,7 +23,7 @@ import { relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
 import { BrandMark } from "../../../brands.js";
 import { PasswordInput } from "../../../password.js";
-import { StepUp } from "./stepup.js";
+import { StepUp } from "../../../stepup.js";
 import { StatusLight } from "./secretdetail.js";
 import { providerOf } from "./vaultui.js";
 

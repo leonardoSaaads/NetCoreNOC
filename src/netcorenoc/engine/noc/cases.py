@@ -108,7 +108,7 @@ CYCLE_REASONS: dict[str, str] = {
     "escalated": "Escalated past the agents to the NOC team",
     "alarm": "An alarm of its situation raised again or joined while it was pending",
     "access": "The agents were given access to one of its devices",
-    "customer_email": "The customer answered by email",
+    "customer_email": "An email answered it (the customer's, or a carrier's or vendor's)",
 }
 
 #: How a case came to be resolved.

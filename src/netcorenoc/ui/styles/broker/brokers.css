@@ -81,12 +81,44 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-tile:hover { border-color: var(--accent); background: var(--bg-hover); }
 .brk-tile-icon { grid-row: span 2; align-self: center; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-size: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .brk-tile .muted { font-size: var(--fs-xs); }
-.brk-admin h3 { margin-top: 0; }
-.brk-admin-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) 0; border-top: 1px solid var(--line); }
-.brk-admin-row:first-of-type { border-top: 0; }
+/* ADR #511: one row per act — what it does on the left, its button at the row's end; the acts that
+ * cannot be taken back in a red-edged zone at the foot, as large consoles keep them. */
+.brk-admin h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
+.brk-admin-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.brk-admin h3 + .brk-admin-row { border-top: 0; }
+.brk-admin-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 18rem; }
+.brk-admin-text .muted { font-size: var(--fs-sm); }
 .brk-admin-row button { flex: none; min-width: 9rem; }
-.brk-admin-row .muted { font-size: var(--fs-sm); flex: 1 1 16rem; }
+.brk-danger { margin-top: var(--space-3); padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, var(--alarm) 45%, var(--line)); border-radius: var(--radius-2); }
+.brk-danger .brk-admin-row { border-top: 0; }
+.brk-ask { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius-2); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.brk-ask-q { margin: 0 0 var(--space-1); display: flex; align-items: center; gap: var(--space-2); }
+.brk-ask-q svg { color: var(--warn); }
+.brk-ask > .muted { margin: 0 0 var(--space-3); }
+.brk-ask-acts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .brk-learning > .access-tabs { margin-bottom: var(--space-3); }
+/* ADR #512: a proxy broker's health and its installers. */
+.px-panel h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
+.px-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
+.px-fact dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin-bottom: 2px; }
+.px-fact dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.px-fact dd .muted { font-weight: 400; }
+.px-num-warn { color: var(--warn); }
+.px-num-bad { color: var(--alarm); }
+.px-empty, .px-warn { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-2); border: 1px solid var(--line); background: var(--bg-sunken); }
+.px-warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.px-details { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.px-details > summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); }
+.px-install { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.px-install .access-tabs { margin-bottom: 0; }
+.px-cmd-wrap { position: relative; }
+.px-cmd { margin: 0; padding-right: 6.5rem; }
+.px-copy { position: absolute; top: var(--space-2); right: var(--space-2); display: inline-flex; align-items: center; gap: 4px; }
+.px-note, .px-sha { margin: 0; font-size: var(--fs-sm); }
+.px-sha code { overflow-wrap: anywhere; }
+.px-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.px-links a { display: inline-flex; align-items: center; gap: 6px; }
+.px-title { margin: var(--space-3) 0 0; }
 .mw-broker select { min-width: 10rem; }
 /* The sidebar's broker that is switched off reads as off, beside its words. */
 .nav-glyph.is-off { opacity: 0.5; }
@@ -95,6 +127,7 @@ tr.row-muted td { color: var(--fg-muted); }
   .brk-facts dt { padding-top: var(--space-2); }
   .work-heading-aside, .brk-pick { width: 100%; }
   .brk-pick select { flex: 1; max-width: none; }
+  .brk-admin-row { flex-wrap: wrap; }
   .brk-admin-row button { width: 100%; }
 }
 /* A broker's Models and Site training read as Settings' tabs did: the screen's width. */

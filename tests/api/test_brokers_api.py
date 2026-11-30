@@ -26,6 +26,8 @@ import util
 
 BASE = 1_700_000_000.0
 STREAM = "spool-0001"
+#: ADR #511: a broker's removal and its proxy's new token take a step-up.
+STEP = {"stepup": {"username": "adm", "password": authutil.PW, "otp": authutil.OTP}}
 
 
 def _record(i: int, source: str = "10.0.0.1") -> str:
@@ -107,16 +109,26 @@ async def test_a_proxy_token_is_shown_once_and_rotation_stops_the_old_one(store:
         "/api/brokers/ingest", json=body, headers={"Authorization": f"Bearer {token}"}
     )
     assert resp.status_code == 200, resp.text
-    rotated = (await admin.post(f"/api/brokers/{proxy['id']}/token")).json()["token"]
+    url = f"/api/brokers/{proxy['id']}/token"
+    assert (await admin.post(url, json={})).status_code == 422, "a new token takes a step-up"
+    wrong = {"stepup": {**STEP["stepup"], "password": "not-the-password!"}}
+    assert (await admin.post(url, json=wrong)).status_code == 403
+    still = await door.post(
+        "/api/brokers/ingest",
+        json={**body, "first": 3, "last": 3, "records": [_record(3)]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert still.status_code == 200, "a refused step-up leaves the token as it was"
+    rotated = (await admin.post(url, json=STEP)).json()["token"]
     assert rotated != token
     old = await door.post(
         "/api/brokers/ingest",
-        json={**body, "first": 3, "last": 4},
+        json={**body, "first": 4, "last": 5},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert old.status_code == 401, "the old token stops at once"
     port = await _add(admin, name="Porta", udp_port=1190)
-    assert (await admin.post(f"/api/brokers/{port['id']}/token")).status_code == 409
+    assert (await admin.post(f"/api/brokers/{port['id']}/token", json=STEP)).status_code == 409
 
 
 async def test_the_proxys_door_spools_once_and_refuses_what_is_not_a_trap(store: Store) -> None:
@@ -293,9 +305,41 @@ async def test_a_window_for_a_broker_and_the_filtered_list(store: Store) -> None
 async def test_only_an_empty_broker_is_removed_and_an_element_moves(store: Store) -> None:
     _engine, _app, admin, north, south = await _two_networks(store)
     empty = (await _add(admin, name="Spare", udp_port=1199))["id"]
-    assert (await admin.delete(f"/api/brokers/{north}")).status_code == 409
-    assert (await admin.delete("/api/brokers/1")).status_code == 409, "never the Default"
-    assert (await admin.delete(f"/api/brokers/{empty}")).status_code == 200
+    held = await admin.post(f"/api/brokers/{north}/delete", json=STEP)
+    assert held.status_code == 409 and "switch it off" in held.json()["detail"]
+    assert (await admin.get(f"/api/brokers/{north}")).json()["history"]["elements"] > 0
+    assert (await admin.post("/api/brokers/1/delete", json=STEP)).status_code == 409, "Default"
+    # ADR #511: an empty broker still has its lane's settings — a decider mode, a league decision —
+    # which reference it; removing the broker first failed with an internal error.
+    async with store.lock:
+        await store.set_decider_pin(None, "adm", 1.0, "test", broker_id=empty)
+        await store.add_league_decision(
+            at=1.0,
+            champion="x",
+            previous=None,
+            actor="t",
+            reason="t",
+            pinned=False,
+            evidence={},
+            broker_id=empty,
+        )
+        await store.commit()
+    assert (await admin.get(f"/api/brokers/{empty}")).json()["history"] == {
+        "elements": 0,
+        "situations": 0,
+        "windows": 0,
+    }
+    unconfirmed = await admin.post(f"/api/brokers/{empty}/delete", json={})
+    assert unconfirmed.status_code == 422, "removing a broker takes a step-up"
+    wrong = {"stepup": {**STEP["stepup"], "otp": "000000"}}
+    assert (await admin.post(f"/api/brokers/{empty}/delete", json=wrong)).status_code == 403
+    gone = await admin.post(f"/api/brokers/{empty}/delete", json=STEP)
+    assert gone.status_code == 200, gone.text
+    assert (await admin.get(f"/api/brokers/{empty}")).status_code == 404
+    listed = (await admin.get("/api/brokers")).json()["brokers"]
+    assert empty not in [b["id"] for b in listed], "a removed broker is listed nowhere"
+    again = await _add(admin, name="Spare", udp_port=1199)
+    assert again["id"] != empty, "its name and its port are free for a new broker"
     async with store.reading():
         cur = await store.conn.execute(
             "SELECT id FROM ne WHERE broker_id=? ORDER BY id LIMIT 1", (north,)

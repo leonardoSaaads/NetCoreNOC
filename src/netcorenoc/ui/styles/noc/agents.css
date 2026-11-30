@@ -212,7 +212,26 @@ a.btn-link.primary, a.btn-link.primary:hover { background: var(--primary); borde
 .agent-config { display: grid; gap: var(--space-3); }
 .agent-config .panel-block { margin: 0; }
 
-.agent-form { display: grid; gap: var(--space-3); max-width: 64rem; }
+/* ADR #515: the form and its summary side by side — the summary keeps the right of a wide screen,
+ * sticky while the form scrolls; on a narrow one it follows the form. */
+.agent-hire { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--space-4); align-items: start; }
+.agent-form { display: grid; gap: var(--space-3); min-width: 0; }
+.agent-summary { position: sticky; top: var(--space-4); display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
+.as-head { display: flex; align-items: center; gap: var(--space-3); }
+.as-head > div { display: grid; min-width: 0; }
+.as-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-facts { display: grid; gap: var(--space-2); margin: 0; }
+.as-row dt { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
+.as-row dt .icon-svg { width: 12px; height: 12px; }
+.as-row dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.ac-pick { display: grid; gap: var(--space-2); }
+.ac-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-1) var(--space-3); }
+.ac-list .check-row { display: flex; align-items: center; gap: var(--space-2); }
+.ac-pick .hint { display: flex; gap: 6px; align-items: flex-start; }
+@media (max-width: 1100px) {
+  .agent-hire { grid-template-columns: minmax(0, 1fr); }
+  .agent-summary { position: static; order: -1; }
+}
 .agent-form-head { display: flex; align-items: center; gap: var(--space-3); }
 .agent-form-head h2, .agent-form-head p { margin: 0; }
 .form-section {

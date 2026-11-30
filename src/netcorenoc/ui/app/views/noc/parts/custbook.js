@@ -4,7 +4,9 @@
  * who is called first — kept by people (`edit_instructions`); an agent reads them before it acts
  * and never rewrites them. **The memory** is what the NOC learned working that network, kept by
  * agents as they work: one dated line at a time, or condensed whole when it grows (`edit_memory`).
- * Both are shown as written — plain text, never markup — with who changed them last and when.
+ * The instructions are drawn as the Markdown they are written in — headings, lists, bold, code —
+ * through `markdown.js`, which builds every element itself and passes no HTML through; the memory
+ * is shown as written. Each says who changed it last and when.
  */
 
 import { html, Component } from "../../../dom.js";
@@ -12,6 +14,7 @@ import { post } from "../../../api.js";
 import { can } from "../../../session.js";
 import { relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
+import { Markdown } from "../../../markdown.js";
 
 function Meta({ who, at, none }) {
   if (!at) return html`<p class="book-meta muted">${none}</p>`;
@@ -57,7 +60,7 @@ export class BookText extends Component {
           <button type="button" onClick=${() => this.setState({ editing: null, error: null })}>Cancel</button>
         </div>
       </div>` : c.instructions
-        ? html`<div class="book-text">${c.instructions}</div>`
+        ? html`<${Markdown} text=${c.instructions} className="book-text book-md" />`
         : html`<p class="book-empty">No instructions yet.${this.may("edit_instructions") ? " Write how the customer wants to be served." : ""}</p>`}
       <${Meta} who=${c.updated_by} at=${c.instructions ? c.updated_at : null} none="Never written." />
     </section>`;

@@ -165,7 +165,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if body.doc is not None:
                 doc = richtext.validate(body.doc)
             else:
-                doc = richtext.validate(richtext.from_text(body.text or ""))
+                said = body.text or ""
+                if principal.is_token:  # an agent's model may escape its breaks twice (#521)
+                    said = feed.unescape(said)
+                doc = richtext.validate(richtext.from_text(said))
         except richtext.RichTextError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         subject = body.subject.strip()
@@ -237,6 +240,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if latest is not None and (answered is not None or update):
             to, cc = custmail.reply_recipients(latest, sender, everyone=all_ or update)
             subject = custmail.reply_subject(sid, str(latest["subject"]))
+        if update:  # ADR #521: the customer's people — never the carrier the last message went to
+            async with store.reading():
+                cfg = await store.noc_customer_mail(organization_id)
+                parties = await store.noc_customer_parties(organization_id)
+            to, cc, subject = custmail.update_recipients(
+                to, cc, subject, cfg, parties, custmail.tagged(sid, str(case.get("title") or ""))
+            )
         if update:
             text = feed.customer_update(case) if case.get("next_update_at") else ""
             doc = richtext.from_text(text or str(case.get("title") or ""))

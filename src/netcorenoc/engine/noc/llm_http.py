@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import urllib.error
 import urllib.request
 from typing import Any
@@ -52,7 +53,17 @@ ANTHROPIC_VERSION = "2023-06-01"
 TRANSIENT = frozenset({429, 500, 502, 503, 504})
 #: The pauses before each retry, in seconds; a `Retry-After` the provider sends wins, up to the cap.
 RETRY_DELAYS_S = (2.0, 6.0, 15.0)
-RETRY_AFTER_CAP_S = 30.0
+#: ADR #520: a rate limit is waited out longer than a busy server — the free tiers count requests
+#: per minute, so the pauses reach past one. The lab's Gemini refused the sixteenth call of a run
+#: with "Please retry in 36s" while the pauses above gave up after 23.
+RATE_DELAYS_S = (15.0, 30.0, 60.0)
+RETRY_AFTER_CAP_S = 90.0
+#: Where a provider says how long to wait in its body: Google's `RetryInfo.retryDelay` ("36s"),
+#: or its message ("Please retry in 36.4s").
+_WAIT_IN_BODY = (
+    re.compile(r'"retryDelay"\s*:\s*"([0-9]+(?:\.[0-9]+)?)s"'),
+    re.compile(r"retry in ([0-9]+(?:\.[0-9]+)?)\s*s", re.IGNORECASE),
+)
 
 
 class ProviderCallError(RuntimeError):
@@ -60,11 +71,29 @@ class ProviderCallError(RuntimeError):
     HTTP status when there was one, and `retry_after` the provider's own `Retry-After`."""
 
     def __init__(
-        self, message: str, *, status: int | None = None, retry_after: float | None = None
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        retry_after: float | None = None,
+        exhausted: bool = False,
     ):
         super().__init__(message)
         self.status = status
         self.retry_after = retry_after
+        #: ADR #520: a quota spent for the day — no pause this side of tomorrow brings it back.
+        self.exhausted = exhausted
+
+
+def provider_wait(raw: bytes) -> tuple[float | None, bool]:
+    """From a refusal's body: the pause the provider asks for, and whether a daily quota is spent
+    (Google names the quota it counted: ``...PerDay...``)."""
+    text = raw.decode("utf-8", "replace")
+    for pattern in _WAIT_IN_BODY:
+        found = pattern.search(text)
+        if found:
+            return float(found.group(1)), "PerDay" in text
+    return None, "PerDay" in text
 
 
 def _retry_after(value: str | None) -> float | None:
@@ -121,10 +150,14 @@ def _call(url: str, headers: dict[str, str], payload: Any, timeout: float) -> di
         with _OPENER.open(request, timeout=timeout) as answer:  # nosec B310
             raw = answer.read(MAX_BODY + 1)
     except urllib.error.HTTPError as exc:
+        raw = exc.read(64 * 1024)
+        said, daily = provider_wait(raw)
+        header = _retry_after(exc.headers.get("Retry-After") if exc.headers else None)
         raise ProviderCallError(
-            f"HTTP {exc.code}: {_message(exc.read(64 * 1024))}",
+            f"HTTP {exc.code}: {_message(raw)}" + (" (its daily quota is spent)" if daily else ""),
             status=exc.code,
-            retry_after=_retry_after(exc.headers.get("Retry-After") if exc.headers else None),
+            retry_after=header if header is not None else said,
+            exhausted=daily,
         ) from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
@@ -216,16 +249,20 @@ async def chat(
 
 async def _patiently(call: Any, *args: Any) -> dict[str, Any]:
     """`call` in a worker thread, tried again after a pause while the provider says it is busy
-    (`TRANSIENT`); any other refusal, and the last busy one, is raised as it came."""
-    for pause in (*RETRY_DELAYS_S, None):
+    (`TRANSIENT`) — a rate limit longer than a busy server (ADR #520); any other refusal, a quota
+    spent for the day, and the last busy one, are raised as they came."""
+    attempt = 0
+    while True:
         try:
             return await asyncio.to_thread(call, *args)
         except ProviderCallError as exc:
-            if pause is None or exc.status not in TRANSIENT:
+            delays = RATE_DELAYS_S if exc.status == 429 else RETRY_DELAYS_S
+            if exc.status not in TRANSIENT or exc.exhausted or attempt >= len(delays):
                 raise
+            pause = delays[attempt]
+            attempt += 1
             wait = min(exc.retry_after, RETRY_AFTER_CAP_S) if exc.retry_after is not None else pause
             await _sleep(wait)
-    raise AssertionError("unreachable")  # pragma: no cover - the loop returns or raises
 
 
 #: The pause, by name, so a test can take the waiting out of a retry.

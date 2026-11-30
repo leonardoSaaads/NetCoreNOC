@@ -146,6 +146,7 @@ export class AgentDetail extends Component {
           ${a.title ? html`<span>${a.title}</span>` : null}
           <${Tier} tier=${a.tier} />
           ${a.entry ? html`<span class="entry-chip">Entry</span>` : null}
+          ${a.advises ? html`<span class="entry-chip" title="Reads its reports' cases and answers on their feed; never takes or works one">Advises</span>` : null}
           <${AgentState} status=${a.status} label=${a.status_label} />
         </p>
         <p class="muted agent-head-line">

@@ -183,6 +183,13 @@ def case_view(
             reader,
             case.get("owner_avatar"),
         ),
+        # ADR #517: whose case it is, on every row — the customer its broker belongs to.
+        "customer": None
+        if case.get("customer_id") is None
+        else {"id": case["customer_id"], "name": case.get("customer_name")},
+        "broker": None
+        if case.get("broker_id") is None
+        else {"id": case["broker_id"], "name": case.get("broker_name")},
         "opened_at": case["opened_at"],
         "status_at": case["status_at"],
         "age_s": round(now - float(case["opened_at"]), 1),
@@ -247,11 +254,16 @@ def case_view(
     return out
 
 
-def post_view(post: Mapping[str, Any], reader: feed.Reader) -> dict[str, Any]:
+def post_view(
+    post: Mapping[str, Any], reader: feed.Reader, names: Mapping[str, str] | None = None
+) -> dict[str, Any]:
+    """One post as ``reader`` reads it; a person's author by the name they go by (``names``: their
+    display name by ref) rather than the username they signed in with."""
     text = _text(reader)
+    ref = str(post["author_ref"])
     author = _who(
-        str(post["author_ref"]),
-        str(post["author_name"]),
+        ref,
+        (names or {}).get(ref) or str(post["author_name"]),
         str(post["author_kind"]),
         post["author_role"],
         reader,

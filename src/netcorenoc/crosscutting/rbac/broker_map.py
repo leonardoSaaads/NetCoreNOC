@@ -23,7 +23,7 @@ BROKER_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/brokers"): "brokers.write",
     ("POST", "/api/brokers/{broker_id}"): "brokers.write",
     ("POST", "/api/brokers/{broker_id}/token"): "brokers.write",
-    ("DELETE", "/api/brokers/{broker_id}"): "brokers.write",
+    ("POST", "/api/brokers/{broker_id}/delete"): "brokers.write",
     ("POST", "/api/elements/{ne_id}/broker"): "brokers.write",
 }
 
@@ -36,7 +36,7 @@ BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_o
     ("POST", "/api/brokers"): "admin_only",
     ("POST", "/api/brokers/{broker_id}"): "admin_only",
     ("POST", "/api/brokers/{broker_id}/token"): "admin_only",
-    ("DELETE", "/api/brokers/{broker_id}"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/delete"): "admin_only",
     ("POST", "/api/elements/{ne_id}/broker"): "admin_only",
 }
 

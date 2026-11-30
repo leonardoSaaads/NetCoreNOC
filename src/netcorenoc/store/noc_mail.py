@@ -120,6 +120,30 @@ class NocMailMixin(StoreBase):
         out.discard("")
         return out
 
+    async def noc_contact_party(self, organization_id: int, address: str) -> tuple[str, str] | None:
+        """(party, party kind) of the workbook entry an address belongs to — "Zayo", "provider" —
+        or None when no entry has it (ADR #521)."""
+        cur = await self.conn.execute(
+            "SELECT party, party_kind FROM noc_contact WHERE organization_id = ? "
+            "AND lower(email) = lower(?) ORDER BY escalation_level, id LIMIT 1",
+            (organization_id, address),
+        )
+        row = await cur.fetchone()
+        return None if row is None else (str(row["party"]), str(row["party_kind"]))
+
+    async def noc_customer_parties(self, organization_id: int) -> dict[str, set[str]]:
+        """The customer's workbook addresses (lower-cased) by party kind — ``customer`` (its own
+        people, level 1 first), ``provider``, ``vendor``, ``other`` (ADR #521)."""
+        cur = await self.conn.execute(
+            "SELECT party_kind, lower(email) AS email FROM noc_contact WHERE organization_id = ? "
+            "AND email <> '' ORDER BY escalation_level, id",
+            (organization_id,),
+        )
+        out: dict[str, set[str]] = {}
+        for row in await cur.fetchall():
+            out.setdefault(str(row["party_kind"]), set()).add(str(row["email"]))
+        return out
+
     # -- the messages --------------------------------------------------------------------------
 
     async def noc_mail_record(

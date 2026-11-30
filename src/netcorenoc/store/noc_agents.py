@@ -8,6 +8,7 @@ The sealed columns (`token_sealed`, `webhook_key_sealed`) are read by one method
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -19,7 +20,7 @@ _AGENT = (
     "a.adapter, a.adapter_config, a.token_id, a.entry, a.wake_on_assignment, a.heartbeat_s, "
     "a.escalate_after_s, a.run_timeout_s, a.budget_month_cents, a.spent_cents, a.spend_month, "
     "a.status, a.pause_reason, a.paused_at, a.error_reason, a.last_run_at, a.version, "
-    "a.created_at, a.created_by, a.updated_at, a.updated_by, "
+    "a.created_at, a.created_by, a.updated_at, a.updated_by, a.customers, a.advises, "
     "(a.token_sealed IS NOT NULL) AS acts_in_process, "
     "(SELECT COUNT(*) FROM noc_case c WHERE c.agent_id = a.id "
     "AND c.status NOT IN ('resolved', 'closed')) AS open_cases"
@@ -42,6 +43,7 @@ EDITABLE = (
     "adapter",
     "adapter_config",
     "entry",
+    "advises",
     "wake_on_assignment",
     "heartbeat_s",
     "escalate_after_s",
@@ -98,6 +100,12 @@ class NocAgentMixin(StoreBase):
         row = await cur.fetchone()
         assert row is not None
         return int(row[0])
+
+    async def noc_set_agent_customers(self, agent_id: int, customers: list[int] | None) -> None:
+        """ADR #515: the customers an agent serves; None for every one."""
+        await self.conn.execute(
+            "UPDATE noc_agent SET customers = ? WHERE id = ?", (customers, agent_id)
+        )
 
     async def noc_update_agent(
         self, agent_id: int, fields: Mapping[str, Any], version: int, now: float, actor: str
@@ -166,12 +174,16 @@ class NocAgentMixin(StoreBase):
     async def noc_wake(
         self, agent_id: int, trigger: str, situation_id: int | None, by: str, now: float
     ) -> int:
-        """Queue a run — or merge into the one already queued for the agent (Paperclip coalesces
-        wake-ups): one queued run per agent, which keeps the first case named."""
+        """Queue a run — or merge into the one already queued for the agent about the same case,
+        or about none (Paperclip coalesces wake-ups). A wake-up about another case is a run of
+        its own: merged, the lab's customer's mention on case 1 was lost in a run about case 2
+        (ADR #521). The agent still runs one at a time."""
         cur = await self.conn.execute(
             "UPDATE noc_agent_run SET situation_id = COALESCE(situation_id, ?) "
-            "WHERE agent_id = ? AND status = 'queued' RETURNING id",
-            (situation_id, agent_id),
+            "WHERE id = (SELECT id FROM noc_agent_run WHERE agent_id = ? AND status = 'queued' "
+            "AND (situation_id IS NULL OR ?::bigint IS NULL OR situation_id = ?) "
+            "ORDER BY id LIMIT 1) RETURNING id",
+            (situation_id, agent_id, situation_id, situation_id),
         )
         row = await cur.fetchone()
         if row is not None:
@@ -202,16 +214,45 @@ class NocAgentMixin(StoreBase):
         )
         return int(row[0])
 
-    async def noc_agent_runs_ready(self, limit: int = 20) -> list[dict[str, Any]]:
-        """Queued runs whose agent may start one now: not paused, terminated or already running."""
+    async def noc_agent_runs_ready(
+        self, limit: int = 20, now: float | None = None
+    ) -> list[dict[str, Any]]:
+        """Queued runs whose agent may start one now: not paused, terminated or already running —
+        and, for a resumed one (ADR #520), past the pause its provider asked for."""
         cur = await self.conn.execute(
             f"SELECT {_RUN} FROM noc_agent_run r JOIN noc_agent a ON a.id = r.agent_id "  # nosec B608
             "WHERE r.status = 'queued' AND a.status IN ('idle', 'error') "
+            "AND (r.not_before IS NULL OR r.not_before <= to_timestamp(?)) "
             "AND NOT EXISTS (SELECT 1 FROM noc_agent_run x WHERE x.agent_id = r.agent_id "
             "AND x.status = 'running') ORDER BY r.id LIMIT ?",
-            (limit,),
+            (time.time() if now is None else now, limit),
         )
         return [dict(r) for r in await cur.fetchall()]
+
+    async def noc_agent_resume(
+        self, agent_id: int, situation_id: int, not_before: float, now: float
+    ) -> int | None:
+        """ADR #520: the agent's run on the case again, not before ``not_before`` — unless a run of
+        it about that case (or about none) is already queued, which will look at it anyway."""
+        cur = await self.conn.execute(
+            "INSERT INTO noc_agent_run (agent_id, trigger, situation_id, status, queued_at, "
+            "requested_by, not_before) SELECT ?, 'resume', ?, 'queued', ?, 'system', "
+            "to_timestamp(?) WHERE NOT EXISTS (SELECT 1 FROM noc_agent_run WHERE agent_id = ? "
+            "AND status = 'queued' AND (situation_id IS NULL OR situation_id = ?)) RETURNING id",
+            (agent_id, situation_id, now, not_before, agent_id, situation_id),
+        )
+        row = await cur.fetchone()
+        return None if row is None else int(row[0])
+
+    async def noc_agent_resumes(self, agent_id: int, situation_id: int, since: float) -> int:
+        """How many times the agent's runs on the case were resumed since ``since``."""
+        cur = await self.conn.execute(
+            "SELECT count(*) FROM noc_agent_run WHERE agent_id = ? AND situation_id = ? "
+            "AND trigger = 'resume' AND queued_at >= to_timestamp(?)",
+            (agent_id, situation_id, since),
+        )
+        row = await cur.fetchone()
+        return int(row[0]) if row else 0
 
     async def noc_agent_run_start(self, run_id: int, now: float) -> None:
         await self.conn.execute(

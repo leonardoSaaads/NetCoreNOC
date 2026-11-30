@@ -52,6 +52,9 @@ DIRECTORY_LAYER: dict[str, str] = {
     "engine": "engine",  # the domain, in seven subpackages (#208, #454)
     "store": "data",  # one PostgreSQL writer under one asyncio lock, and readers (#209, #452)
     "ingest": "ingest",  # the wire
+    # ADR #512: the remote proxy — the wire at a customer's site. It imports the spool and the raw
+    # record from `ingest` and nothing above it, so it ships alone as one file (`proxy/package.py`).
+    "proxy": "ingest",
     "crosscutting": "cross-cutting",  # every layer's concern, no layer's private concern
 }
 

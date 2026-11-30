@@ -69,10 +69,12 @@ class NocRoutingMixin(StoreBase):
 
     async def noc_case_devices(self, situation_id: int) -> list[dict[str, Any]]:
         """The elements a case's alarms came from — address, vendor, alarms and how many are
-        active: what an agent woken about it is told first (ADR #478)."""
+        active, and when the first was raised: what an agent woken about it is told first (ADR
+        #478) — the time, since the lab's agent wrote its own guess in a ticket to the carrier."""
         cur = await self.conn.execute(
             "SELECT host(n.ip) AS address, n.vendor, COUNT(*) AS alarms, "
             "COUNT(*) FILTER (WHERE a.status = 'active') AS active, "
+            "min(a.first_seen) AS since, "
             "array_agg(DISTINCT c.oid) AS oids "
             "FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
             "JOIN alarm_class c ON c.id = a.class_id "
@@ -85,7 +87,9 @@ class NocRoutingMixin(StoreBase):
             # The element's vendor, or else its traps' enterprise arc's (Huawei, Ciena…).
             named = sorted({v for oid in row["oids"] if (v := known_oids.vendor_of(str(oid)))})
             vendor = row["vendor"] or (named[0] if named else None)
-            out.append({**{k: row[k] for k in ("address", "alarms", "active")}, "vendor": vendor})
+            out.append(
+                {**{k: row[k] for k in ("address", "alarms", "active", "since")}, "vendor": vendor}
+            )
         return out
 
     async def noc_agent_loads(self) -> dict[int, int]:
@@ -106,5 +110,21 @@ class NocRoutingMixin(StoreBase):
             "FROM noc_agent_run WHERE agent_id = ? AND situation_id IS NOT NULL) "
             "ORDER BY c.updated_at DESC LIMIT ?",
             (agent_id, agent_id, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
+    async def noc_case_neighbours(self, situation_id: int, since: float) -> list[dict[str, Any]]:
+        """Other cases on the same devices as this one — live, or changed since ``since`` — newest
+        first: what an agent needs to send a customer to the case their alarm belongs to (ADR
+        #521; the lab's agent called a second span's outage on the same node a "transient")."""
+        cur = await self.conn.execute(
+            "SELECT c.situation_id, c.title, c.status FROM noc_case c "
+            "WHERE c.situation_id <> ? AND c.situation_id IN ("
+            "SELECT sa.situation_id FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
+            "WHERE a.ne_id IN (SELECT a2.ne_id FROM situation_alarm sa2 "
+            "JOIN alarm a2 ON a2.id = sa2.alarm_id WHERE sa2.situation_id = ?)) "
+            "AND (c.status NOT IN ('resolved', 'closed') OR c.updated_at >= to_timestamp(?)) "
+            "ORDER BY c.situation_id DESC LIMIT 5",
+            (situation_id, situation_id, since),
         )
         return [dict(r) for r in await cur.fetchall()]

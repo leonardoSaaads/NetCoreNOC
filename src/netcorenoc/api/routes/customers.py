@@ -21,7 +21,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api import noc_gate as gate
+from netcorenoc.api import stepup_gate
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.customer_view import (
     contact_view,
@@ -74,6 +74,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         async with store.reading():
             contacts = await store.noc_contacts(customer_id)
             docs = await store.noc_docs(customer_id)
+        if editor.agent:  # ADR #515: an agent reads what a person released to it, nothing else
+            contacts = [c for c in contacts if c["agent_visible"]]
+            docs = [d for d in docs if d["agent_visible"]]
+        async with store.reading():
             elements = await store.noc_customer_elements(customer_id, limit=50)
             statuses = await store.noc_circuit_statuses(customer_id)
             keys = await store.noc_customer_keys(customer_id)
@@ -324,7 +328,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
         if body.name.strip().casefold() != str(row["name"]).strip().casefold():
             raise HTTPException(status_code=400, detail="name: type the customer's name to confirm")
-        outcome = await gate.confirm(
+        outcome = await stepup_gate.confirm(
             ctx,
             request,
             principal,

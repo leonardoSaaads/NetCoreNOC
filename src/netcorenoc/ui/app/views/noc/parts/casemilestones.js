@@ -77,9 +77,12 @@ function Climb({ c, now }) {
       <span class="clock clock-off">—</span><//>`;
   }
   const left = c.escalates_at - now;
-  const next = c.tier < 4 ? `Tier ${c.tier + 1}` : "the NOC team";
+  // ADR #519: the server says whom the climb reaches — past an advisor, who is asked to advise.
+  const next = c.climbs_to ? c.climbs_to.to : c.tier < 4 ? `Tier ${c.tier + 1}` : "the NOC team";
+  const advised = c.climbs_to && c.climbs_to.advisors.length
+    ? ` · ${c.climbs_to.advisors.join(", ")} will be asked to advise` : "";
   return html`<${Row} name=${`Escalates to ${next}`} state=${left > 0 ? "run" : "late"}
-      meta=${`Unless ${c.agent ? c.agent.name : "its agent"} concludes it · ${absolute(c.escalates_at)}`}>
+      meta=${`Unless ${c.agent ? c.agent.name : "its agent"} concludes it · ${absolute(c.escalates_at)}${advised}`}>
     <span class=${cx("clock", left > 0 ? "clock-ok" : "clock-late")}>${left > 0 ? `in ${span(left)}` : "climbing now"}</span>
   <//>`;
 }

@@ -247,3 +247,17 @@
 .cf-minor .cf-dot { background: var(--sev-minor-fill); }
 .case-level { min-height: var(--tap); }
 .case-filter-count { margin-left: auto; font-size: var(--fs-sm); }
+/* ADR #517: whose case it is, on every row and in the heading. */
+.case-customer { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 500; }
+.case-customer .icon-svg { width: 13px; height: 13px; }
+
+/* ADR #518: mentions — the composer's `@` list, a mention drawn in a post. */
+.mention-box { position: relative; }
+.mention-box textarea { width: 100%; }
+.mention-list { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: var(--space-1); list-style: none; max-height: 16rem; overflow-y: auto; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-2); box-shadow: var(--shadow-2); }
+.mention-list > li { padding: var(--space-1) var(--space-2); font-size: var(--fs-sm); }
+.mention-opt { display: flex; align-items: center; gap: var(--space-2); border-radius: var(--radius-1); cursor: pointer; }
+.mention-opt.on, .mention-opt:hover { background: var(--accent-soft); }
+.mention-mark { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; font-size: 0.7rem; font-weight: 600; background: var(--bg-sunken); border: 1px solid var(--line); }
+.mention-mark.mention-agent { color: var(--accent); border-color: var(--accent); }
+.mention { display: inline-block; padding: 0 0.35em; border-radius: var(--radius-1); background: var(--accent-soft); color: var(--accent); font-weight: 600; white-space: nowrap; }

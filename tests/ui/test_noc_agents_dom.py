@@ -107,7 +107,14 @@ async def test_a_routed_case_shows_its_milestones_and_who_holds_it(store: Store)
     editor = _render(tables["editor"], f"#/cases/{sid}")
     dump = editor["dump"]
     assert ".milestones" in dump and ".case-path" in dump and ".highlights" in dump
-    for words in ('"Take"', '"Customer update"', '"Restore service"', '"Escalates to Tier 2"'):
+    # ADR #519: the climb names whom it reaches — Vega's manager Atlas, at Tier 3 (the label said
+    # "Tier 2", one above the case, though `routing.escalate` takes it to its manager's tier).
+    for words in (
+        '"Take"',
+        '"Customer update"',
+        '"Restore service"',
+        '"Escalates to Atlas (Tier 3)"',
+    ):
         assert words in dump, f"the milestones do not show {words}"
     assert ".assignment" in dump and '"Vega"' in dump and '"With NOC Tier 1"' in dump
     queue = _render(tables["editor"], "#/cases")

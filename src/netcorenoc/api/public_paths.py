@@ -27,6 +27,16 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
     {
         "/healthz",  # liveness
         "/readyz",  # orchestrator readiness; ok/not-ok only, no detail
+        # ADR #512: the proxy, its installers and its guide — code and documents, no secret, for a
+        # customer's host that has no session (`routes/proxy_download.py`).
+        "/proxy/netcorenoc-proxy.pyz",
+        "/proxy/SHA256SUMS",
+        "/proxy/README.md",
+        "/proxy/install.sh",
+        "/proxy/install.ps1",
+        "/proxy/netcorenoc-proxy.service",
+        "/proxy/proxy.conf",
+        "/proxy/Dockerfile",
         "/",  # the single-page UI
         "/openapi.json",  # the schema; docs_url and redoc_url are disabled
         "/styles/core/tokens.css",
@@ -165,6 +175,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # v0.16.4: the two disclosures in the top bar — the bell and the health control — split out
         # of `shell.js` (DECISIONS #288, #289).
         "/app/notices.js",
+        "/app/mentions.js",  # ADR #518
         "/app/health.js",
         "/app/info.js",
         "/app/layout.js",
@@ -184,6 +195,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/access.js",
         "/app/views/admin/parts/capgrid.js",
         "/app/views/admin/parts/people.js",
+        "/app/views/admin/parts/peoplelist.js",
         "/app/views/admin/parts/custscope.js",
         "/app/views/admin/parts/roles.js",
         "/app/views/admin/parts/tokenspanel.js",
@@ -210,13 +222,14 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/parts/snmp.js",
         "/app/views/admin/parts/snmpuser.js",
         "/app/views/admin/parts/email.js",
+        "/app/views/admin/parts/system.js",
         "/app/views/admin/parts/apiref.js",
         "/app/views/admin/parts/scopeexamples.js",
         # The NOC plane (ADRs #454-#458): the plane switch and the Secrets screen's modules.
         "/app/plane.js",
         "/app/views/noc/secrets.js",
         "/app/views/noc/parts/secretform.js",
-        "/app/views/noc/parts/stepup.js",
+        "/app/stepup.js",
         "/app/views/noc/parts/secretdetail.js",
         "/app/views/noc/parts/nocgrants.js",
         # Cases (ADRs #459-#461): the queue, the KPIs and one case's parts.
@@ -236,6 +249,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/parts/nocui.js",
         "/app/views/noc/parts/agentkey.js",
         "/app/views/noc/parts/agentform.js",
+        "/app/views/noc/parts/agentcustomers.js",
         "/app/views/noc/parts/agentdetail.js",
         "/app/views/noc/parts/agentdash.js",
         "/app/views/noc/parts/agentruns.js",
@@ -273,6 +287,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/heading.js",
         "/app/views/broker/brokers.js",
         "/app/views/broker/parts/brokerhome.js",
+        "/app/views/broker/parts/brokeradmin.js",
+        "/app/views/broker/parts/proxysetup.js",
         "/app/views/broker/parts/brokerlearn.js",
         "/app/views/broker/parts/brokerpick.js",
         "/app/views/broker/parts/brokerwizard.js",

@@ -87,6 +87,12 @@ async def editor_of(ctx: Any, request: Request, principal: auth.Principal) -> Ed
     )
 
 
+def released(row: Mapping[str, Any] | None, agent: bool) -> Mapping[str, Any] | None:
+    """ADR #515: an item an agent reads only once a person released it — else, to the agent,
+    there is no such item (the same 404)."""
+    return row if row is None or not agent or row.get("agent_visible") else None
+
+
 async def visible_customer(ctx: Any, principal: auth.Principal, customer_id: int) -> dict[str, Any]:
     """The customer, or the 404 that also answers "not a customer your scope reaches"."""
     scope = await ctx.scope_for(principal)
@@ -115,6 +121,7 @@ def contact_view(row: Mapping[str, Any], role: str | None) -> dict[str, Any]:
         "phone": row["phone"] if people else (_HIDDEN if row["phone"] else ""),
         "hours": row["hours"],
         "notes": row["notes"],
+        "agent_visible": bool(row.get("agent_visible")),  # ADR #515: released to agents
         "version": row["version"],
         "updated_at": row["updated_at"],
         "updated_by": _by(row["updated_by"], role),
@@ -149,6 +156,7 @@ def doc_view(row: Mapping[str, Any], role: str | None) -> dict[str, Any]:
         "sha256": row["sha256"],
         "text_chars": row["text_chars"],
         "text_note": row["text_note"],
+        "agent_visible": bool(row.get("agent_visible")),
         "created_at": row["created_at"],
         "created_at_iso": _iso(row["created_at"]),
         "created_by": _by(row["created_by"], role),
@@ -158,6 +166,7 @@ def doc_view(row: Mapping[str, Any], role: str | None) -> dict[str, Any]:
 def circuit_view(row: Mapping[str, Any], role: str | None, *, whole: bool) -> dict[str, Any]:
     out = {
         "id": row["id"],
+        "agent_visible": bool(row.get("agent_visible")),
         "customer_id": row["organization_id"],
         "customer": row["customer"],
         **{name: row[name] for name in circuits.FIELDS},

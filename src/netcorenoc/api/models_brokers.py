@@ -96,6 +96,13 @@ class ProxyBatchIn(BaseModel):
     version: str = Field(default="", max_length=40)
     #: Empty is the proxy's heartbeat (``first`` = ``last`` + 1): it is alive, with nothing to send.
     records: list[str] = Field(default_factory=list, max_length=MAX_PROXY_RECORDS)
+    #: ADR #512: what a heartbeat reports — traps waiting on the proxy's disk, traps it dropped
+    #: (a full buffer), its host name — and a probe: `netcorenoc-proxy test`'s identifier, shown on
+    #: the broker's page. A probe is never counted as a batch.
+    backlog: int | None = Field(default=None, ge=0, le=10**12)
+    dropped: int | None = Field(default=None, ge=0, le=10**12)
+    host: str | None = Field(default=None, max_length=64)
+    probe: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,40}$")
 
     @field_validator("records")
     @classmethod
@@ -108,6 +115,8 @@ class ProxyBatchIn(BaseModel):
     def _numbered(self) -> ProxyBatchIn:
         if self.last - self.first + 1 != len(self.records):
             raise ValueError("records must number exactly first..last")
+        if self.probe is not None and self.records:
+            raise ValueError("a probe carries no records")
         return self
 
 

@@ -2,7 +2,8 @@
 
 Split from `route_map.py` at the 400-line guard when two-factor sign-in added two routes (ADR
 #482), on the seam the table already had: everything here acts on the caller's own session or
-account — signing out, who am I, the password, the photo and name, the authenticator — and names no
+account — signing out, who am I, the password, the photo and name, the authenticator, the
+mentions under the bell (ADR #518) — and names no
 network element. `route_map.py` folds both tables into `ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which
 stay the one authority; nothing reads these two names but it.
 
@@ -28,6 +29,9 @@ ACCOUNT_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # also asks for the password and a current code in its body.
     ("POST", "/api/me/recovery-codes"): "self.read",
     ("POST", "/api/me/two-factor/reset"): "self.read",
+    # ADR #518: where someone mentioned you on a case — your own rows, under the bell.
+    ("GET", "/api/me/mentions"): "self.read",
+    ("POST", "/api/me/mentions/read"): "self.read",
 }
 
 ACCOUNT_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -49,4 +53,8 @@ ACCOUNT_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_
     ("POST", "/api/me/recovery-codes"): "unscoped",
     # Forgetting the caller's own authenticator: an account's sign-in, never a network element.
     ("POST", "/api/me/two-factor/reset"): "unscoped",
+    # Lists only the mentions on cases the caller's scope opens; the body follows the policy.
+    ("GET", "/api/me/mentions"): "scoped",
+    # Marks the caller's own notification rows read: an account's rows, never a network element.
+    ("POST", "/api/me/mentions/read"): "unscoped",
 }

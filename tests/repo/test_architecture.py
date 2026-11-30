@@ -474,6 +474,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/broker/parts/marks.js"),
     ("GET", "/app/views/broker/parts/evidence.js"),
     ("GET", "/app/notices.js"),
+    ("GET", "/app/mentions.js"),
     ("GET", "/app/health.js"),
     ("GET", "/app/info.js"),
     ("GET", "/app/layout.js"),
@@ -493,6 +494,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/access.js"),
     ("GET", "/app/views/admin/parts/capgrid.js"),
     ("GET", "/app/views/admin/parts/people.js"),
+    ("GET", "/app/views/admin/parts/peoplelist.js"),
     ("GET", "/app/views/admin/parts/custscope.js"),
     ("GET", "/app/views/admin/parts/roles.js"),
     ("GET", "/app/views/admin/parts/tokenspanel.js"),
@@ -513,13 +515,14 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/parts/snmp.js"),
     ("GET", "/app/views/admin/parts/snmpuser.js"),
     ("GET", "/app/views/admin/parts/email.js"),
+    ("GET", "/app/views/admin/parts/system.js"),
     ("GET", "/app/views/admin/parts/apiref.js"),
     ("GET", "/app/views/admin/parts/scopeexamples.js"),
     # The NOC plane (ADRs #454-#458): the plane switch, the Secrets screen and its parts.
     ("GET", "/app/plane.js"),
     ("GET", "/app/views/noc/secrets.js"),
     ("GET", "/app/views/noc/parts/secretform.js"),
-    ("GET", "/app/views/noc/parts/stepup.js"),
+    ("GET", "/app/stepup.js"),
     ("GET", "/app/views/noc/parts/secretdetail.js"),
     ("GET", "/app/views/noc/parts/nocgrants.js"),
     ("GET", "/app/views/noc/cases.js"),
@@ -537,6 +540,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/parts/nocui.js"),
     ("GET", "/app/views/noc/parts/agentkey.js"),
     ("GET", "/app/views/noc/parts/agentform.js"),
+    ("GET", "/app/views/noc/parts/agentcustomers.js"),
     ("GET", "/app/views/noc/parts/agentdetail.js"),
     ("GET", "/app/views/noc/parts/agentdash.js"),
     ("GET", "/app/views/noc/parts/agentruns.js"),
@@ -569,6 +573,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/heading.js"),
     ("GET", "/app/views/broker/brokers.js"),
     ("GET", "/app/views/broker/parts/brokerhome.js"),
+    ("GET", "/app/views/broker/parts/brokeradmin.js"),
+    ("GET", "/app/views/broker/parts/proxysetup.js"),
     ("GET", "/app/views/broker/parts/brokerlearn.js"),
     ("GET", "/app/views/broker/parts/brokerpick.js"),
     ("GET", "/app/views/broker/parts/brokerwizard.js"),
@@ -691,6 +697,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/scope/subject"),
     ("POST", "/api/scope"),
     ("GET", "/api/quarantine"),
+    ("GET", "/api/quarantine/summary"),
     ("GET", "/api/audit"),
     ("GET", "/api/audit/facets"),
     ("GET", "/api/audit/export"),
@@ -721,6 +728,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/notices"),
     ("POST", "/api/notices/snooze"),
     ("DELETE", "/api/notices/snooze/{digest}"),
+    ("GET", "/api/me/mentions"),
+    ("POST", "/api/me/mentions/read"),
     ("POST", "/api/alarms/{aid}/outlived/ack"),
     ("GET", "/api/catalogue"),
     ("GET", "/api/catalogue/tree"),
@@ -773,6 +782,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/cases/{sid}/feed"),
     ("POST", "/api/noc/cases/{sid}/feed"),
     ("POST", "/api/noc/cases/{sid}/customer-update"),
+    ("GET", "/api/noc/cases/{sid}/mentionable"),
     ("GET", "/api/noc/people"),
     ("POST", "/api/noc/cases/{sid}/email"),
     ("GET", "/api/noc/cases/{sid}/email/draft"),
@@ -813,6 +823,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}"),
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}/file"),
     ("POST", "/api/noc/customers/{customer_id}/docs/{doc_id}/delete"),
+    ("POST", "/api/noc/customers/{customer_id}/release"),
     ("GET", "/api/noc/circuits"),
     ("GET", "/api/noc/customers/{customer_id}/circuits"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/import"),
@@ -829,9 +840,17 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/brokers/{broker_id}"),
     ("POST", "/api/brokers"),
     ("POST", "/api/brokers/{broker_id}"),
-    ("POST", "/api/brokers/{broker_id}/token"),
-    ("DELETE", "/api/brokers/{broker_id}"),
     ("POST", "/api/elements/{ne_id}/broker"),
+    ("POST", "/api/brokers/{broker_id}/token"),
+    ("POST", "/api/brokers/{broker_id}/delete"),
+    ("GET", "/proxy/netcorenoc-proxy.pyz"),
+    ("GET", "/proxy/SHA256SUMS"),
+    ("GET", "/proxy/README.md"),
+    ("GET", "/proxy/install.sh"),
+    ("GET", "/proxy/install.ps1"),
+    ("GET", "/proxy/netcorenoc-proxy.service"),
+    ("GET", "/proxy/proxy.conf"),
+    ("GET", "/proxy/Dockerfile"),
     ("POST", "/api/mcp"),
 ]
 
@@ -976,7 +995,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #507: a customer renamed in place — 215.
     # ADR #510: a mailbox signed in with Microsoft — 217.
     # ADR #510: a customer's mailbox, tried and kept — 219.
-    assert len(live) == 219, (
+    # ADRs #515, #516: one of a customer's items released to its agents, and the refused traps'
+    # summary — 221.
+    assert len(live) == 224, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1627,8 +1648,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "8a6295dd0d9888779cb5bc4d0013741a5ad300c8176e6e6ffcdeb1023b004d21"
-SRC_FILE_COUNT = 609
+SRC_TREE_DIGEST = "dba97ca82ce6047594a65b458b65fa6d5c192a804819497226fb99b0b9e77587"
+SRC_FILE_COUNT = 640
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

@@ -7711,3 +7711,166 @@ From this release an entry is about six lines: decision, reason, release.*
   nothing. `POST …/mail/account` keeps a customer's mailbox: its login sealed in the **vault** as the
   customer's SMTP (and IMAP) credential — the same box, custodians only, every act audited — and
   its email settings pointed at them. Access lists host credentials only.
+
+## 511. A broker is removed after a step-up, and kept as removed (unreleased)
+
+- **Context**: removing an empty broker answered "internal error". As soon as a broker exists its
+  lane appends its decider's mode and its league's decisions, and those tables are append-only: the
+  broker's row could not be deleted under them. The owner also asked that removing a broker, and
+  issuing a proxy a new token, ask first and then for the password and the authenticator code.
+- **Decision**: a broker that never received anything — no element, situation or window — is
+  **removed**, not deleted (migration **0051**): its row stays, switched off, with who removed it
+  and when; nothing lists or routes to it, its proxy's token is replaced by a digest nobody holds,
+  and its name, slug and port are unique among the brokers that exist only, so they are free
+  again. A broker with history is switched off instead, as before; its page says what it holds.
+- **Decision (step-up)**: `POST /api/brokers/{id}/delete` and `POST /api/brokers/{id}/token` take
+  the person's username, password and current authenticator code (`api/stepup_gate.py`, split from
+  the vault's gate for both planes); a refusal is audited before it is answered. The console asks
+  the question in plain words first, then the step-up (`brokeradmin.js`). Both stay `brokers.write`,
+  which a limited admin does not hold (#508).
+
+## 512. The proxy: its own folder, one file to install, a test of every step (unreleased)
+
+- **Context**: installing a broker's proxy meant installing the whole appliance and a command with
+  no log, no way to tell what blocks it and nothing to show the integration works. Zabbix's proxy
+  is installed alone from a package, keeps a buffer, logs, and shows on the server when it last
+  called and what it holds.
+- **Decision**: everything the proxy is lives in `src/netcorenoc/proxy/` — its code (the Python
+  standard library only), its installers, its systemd unit, a Dockerfile, a sample configuration
+  and its guide (`README.md`). The appliance serves it at `/proxy/` as **one file**,
+  `netcorenoc-proxy.pyz` (a zip application built from the appliance's own modules, byte-stable),
+  with `SHA256SUMS` the installers verify. These are public: code and documents, no secret.
+- **Decision (operating it)**: one INI file (`proxy.conf`); a rotated log file; a status file the
+  running proxy rewrites every 5 s; `netcorenoc-proxy test` checks, in the order a trap travels,
+  the configuration, the token file's permissions, DNS, TCP, TLS, the token (a **probe** the
+  broker's page shows by its identifier — never counted as a batch), the local listener (a probe
+  datagram never forwarded as a trap) and the buffer, each failure with what to do; `status` prints
+  the counters. Its heartbeat reports the traps waiting on its disk, the ones it dropped and its host
+  (migration 0051), which the broker's page shows beside its install tabs (Linux, Windows, Docker).
+- **Consequence**: the Linux installer runs it as its own user with one capability (UDP 162) under a
+  hardened unit; the Windows installer as a scheduled task with a firewall rule. The buffer is the
+  same durable spool as the appliance's, portable to Windows.
+
+## 513. The people list is a table (unreleased)
+
+- **Decision**: People & access lists people under a header in five aligned columns — person,
+  role, what they reach (brokers and NOC customers as two chips, or the super admin's crown),
+  two-factor, added — and folds the reach under the name on a phone (`peoplelist.js`).
+
+## 514. Autonomy is each broker's own (unreleased)
+
+- **Context**: Settings showed one Autonomy for every network, while each broker already has its own
+  decider and judge (#495): a grade switched on for one customer's network acted on all of them.
+- **Decision**: a setting row per broker (migration 0051 copies the one setting every broker had to
+  each); the sweep runs broker by broker on that broker's situations, verdicts and floor, and
+  suspends that broker alone. Brokers → a broker → Learning → **Autonomy**; Settings keeps the tab
+  only while there is one broker. The top bar says whether autonomy acts in any broker; the kill
+  switch stops it in every one.
+- **Not yet**: SNMP acceptance (versions, communities, SNMPv3 users) is still the receiver's, for
+  every broker: it is decided in the decoder, before a standard-port trap's broker is known. Each
+  broker choosing which of the appliance's communities and users it accepts, enforced once the
+  broker is resolved, is the next step.
+
+## 515. An AI agent serves its customers, and reads what a person released (unreleased)
+
+- **Context**: telecom regulation and demanding customers ask that an AI agent never see another
+  provider, and see of its own customer only what it needs.
+- **Decision (customers)**: an agent is hired for every customer or only some. Its customers are kept
+  in its row, which routing reads — a case goes only to an agent serving its customer, on the way in,
+  up the chain and by hand — and as its token's `org:` entry in the visibility policy, which every
+  route it calls already enforces, written in the same transaction (`api/agent_scope.py`).
+- **Decision (release)**: a customer's contacts, documents and circuits are each **closed to agents**
+  until a person working cases opens that item (`POST /api/noc/customers/{id}/release`, audited
+  `noc.customer.release`); closed, the item does not exist for an agent. An agent can never open one.
+  What existed before migration 0051 starts closed: privacy is the default.
+- **The hire form** keeps a summary of the agent beside it, filling the right of a wide screen.
+
+## 516. Quarantine is a triage; System is in sections (unreleased)
+
+- **Quarantine** groups the refused datagrams of the last hour, day or week by source and reason,
+  each reason in words with what to do and the screen that fixes it (`api/quarantine_view.py`,
+  `GET /api/quarantine/summary`, audited like the list).
+- **Settings → System** is four sections beside a side navigation — General, Data retention,
+  Guarantees, Restart (`parts/system.js`) — instead of one long page.
+
+## 517. A case names its customer; a credential reads as a record page (unreleased)
+
+- **Decision**: every case carries the customer its broker belongs to (and the broker): a column in
+  the queue, a link in the case's heading. A credential in Access opens as a record page — its acts
+  in the header, the reason its light shows, three cards (connection, access, custody), its leases
+  and history, and deletion at its foot.
+
+## 518. Mentions in a case's feed wake an agent and ring a person's bell (unreleased)
+
+- **Context**: as in Salesforce's Chatter, the NOC and its customers name someone in a case's feed
+  to have them look — a demanding customer names the agent; an agent names its manager.
+- **Decision (writing)**: typing `@` in the composer lists who the post may mention
+  (`GET /api/noc/cases/{sid}/mentionable`): the working agents that serve the case's customer, and
+  every enabled person for a reader who may be shown people. The pick is written as `@[Name]`
+  followed by its kind and id in parentheses (`agent:3`, `user:7`) and drawn as a chip. A viewer
+  (who is not shown people, #402) is offered agents as "NOC agent" only and may not mention a
+  person (403). An id that names
+  nobody is refused before anything is written; at most ten per post.
+- **Decision (agent)**: a mention wakes a working agent that serves the case's customer — a run of
+  trigger `mention`, coalesced as every wake-up is — whose first message says to read the post and
+  check its claims on the devices before repeating them. A paused agent, or one serving other
+  customers, is not woken, and the post's answer says why.
+- **Decision (person)**: a mention is a row under the bell (`noc_notification`, migration 0051)
+  until read (`GET /api/me/mentions`, `POST /api/me/mentions/read`); never the author's own. The
+  list shows only mentions on cases the reader's scope opens and posts they may read, so a mention
+  never discloses a case.
+
+## 519. An agent that advises: the supervisor helps Tier 1 and never does its work (unreleased)
+
+- **Context**: the owner wants a Tier 2 supervisor (a stronger model) above a Tier 1 agent that
+  helps it — and never takes the case or does Tier 1's work.
+- **Decision**: an agent may be hired to **advise** (`advises`, migration 0051). It is never an
+  entry agent (a CHECK and a 400), a case is never routed to it (409), and an escalation climbs past
+  it to the next manager or the NOC team, waking it (trigger `escalation`) with a feed event "X was
+  asked to advise". Its token is refused, at the perimeter (`api/advisor_gate.py`), every route that
+  works a case — take, update, pending, release, resolve, customer update, email, delegate,
+  escalate, open — and a lease or a command on a device; those tools are not offered to it (MCP
+  `tools/list`, the appliance's own loop). It reads, posts and mentions (#518): its prompt says to
+  advise the owner by name, say what to verify before believing a provider or a customer, and say
+  nothing when the case is going well. An agent still holding cases cannot become an advisor (409).
+
+## 520. A busy provider is waited for; a run it cut short is resumed (unreleased)
+
+- **Context**: in the CaboHOC lab the Gemini free tier refused the sixteenth call of Tier 1's first
+  run with HTTP 429 and "Please retry in 36s". The appliance's pauses (2, 6, 15 s, ADR #505) gave
+  up first; the run failed, nothing woke the agent again, and the case sat taken, with no title and
+  no customer update, until its escalation clock.
+- **Decision (waiting)**: a rate limit (429) is waited out with longer pauses than a busy server —
+  15, 30 and 60 s — and the wait the provider writes in its body (Google's `RetryInfo.retryDelay`,
+  or "retry in Ns") counts as a `Retry-After`, capped at 90 s. A quota spent for the day (Google
+  names a `...PerDay...` quota) is not waited for: the refusal says so at once.
+- **Decision (resuming)**: a run that still could not finish — its provider still busy, an SDK's
+  429/529, or out of turns — is queued again for the same agent and case (trigger `resume`,
+  migration 0051's `not_before`), not before the pause, while the case is live, at most three times
+  an hour per case; past that the run says why and escalation or a person takes over. The resumed
+  run is told its last one was cut short and to carry on from its own posts on the feed.
+
+## 521. The customer is told as the customer; a carrier is named as the carrier (unreleased)
+
+- **Context**: in the CaboHOC lab the case's first messages were the agent's ticket to Zayo.
+  The customer update's draft addressed "whoever the case's last message went to", and the agent's
+  answer to the customer's complaint reached Zayo. Zayo's own reply then reached the feed as
+  "Email from the customer", and the case went back to the queue because "the customer answered".
+- **Decision (recipients)**: the customer update goes to the recipients the customer set for its
+  updates; else to those of the case's last message without a carrier or a vendor of the
+  customer's workbook; else to the customer's own people in it — never to a carrier
+  (`custmail.update_recipients`). The agents' rules say a carrier's ticket is its own thread.
+- **Decision (labels)**: an email from an address the workbook gives a carrier or a vendor reads
+  "Email from Zayo, the carrier", its author "Zayo <repairs@zayo.example>"; the queue's reason is
+  "An email answered it". The feed also shows a person's display name, not the username they sign
+  in with, an agent's twice-escaped line breaks are restored, and the case's climb names whom it
+  reaches ("Escalates to Atlas (Tier 3)") — the old label said one tier above the case.
+- **Decision (nobody left waiting)**: a case whose situation clears while an agent holds it moves
+  to "Validate resolution" and **wakes that agent** to confirm on the devices; an email, or a
+  person's post, that arrives while it waits for validation wakes it too. And a wake-up about
+  another case is a run of its own: wake-ups still coalesce, but only for the same case (or for
+  none) — merged into a run about case 2, the lab's customer's mention on case 1 was lost.
+- **Decision (the neighbouring case)**: an agent woken about a case is told of the other cases on
+  the same devices, live or changed in the last day — the lab's customer reported alarms on a
+  node a second case was about, and the agent, told only of its own, called them a transient.
+

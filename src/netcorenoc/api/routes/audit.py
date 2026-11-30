@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from netcorenoc.api import quarantine_view
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.crosscutting import audit, audit_sections, auth
@@ -47,6 +48,25 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 details={"count": len(rows)},
             )
         return rows
+
+    @route.get("/api/quarantine/summary")
+    async def quarantine_summary(
+        request: Request, hours: int = 24, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """ADR #516: the refused datagrams of the last ``hours``, by source and reason, each
+        reason with what to do about it. Audited like the list."""
+        hours = min(max(hours, 1), 24 * 30)
+        async with write_txn():
+            rows = await store.quarantine_groups(time.time() - hours * 3600)
+            await audit_row(
+                request,
+                principal,
+                "quarantine.read",
+                "ok",
+                object_type="quarantine",
+                details={"summary": True, "hours": hours, "groups": len(rows)},
+            )
+        return quarantine_view.summary(rows, hours)
 
     # -- admin: audit ------------------------------------------------------------------
 

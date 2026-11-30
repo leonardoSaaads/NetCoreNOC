@@ -21,7 +21,7 @@
 import { html, Component, cx } from "../../../dom.js";
 import { get, post } from "../../../api.js";
 import { PasswordInput } from "../../../password.js";
-import { StepUp } from "./stepup.js";
+import { StepUp } from "../../../stepup.js";
 import { AccessCards, KINDS, KindMark, providerOf } from "./vaultui.js";
 
 let formSeq = 0;

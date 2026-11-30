@@ -2,19 +2,20 @@
  *
  * The record page, as Zabbix shows a proxy: how its traps reach this server and whether they are
  * reaching it now (its port listening, or its proxy's last batch), what it holds, and the way into
- * its five screens. An admin changes its name, customer, port or ranges here, switches it off (its
- * map and situations stay readable), removes it while it has received nothing, and — for a proxy —
- * issues a new token, which stops the old one at once and is shown once.
+ * its five screens. An admin changes its name, customer, port or ranges here; switching it off,
+ * a proxy's new token and removing it are `brokeradmin.js` (ADR #511).
  */
 
 import { html, Component } from "../../../dom.js";
-import { del, get, post } from "../../../api.js";
+import { get, post } from "../../../api.js";
 import { Loader } from "../../../widgets.js";
 import { Icon } from "../../../icons.js";
 import { can } from "../../../session.js";
 import { count, relative, timeTitle } from "../../../format.js";
 import { INTAKE, brokerIcon, partHref, partsFor, refreshBrokers } from "../../../brokers.js";
 import { BrokerReady } from "./brokerwizard.js";
+import { BrokerAdmin } from "./brokeradmin.js";
+import { ProxyHealth, ProxyInstall } from "./proxysetup.js";
 
 const STATUS = {
   listening: ["ok", "Listening"],
@@ -47,14 +48,21 @@ export class BrokerHome extends Loader {
   async act(what, call) {
     this.setState({ busy: what, error: null });
     try {
-      const out = await call();
-      this.setState({ busy: null, editing: false, issued: what === "token" ? out : null });
+      await call();
+      this.setState({ busy: null, editing: false });
       refreshBrokers();
-      if (what === "delete") { this.props.navigate("#/brokers"); return; }
       this.reload();
     } catch (error) {
       this.setState({ busy: null, error });
     }
+  }
+
+  /** After a confirmed act (ADR #511): a new token is shown once; a removed broker is gone. */
+  done(act, out) {
+    refreshBrokers();
+    if (act === "remove") { this.props.navigate("#/brokers"); return; }
+    this.setState({ issued: out });
+    this.reload();
   }
 
   change(b, patch) {
@@ -91,47 +99,30 @@ export class BrokerHome extends Loader {
             ${b.intake === "port" ? html`<dt>Its port</dt><dd><code class="mono">${(globalThis.location && globalThis.location.hostname) || "this-server"}:${b.udp_port}</code>
               <span class="muted"> · UDP; its devices send their traps here</span></dd>` : null}
             ${(b.networks || []).length ? html`<dt>Ranges</dt><dd class="mono">${b.networks.join(", ")}</dd>` : null}
-            ${b.intake === "proxy" ? html`<dt>Its proxy</dt><dd>${b.proxy_seen_at
-              ? html`last batch <span title=${timeTitle(b.proxy_seen_at)}>${relative(b.proxy_seen_at)}</span>${b.proxy_address ? ` from ${b.proxy_address}` : ""}${b.proxy_version ? ` · v${b.proxy_version}` : ""} · ${count(b.proxy_seq)} traps forwarded`
-              : "has not connected yet"}${b.proxy_token_hint ? html` · token …${b.proxy_token_hint}` : null}</dd>` : null}
             <dt>Elements</dt><dd>${count(b.elements ?? 0)}</dd>
             ${b.live != null ? html`<dt>Live situations</dt><dd><a href=${`#/situations?broker=${b.id}`}>${count(b.live)}</a></dd>` : null}
             ${b.last_trap ? html`<dt>Last trap</dt><dd title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</dd>` : null}
           </dl>`}
         ${error ? html`<p class="err" role="alert">${error.message || String(error)}</p>` : null}
       </section>
+      ${b.intake === "proxy" ? html`<section class="panel-block px-panel" aria-labelledby="px-h">
+        <h3 id="px-h"><${Icon} name="globe" /> Its proxy</h3>
+        <${ProxyHealth} broker=${b} />
+        ${admin ? html`<details class="px-details" open=${!b.proxy_seen_at}>
+          <summary><${Icon} name="download" /> Install or update the proxy</summary>
+          <${ProxyInstall} /></details>` : null}
+      </section>` : null}
       <nav class="brk-tiles" aria-label=${`${b.name}'s screens`}>
         ${partsFor().map(([part, label, icon]) => html`<a key=${part} class="brk-tile" href=${partHref(b.id, part)}>
           <span class="brk-tile-icon"><${Icon} name=${icon} /></span><b>${label}</b>
           <span class="muted">${TILE[part]}</span></a>`)}
       </nav>
-      ${admin && !b.is_default ? html`<section class="panel-block brk-admin">
-        <h3>Administer</h3>
-        <div class="brk-admin-row">
-          <button type="button" disabled=${Boolean(busy)} onClick=${() => this.change(b, { enabled: !b.enabled })}>
-            ${b.enabled ? "Switch off" : "Switch on"}</button>
-          <span class="muted">${b.enabled ? OFF[b.intake] : "It takes its traps again."}</span>
-        </div>
-        ${b.intake === "proxy" ? html`<div class="brk-admin-row">
-          <button type="button" disabled=${Boolean(busy)} onClick=${() => this.act("token", () => post(`/api/brokers/${b.id}/token`, {}))}>
-            Issue a new token</button>
-          <span class="muted">The old token stops at once; the proxy needs the new one.</span></div>` : null}
-        <div class="brk-admin-row">
-          <button type="button" class="danger" disabled=${Boolean(busy) || (b.elements ?? 0) > 0}
-            onClick=${() => this.act("delete", () => del(`/api/brokers/${b.id}`))}>Remove</button>
-          <span class="muted">${(b.elements ?? 0) > 0 ? "It has received traps: switch it off instead, so its history stays readable." : "Only while it has received nothing."}</span>
-        </div>
-      </section>` : null}
+      ${admin && !b.is_default ? html`<${BrokerAdmin} broker=${b} busy=${busy}
+        onSwitch=${() => this.change(b, { enabled: !b.enabled })}
+        onDone=${(act, out) => this.done(act, out)} />` : null}
     </div>`;
   }
 }
-
-/** What switching a broker off does to its traps, by how they arrive. */
-const OFF = {
-  port: "Its port closes while it is off; its map and situations stay readable.",
-  proxy: "Its proxy keeps the traps on its own disk until it is switched on again.",
-  cidr: "Its ranges go to the Default broker while it is off; its history stays.",
-};
 
 const TILE = {
   graph: "Learned affinity between its elements",

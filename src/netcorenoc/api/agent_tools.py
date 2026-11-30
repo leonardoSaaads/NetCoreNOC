@@ -22,9 +22,10 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from netcorenoc.api import asgi_call, mcp, mcp_tools
+from netcorenoc.api import advisor_gate, asgi_call, mcp, mcp_tools
 from netcorenoc.api.agent_hire import binding
 from netcorenoc.crosscutting import audit, secretbox
 from netcorenoc.engine.noc import agents, cases, kinds, providers
@@ -164,16 +165,21 @@ async def open_keys(
     return Keys(token, api_key, provider, base)
 
 
-async def toolbox(app: Any, token: str) -> tuple[list[tuple[str, str]], dict[str, mcp_tools.Tool]]:
+async def toolbox(
+    app: Any, token: str, agent: Mapping[str, Any] | None = None
+) -> tuple[list[tuple[str, str]], dict[str, mcp_tools.Tool]]:
     """The agent's headers and the tools its key may call (all but finishing its own run: the loop
-    ends the run when the model ends its turn)."""
+    ends the run when the model ends its turn) — and, for an agent that advises, none that works a
+    case (ADR #519)."""
     headers = [("authorization", f"Bearer {token}")]
     me = await asgi_call.call(app, "GET", "/api/me", headers=headers, client=APPLIANCE)
     allowed = set(me.body.get("capabilities", [])) if me.ok and isinstance(me.body, dict) else set()
     tools = {
         t.name: t
         for t in mcp_tools.build(app.openapi()).values()
-        if t.capability in allowed and t.name != "noc_finish_run"
+        if t.capability in allowed
+        and t.name != "noc_finish_run"
+        and not advisor_gate.hidden(t.method, t.path, agent)
     }
     return headers, tools
 
@@ -181,6 +187,8 @@ async def toolbox(app: Any, token: str) -> tuple[list[tuple[str, str]], dict[str
 def system_prompt(agent: Mapping[str, Any]) -> str:
     own = str(agent["instructions"]).strip()
     guide = mcp.GUIDE.replace(*mcp.GUIDE_END)
+    if agent.get("advises"):
+        guide = f"{mcp.ADVISOR}\n\n{guide}"
     return f"{own}\n\n{guide}" if own else guide
 
 
@@ -197,6 +205,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         devices = await store.noc_case_devices(sid)
         cycles = await store.noc_case_cycles(sid)
         vault = await store.noc_list_secrets()
+        neighbours = await store.noc_case_neighbours(sid, time.time() - 86400)
     leasable = {
         str(s["host"])
         for s in vault
@@ -206,6 +215,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         **case,
         "devices": [{**d, "credential": str(d["address"]) in leasable} for d in devices],
         "reason": cycles[-1]["reason"] if cycles else None,
+        "neighbours": neighbours,
     }
 
 
@@ -216,14 +226,25 @@ def _device_line(device: Mapping[str, Any]) -> str:
         if device["credential"]
         else "no credential you may lease covers it"
     )
+    since = device.get("since")
+    raised = (
+        f", the first raised {since:%Y-%m-%d %H:%M:%S} UTC" if isinstance(since, datetime) else ""
+    )
     return (
         f"{device['address']} ({vendor}) — {device['alarms']} alarm(s), {device['active']} "
-        f"active; {access}"
+        f"active{raised}; {access}"
     )
 
 
-def first_message(run: Mapping[str, Any], case: Mapping[str, Any] | None) -> str:
+def first_message(
+    run: Mapping[str, Any], case: Mapping[str, Any] | None, *, advises: bool = False
+) -> str:
     why = agents.TRIGGERS.get(str(run["trigger"]), run["trigger"])
+    if case is None and advises:  # ADR #519
+        return (
+            f"You were woken ({why}, run {run['id']}). Call noc_me, look at the live cases of the "
+            "agents below you, advise on the feed of each that needs it, and finish the run."
+        )
     if case is None:
         return (
             f"You were woken ({why}, run {run['id']}). Call noc_me, look at the cases routed to "
@@ -239,6 +260,55 @@ def first_message(run: Mapping[str, Any], case: Mapping[str, Any] | None) -> str
         lines.append(f"Why it is back: {cases.CYCLE_REASONS.get(str(reason), reason)}.")
     if case.get("devices"):
         lines.append("Its devices: " + "; ".join(_device_line(d) for d in case["devices"]) + ".")
+    neighbours = case.get("neighbours") or []
+    live = [n for n in neighbours if str(n["status"]) not in ("resolved", "closed")]
+    if live:  # ADR #521: a customer's alarm may be another case's — say which, by number
+        lines.append(
+            "LIVE NOW on these same devices: "
+            + "; ".join(
+                f"case #{n['situation_id']} {n['title'] or '(no title yet)'} "
+                f"({cases.STATUSES.get(str(n['status']), n['status'])})"
+                for n in live
+            )
+            + ". An alarm someone reports now is most likely that case's: check the device's "
+            "alarms on every port (not only this case's), and tell them which case it is."
+        )
+    elif neighbours:
+        lines.append(
+            "Other cases on these devices in the last day: "
+            + "; ".join(
+                f"#{n['situation_id']} {n['title'] or '(no title yet)'}" for n in neighbours
+            )
+            + "."
+        )
+    if str(case.get("status")) in ("resolved", "closed") and run["trigger"] == "mention":
+        lines.append(
+            "This case is resolved. If the post reports a fault now, read the device's active "
+            "alarms on every port before you answer — do not repeat an earlier answer."
+        )
+    if case.get("status") == "validate":  # ADR #521
+        lines.append(
+            "Its situation resolved on the Broker: every alarm cleared. Confirm on the devices "
+            "that the service is restored before you believe it, tell the customer, then resolve "
+            "the case (`noc_resolve_case`, `alarms_verified_clear` only if you checked on them)."
+        )
+    if run["trigger"] == "resume":  # ADR #520
+        lines.append(
+            "Your last run on this case was cut short (its provider was busy, or it ran out of "
+            "turns): your own posts on the feed say how far you got — carry on from there; do not "
+            "post again what is already there."
+        )
+    if run["trigger"] == "mention":  # ADR #518
+        lines.append(
+            "Someone mentioned you in its feed: read the latest posts that name you, check what "
+            "they say against the devices and the alarms before you believe it, and answer there."
+        )
+    if advises:  # ADR #519
+        lines.append(
+            f"Read the case, its alarms (get_situation {sid}) and its feed; then advise its owner "
+            "on the feed, naming it — or say nothing if it is going well — and finish the run."
+        )
+        return "\n".join(lines)
     lines.append(
         f"Read the case, its alarms (get_situation {sid}), its feed and its customers' books, "
         "then work it as the NOC's rules say, and finish the run with what you did."

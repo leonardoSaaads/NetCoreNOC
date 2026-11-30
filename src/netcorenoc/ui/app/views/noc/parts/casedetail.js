@@ -205,7 +205,8 @@ export class CaseDetail extends Component {
       <header class="record-head">
         <span class="record-icon"><${Icon} name="cases" /></span>
         <div class="record-title">
-          <p class="record-kind">Case <span class="mono">#${c.id}</span></p>
+          <p class="record-kind">Case <span class="mono">#${c.id}</span>${c.customer ? html` · <a
+            class="case-customer" href=${`#/customers/${c.customer.id}`}><${Icon} name="building" /> ${c.customer.name}</a>` : null}${c.broker ? html`<span class="muted"> · broker ${c.broker.name}</span>` : null}</p>
           <h2 id=${`case-${c.id}-heading`}>${c.title || c.situation.name || "Untitled case"}</h2>
         </div>
         ${this.actions(c)}

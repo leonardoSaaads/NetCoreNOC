@@ -1,7 +1,8 @@
 /* Hiring an agent, and changing one (ADRs #465, #468, #471) — an admin's (`agents.manage`).
  *
- * Paperclip's agent configuration, in five parts: who it is (name, title, mark), its place in the
- * NOC (role, tier, manager, whether cases start with it), how it runs (an AI provider's card, or
+ * Paperclip's agent configuration, in six parts: who it is (name, title, mark), its place in the
+ * NOC (role, tier, manager, whether cases start with it), the customers it serves (ADR #515,
+ * `agentcustomers.js`, with the summary beside the form), how it runs (an AI provider's card, or
  * elsewhere — `agentrun.js`), what it is told (instructions — served to it as the MCP prompt
  * `noc_agent`), and its limits. The catalogue (roles, marks, adapters, models) is the server's, read with the list, and
  * the server checks every value again. A change sends only what changed, with the version read.
@@ -11,6 +12,7 @@ import { html, Component, cx } from "../../../dom.js";
 import { post } from "../../../api.js";
 import { AgentGlyph } from "./nocui.js";
 import { RunSettings } from "./agentrun.js";
+import { AgentCustomers, AgentSummary } from "./agentcustomers.js";
 
 /** The adapters the appliance runs itself: moving to or from one is a new key. */
 const HERE = ["claude", "openai"];
@@ -28,7 +30,7 @@ function initial(agent) {
   const config = a.adapter_config || {};
   return {
     name: a.name || "", title: a.title || "", role: a.role || "engineer", icon: a.icon || "bot",
-    tier: a.tier || 1, reports_to: a.reports_to || 0, entry: Boolean(a.entry),
+    tier: a.tier || 1, reports_to: a.reports_to || 0, entry: Boolean(a.entry), advises: Boolean(a.advises),
     adapter: a.adapter || "claude", instructions: a.instructions || "",
     provider: config.provider || (a.adapter === "openai" ? "" : "anthropic"),
     capabilities: a.capabilities || "", wake_on_assignment: a.wake_on_assignment !== false,
@@ -40,6 +42,7 @@ function initial(agent) {
     price_in: config.price_in || 0, price_out: config.price_out || 0,
     num_ctx: config.num_ctx || 16384,
     url: config.url || "", timeout_s: config.timeout_s || 10,
+    customers: Array.isArray(a.customers) ? a.customers : null,
   };
 }
 
@@ -64,11 +67,12 @@ function body(st, agent) {
   const all = {
     name: st.name.trim(), title: st.title.trim(), role: st.role, icon: st.icon,
     tier: Number(st.tier), reports_to: Number(st.reports_to) || (agent ? 0 : null),
-    entry: st.entry, adapter: st.adapter, adapter_config: adapterConfig(st),
+    entry: st.entry && !st.advises, advises: st.advises, adapter: st.adapter, adapter_config: adapterConfig(st),
     instructions: st.instructions, capabilities: st.capabilities,
     wake_on_assignment: st.wake_on_assignment, heartbeat_s: Number(st.heartbeat_s),
     escalate_after_s: Number(st.escalate_after_s) || (agent ? 0 : null),
     run_timeout_s: Number(st.run_timeout_s), budget_month_cents: Math.round(Number(st.budget) * 100) || 0,
+    customers: st.customers,
   };
   if (!agent) return all;
   const was = body(initial(agent), null);
@@ -131,7 +135,7 @@ export class AgentForm extends Component {
   render({ agent, catalogue, agents, onCancel }, st) {
     const p = "agent-form";
     const managers = (agents || []).filter((a) => a.status !== "terminated" && (!agent || a.id !== agent.id));
-    return html`<form class="agent-form" onSubmit=${(e) => this.submit(e)} autocomplete="off">
+    return html`<div class="agent-hire"><form class="agent-form" onSubmit=${(e) => this.submit(e)} autocomplete="off">
       <header class="agent-form-head">
         <${AgentGlyph} agent=${{ role: st.role, icon: st.icon }} size="lg" />
         <div><h2>${agent ? `Configure ${agent.name}` : "Hire an agent"}</h2>
@@ -168,11 +172,18 @@ export class AgentForm extends Component {
             ${managers.map((a) => html`<option key=${a.id} value=${a.id}>${a.name} — ${a.role_label}, Tier ${a.tier}</option>`)}
           </select>`, "Its cases climb to this manager; past the top, to the NOC team.")}
         </div>
-        <label class="check-row"><input type="checkbox" checked=${st.entry} onChange=${this.set("entry")} />
-          Entry point: cases from the queue start with it, at Tier 1</label>
+        <label class="check-row"><input type="checkbox" checked=${st.advises}
+          onChange=${(e) => this.setState({ advises: e.currentTarget.checked, entry: e.currentTarget.checked ? false : st.entry })} />
+          Advises only: it reads its reports' cases and answers on their feed — it never takes or works a case</label>
+        ${st.advises ? null : html`<label class="check-row"><input type="checkbox" checked=${st.entry} onChange=${this.set("entry")} />
+          Entry point: cases from the queue start with it, at Tier 1</label>`}
         ${!st.entry && !(agents || []).some((a) => a.entry && a.status !== "terminated" && (!agent || a.id !== agent.id))
           ? html`<p class="warnbox">No agent is an entry point: cases from the queue will wait for a
             person. Tick it on at least one agent.</p>` : null}
+      </fieldset>
+
+      <fieldset class="form-section"><legend>Customers it serves</legend>
+        <${AgentCustomers} value=${st.customers} onChange=${(customers) => this.setState({ customers })} />
       </fieldset>
 
       <fieldset class="form-section"><legend>How it runs</legend>
@@ -211,10 +222,11 @@ export class AgentForm extends Component {
 
       ${st.error ? html`<p class="err" role="alert">${st.error}</p>` : null}
       <div class="stepup-acts">
-        <button type="submit" class="primary" disabled=${st.busy || !st.name.trim()}>
+        <button type="submit" class="primary" disabled=${st.busy || !st.name.trim() || (Array.isArray(st.customers) && !st.customers.length)}>
           ${st.busy ? "Saving…" : agent ? "Save the changes" : "Hire the agent"}</button>
         <button type="button" onClick=${onCancel}>Cancel</button>
       </div>
-    </form>`;
+    </form>
+    <${AgentSummary} st=${st} catalogue=${catalogue} agents=${agents} /></div>`;
   }
 }

@@ -150,6 +150,12 @@ NOT_DRIVEN = frozenset({("GET", "/api/events")})
 #: Measured: renaming `store/idle.py` left the record byte-identical; rewriting one route docstring
 #: that mentioned the module moved it by four lines.
 UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
+    # ADR #514: recorded with no broker (the top bar's every-broker view); one broker's autonomy is
+    # driven by `tests/model/test_decider.py`.
+    ("GET", "/api/autonomy"): ("broker_id",),
+    ("GET", "/api/autonomy/decisions"): ("broker_id",),
+    # ADR #516: recorded at its default period (24 hours).
+    ("GET", "/api/quarantine/summary"): ("hours",),
     # v0.29.0 (ADR #441): `brief` is the Overview's form of the Judge's body. Recorded here at its
     # default (the full body); the brief shape is driven by `tests/ui/test_ui_judge.py`.
     ("GET", "/api/judge"): ("brief", "broker_id"),

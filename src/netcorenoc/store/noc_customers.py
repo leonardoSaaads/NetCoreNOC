@@ -24,8 +24,10 @@ _OPEN_CASES = (
 )
 _CONTACT = (
     "id, organization_id, party, party_kind, escalation_level, name, role, email, phone, hours, "
-    "notes, version, created_at, created_by, updated_at, updated_by"
+    "notes, version, created_at, created_by, updated_at, updated_by, agent_visible"
 )
+#: ADR #515: what a person releases to agents one item at a time, and the table it lives in.
+RELEASABLE = {"contact": "noc_contact", "doc": "noc_customer_doc", "circuit": "noc_circuit"}
 CONTACT_FIELDS = ("party", "party_kind", "escalation_level", "name", "role", "email", "phone",
                   "hours", "notes")  # fmt: skip
 
@@ -174,3 +176,16 @@ class NocCustomerMixin(StoreBase):
         )
         row = await cur.fetchone()
         return int(row[0]) if row else 0
+
+    async def noc_release_to_agents(
+        self, kind: str, item_id: int, customer_id: int, visible: bool
+    ) -> bool:
+        """ADR #515: one contact, document or circuit of a customer, on or off for its agents;
+        False when the customer has no such item."""
+        table = RELEASABLE[kind]
+        cur = await self.conn.execute(
+            f"UPDATE {table} SET agent_visible = ? "  # nosec B608 - a table from RELEASABLE
+            "WHERE id = ? AND organization_id = ? RETURNING id",
+            (visible, item_id, customer_id),
+        )
+        return await cur.fetchone() is not None

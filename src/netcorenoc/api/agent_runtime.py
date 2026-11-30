@@ -77,10 +77,15 @@ def claude_runner(
             keys = await open_keys(store, agent, config, run, adapter="claude")
         except PermissionError as exc:
             return Outcome("failed", error=str(exc))
-        headers, tools = await toolbox(app, keys.token)
+        headers, tools = await toolbox(app, keys.token, agent)
         case = await briefing(store, run)
         system = system_prompt(agent)
-        messages: list[dict[str, Any]] = [{"role": "user", "content": first_message(run, case)}]
+        messages: list[dict[str, Any]] = [
+            {
+                "role": "user",
+                "content": first_message(run, case, advises=bool(agent.get("advises"))),
+            }
+        ]
         definitions = [
             {"name": t.name, "description": t.description or t.title, "input_schema": t.schema}
             for t in tools.values()

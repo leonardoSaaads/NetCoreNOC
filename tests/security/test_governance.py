@@ -1395,7 +1395,9 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
     # v0.22.0: a warning snooze is the caller's own row — keyed on their user id and the text of a
     # warning about the appliance itself — and the catalogue writes name a trap TYPE by OID, never
     # an element: there is no network element in any of them for a scope to narrow (ADR #385, #387).
+    # ADR #518: marking one's own mentions read changes rows keyed on the caller's user id.
     session_only |= {
+        ("POST", "/api/me/mentions/read"),
         ("POST", "/api/notices/snooze"),
         ("DELETE", "/api/notices/snooze/{digest}"),
         ("POST", "/api/catalogue/rules"),

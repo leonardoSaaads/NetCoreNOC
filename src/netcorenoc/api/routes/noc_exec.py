@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api import noc_gate as gate
+from netcorenoc.api import stepup_gate
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_noc import ExecIn, StepUpOnly
@@ -158,7 +159,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         await gate.require_custodian(ctx, request, principal)
         async with store.reading():
             await gate.require_reach(ctx, principal, await store.noc_get_secret(secret_id))
-        await gate.confirm(
+        await stepup_gate.confirm(
             ctx,
             request,
             principal,

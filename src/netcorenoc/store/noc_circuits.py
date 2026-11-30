@@ -16,12 +16,13 @@ from netcorenoc.store.base import StoreBase
 
 _DOC = (
     "id, organization_id, name, title, category, ext, mime, size, sha256, text_note, "
-    "length(body_text) AS text_chars, created_at, created_by"
+    "length(body_text) AS text_chars, created_at, created_by, agent_visible"
 )
 _CIRCUIT_LIST = (
     "k.id, k.organization_id, o.name AS customer, k.designation, k.a_end, k.z_end, k.bandwidth, "
     "k.service, k.status, k.owner, k.provider, k.rfs_date, k.cease_date, k.source, k.version, "
-    "k.updated_at, k.updated_by, k.notes_at, k.notes_by, length(k.notes) AS notes_chars"
+    "k.updated_at, k.updated_by, k.notes_at, k.notes_by, length(k.notes) AS notes_chars, "
+    "k.agent_visible"
 )
 _CIRCUIT = f"{_CIRCUIT_LIST}, k.attributes, k.path, k.notes, k.created_at, k.created_by"
 #: The circuit fields a row stores, in its column order.
@@ -113,10 +114,12 @@ class NocCircuitMixin(StoreBase):
         status: str = "",
         limit: int = 100,
         offset: int = 0,
+        released_only: bool = False,
     ) -> tuple[list[dict[str, Any]], int]:
         """The circuits of the customers named (None: every customer), each term of ``query`` in
-        its search text, and how many match in all."""
-        where = ["TRUE"]
+        its search text, and how many match in all. ``released_only``: an agent's read — only those
+        a person released to agents (ADR #515)."""
+        where = ["k.agent_visible" if released_only else "TRUE"]
         args: list[Any] = []
         if organization_ids is not None:
             where.append("k.organization_id = ANY(?)")

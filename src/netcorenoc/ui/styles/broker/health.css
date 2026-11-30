@@ -141,3 +141,20 @@ p.verdict {
   margin: var(--space-3) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--line);
   font-size: var(--fs-sm); color: var(--fg-muted);
 }
+/* ADR #516: Quarantine — the refused traps, grouped and explained. */
+.qt { display: grid; gap: var(--space-3); }
+.qt-bar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+.qt-lead { margin: 0; display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sm); }
+.qt-kpis { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.qt-kpi { display: grid; min-width: 8rem; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
+.qt-kpi b { font-size: var(--fs-xl); }
+.qt-reasons { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--space-3); }
+.qt-reason { display: grid; gap: var(--space-1); text-align: left; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); color: var(--fg); font: inherit; cursor: pointer; }
+.qt-reason:hover { border-color: var(--accent); }
+.qt-reason.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.qt-reason-head { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
+.qt-count { font-weight: 700; color: var(--alarm); }
+.qt-advice { font-size: var(--fs-sm); color: var(--fg-muted); }
+.qt-reason a { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.qt-h { margin: var(--space-2) 0 0; }
+.qt-latest > summary { cursor: pointer; font-weight: 600; }

@@ -201,12 +201,15 @@ def create_app(
     # ADR #473: the customers' books — instructions, memory, workbook, documents, circuits.
     routes.customers.register(app, ctx)
     routes.customer_docs.register(app, ctx)
+    routes.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
     routes.circuits.register(app, ctx)
     routes.customer_mail.register(app, ctx)  # ADR #481: each customer's email
     # ADR #494: the brokers. The proxy's door first: `POST /api/brokers/{broker_id}` would read
     # `ingest` as a broker id.
     routes.broker_ingest.register(app, ctx)
     routes.brokers.register(app, ctx)
+    routes.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
+    routes.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
     routes.mcp.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
 
     # F40: the gate's completeness half. `DeclaredRoutes` refuses at registration and gives the

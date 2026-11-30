@@ -20,7 +20,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.shaping import Scope
-from netcorenoc.engine.operate import autonomy, pipeline
+from netcorenoc.engine.operate import autonomy_view, pipeline
 
 if TYPE_CHECKING:
     from netcorenoc.main import Engine
@@ -59,14 +59,12 @@ async def live_stats(
     # v0.26.0 (ADR #412): the top bar of every screen shows whether autonomy is acting and offers
     # the kill switch, so its state travels with the counters rather than as a second poll. One
     # indexed row; no situation named, so the same object for every scope.
-    settings = autonomy.Settings.from_row(await store.autonomy_setting())
-    out["autonomy"] = {
-        "active": bool(settings.enabled),
-        "grades": list(settings.enabled),
-        "suspended": settings.suspended,
-    }
-    if settings.suspended:
-        out["warnings"] = [*out["warnings"], f"Autonomy stopped itself: {settings.reason}"]
+    # ADR #514: autonomy is each broker's own; the bar says whether it acts in any of them.
+    state = await autonomy_view.overall(store)
+    out["autonomy"] = {k: state[k] for k in ("active", "grades", "suspended")}
+    stopped = [f"Autonomy stopped itself in {b['name']}: {b['reason']}" for b in state["brokers"]
+               if b["suspended"]]  # fmt: skip
+    out["warnings"] = [*out["warnings"], *stopped]
     if extra_stats is not None:
         out.update(extra_stats())
     return out

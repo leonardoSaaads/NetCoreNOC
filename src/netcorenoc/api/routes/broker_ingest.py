@@ -13,6 +13,8 @@ identity**, and it names exactly one broker. What keeps that safe:
   guessing client is refused before it reaches the database. The body limit (1 MiB) and
   `MAX_PROXY_RECORDS` bound one batch; every record must be a plain trap record (``R``) that
   parses, or the whole batch is refused: a proxy cannot claim a port or another broker.
+* **A probe is not a batch** (ADR #512). `netcorenoc-proxy test` sends an empty batch with an
+  identifier; the broker records it and when, for its page to show, and leaves the numbering alone.
 * **Durable before it is acknowledged.** The records are written to the spool through the ingest
   process — the spool's one writer — and fsynced before this answers 200. A batch the proxy sends
   again, because our answer did not reach it, is recognised by its numbers and not spooled twice.
@@ -109,6 +111,18 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if _blocked(failures, client, now) or not batches.allow(client, now):
             raise HTTPException(status_code=429, detail="rate limit exceeded")
         broker_id = await _broker(request, client)
+        report = {"host": body.host, "backlog": body.backlog, "dropped": body.dropped}
+        if body.probe is not None:  # ADR #512: `netcorenoc-proxy test` — seen, never numbered
+            async with write_txn():
+                await store.proxy_probe(
+                    broker_id,
+                    body.probe,
+                    now=time.time(),
+                    address=client,
+                    version=body.version,
+                    report=report,
+                )
+            return {"accepted": body.last, "spooled": 0, "probe": body.probe}
         spool = engine.proxy_spool
         if spool is None:
             raise HTTPException(
@@ -126,6 +140,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 )
             async with write_txn():
                 await store.proxy_accept(
-                    broker_id, body.first, body.last, time.time(), client, body.version, body.stream
+                    broker_id,
+                    body.first,
+                    body.last,
+                    time.time(),
+                    client,
+                    body.version,
+                    body.stream,
+                    report=report if any(v is not None for v in report.values()) else None,
                 )
         return {"accepted": body.last, "spooled": len(new)}
