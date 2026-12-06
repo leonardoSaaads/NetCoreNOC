@@ -160,6 +160,13 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/brokers/{broker_id}/delete"): Entry(
         BROKERS, "Remove a broker that received nothing (step-up)"
     ),
+    ("GET", "/api/brokers/{broker_id}/snmp"): Entry(
+        BROKERS, "A broker's SNMP policy, or the default"
+    ),
+    ("POST", "/api/brokers/{broker_id}/snmp"): Entry(BROKERS, "Give a broker its own SNMP policy"),
+    ("POST", "/api/brokers/{broker_id}/snmp/follow"): Entry(
+        BROKERS, "A broker follows the default SNMP policy again"
+    ),
     ("POST", "/api/elements/{ne_id}/broker"): Entry(BROKERS, "Move an element to another broker"),
     ("POST", "/api/brokers/ingest"): Entry(BROKERS, "A remote proxy's batch of traps"),
     ("GET", "/api/timezones"): Entry(MAINT, "Time zones this appliance can resolve"),

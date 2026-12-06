@@ -164,7 +164,8 @@ async def test_autonomy_stops_itself_below_the_floor(store: Store, test_model: o
     assert "0.50" in status["reason"] or "50" in status["reason"], status["reason"]
     async with store.lock:
         stats = await live_stats(store, engine, UNRESTRICTED, lambda: [], None)
-    assert stats["autonomy"] == {"active": False, "grades": [], "suspended": True}
+    # ADR #525: the mark names the broker whose autonomy it is, so it links to that broker's page.
+    assert stats["autonomy"] == {"active": False, "grades": [], "suspended": True, "broker": 1}
     assert any(w.startswith("Autonomy stopped itself") for w in stats["warnings"])
     # Suspended, it acts no more.
     before = len(await store.autonomy_decisions())
