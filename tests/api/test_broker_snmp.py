@@ -32,7 +32,7 @@ USER = {
 }
 
 
-async def _env(store: Store) -> tuple[Any, Any, RuntimeConfig, Any]:
+async def _env(store: Store) -> tuple[Any, Any, RuntimeConfig, Any, int]:
     pushed: list[snmpconf.SnmpPolicy] = []
     runtime = RuntimeConfig(allowlist="", retention_days=7.0, on_snmp_change=pushed.append)
     engine, _queue, app = await authutil.make_env(store, runtime=runtime)
@@ -42,7 +42,7 @@ async def _env(store: Store) -> tuple[Any, Any, RuntimeConfig, Any]:
         json={"organization_id": 1, "name": "Sul", "intake": "cidr", "networks": ["10.9.0.0/16"]},
     )
     assert made.status_code == 200, made.text
-    return engine, app, runtime, admin, int(made.json()["id"])  # type: ignore[return-value]
+    return engine, app, runtime, admin, int(made.json()["id"])
 
 
 async def _arrive(

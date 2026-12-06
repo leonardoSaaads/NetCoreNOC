@@ -1730,10 +1730,12 @@ async def test_scoped_collection_routes_answer_differently_under_a_policy(
     policy that hides half the estate must change what comes back."""
     method, path = route
     # ADR #522: the appliance's warnings are an unrestricted reader's, so there must be one.
-    warnings = {"warnings": lambda: ["A warning about the appliance itself."]}
-    engine, queue, app = await authutil.make_env(
-        store, **(warnings if path == "/api/notices" else {})
-    )
+    if path == "/api/notices":
+        engine, queue, app = await authutil.make_env(
+            store, warnings=lambda: ["A warning about the appliance itself."]
+        )
+    else:
+        engine, queue, app = await authutil.make_env(store)
     hidden_ids = await _out_of_scope_ids(store, engine, queue)
     if path.startswith(("/api/noc/cases", "/api/noc/overview")):
         await _open_every_situation(store)

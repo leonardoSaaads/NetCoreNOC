@@ -64,6 +64,11 @@ def test_an_ipv4_device_on_a_dual_stack_socket_is_its_ipv4_address(tmp_path: Pat
     assert config.plain_source("2001:db8::5") == "2001:db8::5"
     assert config.plain_source("fe80::1%eth0") == "fe80::1%eth0"
     sent: list[bytes] = []
+
+    def post(body: bytes) -> tuple[int, dict[str, Any]]:
+        sent.append(body)
+        return 200, {"accepted": json.loads(body)["last"]}
+
     forwarder = Forwarder(
         config.ProxyConfig(
             server="https://[2001:db8::10]",
@@ -72,7 +77,7 @@ def test_an_ipv4_device_on_a_dual_stack_socket_is_its_ipv4_address(tmp_path: Pat
             host="::",
             allowlist="10.20.0.0/16",
         ),
-        post=lambda body: (sent.append(body), (200, {"accepted": json.loads(body)["last"]}))[1],
+        post=post,
     )
     try:
         forwarder.admit([(b"trap", "::ffff:10.20.0.5", 50000), (b"trap", "::ffff:10.99.0.1", 1)])
@@ -109,26 +114,25 @@ def _proxies(link: Link) -> dict[str, str]:
 
     # An empty ProxyHandler has nothing to open with, so the opener drops it — and, having been
     # given one, never adds the default that reads the environment.
-    handlers = [h for h in link.opener.handlers if isinstance(h, urllib.request.ProxyHandler)]
+    every = link.opener.handlers  # type: ignore[attr-defined]  # set by OpenerDirector.__init__
+    handlers = [h for h in every if isinstance(h, urllib.request.ProxyHandler)]
     return dict(handlers[0].proxies) if handlers else {}  # type: ignore[attr-defined]
 
 
-def test_a_certificate_for_another_address_says_which_entry_it_needs() -> None:
+def test_a_certificate_for_another_address_says_which_entry_it_needs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import socket
     import ssl
 
     error = ssl.SSLCertVerificationError()
     error.verify_message = "IP address mismatch, certificate is not valid for '203.0.113.10'."
 
-    class _Refusing:
-        def __init__(self, *_: Any, **__: Any) -> None:
-            raise error
+    def refusing(*_: Any, **__: Any) -> socket.socket:
+        raise error
 
-    original = diagnose.socket.create_connection
-    diagnose.socket.create_connection = _Refusing  # type: ignore[assignment]
-    try:
-        check = diagnose._tls("203.0.113.10", 443, None)
-    finally:
-        diagnose.socket.create_connection = original
+    monkeypatch.setattr(socket, "create_connection", refusing)
+    check = diagnose._tls("203.0.113.10", 443, None)
     assert check.state == "fail" and "IP:203.0.113.10" in check.fix
 
 
