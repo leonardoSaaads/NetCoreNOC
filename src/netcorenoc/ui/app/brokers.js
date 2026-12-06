@@ -23,13 +23,14 @@ let timer = null;
 let last = null;
 const listeners = new Set();
 
-/** A broker's five screens, in the order the sidebar shows them, with what each one reads. */
+/** A broker's screens, in the order the sidebar shows them, with what each one reads (SNMP: admins). */
 export const PARTS = [
   ["graph", "Network graph", "graph", ["graph.read"]],
   ["timeline", "Timeline", "timeline", ["timeline.read"]],
   ["entities", "Entities", "entities", ["entities.read"]],
   ["maintenance", "Maintenance", "maintenance", ["mw.read"]],
   ["learning", "Learning", "labelling", ["situations.read", "model.read"]],
+  ["snmp", "SNMP", "signal", ["config.read"]],  // ADR #525: what its devices may send, an admin's
 ];
 
 /** The screens of a broker this session may open. */
@@ -61,6 +62,14 @@ export function brokerById(id) {
 export function brokerName(id) {
   const found = brokerById(id);
   return found ? found.name : id == null ? "All brokers" : `Broker ${id}`;
+}
+
+/** The broker whose models the all-brokers Overview shows (ADR #522): the server's default — the
+ * Default broker — when this person sees it, else the first broker they do see. */
+export function modelsBroker() {
+  const list = brokers || [];
+  if (!list.length || list.some((b) => b.is_default)) return undefined;
+  return list[0].id;
 }
 
 /** The broker opened last, so an old address (`#/graph`) lands on the network being worked. */

@@ -17,13 +17,14 @@ so the person at the console sees the same test arrive. Nothing here sends a tra
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
 import socket
 import ssl
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -32,7 +33,7 @@ from netcorenoc.proxy.config import ConfigError, ProxyConfig
 from netcorenoc.proxy.forwarder import PROBE_MAGIC
 from netcorenoc.proxy.link import Link, probe_body
 
-__all__ = ["Check", "checks", "read_status", "render"]
+__all__ = ["Check", "checks", "read_status", "render", "verdict"]
 
 #: A status file older than this means the service is not running (it rewrites it every 5 s).
 STALE_S = 30.0
@@ -53,7 +54,26 @@ def read_status(path: Path) -> dict[str, Any] | None:
         return None
 
 
+def _literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 def _dns(host: str, port: int) -> tuple[Check, list[tuple[Any, ...]]]:
+    if _literal(host):  # `server` names an IPv4 or IPv6 address: nothing to look up
+        try:
+            found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except socket.gaierror as exc:
+            return Check(
+                "fail",
+                "DNS",
+                f"{host}: this host cannot use that address family ({exc.strerror})",
+                "an IPv6 server needs IPv6 on this host — or name the server by its IPv4 address",
+            ), []
+        return Check("skip", "DNS", f"{host} is an address — nothing to resolve"), found
     try:
         found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
@@ -116,13 +136,19 @@ def _tls(host: str, port: int, ca_file: str | None) -> Check:
             cert = tls.getpeercert() or {}
             version = tls.version()
     except ssl.SSLCertVerificationError as exc:
-        return Check(
-            "fail",
-            "TLS",
-            f"the server's certificate is not trusted: {exc.verify_message}",
-            "give the proxy the CA that signed it (ca_file = /path/ca.pem), or use a certificate "
-            "from a public CA on the appliance",
-        )
+        message = str(exc.verify_message)
+        if "mismatch" in message:  # trusted, but issued for another name or address
+            fix = (
+                f"the certificate does not name {host}: set server = to the name the certificate "
+                "carries, or give the appliance a certificate whose subjectAltName includes "
+                + (f"IP:{host}" if _literal(host) else f"DNS:{host}")
+            )
+        else:
+            fix = (
+                "give the proxy the CA that signed it (ca_file = /path/ca.pem), or use a "
+                "certificate from a public CA on the appliance"
+            )
+        return Check("fail", "TLS", f"the server's certificate is not trusted: {message}", fix)
     except (ssl.SSLError, OSError) as exc:
         return Check(
             "fail",
@@ -176,7 +202,9 @@ def _service(config: ProxyConfig) -> Iterator[Check]:
         f"running (pid {status['pid']}), listening on UDP "
         f"{status['listen']}, {status['received']} trap(s) received",
     )
-    target = "127.0.0.1" if ":" not in config.host else "::1"
+    # The listener itself: the address it is bound to, or this host's loopback for a wildcard.
+    wildcard = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # nosec B104 - addresses compared, not bound
+    target = wildcard.get(config.host, config.host)
     before = int(status.get("probes", 0))
     try:
         with socket.socket(
@@ -209,7 +237,40 @@ def _service(config: ProxyConfig) -> Iterator[Check]:
             f"its last attempt failed: {status['last_error']}",
             "the lines above say where; it retries by itself and loses nothing",
         )
+    yield from _sources(status)
     yield from _buffer(status)
+
+
+def _gateway() -> str | None:
+    """This host's default gateway (Linux), or None."""
+    try:
+        lines = Path("/proc/net/route").read_text(encoding="ascii").splitlines()[1:]
+    except OSError:
+        return None
+    for line in lines:
+        fields = line.split()
+        if len(fields) > 2 and fields[1] == "00000000":
+            return str(ipaddress.IPv4Address(bytes.fromhex(fields[2])[::-1]))
+    return None
+
+
+def _sources(status: dict[str, Any]) -> Iterator[Check]:
+    """Who sent the latest traps — and whether a NAT in front of a container made them one."""
+    sources = [str(s) for s in status.get("sources") or []]
+    if not sources:
+        return
+    contained = Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
+    gateway = _gateway() if contained else None
+    if gateway and set(sources) == {gateway}:
+        yield Check(
+            "warn",
+            "sources",
+            f"every trap seems to come from {gateway}, this container's gateway",
+            "the port mapping rewrites the devices' addresses, and the appliance would see one "
+            "device: run the container with --network host (see the guide)",
+        )
+        return
+    yield Check("ok", "sources", "latest from " + ", ".join(sources[-3:]))
 
 
 def _buffer(status: dict[str, Any]) -> Iterator[Check]:
@@ -247,15 +308,22 @@ def checks(load: Callable[[], ProxyConfig], *, probe_id: str | None = None) -> I
     parts = urlsplit(config.server)
     host = parts.hostname or ""
     port = parts.port or (443 if parts.scheme == "https" else 80)
-    found_check, found = _dns(host, port)
+    via = urlsplit(config.http_proxy) if config.http_proxy else None
+    # Through an HTTP proxy, the first hop is the proxy: it resolves and reaches the server.
+    first, first_port = (via.hostname or "", via.port or 3128) if via else (host, port)
+    found_check, found = _dns(first, first_port)
     yield found_check
     if not found:
         return
-    tcp = _tcp(found, port)
-    yield tcp
+    tcp = _tcp(found, first_port)
+    yield tcp if via is None else replace(tcp, step="HTTP proxy")
     if tcp.state != "ok":
         return
-    if parts.scheme == "https":
+    if via is not None:
+        yield Check(
+            "skip", "TLS", f"through {config.http_proxy}: the token step proves it end to end"
+        )
+    elif parts.scheme == "https":
         tls = _tls(host, port, config.ca_file)
         yield tls
         if tls.state != "ok":
@@ -268,6 +336,18 @@ def checks(load: Callable[[], ProxyConfig], *, probe_id: str | None = None) -> I
 
 
 SYMBOL = {"ok": "[ OK ]", "warn": "[WARN]", "fail": "[FAIL]", "skip": "[SKIP]"}
+
+
+def verdict(results: list[Check]) -> str:
+    """One sentence for whoever is on the phone with the NOC: where the path breaks, or that it
+    does not."""
+    failed = next((r for r in results if r.state == "fail"), None)
+    if failed is not None:
+        return f"RESULT: blocked at {failed.step} — {failed.fix or failed.detail}"
+    warned = [r.step for r in results if r.state == "warn"]
+    if warned:
+        return "RESULT: traps reach NetCoreNOC, with warnings on: " + ", ".join(warned)
+    return "RESULT: traps from this host reach NetCoreNOC."
 
 
 def render(results: list[Check]) -> str:

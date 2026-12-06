@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -269,6 +269,53 @@ def stored_policy(stored: str | None) -> SnmpPolicy:
             f"the default (every v1/v2c trap, no SNMPv3 user) applies again:  {CLEAR_COMMAND}"
         )
     return policy
+
+
+def broker_meta_key(broker_id: int) -> str:
+    """Where a broker's own policy is stored (ADR #525). The Default broker's is :data:`META_KEY`,
+    and a broker with none stored follows the Default broker's."""
+    return f"{META_KEY}.broker.{int(broker_id)}"
+
+
+def union(base: SnmpPolicy, others: Iterable[SnmpPolicy]) -> SnmpPolicy:
+    """What the decoder accepts when brokers differ (ADR #525): every version, community and user
+    any broker accepts — each broker's own part is then enforced once a trap's broker is known
+    (`engine/operate/snmp_gate.py`). The replay window is the appliance's (the Default broker's):
+    a broker cannot switch off a protection every other broker relies on."""
+    items = [base, *others]
+    if len(items) == 1:
+        return base
+    communities: dict[str, Community] = {}
+    if all(p.communities for p in items):  # one broker accepting any community: the decoder does
+        communities = {c.digest: c for p in items for c in p.communities}
+    users: dict[bytes, UsmUser] = {}
+    for policy in items:
+        users.update(policy.users)  # a name means one set of keys: `user_clashes` refuses otherwise
+    return SnmpPolicy(
+        v1=any(p.v1 for p in items),
+        v2c=any(p.v2c for p in items),
+        v3=any(p.v3 for p in items),
+        communities=tuple(communities.values()),
+        users=users,
+        time_window=base.time_window,
+    )
+
+
+def user_clashes(policy: SnmpPolicy, others: Mapping[str, SnmpPolicy]) -> list[str]:
+    """SNMPv3 users `policy` names that another broker (``others``: its name → its policy) holds
+    under other keys. A USM user name selects the keys a trap is checked with before its broker is
+    known, so one name means one set of keys on this appliance (ADR #525)."""
+    problems = []
+    for key, user in policy.users.items():
+        for name, other in others.items():
+            theirs = other.users.get(key)
+            if theirs is not None and theirs != user:
+                problems.append(
+                    f"SNMPv3 user {user.name!r} is broker {name!r}'s with other keys or protocols; "
+                    "a user name means one set of keys on this appliance — use another name"
+                )
+                break
+    return problems
 
 
 def describe(policy: SnmpPolicy) -> str:

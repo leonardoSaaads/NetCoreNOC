@@ -184,8 +184,9 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("POST", "/api/noc/cases/{sid}/customer-update"): "scoped",
     ("POST", "/api/noc/cases/{sid}/email"): "scoped",
     ("GET", "/api/noc/cases/{sid}/email/draft"): "scoped",
-    # The accounts a `specified` post may name: people, not elements; every scope reads the same.
-    ("GET", "/api/noc/people"): "unscoped",
+    # ADR #522: the accounts a `specified` post may name — for a person limited to some customers,
+    # the people who share one with them; another customer's staff are not theirs to know of.
+    ("GET", "/api/noc/people"): "scoped",
     # The case must be in the caller's scope (404 otherwise), so what it lists follows the policy.
     ("GET", "/api/noc/cases/{sid}/mentionable"): "scoped",
     # Acting on a device with a lease: decided by the lease, its agent grant and the credential's

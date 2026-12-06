@@ -60,10 +60,18 @@ if (-not $Server -and (Test-Path $Conf)) {
   $Server = (Select-String -Path $Conf -Pattern '^server *= *(.+)$').Matches[0].Groups[1].Value
 }
 if (-not $Server) { Die "name the appliance: -Server https://noc.example.com" }
-if ($Server -notmatch '^https://' -and $Server -notmatch '^http://(127\.0\.0\.1|localhost)') {
-  Die "-Server must be https:// - the token travels with every batch"
+# A bare name or address means https://; a bare IPv6 address is bracketed (2001:db8::10).
+if ($Server -notmatch '://') {
+  if ($Server -notmatch '^\[' -and ($Server.Split(':').Count -gt 2)) { $Server = "https://[$Server]" }
+  else { $Server = "https://$Server" }
 }
 $Server = $Server.TrimEnd("/")
+if ($Server -notmatch '^https?://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$') {
+  Die "-Server $Server is not a URL of the form https://name[:port] or https://[IPv6]:port"
+}
+if ($Server -notmatch '^https://' -and $Server -notmatch '^http://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|$)') {
+  Die "-Server must be https:// - the token travels with every batch (http:// only for this host)"
+}
 
 New-Item -ItemType Directory -Force -Path $Program, $Data, (Join-Path $Data "logs") | Out-Null
 $work = Join-Path $env:TEMP ("ncp-" + [guid]::NewGuid())
@@ -77,7 +85,8 @@ try {
   $want = ((Get-Content "$work\SHA256SUMS") -match 'netcorenoc-proxy.pyz$' -split ' ')[0]
   if ($got -ne $want) { Die "the download is damaged (SHA-256 $got, expected $want)" }
   if ($Sha256 -and $got -ne $Sha256.ToLower()) { Die "SHA-256 is $got, not the $Sha256 you gave: do not install it" }
-  Say "Verified: SHA-256 $got"
+  if ($Sha256) { Say "Verified: SHA-256 $got - the one the broker's page shows" }
+  else { Say "SHA-256 $got - compare it with the broker's page (next time: -Sha256 does it for you)" }
   Copy-Item -Force "$work\netcorenoc-proxy.pyz" $Pyz
 
   if (-not (Test-Path $Conf)) {
@@ -112,7 +121,8 @@ if (Get-Service SNMPTRAP -ErrorAction SilentlyContinue | Where-Object Status -eq
 }
 
 Say "Registering the task '$Task'"
-$action = New-ScheduledTaskAction -Execute $Python -Argument "`"$Pyz`" --config `"$Conf`" run"
+# -I: isolated - no PYTHONPATH, no user site-packages, nothing from the current directory.
+$action = New-ScheduledTaskAction -Execute $Python -Argument "-I `"$Pyz`" --config `"$Conf`" run"
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
   -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
@@ -128,11 +138,12 @@ Start-ScheduledTask -TaskName $Task
 Start-Sleep -Seconds 4
 
 Say "Testing every step to the server"
-& $Python $Pyz --config $Conf test
+& $Python -I $Pyz --config $Conf test
 
 Write-Host ""
 Write-Host "Installed. What next:"
 Write-Host "  * NetCoreNOC -> the broker's page: it shows the proxy connected, and the test above."
 Write-Host "  * Point the devices' SNMP traps at this host, UDP $port."
-Write-Host "  * Status:  & '$Python' '$Pyz' --config '$Conf' status"
+Write-Host "  * Status:  & '$Python' -I '$Pyz' --config '$Conf' status"
+Write-Host "  * Report for the NOC (never contains the token):  & '$Python' -I '$Pyz' --config '$Conf' report > proxy-report.txt"
 Write-Host "  * Log:     $Data\logs\proxy.log"

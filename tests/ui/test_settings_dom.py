@@ -57,12 +57,22 @@ async def test_the_admin_role_is_drawn_as_a_fact_not_a_control(store: Store) -> 
 
 
 @dom_test
-async def test_settings_has_an_snmp_tab_with_versions_communities_and_users(store: Store) -> None:
-    dump = (await _admin(store, "#/settings?tab=snmp"))["dump"]
+async def test_a_broker_has_an_snmp_screen_with_versions_communities_and_users(
+    store: Store,
+) -> None:
+    """ADR #525: SNMP is each broker's own; the Default broker's is the appliance's policy."""
+    dump = (await _admin(store, "#/brokers/1/snmp"))["dump"]
     assert ".snmp-versions" in dump
     for text in ("SNMPv1", "SNMPv2c", "SNMPv3", "Accept any community", "Add a user"):
         assert text in dump, text
-    assert "Replay protection" in dump
+    assert "Replay protection" in dump and "The Default broker's policy" in dump
+    # The old address opens the Default broker's SNMP; Settings keeps what is the appliance's.
+    assert (await _admin(store, "#/settings?tab=snmp"))["hash"] == "#/brokers/1/snmp"
+    autonomy = await _admin(store, "#/settings?tab=autonomy")
+    assert autonomy["hash"] == "#/brokers/1/learning?view=autonomy"
+    settings = (await _admin(store, "#/settings"))["dump"]
+    for gone in ("Site training", "SNMPv2c"):
+        assert gone not in settings, gone
 
 
 @dom_test

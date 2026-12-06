@@ -223,6 +223,7 @@ _UI_MODULES = (
     "app/views/admin/parts/snmpuser.js",
     "app/views/admin/parts/email.js",
     "app/views/admin/parts/system.js",  # ADR #516
+    "app/views/admin/parts/setrows.js",  # ADR #526
     "app/views/admin/parts/apiref.js",
     "app/views/admin/parts/scopeexamples.js",
     # The NOC plane (ADRs #454-#458): the top bar's Broker | NOC switch, the Secrets screen, and

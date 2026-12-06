@@ -149,12 +149,14 @@ def test_the_test_names_the_failing_step_and_what_to_do(tmp_path: Path) -> None:
         _Door.answer, _Door.bodies = 200, []
         accepted = list(diagnose.checks(load, probe_id="abc123"))
         states = {c.step: c.state for c in accepted}
-        assert states["DNS"] == states["TCP"] == states["token"] == "ok"
+        assert states["TCP"] == states["token"] == "ok"
+        assert states["DNS"] == "skip", "an address is not looked up (ADR #527)"
         assert states["service"] == "fail", "no status file: the proxy is not running"
         probe = _Door.bodies[-1]
         assert probe["probe"] == "abc123" and probe["records"] == [] and probe["last"] == 0
         text = diagnose.render(accepted)
         assert "[ OK ] token" in text and "→ start it" in text
+        assert diagnose.verdict(accepted).startswith("RESULT: blocked at service")
     finally:
         server.shutdown()
         server.server_close()

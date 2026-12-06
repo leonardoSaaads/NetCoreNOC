@@ -31,6 +31,7 @@ import { Timeline } from "./timeline.js";
 import { Entities } from "./entities.js";
 import { Maintenance } from "./maintenance.js";
 import { BrokerLearning } from "./parts/brokerlearn.js";
+import { SnmpPanel } from "../admin/parts/snmp.js";
 
 export class Brokers extends Component {
   render({ params = [], query, navigate }) {
@@ -114,7 +115,7 @@ function BrokerPart({ id, part, query, navigate }) {
   const allowed = partsFor().find(([key]) => key === part);
   if (!allowed) {
     return html`<${Empty} title="Not a screen you can open here"
-      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance and Learning." />`;
+      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning and SNMP." />`;
   }
   const base = partHref(id, part);
   const shared = { brokerId: id, base, query, navigate, params: [] };
@@ -122,6 +123,7 @@ function BrokerPart({ id, part, query, navigate }) {
   if (part === "timeline") return html`<${Timeline} ...${shared} />`;
   if (part === "entities") return html`<${Entities} ...${shared} />`;
   if (part === "maintenance") return html`<${Maintenance} ...${shared} />`;
+  if (part === "snmp") return html`<${SnmpPanel} key=${id} brokerId=${id} />`;  // ADR #525
   return html`<${BrokerLearning} ...${shared} />`;
 }
 
@@ -152,11 +154,12 @@ function separated() {
 
 /** `#/graph` and its siblings. `Classic` is the screen as one network shows it; `preset` is the
  *  query the old address implied (`#/corpus` is Learning on its Corpus tab). */
-export function brokerAlias(Classic, part, preset = {}) {
+export function brokerAlias(Classic, part, preset = {}, always = false) {
   return class BrokerAlias extends Component {
     constructor(props) {
       super(props);
-      this.state = { split: separated() };
+      // `always`: a screen that is each broker's own whatever their number (ADR #525).
+      this.state = { split: always || separated() };
     }
 
     async componentDidMount() {

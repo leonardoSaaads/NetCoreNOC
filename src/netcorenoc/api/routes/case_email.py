@@ -28,7 +28,7 @@ from netcorenoc.api.case_view import actor_of
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.crosscutting import auth, mail, shaping
-from netcorenoc.engine.noc import custmail, feed, mail_loop, richtext
+from netcorenoc.engine.noc import cases, custmail, feed, mail_loop, richtext
 
 NO_SUCH = "no such case"
 #: The most addresses one message may carry, To, Cc and Bcc together.
@@ -148,6 +148,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         back in the queue."""
         scope = await scope_for(principal)
         case = await worked_case(sid, scope)
+        if str(case["status"]) in cases.FROZEN:  # ADR #524: a closed case sends nothing
+            raise HTTPException(status_code=409, detail=cases.FROZEN_DETAIL)
         answered = await original(sid, body.reply_to)
         organization_id, _name = await customer_of(sid, scope, body.customer_id, answered)
         to = _addresses(body.to, "to")

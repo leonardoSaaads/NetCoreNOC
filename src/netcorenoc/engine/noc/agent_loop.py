@@ -4,10 +4,12 @@ Every few seconds, off the ingest path (#454): read on a reader what is due, tak
 once to act on it — re-reading each case under it, since a person may have acted in between — and
 then start the runs that are ready, each in a task of its own with nothing held across its I/O:
 
-* a **queued** case with no agent goes to an entry agent — the one with the fewest live cases;
+* a **queued** case with no agent goes to an entry agent at the lowest tier its priority starts
+  at — the one with the fewest live cases (ADR #523: Tier 1, or Tier 2 for a critical case);
 * a case still with an agent past its escalation time **climbs** (`routing.escalate`): to the
-  manager at the next tier, past the top to the NOC team. So does one whose agent was paused or
-  retired. A case a person took is theirs, and does not climb;
+  agent at the next tier, never past its priority's ceiling, then to the NOC team. So does one
+  whose agent was paused or retired, and one that became critical while Tier 1 held it. A case a
+  person took is theirs, and does not climb;
 * an idle agent whose **heartbeat** has come is woken (`timer`);
 * a run past its time limit is ended `timed_out`;
 * a run its provider cut short (busy, rate-limited) or that ran out of turns is **resumed**
@@ -81,6 +83,10 @@ def _climb_reason(
         return "its agent left the NOC"
     if agent["status"] == "paused":
         return f"{agent['name']} is paused"
+    start, _ceiling = routing.tiers_for(str(case["priority"]))
+    if int(agent.get("tier") or 1) < start:
+        # ADR #523: the case became critical while a lower tier held it.
+        return f"it is {case['priority']}: Tier {start} and up work it"
     limit = agents.escalate_after(agent, str(case["priority"]))
     if at - float(case["assigned_at"]) > limit:
         return f"not concluded by {agent['name']} within {limit // 60} minutes"
@@ -99,8 +105,8 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
         overdue = await store.noc_agent_runs_overdue(at)
         loads = dict(await store.noc_agent_loads())
     climbing = [(c, why) for c in routed if (why := _climb_reason(c, everyone, at))]
-    entry = routing.pick_entry(everyone, loads, any_customer=True)
-    if not ((unrouted and entry) or climbing or due or overdue):
+    ready = routing.anyone_ready(everyone, loads)
+    if not ((unrouted and ready) or climbing or due or overdue):
         return counts
     async with store.lock:
         at = now()
@@ -109,7 +115,11 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
             if case is None or case["status"] != "queue" or case["agent_id"]:
                 continue
             entry = routing.pick_entry(
-                everyone, loads, int(case.get("tier") or 1), case.get("customer_id")
+                everyone,
+                loads,
+                int(case.get("tier") or 1),
+                case.get("customer_id"),
+                priority=str(case.get("priority") or "minor"),
             )
             if entry is None:
                 continue
@@ -120,7 +130,7 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
             case = await store.noc_case(int(row["situation_id"]))
             if case is None or case["agent_id"] != row["agent_id"] or case["with_people"]:
                 continue
-            await routing.escalate(store, case, everyone, SYSTEM, at, why=why)
+            await routing.escalate(store, case, everyone, SYSTEM, at, why=why, loads=loads)
             counts["escalated"] += 1
         for aid in due:
             await store.noc_wake(aid, "timer", None, "system", at)

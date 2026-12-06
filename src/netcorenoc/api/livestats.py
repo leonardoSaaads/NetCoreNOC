@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from netcorenoc.api.broker_view import visible_brokers
 from netcorenoc.crosscutting.shaping import Scope
 from netcorenoc.engine.operate import autonomy_view, pipeline
 
@@ -33,8 +34,17 @@ async def live_stats(
     scope: Scope,
     all_warnings: Callable[[], list[str]],
     extra_stats: Callable[[], dict[str, Any]] | None,
+    *,
+    reader: Scope | None = None,
 ) -> dict[str, Any]:
     """Every counter both surfaces publish, computed over the principal's visible set.
+
+    ``scope`` is what the counters are computed over — the principal's, or one broker's part of it
+    (ADR #496); ``reader`` is the principal's own scope (default: ``scope``). **The appliance's own
+    health** — the receiver's counters, the host's resources, the trap pipeline's backlog and the
+    operator warnings — is every customer's traffic at once, so only a reader who sees every broker
+    is given it (ADR #522): a person limited to some customers is told about their networks alone,
+    and autonomy's state over the brokers they see.
 
     **The caller must hold `store.lock`.** Both call sites already did, around a wider block than
     this — `/api/events` also reads the graph and the situation list under the same lock — so
@@ -50,21 +60,28 @@ async def live_stats(
     )
     out["severity"] = await store.severity_census(None if scope.unrestricted else scope.ne_ids)
     out["latency_p95_s"] = round(engine.latency_p95(), 4)
-    # ADRs #447, #450, #451: the trap pipeline — the backlog wherever it waits, each trap's decision
-    # latency against the KPI, the delay buckets, the spool. Counts and seconds; no element named.
-    out["classification"] = pipeline.live_report(engine, time.time())
-    # What is waiting to be classified: with the spool, on disk as well as on the queue (#450).
-    out["queue_depth"] = out["classification"]["backlog"]
-    out["warnings"] = all_warnings()
+    appliance = (reader or scope).unrestricted
+    out["appliance"] = appliance  # the console hides the appliance's own panels when False
+    if appliance:
+        # ADRs #447, #450, #451: the trap pipeline — the backlog wherever it waits, each trap's
+        # decision latency against the KPI, the delay buckets, the spool. No element named.
+        out["classification"] = pipeline.live_report(engine, time.time())
+        # What is waiting to be classified: on disk as well as on the queue (#450).
+        out["queue_depth"] = out["classification"]["backlog"]
+    out["warnings"] = all_warnings() if appliance else []
     # v0.26.0 (ADR #412): the top bar of every screen shows whether autonomy is acting and offers
-    # the kill switch, so its state travels with the counters rather than as a second poll. One
-    # indexed row; no situation named, so the same object for every scope.
-    # ADR #514: autonomy is each broker's own; the bar says whether it acts in any of them.
-    state = await autonomy_view.overall(store)
+    # the kill switch, so its state travels with the counters rather than as a second poll.
+    # ADR #514: autonomy is each broker's own; the bar says whether it acts in any of them —
+    # ADR #522: in any the reader sees, and only theirs are named in a warning.
+    visible = await visible_brokers(store, reader or scope)
+    state = await autonomy_view.overall(store, visible)
     out["autonomy"] = {k: state[k] for k in ("active", "grades", "suspended")}
+    # ADR #525: the mark opens a broker's Autonomy — where it acts, else where it stopped itself.
+    pick = "active" if state["active"] else "suspended"
+    out["autonomy"]["broker"] = next((b["id"] for b in state["brokers"] if b[pick]), None)
     stopped = [f"Autonomy stopped itself in {b['name']}: {b['reason']}" for b in state["brokers"]
                if b["suspended"]]  # fmt: skip
     out["warnings"] = [*out["warnings"], *stopped]
-    if extra_stats is not None:
+    if extra_stats is not None and appliance:
         out.update(extra_stats())
     return out

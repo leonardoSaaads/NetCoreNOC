@@ -124,15 +124,31 @@ def restore(case: Mapping[str, Any], now: float) -> dict[str, Any]:
     return out
 
 
+#: The statuses after which the customer is owed no further update: the next update is met.
+CONCLUDED = ("validate", "resolved", "closed")
+
+
 def cadence(case: Mapping[str, Any], now: float) -> dict[str, Any] | None:
-    """The next update against the handbook's cadence, for a working or pending case."""
+    """The next update against the handbook's cadence, for a working or pending case — and, once
+    the case is concluded, the milestone met: no update is owed any more, so none is overdue."""
     status = str(case["status"])
+    if status in CONCLUDED:
+        return {
+            "concluded": True,
+            "status": status,
+            "at": _f(case.get("status_at")),
+            "next_update_at": None,
+            "overdue": False,
+            "cadence_s": None,
+            "beyond_cadence": False,
+        }
     phase = "pending" if status in PENDING else "working" if status == "working" else None
     when = _f(case.get("next_update_at"))
     if phase is None or when is None:
         return None
     limit = UPDATE_CADENCE_S[phase][str(case["priority"])]
     return {
+        "concluded": False,
         "next_update_at": when,
         "overdue": when <= now,
         "cadence_s": limit,

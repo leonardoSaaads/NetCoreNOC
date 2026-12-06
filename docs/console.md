@@ -69,7 +69,7 @@ situation), else the last broker opened; with one network they show the screen a
 | View | The question it answers |
 |---|---|
 | **People & access** | Who can sign in, what each person and program may do, and what they see — four tabs: **People** (accounts; one opens like Your account — a header with the photo, name, role and two-factor, then **Profile**, **Customers** (every customer, or only these — their brokers and their side of the NOC, ADR #499), **Access** (its capability grid) and **Security** (password, two-factor, delete), ADR #490), **Roles** (what every person of a role holds by default), **Service tokens** (credentials for programs, each with a purpose, shown once — with a three-step start and the **API reference**) and **Visibility** (which network elements viewers and editors see, with worked examples — `org:<id>` names every element a customer owns, `broker:<id>` every element of a broker) |
-| **Settings** | Six tabs: **Models** (what decides links — the league's champion, chosen by the judge or pinned; with more than one broker, each broker's Learning holds its own), **Autonomy** (four grades, the self-suspension trigger, every act and its verdict), **Site training** (the budget, start and stop; per broker likewise), **SNMP** (which versions and communities the receiver accepts, and the SNMPv3 users), **Email** (the SMTP server recovery links go through) and **System** (every parameter, in three classes, with its precedence and its impact) |
+| **Settings** | What is the appliance's alone (ADR #525): **System** (every parameter, in three classes, with its precedence and its impact; data retention; the guarantees; what needs a restart) and **Email** (the SMTP server recovery links go through). Models, the judge, site training and autonomy are each broker's — **Brokers → a broker → Learning** — and what its devices may send is **Brokers → a broker → SNMP**. The old addresses (`?tab=correlation`, `autonomy`, `search`, `snmp`, `#/scorer`) open those screens |
 | **Quarantine** | Datagrams the parser refused. **Reading this list is audited** |
 | **Audit log** | ADR #486: every change, found by **period** (1 h to 30 days, or two dates), **person**, **section** (sign-in, people, situations, models, settings, NOC, audit — each with its count), **outcome** and a text; rows open in place (source address, details); *Load older* pages back; *Download view* saves the rows on screen as CSV; *Export all* the whole chain as NDJSON |
 
@@ -103,6 +103,11 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   while the case is pending and says so, ADR #478), the **next
   update** the NOC promised, and — while an agent holds the case and it can climb — when it
   **escalates** to the next tier. Each a mark, a word and a time, with a bar of the same fraction.
+  Once the case is concluded (validate, resolved, closed) the next update reads **met** — no
+  further update is owed (ADR #524).
+* **A closed case is frozen** (ADR #524): a lock line under the status path, no composer and no
+  action; the server refuses every post, email, update and routing on it with a 409, and the
+  database keeps it as it was.
 * **Assignment**: the agent that holds it, at which tier, since when; *Assign…* routes it to an
   agent or to the NOC team, *Escalate…* sends it up the chain now with the reason in the feed.
 * **Feed**, **Customer update** and **In the queue** (each time it entered the queue, with its
@@ -203,7 +208,7 @@ it again reinstates it, its book empty. A circuit is removed from its own row in
 
 | View | The question it answers |
 |---|---|
-| **Organization** | Who reports to whom. A chart, the **NOC team** — the people — on top, then each agent as a card: its mark, name, role, tier, state and open cases. Choosing a card opens its place beside the chart: its manager, role, tier, whether cases start with it, and its instructions — which an admin changes there. An admin can also **drag an agent onto its new manager** (or the NOC team): a dialog proposes the tier one below that manager's and nothing moves until it is confirmed; a drop that would make a loop is not taken (ADR #477). A case climbs one level of this chart each time it is not concluded in time, and past the top comes to the NOC team |
+| **Organization** | Who reports to whom. A chart, the **NOC team** — the people — on top, then each agent as a card: its mark, name, role, tier, state and open cases. Choosing a card opens its place beside the chart: its manager, role, tier, whether cases start with it, and its instructions — which an admin changes there. An admin can also **drag an agent onto its new manager** (or the NOC team): a dialog proposes the tier one below that manager's and nothing moves until it is confirmed; a drop that would make a loop is not taken (ADR #477). A case climbs one tier each time it is not concluded in time or its agent escalates it — to its manager when the chart reaches the next tier, else to whoever works there — and the tiers are filters (ADR #523): a minor or major case starts at Tier 1, a critical one at Tier 2 (an entry agent first, else anyone there); a minor case stops at Tier 2, a major one at Tier 3, and Tier 4 works critical cases alone. Past its ceiling, or with nobody at the next tier, it comes to the NOC team. Tier 1 asks Tier 2 a question by mentioning it on the feed; the case stays Tier 1's |
 | **Vault access** | Who holds the vault — custodians, NOC leads (who read the KPIs and the playbooks) and the tokens that are agents (*Custodians & agents*, for admins) — and the device credentials **no customer owns yet** (*Not assigned*): each opened below, with its facts, **Check now**, **Reveal…**, **Change…** (where its customer is chosen), agent access, its leases and its own audit history (ADR #481). A customer's credentials are in its book; the AI providers' keys under Agents |
 
 The **AI providers** (ADRs #471, #481) are a tab of **Agents**: Anthropic, OpenAI, Google AI
@@ -294,11 +299,15 @@ appliance's own OpenAPI schema, so it is never out of date; the schema itself is
 
 ### SNMP and Email (v0.30.0)
 
-**Settings → SNMP**: every v1 and v2c trap is accepted out of the box. Switch off a version you do
-not use; accept only listed communities (each shown afterwards by its first letter and length);
-add SNMPv3 users — name, security level, authentication and privacy protocols and passphrases, and
-optionally an engine ID — with the Cisco IOS and Net-SNMP lines that make a device send as that
-user. What the receiver refused since it started is counted by reason. A save applies at once.
+**Brokers → a broker → SNMP** (each broker's own since ADR #525): every v1 and v2c trap is accepted
+out of the box. Switch off a version you do not use; accept only listed communities (each shown
+afterwards by its first letter and length); add SNMPv3 users — name, security level, authentication
+and privacy protocols and passphrases, and optionally an engine ID — with the Cisco IOS and Net-SNMP
+lines that make a device send as that user. A broker follows the Default broker's policy until it
+is given its own (*Give this broker its own policy*) and returns to it with *Follow the Default
+broker's again*; replay protection is the Default broker's, for every broker. One SNMPv3 user name
+means one set of keys on the appliance. What each broker refused since start is counted by reason.
+A save applies at once.
 
 **Settings → Email**: pick the provider (Gmail, Microsoft 365, Yahoo, iCloud, Zoho, SendGrid,
 Amazon SES, Mailgun) and enter the address and an app password, or choose **Custom SMTP server**
@@ -515,8 +524,15 @@ and not looser — the project floor is shown, and a looser value is refused wit
 console before it is sent and by the appliance if it is sent anyway. *Structural* is a fact with no
 control: `seal: 0 queries` has no edit box because it is a guarantee, not a preference.
 
-Every live setting shows three columns — environment default, database override, effective — so
-*"why is this value what it is?"* has an answer on screen.
+Since ADR #526 System reads as Paperclip's settings do: four sections on the left (**General**,
+**Data retention**, **Guarantees**, **Restart**, kept in the address as `&section=`), and each
+section a few cards of rows — the setting's name and one line of cost on the left, its control or
+its value on the right. Each card carries its class as a tag (*Yours to set*, *Stricter only*,
+*Always true*, *Needs a restart*). A live value has a small badge saying where it comes from
+(*Default* — the environment — or *Saved here*); the three columns (environment default, database
+override, effective) are one click away under *Where each value comes from*, so *"why is this value
+what it is?"* still has an answer on screen. Nothing is saved until the save bar, which appears only
+while something differs, is used; lowering history opens the deletion review instead of saving.
 
 ## Nothing destructive happens without a preview
 
@@ -543,7 +559,8 @@ usability for a screen-reader operator.
 
 ## Autonomy, and the kill switch (v0.26.0)
 
-Autonomy is off until an admin turns a grade on in **Settings → Autonomy**: *grouping* (accept a
+Autonomy is off until an admin turns a grade on in **Brokers → a broker → Learning → Autonomy**
+(each broker's own, ADR #514; the top bar's mark opens it): *grouping* (accept a
 model-made situation as an incident), *naming*, *closing* (resolve a situation whose remaining alarms
 are quiet and cannot clear themselves), *severity*. Every act names the model that made it and the
 evidence it acted on, and is later judged by what operators did next; when agreement falls below the

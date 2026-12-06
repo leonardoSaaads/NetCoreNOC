@@ -3,12 +3,15 @@
 `config.read` to see it and `config.write` to change it — the allowlist's two capabilities, because
 this is the same kind of fact: what the appliance agrees to hear. A change is audited (names and
 protocols, never a secret), stored in `meta`, and swapped into the running receiver at once.
+
+Since ADR #525 this policy is the **Default broker's**, and every broker that has none of its own
+follows it; a broker's own is `broker_snmp.py`, which builds it with the helpers below.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
@@ -18,6 +21,9 @@ from netcorenoc.api.models import SnmpIn, SnmpUserIn
 from netcorenoc.crosscutting import auth
 from netcorenoc.ingest import snmpconf, usm
 from netcorenoc.ingest.receiver import community_digest
+
+if TYPE_CHECKING:
+    from netcorenoc.store import Store
 
 
 def _user(given: SnmpUserIn, previous: snmpconf.UsmUser | None) -> snmpconf.UsmUser:
@@ -74,10 +80,108 @@ def view(policy: snmpconf.SnmpPolicy) -> dict[str, Any]:
     }
 
 
+def check_body(body: SnmpIn) -> None:
+    """400 for what is wrong with a request before anything is hashed."""
+    names = [u.name for u in body.users]
+    if len(set(names)) != len(names):
+        raise HTTPException(status_code=400, detail="each SNMPv3 user name must be unique")
+    limit = snmpconf.MAX_COMMUNITY_CHARS
+    if any(not (1 <= len(c) <= limit and c.isprintable()) for c in body.communities.add):
+        raise HTTPException(
+            status_code=400, detail=f"a community is 1 to {limit} printable characters"
+        )
+
+
+async def hashed_users(body: SnmpIn, current: snmpconf.SnmpPolicy) -> dict[bytes, snmpconf.UsmUser]:
+    """The users with master keys. Each passphrase costs a 1 MiB hash: off the event loop, so
+    traps keep flowing meanwhile. A passphrase left out keeps `current`'s key under that name."""
+
+    def hashed() -> dict[bytes, snmpconf.UsmUser]:
+        known = current.users
+        return {u.name.encode(): _user(u, known.get(u.name.encode())) for u in body.users}
+
+    return await asyncio.to_thread(hashed)
+
+
+async def compose(
+    store: Store,
+    body: SnmpIn,
+    current: snmpconf.SnmpPolicy,
+    users: dict[bytes, snmpconf.UsmUser],
+) -> snmpconf.SnmpPolicy:
+    """The policy a request asks for, or 400 naming what is wrong. Run in the write transaction:
+    it reads the community key. A community kept is one of `current`'s, by its digest."""
+    key = await store.community_hmac_key()
+    communities: tuple[snmpconf.Community, ...] = ()
+    if not body.communities.any:
+        kept = [c for c in current.communities if c.digest in set(body.communities.keep)]
+        added = [
+            snmpconf.Community(community_digest(c.encode(), key), snmpconf.community_hint(c))
+            for c in body.communities.add
+        ]
+        unique = {c.digest: c for c in [*kept, *added]}
+        communities = tuple(unique.values())
+        if not communities:
+            raise HTTPException(
+                status_code=400, detail="name at least one community, or accept any community"
+            )
+    policy = snmpconf.SnmpPolicy(
+        v1=body.v1,
+        v2c=body.v2c,
+        v3=body.v3,
+        time_window=body.time_window,
+        communities=communities,
+        users=users,
+    )
+    problems = snmpconf.policy_problems(policy)
+    if problems:
+        raise HTTPException(status_code=400, detail="; ".join(problems))
+    return policy
+
+
+def audit_details(policy: snmpconf.SnmpPolicy) -> dict[str, Any]:
+    """What a change's audit row says: names and protocols, never a secret."""
+    return {
+        "versions": [v for v in ("v1", "v2c", "v3") if getattr(policy, v)],
+        "communities": len(policy.communities) or "any",
+        "users": [f"{u.name}:{u.auth}/{u.priv}" for u in policy.users.values()],
+        "time_window": policy.time_window,
+    }
+
+
+def protocols() -> dict[str, Any]:
+    """The protocols the console offers, and whether privacy can be decrypted here."""
+    return {
+        "protocols": {
+            "auth": list(snmpconf.AUTH_PROTOCOLS),
+            "priv": list(snmpconf.PRIV_PROTOCOLS),
+            "weak": sorted(snmpconf.WEAK),
+        },
+        "privacy_available": usm.privacy_available(),
+    }
+
+
+async def clashes(
+    store: Store, policy: snmpconf.SnmpPolicy, broker_id: int, own: dict[int, snmpconf.SnmpPolicy]
+) -> None:
+    """409 when ``policy`` names an SNMPv3 user another broker holds under other keys (ADR #525).
+    ``own`` is every broker's own policy; the Default broker's is read from ``meta``."""
+    names = {int(b["id"]): str(b["name"]) for b in await store.brokers()}
+    stored = await store.get_meta(snmpconf.META_KEY)
+    others = {names.get(i, str(i)): p for i, p in own.items() if i != broker_id and i in names}
+    if broker_id != 1:
+        others[names.get(1, "Default")] = (
+            snmpconf.from_document(stored)[0] if stored else snmpconf.DEFAULT_POLICY
+        )
+    problems = snmpconf.user_clashes(policy, others)
+    if problems:
+        raise HTTPException(status_code=409, detail="; ".join(problems))
+
+
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the SNMP policy routes on `app`."""
     store, security, guarded, runtime = ctx.store, ctx.security, ctx.guarded, ctx.runtime
-    audit_row, write_txn = ctx.perimeter.audit_row, ctx.write_txn
+    audit_row, write_txn, engine = ctx.perimeter.audit_row, ctx.write_txn, ctx.engine
     route = DeclaredRoutes(app)
 
     async def _current() -> snmpconf.SnmpPolicy:
@@ -93,12 +197,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             policy = await _current()
         return {
             **view(policy),
-            "protocols": {
-                "auth": list(snmpconf.AUTH_PROTOCOLS),
-                "priv": list(snmpconf.PRIV_PROTOCOLS),
-                "weak": sorted(snmpconf.WEAK),
-            },
-            "privacy_available": usm.privacy_available(),
+            **protocols(),
             "refusals": runtime.refusals() if runtime is not None else {},
         }
 
@@ -106,52 +205,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def set_snmp(
         body: SnmpIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        names = [u.name for u in body.users]
-        if len(set(names)) != len(names):
-            raise HTTPException(status_code=400, detail="each SNMPv3 user name must be unique")
-        limit = snmpconf.MAX_COMMUNITY_CHARS
-        if any(not (1 <= len(c) <= limit and c.isprintable()) for c in body.communities.add):
-            raise HTTPException(
-                status_code=400, detail=f"a community is 1 to {limit} printable characters"
-            )
+        """The Default broker's policy, which every broker without its own follows (ADR #525)."""
+        check_body(body)
         async with store.reading():
             current = await _current()
-
-        def hashed() -> dict[bytes, snmpconf.UsmUser]:
-            known = current.users
-            return {u.name.encode(): _user(u, known.get(u.name.encode())) for u in body.users}
-
-        # Each passphrase costs a 1 MiB hash: off the event loop, so traps keep flowing meanwhile.
-        users = await asyncio.to_thread(hashed)
+        users = await hashed_users(body, current)
         async with write_txn():
-            key = await store.community_hmac_key()
-            communities: tuple[snmpconf.Community, ...] = ()
-            if not body.communities.any:
-                kept = [c for c in current.communities if c.digest in set(body.communities.keep)]
-                added = [
-                    snmpconf.Community(
-                        community_digest(c.encode(), key), snmpconf.community_hint(c)
-                    )
-                    for c in body.communities.add
-                ]
-                unique = {c.digest: c for c in [*kept, *added]}
-                communities = tuple(unique.values())
-                if not communities:
-                    raise HTTPException(
-                        status_code=400,
-                        detail="name at least one community, or accept any community",
-                    )
-            policy = snmpconf.SnmpPolicy(
-                v1=body.v1,
-                v2c=body.v2c,
-                v3=body.v3,
-                time_window=body.time_window,
-                communities=communities,
-                users=users,
-            )
-            problems = snmpconf.policy_problems(policy)
-            if problems:
-                raise HTTPException(status_code=400, detail="; ".join(problems))
+            policy = await compose(store, body, current, users)
+            own = dict(runtime.broker_snmp) if runtime is not None else {}
+            await clashes(store, policy, 1, own)
             await store.set_meta(snmpconf.META_KEY, snmpconf.to_document(policy))
             await audit_row(
                 request,
@@ -159,13 +221,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "snmp.config.change",
                 "ok",
                 object_type="config",
-                details={
-                    "versions": [v for v in ("v1", "v2c", "v3") if getattr(policy, v)],
-                    "communities": len(policy.communities) or "any",
-                    "users": [f"{u.name}:{u.auth}/{u.priv}" for u in policy.users.values()],
-                    "time_window": policy.time_window,
-                },
+                details=audit_details(policy),
             )
+            await engine.lanes.snmp.load(store)  # ADR #525: the brokers that follow it, at once
         if runtime is not None:
             runtime.apply_snmp(policy)
         return {"status": "saved", **view(policy)}

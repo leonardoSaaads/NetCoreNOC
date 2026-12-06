@@ -27,6 +27,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from netcorenoc.api import broker_view
 from netcorenoc.api.broker_token import issue_token
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
@@ -89,23 +90,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     async def _visible(principal: auth.Principal) -> dict[int, int] | None:
         """Per broker, how many of its elements this principal sees; None when unrestricted."""
-        scope = await scope_for(principal)
-        if scope.unrestricted:
-            return None
-        async with store.reading():
-            owners = await store.ne_brokers(sorted(scope.ne_ids))
-            # ADR #499: a broker of a customer the policy names, before its first trap — and
-            # ADR #508: a broker the policy names itself (`broker:<id>`).
-            named = [
-                int(r["id"])
-                for r in await store.brokers()
-                if int(r["organization_id"]) in scope.named_orgs
-                or int(r["id"]) in scope.named_brokers
-            ]
-        seen: dict[int, int] = dict.fromkeys(named, 0)
-        for broker_id in owners.values():
-            seen[broker_id] = seen.get(broker_id, 0) + 1
-        return seen
+        return await broker_view.visible_brokers(store, await scope_for(principal))
 
     @route.get("/api/brokers")
     async def list_brokers(principal: auth.Principal = Depends(security)) -> dict[str, Any]:

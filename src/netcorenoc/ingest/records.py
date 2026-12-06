@@ -17,7 +17,8 @@ An ``R`` record alone is a trap on the standard port, as it always was.
 returns and the main process **validates field by field** (:func:`decode`) before it builds one:
 
 * ``["t", device, trap_oid, instance, ts, community_tag, [[oid, kind, value], ...]]`` — a trap,
-  with ``port, broker`` appended when either is set (ADR #494);
+  with ``port, broker`` appended when either is set (ADR #494), and then its SNMP version
+  (``v1``/``v2c``/``v3``, ADR #525) when the decoder built it;
 * ``["q", source, raw_b64, reason, ts, sha256, length, first8, sanitized]`` — a quarantined packet.
 
 A spool record may also be an event (it starts with ``[``): what a test or a replay writes.
@@ -139,8 +140,10 @@ def as_list(item: QueueItem) -> list[Any]:
             item.community_tag,
             [[vb.oid, vb.kind, vb.value] for vb in item.varbinds],
         ]
-        if item.port or item.broker:  # ADR #494; a standard-port trap reads as it always did
+        if item.port or item.broker or item.snmp:  # ADR #494; a standard-port trap as it always did
             out.extend((item.port, item.broker))
+        if item.snmp:  # ADR #525: the version, for its broker's own SNMP policy
+            out.append(item.snmp)
         return out
     return [
         "q",
@@ -194,12 +197,18 @@ def _broker(value: object) -> int:
     return broker
 
 
+def _version(value: object) -> str:
+    if value not in ("v1", "v2c", "v3"):
+        raise ValueError("an SNMP version out of range")
+    return str(value)
+
+
 def decode(item: object) -> QueueItem:
     """One event from its JSON array, or ValueError. Every field is type-checked here: the models
     are then built without re-validation, from values already known to be what they say."""
     if not isinstance(item, list) or not item:
         raise ValueError("not an event")
-    if item[0] == "t" and len(item) in (7, 9):
+    if item[0] == "t" and len(item) in (7, 9, 10):
         varbinds = item[6]
         if not isinstance(varbinds, list):
             raise ValueError("varbinds are not a list")
@@ -217,8 +226,9 @@ def decode(item: object) -> QueueItem:
             ts=number(item[4]),
             community_tag=string(item[5]),
             varbinds=built,
-            port=_port(item[7]) if len(item) == 9 else 0,
-            broker=_broker(item[8]) if len(item) == 9 else 0,
+            port=_port(item[7]) if len(item) >= 9 else 0,
+            broker=_broker(item[8]) if len(item) >= 9 else 0,
+            snmp=_version(item[9]) if len(item) == 10 else "",
         )
     if item[0] == "q" and len(item) == 9:
         if not isinstance(item[8], bool):

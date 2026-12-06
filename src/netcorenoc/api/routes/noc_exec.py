@@ -29,7 +29,7 @@ from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_noc import ExecIn, StepUpOnly
 from netcorenoc.crosscutting import auth, secretbox
-from netcorenoc.engine.noc import case_ops, commands, executor, kinds, telnet
+from netcorenoc.engine.noc import case_ops, cases, commands, executor, kinds, telnet
 from netcorenoc.engine.noc.case_ops import Actor
 
 #: The most of a device's answer that goes to a case feed; the API answer carries it all.
@@ -56,6 +56,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=403, detail=f"lease: {state.reason}")
         secret = state.secret
         assert secret is not None and state.row is not None
+        if body.situation_id is not None:
+            async with store.reading():
+                named = await store.noc_case(body.situation_id)
+            if named is not None and str(named["status"]) in cases.FROZEN:  # ADR #524
+                raise HTTPException(status_code=409, detail=cases.FROZEN_DETAIL)
         wanted = {
             "ssh": ("ssh_password", "ssh_key"),
             "telnet": ("telnet",),
@@ -105,7 +110,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if outcome.host_key is not None:
                 await store.noc_set_host_key(int(secret["id"]), outcome.host_key, now)
             await store.noc_use_lease(int(state.row["id"]), now)
-            if body.situation_id is not None and await store.noc_case(body.situation_id):
+            named = None if body.situation_id is None else await store.noc_case(body.situation_id)
+            if named is not None and str(named["status"]) not in cases.FROZEN:
+                sid = int(named["situation_id"])
                 actor = Actor(
                     principal.ref or principal.actor, principal.actor, "agent", principal.role
                 )
@@ -119,7 +126,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     if excerpt
                     else head
                 )
-                await case_ops.event(store, body.situation_id, text, now, actor)
+                await case_ops.event(store, sid, text, now, actor)
             await audit_row(
                 request,
                 principal,

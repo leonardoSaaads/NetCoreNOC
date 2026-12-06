@@ -68,6 +68,9 @@ ALL_VIEWS = [
 
 #: The views whose capability's minimum role is `admin`, discovered below rather than listed.
 ADMIN_VIEWS = ["users", "tokens", "settings", "scorer", "governance", "quarantine", "audit"]
+#: ADR #525: the models (and the formula a fail-safe falls back to) are each broker's own; the old
+#: `#/scorer` address redirects here, and the harness records a redirect without following it.
+MODELS = "#/brokers/1/learning?view=models"
 
 
 def tap_floor_tags(css: str) -> set[str]:
@@ -563,7 +566,7 @@ async def test_a_hardening_only_value_cannot_be_lowered_through_this_surface(
         "submitForm",
         {
             "routes": routes["admin"],
-            "navigate": "#/scorer",
+            "navigate": MODELS,
             "fields": {"#sc-tau_s": "0.1"},
             "click": ["Preview effect"],
         },
@@ -592,7 +595,7 @@ async def test_the_control_a_value_inside_the_bounds_is_sent(routes: dict[str, A
         "submitForm",
         {
             "routes": routes["admin"],
-            "navigate": "#/scorer",
+            "navigate": MODELS,
             "fields": {"#sc-tau_s": "120"},
             "click": ["Preview effect"],
         },
@@ -827,7 +830,7 @@ async def test_the_console_says_a_tree_is_deciding_and_not_five_additive_weights
     promotion does it, and the assertions are against the rendered document.
     """
     captured = await _routes_with_a_promoted_tree(store)
-    result = domdriver.run_scenario("render", {"routes": captured, "navigate": "#/scorer"})
+    result = domdriver.run_scenario("render", {"routes": captured, "navigate": MODELS})
     dump = result["dump"]
 
     assert "tree" in dump, "the screen never names the kind that is running"
@@ -855,7 +858,7 @@ async def test_the_control_an_additive_champion_is_not_warned_about(
     The default fixture runs the additive scorer, so the warning must be **absent** and the section
     must still be there.
     """
-    result = domdriver.run_scenario("render", {"routes": routes["admin"], "navigate": "#/scorer"})
+    result = domdriver.run_scenario("render", {"routes": routes["admin"], "navigate": MODELS})
     dump = result["dump"]
     assert "Configured parameters" in dump, "the tunable table is missing on an additive champion"
     assert "not what is deciding" not in dump.lower(), (

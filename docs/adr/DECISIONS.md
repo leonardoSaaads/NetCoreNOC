@@ -7874,3 +7874,95 @@ From this release an entry is about six lines: decision, reason, release.*
   the same devices, live or changed in the last day — the lab's customer reported alarms on a
   node a second case was about, and the agent, told only of its own, called them a transient.
 
+
+## 522. A person limited to some customers is told about their networks alone (unreleased)
+
+- **Context**: a lab user limited to two of four brokers saw, on the Overview and its top bar,
+  every broker's name and autonomy state, every customer's name and size, every account's username,
+  the Default broker's models (the judge and the decider fell back to broker 1 for anyone), and the
+  appliance's own health — the receiver's counters, the host, the trap backlog, its warnings: every
+  customer's traffic at once. Each read was declared `unscoped` because it names no element.
+- **Decision (per broker)**: `/api/decider`, `/api/judge`, `/api/search` and `/api/autonomy` name a
+  broker and are `scoped`: one the caller cannot see is the 404 of one that does not exist
+  (`broker_view.require_broker`, the one answer to "which brokers does this person see"). The
+  glance at autonomy, its warnings and the kill switch cover the brokers the caller sees. The
+  Overview shows the models of the Default broker when the person sees it, else of their first.
+- **Decision (the appliance)**: its health — the receiver, the host series, the pipeline, ingest
+  gaps, operator warnings and notices — is an unrestricted reader's; `/api/stats` and the stream
+  carry `appliance: false` for anyone else and the console hides those panels. The customers list
+  and the people a post may name (`people_view`) narrow to those the caller shares a customer
+  with; a mention is offered only of people who can open the case.
+
+## 523. The tiers are filters: the lowest takes a case first, a critical one starts at Tier 2 (unreleased)
+
+- **Context**: a new case went to any entry agent, whatever its tier, so a Tier 2 agent marked
+  entry took minor cases beside Tier 1; and a case climbed the reporting chain to whoever was
+  above, so a minor case reached Tier 4 and a Tier 1 agent reporting to Tier 3 skipped Tier 2.
+- **Decision**: by priority, a start and a ceiling (`routing.START_TIER`, `CEILING_TIER`):
+  minor and major start at Tier 1, critical at Tier 2; minor stops at Tier 2, major at Tier 3,
+  critical at Tier 4. A queued case goes to the least loaded entry agent at the lowest tier from
+  its start (for a critical one, anyone at Tier 2 and up when no entry agent is there) — none
+  there, it waits for the people. A climb (its agent escalates, or its time runs out) goes to the
+  next tier with someone at work — the holder's manager when the chart reaches it, else the least
+  loaded there — never past the ceiling; past it, the NOC team. A case that turns critical while
+  Tier 1 holds it climbs at the loop's next pass. Until it climbs a case is its tier's: a question
+  for the tier above is a mention on the feed, not an escalation (the agents' rule 11 says so).
+
+## 524. A closed case is frozen; a concluded case owes no next update (unreleased)
+
+- **Context**: a closed case still took feed posts and its customer update could still be sent,
+  so a record a customer may already have read could grow after the fact; and a resolved case's
+  "Next update" milestone showed "—" as if the promise had lapsed.
+- **Decision (frozen)**: every act on a closed case — a post, an email, the customer update,
+  routing, a climb, a command naming it — is a 409 (`cases.ensure_not_frozen`); the case view
+  says `frozen`, offers no action and nothing to post, and the console shows a lock line instead
+  of a composer. Migration 0052 is the floor under that: the row is not updated and its feed,
+  summaries and queue cycles take no new row. Closing writes its last event before the row
+  freezes. Kept in the database as it was; deleting stays the retention's and a customer's end.
+- **Decision (next update)**: once a case is in validate, resolved or closed, `kpi.cadence` says
+  `concluded`: the milestone reads met ("No further update is owed") and is never overdue.
+
+## 525. What belongs to one network is that broker's: Settings keeps the appliance's alone (unreleased)
+
+- **Context**: Settings held Models, Autonomy and Site training beside System and Email, hidden only
+  when there was more than one broker — so with one broker they looked global, and an admin had two
+  places for the same thing. SNMP was one policy for every network although communities and
+  SNMPv3 users are each customer's equipment's: narrowing one network narrowed all of them.
+- **Decision (Settings)**: Settings is **System** and **Email** only. Models, Judge, Site training
+  and Autonomy are Brokers → a broker → Learning; SNMP is Brokers → a broker → SNMP (admins). The
+  old addresses open the matching broker screen (`?tab=snmp` the Default broker's); the top bar's
+  autonomy mark opens the broker where autonomy acts, else where it stopped itself.
+- **Decision (SNMP per broker)**: the Default broker's policy is the appliance's (`config.snmp`,
+  `/api/snmp`); every other broker follows it until an admin gives it its own
+  (`config.snmp.broker.<id>`; `GET/POST /api/brokers/{id}/snmp`, `POST …/snmp/follow`, admin-only,
+  audited without secrets). Following by default keeps an install that narrowed SNMP before as
+  narrow as it was. The decoder runs before the broker is known, so it accepts the **union**
+  (`snmpconf.union`); the engine applies the broker's own part as soon as `lanes.resolve` names the
+  broker (`engine/operate/snmp_gate.py`): version, community tag or SNMPv3 user, refused into
+  Quarantine with the receiver's reasons and counted per broker. `TrapEvent.snmp` carries the
+  version across the process boundary. Replay protection stays the Default broker's — one broker
+  cannot switch off what every other relies on — and an SNMPv3 user name means one set of keys
+  (a USM name selects the keys before the broker is known), so a clash is a 409.
+- **Consequences**: a trap a broker refuses was decoded and then dropped, so its payload is not in
+  Quarantine (the decoder kept none); the refusal names the source and the reason. Removing a
+  broker removes its policy. One Python line in `engine.py` (`lanes.admit`), inside its ceiling.
+
+## 526. Settings → System reads as Paperclip's settings: cards of rows, one save bar (unreleased)
+
+- **Context**: System was four long panels of prose, a three-column table per value and one form
+  whose save button sat under the text — correct, and hard to use: the classes were a legend to
+  learn, the cost of a value was a paragraph, and nothing said a change was not saved yet.
+- **Decision**: the sections keep their order and their address (`?tab=system&section=general|
+  retention|guarantees|restart`). Each is built from `views/admin/parts/setrows.js`: a card per
+  topic, tagged with its class as a verb (*Yours to set*, *Stricter only*, *Always true*, *Needs a
+  restart*), rows of name and one line beside the control, a unit inside the number field, a
+  *Default* / *Saved here* badge whose title gives the environment's value, and a sticky save bar
+  shown only while something differs (Discard / Save). The precedence table stays, folded. Lowering
+  history still opens `Destructive` before anything is saved; the corpus tiers are rows with the
+  three drawn on one time axis, and their apply sits in a danger zone with its real preview.
+  Guarantees are rows and pills, never inputs (draft §6.1), with each reason behind an info button;
+  start-up values are named rows with their variable.
+- **Consequences**: one new console module (`setrows.js`, served and pinned); no route or rule
+  changed. The widths are set through the style property (CSSOM), which the CSP's `style-src
+  'self'` allows.
+

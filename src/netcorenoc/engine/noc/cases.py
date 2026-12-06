@@ -40,6 +40,8 @@ __all__ = [
     "CAUSES",
     "CYCLE_REASONS",
     "FIELD_LIMITS",
+    "FROZEN",
+    "FROZEN_DETAIL",
     "LIVE",
     "PENDING",
     "PRIORITIES",
@@ -49,6 +51,7 @@ __all__ = [
     "UNOWNED",
     "CaseError",
     "documented",
+    "ensure_not_frozen",
     "missing",
     "priority_of",
     "super_state",
@@ -92,6 +95,17 @@ STATUSES: dict[str, str] = {
 PENDING: frozenset[str] = frozenset(s for s in STATUSES if s.startswith("pending_"))
 #: Not yet over: the statuses the case loop and the queue read.
 LIVE: frozenset[str] = frozenset(STATUSES) - {"resolved", "closed"}
+#: ADR #524: a closed case is frozen — a record, kept as it was: no post, no update, no message.
+FROZEN: frozenset[str] = frozenset({"closed"})
+FROZEN_DETAIL = "a closed case is frozen: it is kept as it was and takes nothing more"
+
+
+def ensure_not_frozen(case: Mapping[str, Any]) -> None:
+    """A :class:`CaseError` (409) for any act on a closed case (ADR #524)."""
+    if str(case.get("status")) in FROZEN:
+        raise CaseError(FROZEN_DETAIL)
+
+
 #: Nobody owns the case in these.
 UNOWNED: frozenset[str] = frozenset({"new", "auto", "queue"})
 

@@ -1,12 +1,11 @@
 """The viewer read surface: stats, graph, classes, situations, timeline, entities, state clears.
 
-Nine handlers, seven of them scoped. Every scoped one resolves visibility through the **same**
-`scope_for` the write perimeter uses (`ctx.scope_for`, one decision site), and every one that names
-a resource denies through the not-found branch it already had, so "out of your scope" and "no such
-thing" are one code path — same status, same body, same timing (DECISIONS #60).
+Nine handlers, seven of them scoped, each through the **same** `scope_for` the write perimeter
+uses; one that names a resource denies through its not-found branch, so "out of your scope" and
+"no such thing" are one code path — same status, same body, same timing (DECISIONS #60).
 
-The two `unscoped` routes here are `/api/classes` and `/api/state-clears`; both are keyed on a
-*kind of trap* rather than on a network element, and `rbac.ROUTE_SCOPE` records the reason.
+The two `unscoped` routes, `/api/classes` and `/api/state-clears`, are keyed on a *kind of trap*,
+not a network element; `rbac.ROUTE_SCOPE` records the reason.
 """
 
 from __future__ import annotations
@@ -26,18 +25,16 @@ from netcorenoc.engine.operate.engine import IDLE_CLOSE_S
 from netcorenoc.ingest import known_oids
 from netcorenoc.store import link_terms
 
-#: The range the bucketed timeline covers when the caller names none: two hours, which is the
-#: window the health sampler already keeps and the one an operator reaches for first.
+#: The range the bucketed timeline covers when none is named: the health sampler's two hours.
 DEFAULT_TIMELINE_RANGE_S = 2 * 60 * 60.0
 
 #: Buckets a caller may ask for. A chart a few hundred pixels wide cannot resolve more, and the
 #: ceiling is what stops a caller turning one request into an unbounded number of GROUP BY rows.
 MAX_TIMELINE_BUCKETS = 240
 
-#: The longest needle `GET /api/situations?q=` will honour. Bounded rather than rejected, like every
-#: other untrusted string on this API: a 4 KB query string would otherwise reach `LIKE` and be
-#: scanned against every alarm of every listed situation. 100 characters is longer than any device
-#: address, OID or operator name this console renders, so the bound cannot cut a real search short.
+#: The longest needle `GET /api/situations?q=` will honour: bounded rather than rejected, like every
+#: untrusted string here, so a 4 KB query never reaches `LIKE` against every alarm. 100 characters
+#: is longer than any address, OID or operator name this console renders.
 MAX_SEARCH_CHARS = 100
 
 
@@ -54,15 +51,20 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def stats(
         broker_id: int | None = None, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
+        reader = await scope_for(principal)
         scope = await broker_scope(principal, broker_id)
         async with store.reading():
             # Every enumerating counter is over the in-scope set, so activity out of scope cannot
             # move a scoped viewer's numbers (F32); the assembly is `/api/events`'s too (F115).
-            out: dict[str, Any] = await live_stats(store, engine, scope, all_warnings, extra_stats)
+            out: dict[str, Any] = await live_stats(
+                store, engine, scope, all_warnings, extra_stats, reader=reader
+            )
             # The two members the stream genuinely does not carry, kept at the call site so the
-            # difference between the surfaces is visible where it is made.
-            out["ingest_gaps"] = await store.list_ingest_gaps(20)
-        out["open_ingest_gaps"] = engine.gap.snapshot()
+            # difference between the surfaces is visible where it is made. The receiver's gaps
+            # are the appliance's, every customer's at once: an unrestricted reader's (ADR #522).
+            if reader.unrestricted:
+                out["ingest_gaps"] = await store.list_ingest_gaps(20)
+                out["open_ingest_gaps"] = engine.gap.snapshot()
         return out
 
     @route.get("/api/graph")

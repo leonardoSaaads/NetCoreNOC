@@ -49,7 +49,7 @@ import { StopButton } from "./views/admin/parts/autonomy.js";
 import * as store from "./store.js";
 import { customerList, hiddenViews, onRoster, roster, watchRoster } from "./roster.js";
 import { customerEntries, navEntries } from "./views/noc/parts/nocui.js";
-import { brokerEntries, brokerList, followRoute, liveCount, onBrokers, watchBrokers }
+import { brokerEntries, brokerList, followRoute, liveCount, onBrokers, partHref, watchBrokers }
   from "./brokers.js";
 import { plural, utcOffset, TIMEZONE } from "./format.js";
 
@@ -220,7 +220,10 @@ function TopBar({ live, onSignOut, nav, onNav, plane, lastByPlane }) {
     <div class="topbar-who">
       <${AutonomyMark} state=${live.stats && live.stats.autonomy} />
       <${Bell} stats=${live.stats} />
-      <${Health} stats=${live.stats} rate=${live.trapRate} />
+      ${/* ADR #522: the appliance's own health is every customer's traffic at once — shown to
+            whoever sees every broker; the server sends a scoped reader `appliance: false`. */ null}
+      ${live.stats && live.stats.appliance === false ? null
+        : html`<${Health} stats=${live.stats} rate=${live.trapRate} />`}
       <span class="topbar-sep" aria-hidden="true"></span>
       ${scope ? html`<span class="badge badge-scope" title=${scope.title}>
         scoped: ${plural(scope.neCount, "NE", "NE")}</span>` : null}
@@ -246,12 +249,14 @@ function TopBar({ live, onSignOut, nav, onNav, plane, lastByPlane }) {
  */
 function AutonomyMark({ state }) {
   if (!state || (!state.active && !state.suspended)) return null;
+  // ADR #525: autonomy is each broker's own — the mark opens the broker's Learning → Autonomy.
+  const href = partHref(state.broker || 1, "learning", "view=autonomy");
   if (!state.active) {
-    return html`<a class="autonomy-mark autonomy-suspended" href="#/settings?tab=autonomy"
+    return html`<a class="autonomy-mark autonomy-suspended" href=${href}
       title="Autonomy stopped itself; an admin must switch it back on">autonomy stopped</a>`;
   }
   return html`<span class="autonomy-mark autonomy-on" role="status">
-    <a href="#/settings?tab=autonomy" title=${`Autonomy is acting: ${state.grades.join(", ")}`}>
+    <a href=${href} title=${`Autonomy is acting: ${state.grades.join(", ")}`}>
       autonomy: ${state.grades.join(", ")}</a>
     ${can("autonomy.stop") ? html`<${StopButton} compact=${true} />` : null}
   </span>`;

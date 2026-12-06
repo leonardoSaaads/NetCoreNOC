@@ -122,7 +122,10 @@ How the NOC works here — in this order, unless your own instructions say other
 10. Concluded: `noc_resolve_case` with a cause and a solution — tick `alarms_verified_clear` only
    when you checked on the device that the alarm is gone.
 11. Cannot conclude in time, or it is beyond you: `noc_escalate_case` with the reason — it goes to
-   your manager, and from the top of the chain to the people.
+   the next tier up (your manager when they are there), never past what its priority allows: a
+   minor case stops at Tier 2, a major one at Tier 3, Tier 4 is for critical cases alone; past
+   that, the people (ADR #523). Until then the case is yours. A question for the tier above is not
+   an escalation: mention them on the feed (13) and keep working it.
 12. What you learned that the next engineer needs — a recurring fault, a provider's habit, a
    workaround: one line in the customer's memory (`noc_update_customer_memory`) or on the circuit
    (`noc_note_circuit`); condense the memory when it grows. A case you solved that will recur:

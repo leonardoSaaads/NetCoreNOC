@@ -436,6 +436,9 @@ const scenarios = {
       dump: dumpTree(env.document.getElementById("root")).join("\n"),
       requests: requests(env),
       requestPaths: env.network.requests.map((r) => `${r.method} ${r.path}`),
+      // Where the screen sent the browser: an old address redirects by assigning the fragment,
+      // which the harness records but does not follow (a browser would, through `hashchange`).
+      hash: env.location.hash,
       proof: proofOf(env),
     };
   },

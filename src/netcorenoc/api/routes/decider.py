@@ -24,6 +24,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from netcorenoc.api import broker_view
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.league_view import brief_block, decider_payload, finite, member_block
@@ -45,17 +46,24 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     # -- the decider -------------------------------------------------------------------------
 
-    async def _broker(broker_id: int) -> None:
+    async def _broker(broker_id: int, principal: auth.Principal | None = None) -> None:
+        """A 404 for a broker that does not exist — or, when ``principal`` is given, for one this
+        person cannot see: one customer's models, judge and autonomy are not another's to read."""
+        if principal is not None:
+            await broker_view.require_broker(store, await scope_for(principal), broker_id)
+            return
         async with store.reading():
             if await store.broker(broker_id) is None:
                 raise HTTPException(404, "no such broker")
 
-    @route.get("/api/decider", dependencies=guarded)
-    async def get_decider(broker_id: int = 1) -> dict[str, Any]:
+    @route.get("/api/decider")
+    async def get_decider(
+        broker_id: int = 1, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
         """Who decides links now **in one broker** (ADR #495): its judge's champion, the order it
-        was chosen from, the pin, and every switch. `viewer+`, unscoped: it is about models and
-        names no network element."""
-        await _broker(broker_id)
+        was chosen from, the pin, and every switch. `viewer+`, scoped by broker: a broker the
+        caller cannot see is the 404 of one that does not exist."""
+        await _broker(broker_id, principal)
         async with store.reading():
             history = await store.decider_history(20, broker_id)
             pinned = await store.decider_pin(broker_id)
@@ -104,16 +112,20 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     # -- autonomy ----------------------------------------------------------------------------
 
-    @route.get("/api/autonomy", dependencies=guarded)
-    async def get_autonomy(broker_id: int | None = None) -> dict[str, Any]:
+    @route.get("/api/autonomy")
+    async def get_autonomy(
+        broker_id: int | None = None, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
         """A broker's autonomy — status, settings, history (ADR #514) — or, with no broker, every
-        broker's at a glance for the top bar. `viewer+`, unscoped: counts and switches, no
-        situation named."""
+        broker's at a glance for the top bar. `viewer+`, scoped by broker: the glance covers the
+        brokers the caller sees, and one they cannot see is a 404."""
+        scope = await scope_for(principal)
+        if broker_id is None:
+            visible = await broker_view.visible_brokers(store, scope)
+            async with store.reading():
+                return await autonomy_view.overall(store, visible)
+        await broker_view.require_broker(store, scope, broker_id)
         async with store.reading():
-            if broker_id is None:
-                return await autonomy_view.overall(store)
-            if await store.broker(broker_id) is None:
-                raise HTTPException(status_code=404, detail="no such broker")
             state = await autonomy_view.status(engine, broker_id)
             settings = autonomy.Settings.from_row(await store.autonomy_setting(broker_id))
             history = await store.autonomy_history(10, broker_id)
@@ -155,13 +167,19 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def stop_autonomy(
         request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """**The kill switch.** Every grade off in every broker, now, attributed. Editor+
-        (`autonomy.stop`). Idempotent: a broker where nothing is on gets no new row."""
+        """**The kill switch.** Every grade off in every broker the caller sees, now, attributed.
+        Editor+ (`autonomy.stop`). Idempotent: a broker where nothing is on gets no new row.
+
+        ADR #522: a person limited to some customers stops autonomy in their brokers — not in
+        another customer's network, whose brokers they are not even told of."""
         now = time.time()
         stopped: list[int] = []
+        visible = await broker_view.visible_brokers(store, await scope_for(principal))
         async with write_txn():
             for broker in await store.brokers():
                 broker_id = int(broker["id"])
+                if visible is not None and broker_id not in visible:
+                    continue
                 current = autonomy.Settings.from_row(await store.autonomy_setting(broker_id))
                 if not current.enabled:
                     continue
@@ -211,11 +229,19 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     # -- the search --------------------------------------------------------------------------
 
-    @route.get("/api/search", dependencies=guarded)
-    async def get_search(broker_id: int | None = None) -> dict[str, Any]:
-        """Recent searches and every trial of the newest. `viewer+`, unscoped. ``blocked`` is why a
-        search cannot start on this build (no shipped model to adapt, #422), else ``None``.
-        `broker_id` keeps one broker's (ADR #495)."""
+    @route.get("/api/search")
+    async def get_search(
+        broker_id: int | None = None, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """Recent searches and every trial of the newest. `viewer+`. ``blocked`` is why a search
+        cannot start on this build (no shipped model to adapt, #422), else ``None``. `broker_id`
+        keeps one broker's (ADR #495); a person limited to brokers names one of theirs, and one
+        they cannot see is a 404 — as is naming none, which would be every broker's runs."""
+        scope = await scope_for(principal)
+        if broker_id is not None:
+            await broker_view.require_broker(store, scope, broker_id)
+        elif not scope.unrestricted:
+            raise HTTPException(404, "no such broker")
         async with store.reading():
             runs = await store.search_runs(10, broker_id)
             trials = await store.search_trials(int(runs[0]["id"])) if runs else []
@@ -293,17 +319,21 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     # -- the judge ---------------------------------------------------------------------------
 
-    @route.get("/api/judge", dependencies=guarded)
-    async def get_judge(brief: bool = False, broker_id: int = 1) -> dict[str, Any]:
+    @route.get("/api/judge")
+    async def get_judge(
+        brief: bool = False, broker_id: int = 1, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
         """The Judge screen: every member's measurements (**generated**), the slow loop's paired
         comparisons on this site's labels (**site**), and the two loops' counters (**live**).
 
         ``brief`` (v0.29.0) is the Overview's form: who decides, each member's ROC and the live
         shadow — a few KiB and no read of the site's labels, against ~240 KiB for the full body.
 
-        **One broker's** (ADR #495): its judge ranks the league on that network's labels alone.
+        **One broker's** (ADR #495): its judge ranks the league on that network's labels alone,
+        and a broker the caller cannot see is the 404 of one that does not exist.
         """
-        await _broker(broker_id)
+        scope = await scope_for(principal)
+        await broker_view.require_broker(store, scope, broker_id)
         lane = engine.lanes.of(broker_id)
         if brief:
             async with store.reading():
@@ -324,7 +354,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             features = await store.pair_features([int(p["pair_id"]) for p in pairs])
             pinned = await store.decider_pin(broker_id)
             decisions = await store.league_decisions(20, broker_id)
-            proposals = await store.proposal_stats()
+            # Appliance-wide counters (every broker's proposals, every correlator's activations):
+            # an unrestricted reader's alone — they are other customers' volume (F32).
+            proposals = await store.proposal_stats() if scope.unrestricted else {}
         rows = site.rows_from(pairs, features)
         _train, test = site.split_by_time(rows)
         members = lane.league_members
@@ -349,5 +381,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 }
             ),
             "shadow": finite(lane.league_shadow.snapshot()),
-            "live": {"dataset": "live", **engine.monitor.snapshot()},
+            "live": {"dataset": "live", **engine.monitor.snapshot()}
+            if scope.unrestricted
+            else None,
         }

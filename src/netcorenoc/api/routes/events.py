@@ -55,6 +55,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the events routes on `app`."""
     store, engine, security, governance = ctx.store, ctx.engine, ctx.security, ctx.governance
     all_warnings, extra_stats, broker_scope = ctx.all_warnings, ctx.extra_stats, ctx.broker_scope
+    scope_for = ctx.scope_for
     route = DeclaredRoutes(app)
 
     # -- SSE: primary live-update path -------------------------------------------------
@@ -88,6 +89,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             if "events.stream" not in capabilities:
                 return None  # revoked mid-stream: stop sending, rather than serve a stale grant
+            reader = await scope_for(principal)
             scope = await broker_scope(principal, broker_id)
             async with store.reading():
                 # **One assembly, shared with `GET /api/stats`** (F115). These two surfaces
@@ -97,7 +99,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 # whose census was correct one route along. Nothing in this repository compares
                 # them: `/api/events` is in the behaviour record's NOT_DRIVEN set.
                 stats_out: dict[str, Any] = await live_stats(
-                    store, engine, scope, all_warnings, extra_stats
+                    store, engine, scope, all_warnings, extra_stats, reader=reader
                 )
                 graph_out = await store.graph_snapshot(min_edge_n=MIN_EDGE_N, broker_id=broker_id)
                 # F38 applies to the stream too: truncating globally would make a scoped

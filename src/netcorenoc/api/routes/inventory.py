@@ -19,6 +19,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 
+from netcorenoc.api import broker_view
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models import NeOrganizationIn, OrganizationIn, OrganizationNameIn
@@ -29,7 +30,7 @@ from netcorenoc.crosscutting.shaping.timezones import SEARCH_LIMIT
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the organization and time-zone routes on `app`."""
     store = ctx.store
-    security = ctx.security
+    security, scope_for = ctx.security, ctx.scope_for
     audit_row, write_txn = ctx.perimeter.audit_row, ctx.write_txn
     route = DeclaredRoutes(app)
 
@@ -47,9 +48,32 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
         `viewer`, because an operator reading a maintenance window's card sees the organization on
         it and a screen that showed a name nobody could look up would be a dead end.
+
+        **Scoped** (ADR #522): a person limited to some customers is listed those — the ones their
+        policy names, the owners of the elements and brokers they see — with counts over the
+        elements they see. Another customer's name and size are not theirs to read.
         """
+        scope = await scope_for(principal)
+        async with store.reading():
+            organizations = await store.list_organizations()
+            if not scope.unrestricted:
+                visible = await broker_view.visible_brokers(store, scope) or {}
+                owners = {
+                    int(b["organization_id"])
+                    for b in await store.brokers()
+                    if int(b["id"]) in visible
+                }
+                counts: dict[int, int] = {}
+                for org in (await store.ne_organizations(sorted(scope.ne_ids))).values():
+                    counts[int(org)] = counts.get(int(org), 0) + 1
+                keep = scope.orgs | scope.for_noc().orgs | owners | set(counts)
+                organizations = [
+                    {**o, "ne_count": counts.get(int(o["id"]), 0)}
+                    for o in organizations
+                    if int(o["id"]) in keep
+                ]
         return {
-            "organizations": await store.list_organizations(),
+            "organizations": organizations,
             "default_organization_id": await store.default_organization_id(),
             # Said in the API and not only in the documentation, because this is the field an
             # agent would otherwise be entitled to read as a security boundary.

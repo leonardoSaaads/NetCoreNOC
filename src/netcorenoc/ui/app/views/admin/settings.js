@@ -18,57 +18,58 @@
  * fact with no control, never a greyed-out input. A greyed input says "you may not"; a fact says
  * "this is what is true", and they are different sentences (§6.1).
  *
- * ## Six tabs (v0.26.0, ADR #414; renamed in v0.27.0; two added in v0.30.0)
+ * ## Two tabs: what is the appliance's alone (ADR #525)
  *
- * **Models** (who decides links: the league's champion, chosen by the judge or pinned by an admin;
- * the fail-safe formula, folded), **Autonomy** (four grades and the self-suspension trigger),
- * **Site training** (the in-product search that adapts the GAM to this site's labels), **SNMP**
- * (what the trap receiver accepts — versions, communities, SNMPv3 users; ADR #444), **Email** (the
- * SMTP server recovery links go through; ADR #445) and **System** (the three classes above, in
- * `parts/system.js` since ADR #516, as sections beside a side navigation). Each
- * tab opens with what it is for, reads only what it shows, and keeps its place in the address
- * (`?tab=`).
+ * **Email** (the SMTP server recovery links go through; ADR #445) and **System** (the three classes
+ * above, in `parts/system.js` since ADR #516). Everything that belongs to one network is that
+ * broker's: which model decides, its judge, its site training and its autonomy are Brokers → a
+ * broker → Learning, and what its devices may send is Brokers → a broker → SNMP. The tabs that used
+ * to be here keep their addresses (`?tab=correlation|autonomy|search|snmp`, `#/scorer`): each
+ * opens the matching screen of a broker, so a bookmark still lands.
  */
 
 import { html, cx } from "../../dom.js";
 import { can } from "../../session.js";
-import { Autonomy } from "./parts/autonomy.js";
-import { SnmpPanel } from "./parts/snmp.js";
 import { EmailPanel } from "./parts/email.js";
 import { Icon } from "../../icons.js";
-import { Correlation } from "../broker/parts/decider.js";
-import { SearchPanel } from "../broker/parts/searchpanel.js";
-import { brokerList } from "../../brokers.js";
+import { brokerAlias } from "../broker/brokers.js";
 import { SystemSettings } from "./parts/system.js";
 
-// The key stays `correlation` so every address written since v0.26.0 (and `#/scorer`) still lands
-// here; the label says what the tab is about now (v0.27.0): the models and how one is chosen.
-// ADR #495: where networks are separated, Models and Site training are each broker's own — Brokers
-// → a broker → Learning — and these two tabs are not offered here (`separated`).
 const TABS = [
-  ["correlation", "Models", "scorer.read", Correlation, "scorer", true],
-  ["autonomy", "Autonomy", "scorer.read", Autonomy, "auto", true],
-  ["search", "Site training", "model.read", SearchPanel, "cpu", true],
-  ["snmp", "SNMP", "config.read", SnmpPanel, "signal"],
+  ["system", "System", "config.read", SystemSettings, "settings"],
   ["email", "Email", "config.read", EmailPanel, "mail"],
-  ["system", "System", "config.read", null, "settings"],
 ];
 
+/** The tabs that became each broker's own (ADR #525): the old address opens a broker's screen.
+ *  SNMP opens the Default broker's, whose policy was the one this tab showed. */
+const MOVED = {
+  correlation: brokerAlias(null, "learning", { view: "models" }, true),
+  autonomy: brokerAlias(null, "learning", { view: "autonomy" }, true),
+  search: brokerAlias(null, "learning", { view: "training" }, true),
+  snmp: brokerAlias(null, "snmp", {}, true),
+};
+
 export function Settings(props) {
-  const asked = (props.query && props.query.get("tab")) || props.tab || "correlation";
-  const separated = can("brokers.read") && (brokerList() || []).length > 1;
-  const allowed = TABS.filter(([, , cap, , , perBroker]) => can(cap) && !(perBroker && separated));
+  const asked = (props.query && props.query.get("tab")) || props.tab || "system";
+  if (MOVED[asked]) {
+    const Moved = MOVED[asked];
+    const query = new URLSearchParams(String(props.query ?? ""));
+    query.delete("tab");  // the Settings tab named it; the broker's screen has its own `view`
+    if (asked === "snmp") query.set("broker", "1");
+    return html`<${Moved} ...${props} query=${query} />`;
+  }
+  const allowed = TABS.filter(([, , cap]) => can(cap));
   const tab = allowed.find(([key]) => key === asked) || allowed[0];
   if (!tab) return null;
-  const Body = tab[3] || SystemSettings;
+  const Body = tab[3];
   return html`<div class="settings">
     <div class="access-tabs" role="tablist" aria-label="Settings">
       ${allowed.map(([key, label, , , icon]) => html`<button type="button" key=${key} role="tab"
         aria-selected=${tab[0] === key} class=${cx("access-tab", tab[0] === key && "on")}
         onClick=${() => props.navigate(`#/settings?tab=${key}`)}><${Icon} name=${icon} /> ${label}</button>`)}
     </div>
-    ${separated ? html`<p class="hint">Which model decides, site training and autonomy are each broker's own:${" "}
-      <a href="#/brokers">Brokers</a> → a broker → Learning.</p>` : null}
-    <${Body} key=${tab[0]} />
+    <p class="hint settings-moved">Models, autonomy, site training and SNMP are each network's own:${" "}
+      <a href="#/brokers">Brokers</a> → a broker.</p>
+    <${Body} key=${tab[0]} query=${props.query} navigate=${props.navigate} />
   </div>`;
 }

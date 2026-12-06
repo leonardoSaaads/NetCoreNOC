@@ -27,6 +27,16 @@ class Link:
     def __init__(self, config: ProxyConfig) -> None:
         self.config = config
         self.server = check_server(config.server)
+        context = ssl.create_default_context(cafile=config.ca_file)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        # The HTTP proxy named in the configuration, or none: never one from the environment
+        # (HTTPS_PROXY), which `test` would not see and a service manager may or may not set.
+        proxies = (
+            {"https": config.http_proxy, "http": config.http_proxy} if config.http_proxy else {}
+        )
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler(proxies), urllib.request.HTTPSHandler(context=context)
+        )
 
     def post(self, body: bytes) -> tuple[int, dict[str, object]]:
         request = urllib.request.Request(
@@ -39,9 +49,8 @@ class Link:
                 "User-Agent": f"netcorenoc-proxy/{self.config.version or 'dev'}",
             },
         )
-        context = ssl.create_default_context(cafile=self.config.ca_file)
         try:
-            with urllib.request.urlopen(request, timeout=30, context=context) as response:  # nosec B310
+            with self.opener.open(request, timeout=30) as response:  # nosec B310 - https (check_server)
                 return int(response.status), dict(json.loads(response.read() or b"{}"))
         except urllib.error.HTTPError as exc:
             try:
@@ -86,7 +95,17 @@ def explain(status: int, answer: dict[str, object]) -> str:
 def bind(config: ProxyConfig) -> socket.socket:
     """The trap socket, or a ``SystemExit`` naming the cause and the fix."""
     family = socket.AF_INET6 if ":" in config.host else socket.AF_INET
-    sock = socket.socket(family, socket.SOCK_DGRAM)
+    try:
+        sock = socket.socket(family, socket.SOCK_DGRAM)
+    except OSError as exc:
+        raise SystemExit(
+            f"cannot listen on [{config.host}]:{config.port}: this host has no IPv6 ({exc}) — "
+            "listen on 0.0.0.0 instead"
+        ) from exc
+    if family == socket.AF_INET6 and config.host == "::":
+        # Dual stack on every OS (Windows defaults to IPv6 only): IPv4 devices are heard too,
+        # and `plain_source` gives them back their IPv4 address.
+        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
     try:
         sock.bind((config.host, config.port))
     except OSError as exc:

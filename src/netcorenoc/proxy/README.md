@@ -52,7 +52,7 @@ role for Zabbix.
 | Needs | Why |
 |---|---|
 | Python 3.10 or newer | The proxy is a Python zip application. On Linux, `python3 --version`. On Windows, install it from python.org for all users. |
-| Outbound **TCP 443** to the appliance | The proxy sends batches over HTTPS. If your network requires an HTTP proxy, set `HTTPS_PROXY`. |
+| Outbound **TCP 443** to the appliance | The proxy sends batches over HTTPS. If your network requires an HTTP proxy, set `http_proxy` in the configuration (`HTTPS_PROXY` in the environment is ignored, so `test` checks the real path). |
 | Inbound **UDP 162** from the devices | The devices send their traps here. Any port can be used; 162 is the standard. |
 | About 1 GB of free disk | The buffer, used only while the link is down. Change its size with `spool_max_mb`. |
 
@@ -66,18 +66,34 @@ The installer downloads the proxy from your appliance and verifies its SHA-256. 
 
 ```sh
 curl -fsSLO https://noc.example.com/proxy/install.sh
-sudo sh install.sh --server https://noc.example.com
+echo '<install.sh SHA-256>  install.sh' | sha256sum -c - \
+  && sudo sh install.sh --server https://noc.example.com --sha256 <netcorenoc-proxy.pyz SHA-256>
 ```
 
-To pin the exact build the console shows, add `--sha256 <hash>`. The broker's page shows the hash
-under **Install the proxy**.
+The broker's page, under **Install the proxy**, gives these lines with both hashes filled in. The
+installer runs as root, so it is checked **before** it runs; `--sha256` then makes the installer
+refuse any proxy but the one the console shows. The page reached you over the console's own signed-in
+session, so a file changed anywhere between the appliance and this host fails the check.
+
+`--server` takes a name or an address:
+
+| You type | It uses |
+|---|---|
+| `noc.example.com` | `https://noc.example.com` |
+| `203.0.113.10` or `203.0.113.10:8443` | `https://203.0.113.10` / `https://203.0.113.10:8443` |
+| `2001:db8::10` | `https://[2001:db8::10]` |
+| `https://[2001:db8::10]:8443` | as typed — an IPv6 address with a port is always written in brackets |
+
+With an address, the appliance's certificate must name that address (`subjectAltName = IP:…`), or
+TLS is refused; `test` says so. If the certificate comes from your own CA, add
+`--ca-file /path/to/ca.pem`: the installer downloads through it and writes `ca_file` for the proxy.
 
 What it creates:
 
 | Path | What |
 |---|---|
 | `/opt/netcorenoc-proxy/netcorenoc-proxy.pyz` | The program |
-| `/usr/local/bin/netcorenoc-proxy` | The command: `netcorenoc-proxy test`, `status` |
+| `/usr/local/bin/netcorenoc-proxy` | The command: `netcorenoc-proxy test`, `status`, `report`. It runs Python isolated (`-I`): no `PYTHONPATH`, no user packages, nothing from the current directory. |
 | `/etc/netcorenoc-proxy/proxy.conf` | The configuration ([reference](#7-configuration-reference)) |
 | `/etc/netcorenoc-proxy/proxy.token` | The token, readable by the proxy's user only (`0600`) |
 | `/var/lib/netcorenoc-proxy/spool/` | The buffer |
@@ -99,9 +115,12 @@ table above says, replacing `@PYTHON@` in the unit with the path of `python3`.
 In PowerShell **as Administrator**:
 
 ```powershell
-Invoke-WebRequest https://noc.example.com/proxy/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Server https://noc.example.com
+Invoke-WebRequest https://noc.example.com/proxy/install.ps1 -OutFile install.ps1 -UseBasicParsing
+if ((Get-FileHash install.ps1).Hash -ne '<install.ps1 SHA-256>') { throw 'install.ps1 is not the one the console shows' }
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Server https://noc.example.com -Sha256 <netcorenoc-proxy.pyz SHA-256>
 ```
+
+The broker's page fills both hashes in. `-Server` takes a name or an address, as on Linux.
 
 The installer:
 
@@ -120,12 +139,12 @@ Uninstall with `.\install.ps1 -Uninstall`. Add `-Purge` to remove the data as we
 ## 4. Run it in Docker
 
 ```sh
-curl -fsSLO https://noc.example.com/proxy/netcorenoc-proxy.pyz
-curl -fsSLO https://noc.example.com/proxy/Dockerfile
-docker build -t netcorenoc-proxy .
-printf '%s\n' 'ncp_…your token…' > proxy.token && chmod 600 proxy.token
+curl -fsSLO https://noc.example.com/proxy/netcorenoc-proxy.pyz -O https://noc.example.com/proxy/Dockerfile
+printf '%s  %s\n' <pyz SHA-256> netcorenoc-proxy.pyz <Dockerfile SHA-256> Dockerfile | sha256sum -c -
+docker build --build-arg PROXY_SHA256=<pyz SHA-256> -t netcorenoc-proxy .
+(umask 077; printf '%s\n' 'ncp_…your token…' > proxy.token)
 docker run -d --name netcorenoc-proxy --restart unless-stopped \
-  -p 162:1162/udp \
+  --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
   -e NETCORENOC_PROXY_SERVER=https://noc.example.com \
   -v "$PWD/proxy.token:/run/secrets/proxy.token:ro" \
   -v netcorenoc-proxy:/var/lib/netcorenoc-proxy \
@@ -133,6 +152,18 @@ docker run -d --name netcorenoc-proxy --restart unless-stopped \
 docker exec netcorenoc-proxy netcorenoc-proxy test
 ```
 
+* **Why `--network host`.** The device's source address *is* the device for NetCoreNOC. A port
+  mapping (`-p 162:1162/udp`) keeps it on a standard Linux Docker, but rewrites every sender to the
+  bridge's gateway under rootless Docker, Docker Desktop and some NAT setups — and the appliance
+  would see one device. With host networking the proxy listens on **UDP 1162** of the host (it runs
+  without root and with no capability). Point the devices at 1162, or redirect 162 there, which
+  keeps the source address:
+  `iptables -t nat -A PREROUTING -p udp --dport 162 -j REDIRECT --to-ports 1162`.
+  If you keep `-p 162:1162/udp`, `test` warns when every trap seems to come from the gateway.
+* **Hardened.** Read-only root file system, every capability dropped, no privilege escalation; it
+  writes only to its volume. `NETCORENOC_PROXY_LISTEN` changes the port it listens on.
+* **Pinned.** `PROXY_SHA256` makes the build fail on any other `netcorenoc-proxy.pyz`. To pin the
+  base image too: `--build-arg PYTHON_IMAGE=python:3.12-slim@sha256:<digest>`.
 * The buffer lives in the `netcorenoc-proxy` volume, so traps waiting for the server survive a new
   container.
 * The log goes to `docker logs netcorenoc-proxy`.
@@ -209,13 +240,14 @@ overrides the file.
 
 | Key | Default | What |
 |---|---|---|
-| `server` | (required) | The appliance, `https://noc.example.com`. HTTPS only, because the token travels with every batch. Plain `http://` is accepted only for a server on the same host. |
+| `server` | (required) | The appliance: a name or an address, such as `https://noc.example.com`, `https://203.0.113.10` or `https://[2001:db8::10]:8443` (a bare name or address means `https://`). HTTPS only, because the token travels with every batch. Plain `http://` is accepted only for a server on the same host. |
 | `token_file` | `/etc/netcorenoc-proxy/proxy.token` | The broker's token, alone in a file only the proxy's user can read. In a container, `NETCORENOC_PROXY_TOKEN` replaces it. |
-| `listen` | `0.0.0.0:162` | The UDP address and port the devices send their traps to. Use `[::]:162` for IPv6. |
+| `listen` | `0.0.0.0:162` | The UDP address and port the devices send their traps to. `[::]:162` listens on IPv6 **and** IPv4: an IPv4 device is still its IPv4 address (`allowed_sources` written in IPv4 still applies). |
 | `allowed_sources` | (every source) | Addresses or CIDRs accepted, comma-separated, such as `10.20.0.0/16, 192.0.2.10`. Others are refused and counted. |
 | `spool_dir` | `/var/lib/netcorenoc-proxy/spool` | The buffer. |
 | `spool_max_mb` | `1024` | The buffer's maximum size, from 16 to 1048576 MB. |
 | `ca_file` | (the system's) | A CA bundle for a server certificate that is not from a public CA. |
+| `http_proxy` | (none: direct) | An HTTP proxy your network requires, `http://host:port`. HTTPS goes through it (CONNECT) and the certificate is still verified end to end. The environment's `HTTPS_PROXY` is ignored. |
 | `log_file` | (standard error) | The log file. It is rotated at `log_size_mb`, and five old files are kept. |
 | `log_size_mb` | `10` | |
 | `log_level` | `info` | `debug`, `info`, `warning` or `error`. |
@@ -223,15 +255,32 @@ overrides the file.
 
 ## 8. Troubleshooting
 
-Run `netcorenoc-proxy test` first. It names the step that fails. The table covers what it reports,
-and what to do.
+Run `netcorenoc-proxy test` first. It checks each step in the order a trap travels and ends with
+one line — `RESULT: blocked at TLS — …` or `RESULT: traps from this host reach NetCoreNOC.` — which
+is what to tell the NOC on the phone.
+
+To send the NOC everything at once, run:
+
+```sh
+sudo netcorenoc-proxy report > proxy-report.txt
+```
+
+One page: the version and the host, the configuration (the token file's path, never the token), the
+test with its result line, the status, the latest senders and the end of the log. **The token never
+appears in it**, even where the log mentions one. On Windows:
+`& python -I "C:\Program Files\NetCoreNOC Proxy\netcorenoc-proxy.pyz" --config "C:\ProgramData\NetCoreNOC Proxy\proxy.conf" report > proxy-report.txt`.
+
+The table covers what `test` reports, and what to do.
 
 | What you see | Why | What to do |
 |---|---|---|
 | `DNS … does not resolve` | The host cannot resolve the appliance's name. | Check the name in `server`, and the host's DNS (`/etc/resolv.conf`). |
-| `TCP … unreachable — timed out` | A firewall or ACL drops the traffic. | Allow outbound TCP 443 from this host to the appliance. If your network requires an HTTP proxy, set `HTTPS_PROXY` in the service's environment. |
+| `TCP … unreachable — timed out` | A firewall or ACL drops the traffic. | Allow outbound TCP 443 from this host to the appliance. If your network requires an HTTP proxy, set `http_proxy = http://host:port`. |
+| `DNS … cannot use that address family` | `server` is an IPv6 address and this host has no IPv6. | Name the server by its IPv4 address, or by a name. |
 | `TCP … unreachable — connection refused` | Nothing listens there. | Check the port in `server`. The appliance is usually behind a reverse proxy on 443. |
 | `TLS … certificate is not trusted` | The certificate is self-signed or from a private CA. | Set `ca_file = /path/to/ca.pem`. |
+| `TLS … mismatch` | The certificate does not name what `server` says — often an address where the certificate has only a name. | Use the name the certificate carries, or give the appliance a certificate with `IP:<address>` in its subjectAltName. |
+| `sources … from <gateway>` | A container's port mapping rewrote every device to one address. | Run the container with `--network host` ([section 4](#4-run-it-in-docker)). |
 | `token … HTTP 401` | The token is wrong, or a new one was issued. | Issue a new token on the broker's page. Paste it into `token_file` and restart. |
 | `token … HTTP 403` | The broker is switched off. | Switch it on in NetCoreNOC. |
 | `service … not running` | The service stopped, or never started. | `journalctl -u netcorenoc-proxy -n 50` says why. The usual causes are the next two rows. |
@@ -266,3 +315,31 @@ and what to do.
 * **The token.** Only its SHA-256 is kept on the appliance, which compares it in constant time. A
   new token replaces it immediately. On the proxy, the token is read from a `0600` file or an
   environment variable, and never from the command line.
+
+## 10. Installing from GitHub, and checking a build yourself
+
+The proxy is stdlib-only Python — ten small modules under `src/netcorenoc/` — so it *could* be
+fetched straight from `raw.githubusercontent.com/…/refs/heads/main/src/netcorenoc/proxy/`. **Do not
+install it that way:**
+
+* **`main` moves.** Whatever is pushed next is what the next install runs, as root, with nothing
+  to compare it against: a branch is not a release, and a compromised account or a bad merge would
+  reach every new proxy.
+* **Version skew.** The proxy speaks the appliance's ingest protocol. The appliance serves the
+  proxy built from its own code, so the two always agree; `main` may be ahead of — or behind —
+  the appliance a customer runs.
+* **Reachability.** A customer's host usually may reach the appliance and nothing else; GitHub is
+  one more host to open in their firewall, and one more party in the supply chain.
+
+What GitHub *is* good for is **checking** what the appliance serves. The build is reproducible —
+the same code gives the same bytes — so anyone can rebuild it from the release tag the appliance
+runs and compare:
+
+```sh
+git clone --depth 1 --branch v<version> https://github.com/leonardoSaaads/NetCoreNOC.git
+cd NetCoreNOC
+PYTHONPATH=src python3 -I -c 'import sys; sys.path.insert(0, "src"); from netcorenoc.proxy import package; print(package.sha256())'
+```
+
+The hash it prints must equal the one on the broker's page and in `/proxy/SHA256SUMS`. If it does
+not, the appliance is not serving the code of that release.

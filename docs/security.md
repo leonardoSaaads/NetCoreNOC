@@ -121,6 +121,24 @@ lists filter by it. The column answers one question — *"whose equipment is thi
 naming what still crosses the boundary), because an agent reading a field called `organization_id`
 is otherwise entitled to read it as a boundary.
 
+### A person limited to some customers sees their networks alone (ADR #522)
+
+A visibility policy that names brokers (`broker:<id>`) or customers (`org:<id>`) limits more than
+elements. Such a person is told nothing about another customer's network on any screen:
+
+| Read | What a limited person gets |
+|---|---|
+| `/api/brokers`, `/api/brokers/{id}` | Their brokers; another is the 404 of one that does not exist |
+| `/api/decider`, `/api/judge`, `/api/search`, `/api/autonomy?broker_id=` | Their brokers' models and autonomy; another broker is a 404 |
+| `/api/autonomy`, the top bar, the kill switch | Autonomy over their brokers; the kill switch stops theirs alone |
+| `/api/organizations` | Their customers, with counts over the elements they see |
+| `/api/noc/people`, a case's `@` list | People who share a customer with them; who can open the case |
+| `/api/stats`, `/api/events` | Their counters; `appliance: false` and no receiver, host, pipeline or warnings |
+| `/api/resources`, `/api/notices` | An empty host series (`withheld: true`); no warnings |
+
+The appliance's own health — the receiver, the host, the trap pipeline, its warnings — carries
+every customer's traffic at once, so it is for whoever sees every broker.
+
 ### Maintenance windows suppress collection, and the suppression is visible (v0.21.0)
 
 A window can stop an element's traps being recorded, which makes it a way to hide an outage. Three

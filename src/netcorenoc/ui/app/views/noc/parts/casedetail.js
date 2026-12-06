@@ -44,7 +44,7 @@ function guidance(c) {
     pending: "Waiting on someone outside the NOC; the restore clock is paused. It returns to the queue at its next update — sooner if someone posts.",
     validate: "Its alarms cleared. Confirm the service is restored, then resolve it.",
     resolved: "It closes after a day with nothing new; a new alarm reopens it.",
-    closed: "Closed.",
+    closed: "Closed: frozen as the record of what happened.",
   }[c.super_state] || "";
 }
 
@@ -213,6 +213,9 @@ export class CaseDetail extends Component {
       </header>
       ${this.highlights(c)}
       <${StatusPath} c=${c} now=${now} />
+      ${c.frozen ? html`<p class="frozen-banner" role="status"><${Icon} name="lock" />
+        <span><b>Closed — kept as it was.</b> Nothing more can be posted, sent or changed on this
+        case; it stays here, and in the database, as the record of what happened.</span></p>` : null}
       ${note ? html`<p class="err" role="alert">${note}</p>` : null}
       ${mode === "pend" ? html`<${PendForm} c=${c} pending=${catalogue.pending} targets=${catalogue.targets}
         statuses=${catalogue.statuses} fields=${catalogue.fields} onDone=${(x) => this.done(x)}
