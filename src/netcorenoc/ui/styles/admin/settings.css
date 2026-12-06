@@ -262,6 +262,8 @@
 .set-wide { width: 100%; min-width: 0; }
 .set-chips { list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); margin: 0; padding: 0; }
 .set-chips li { padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 999px; background: var(--bg-sunken); font-size: var(--fs-xs); }
+.set-leave { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.set-leave .set-savebar-text { flex: 1 1 18rem; }
 .set-warn { display: flex; gap: var(--space-1); align-items: flex-start; margin: 0; color: var(--warn); font-size: var(--fs-sm); }
 .set-warn .icon-svg { flex: none; margin-top: 2px; }
 .set-note { display: flex; gap: var(--space-2); align-items: center; margin: 0; padding: var(--space-3) var(--space-4); color: var(--fg-muted); font-size: var(--fs-sm); }

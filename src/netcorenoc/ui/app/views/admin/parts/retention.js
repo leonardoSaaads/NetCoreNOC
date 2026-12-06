@@ -16,7 +16,7 @@ import { html, Component } from "../../../dom.js";
 import { post } from "../../../api.js";
 import { corpusFact, count } from "../../../format.js";
 import { Destructive } from "../../../destructive.js";
-import { SetCard, SetRow, UnitInput } from "./setrows.js";
+import { reportDirty, SetCard, SetRow, UnitInput } from "./setrows.js";
 
 const TIERS = ["sink_days", "sink_rows", "training_days", "audit_days"];
 /** The figures worth a tile; the rest are a breakdown nobody reads first. */
@@ -27,6 +27,12 @@ export class DatasetRetention extends Component {
     super(props);
     this.state = Object.fromEntries(TIERS.map((k) => [k, String(props.data[k])]));
   }
+
+  componentDidUpdate() {
+    reportDirty(this, TIERS.some((k) => String(this.state[k]) !== String(this.props.data[k])));
+  }
+
+  componentWillUnmount() { reportDirty(this, false); }
 
   body(preview) {
     return { ...Object.fromEntries(TIERS.map((k) => [k, Number(this.state[k])])), preview };

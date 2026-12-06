@@ -35,10 +35,10 @@ _TOKEN = re.compile(r"ncp_[A-Za-z0-9_\-]+")
 _TAIL_BYTES = 64 * 1024
 
 
-def redact(text: str, secret: str = "") -> str:
-    """`text` with the token, and anything shaped like a proxy token, hidden."""
-    if secret:
-        text = text.replace(secret, "ncp_…(hidden)")
+def redact(text: str, exact: str | None = None) -> str:
+    """`text` with the token (`exact`), and anything shaped like a proxy token, hidden."""
+    if exact:
+        text = text.replace(exact, "ncp_…(hidden)")
     return _TOKEN.sub("ncp_…(hidden)", text)
 
 
@@ -144,11 +144,11 @@ def build(
         "",
         "== configuration",
     ]
-    secret = ""
+    exact: str | None = None
     config: ProxyConfig | None = None
     try:
         config = load()
-        secret = config.token
+        exact = config.token
         out += _settings(config)
     except ConfigError as exc:
         out.append(f"cannot be read: {exc}")
@@ -167,4 +167,4 @@ def build(
             out += tail(Path(config.log_file)) or ["(empty, or not readable by this user)"]
         else:
             out += ["", "== log", "on standard error: journalctl -u netcorenoc-proxy -n 50"]
-    return redact("\n".join(out), secret) + "\n"
+    return redact("\n".join(out), exact) + "\n"

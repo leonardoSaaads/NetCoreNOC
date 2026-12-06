@@ -24,7 +24,8 @@ import { Destructive } from "../../../destructive.js";
 import { Icon } from "../../../icons.js";
 import { DatasetRetention } from "./retention.js";
 import { Guarantees, RestartRequired } from "./facts.js";
-import { SaveBar, SetCard, SetHead, SetRow, Source, UnitInput, Value } from "./setrows.js";
+import { LeaveGuard, reportDirty, SaveBar, SetCard, SetHead, SetRow, Source, UnitInput, Value }
+  from "./setrows.js";
 
 const SECTIONS = [
   ["general", "General", "settings", "Applies at once — no restart. Every change is audited."],
@@ -36,11 +37,17 @@ const SECTIONS = [
 export class SystemSettings extends Component {
   constructor(props) {
     super(props);
-    this.state = { status: "loading", results: null, error: null, section: null };
+    this.state = { status: "loading", results: null, error: null, section: null, held: null };
     this.reload = this.reload.bind(this);
+    // A section with unsaved changes is not left by a click, nor by closing the tab, unnoticed.
+    this.dirty = false;
+    this.onDirty = (dirty) => { this.dirty = dirty; if (!dirty && this.state.held) this.setState({ held: null }); };
+    this.warn = (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } };
   }
 
-  componentDidMount() { this.reload(); }
+  componentDidMount() { this.reload(); window.addEventListener("beforeunload", this.warn); }
+
+  componentWillUnmount() { window.removeEventListener("beforeunload", this.warn); }
 
   async reload() {
     try {
@@ -59,12 +66,15 @@ export class SystemSettings extends Component {
     }
   }
 
-  open(key) {
+  open(key, force = false) {
+    if (this.dirty && !force) { this.setState({ held: key }); return; }
+    this.dirty = false;
+    this.setState({ held: null });
     if (this.props.navigate) this.props.navigate(`#/settings?tab=system&section=${key}`);
     else this.setState({ section: key });
   }
 
-  render({ query }, { status, results, error, section }) {
+  render({ query }, { status, results, error, section, held }) {
     if (status === "loading") return html`<${Loading} label="Reading configuration" />`;
     if (status === "error") {
       return html`<${Failed} error=${error} retry=${this.reload} what="the configuration" />`;
@@ -83,10 +93,14 @@ export class SystemSettings extends Component {
       </nav>
       <div class="sys-body">
         <${SetHead} icon=${icon} title=${label} note=${note} />
+        ${held && held !== key ? html`<${LeaveGuard} from=${label}
+            to=${(shown.find(([k]) => k === held) || [held, held])[1]}
+            onStay=${() => this.setState({ held: null })} onLeave=${() => this.open(held, true)} />` : null}
         <${Partial} results=${results} />
-        ${key === "general" ? html`<${General} config=${config}
+        ${key === "general" ? html`<${General} config=${config} onDirty=${this.onDirty}
             writable=${can("config.write")} onSaved=${this.reload} />`
-          : key === "retention" ? html`<${DatasetRetention} data=${results.retention.value} onSaved=${this.reload} />`
+          : key === "retention" ? html`<${DatasetRetention} data=${results.retention.value}
+              onDirty=${this.onDirty} onSaved=${this.reload} />`
             : key === "guarantees" ? html`<${Guarantees} scorer=${scorer} />`
               : html`<${RestartRequired} config=${config} />`}
       </div>
@@ -114,6 +128,13 @@ class General extends Component {
     super(props);
     this.state = { values: initial(props.config), busy: false, outcome: null, confirming: false };
   }
+
+  componentDidUpdate() {
+    const before = initial(this.props.config);
+    reportDirty(this, Object.keys(before).some((k) => String(this.state.values[k]) !== String(before[k])));
+  }
+
+  componentWillUnmount() { reportDirty(this, false); }  // gone by Back or a link: nothing to hold
 
   set(patch) {
     this.setState({ values: { ...this.state.values, ...patch }, outcome: null, confirming: false });

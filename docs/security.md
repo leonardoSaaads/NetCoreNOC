@@ -185,6 +185,10 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   wrong password are the same response and the same timing. Its memory is bounded without ever
   forgetting an active lockout first, so a flood of throwaway usernames from many addresses cannot
   reset the backoff on the account under attack (v0.28.0).
+* **Each caller has its own rate limit** (ADR #528): a token bucket per signed-in user or service
+  token, not per address — a NOC behind one NAT, VPN or reverse proxy is many people at one
+  address, and one busy console must not answer the others with *429*. A caller is resolved
+  first, so an unauthenticated request is refused (401) before it costs anything else.
 * No request body over **1 MiB** is read, on any route, authenticated or not (v0.28.0) — a few
   oversized posts could otherwise exhaust the container's memory and lose traps in flight.
 * A forgotten password is reset from the host (`python -m netcorenoc admin reset-password`), which

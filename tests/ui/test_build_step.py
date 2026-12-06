@@ -437,7 +437,7 @@ UI_HASHES: dict[str, str] = {
         "1324bd6bdbaae5ba69e3a8b253561e079d71ca3b1e326f1671aa21c1f3097af7"
     ),
     "app/views/admin/parts/retention.js": (
-        "7ac4b0b5084e360eba310a99621335c30416355869816f16e758c41074c82dd0"
+        "3d45160c45e715fc550a6d7978581473fd72322ebafc12049575adda95fe420b"
     ),
     "app/views/admin/parts/roles.js": (
         "23e27b7e5de2a527e04e17ec0d02aef4b9c04890a6b396b0ca60044965f68803"
@@ -446,7 +446,7 @@ UI_HASHES: dict[str, str] = {
         "6ae09ee36621f287c3ca3caa9508890647030081c36f59a9762640374e7336ed"
     ),
     "app/views/admin/parts/setrows.js": (
-        "bce9ef48407f3dc518eddd54db074f15b206931d64d7cb7519f00dcd61ed42bc"
+        "1ae52bc001a3d934e8dd42d204d98e1e1df3c3e0165271d0cb2c42894da5e7b6"
     ),
     "app/views/admin/parts/snmp.js": (
         "e406b19260766829bd82a3313cfe54f47c8c6f3539c9421d01c335878f6fd4bb"
@@ -455,7 +455,7 @@ UI_HASHES: dict[str, str] = {
         "d15719064bb784f146075c281dc202f816f5d2c494708047c9c2a031c5155bae"
     ),
     "app/views/admin/parts/system.js": (
-        "bfb4c6eed0177419eba5e288870621f0d0a00b36f21dce7ef0c1a7cf0e4d10d5"
+        "b7231c04793ca07d5b8cf3e9ee6f2a2f35d48f682834920562769902e48bd42d"
     ),
     "app/views/admin/parts/tokenspanel.js": (
         "6813792adbdfcf832009fd7a273596e8d885e4ef2124606cbba659192383a781"
@@ -703,7 +703,7 @@ UI_HASHES: dict[str, str] = {
         "36af1a92dfe392871eda8274a0fc010dfc21abbc8cdd4fab6459bdbc7f289747"
     ),
     "app/views/noc/parts/casedetail.js": (
-        "66beb8881e75a1c8c628860f8010e46dac8888c292310f766cfe4c1c5998e322"
+        "dfe696639a87dec3ce860de9398a031f43111a1a05d112a7deb75e98624a3960"
     ),
     "app/views/noc/parts/caseemail.js": (
         "40d7cad5776f4383860999107a9a7b2beb97233186fc6dfd444ce857b9389a33"
@@ -782,7 +782,7 @@ UI_HASHES: dict[str, str] = {
     "login-bg.svg": "5f677f3371a2828c8d21668cd83381c105ccdc1780a66dc09fc6f6bc19d211d6",
     "styles/admin/audit.css": "12f67e7c62ce398fdcf5b0721fd8aa5eee999d5bfac740ccb3d8beb624f6f5a3",
     "styles/admin/people.css": "95cedd1cd8f142795b733eed4be175308c5d7fc4cb74b624ee9b495c1f22515a",
-    "styles/admin/settings.css": "db2e3198e162cafab0deb020bcf96e0358fcb2a2b0b181eae3aa73d5c2463832",
+    "styles/admin/settings.css": "fd475cc04a5fbbf90972a0557637f2cf9e5bf467f3b4e543164e1fe5a0098a58",
     "styles/broker/brokers.css": "ab82e636d60f7971c097c17c6bb23c144cd063a2e28755b17d75336172b293b4",
     "styles/broker/catalogue.css": (
         "a3dbc9550bb88aac32c4722224f078f04d357af18b11fda989d1d1239d1f3764"
@@ -902,13 +902,13 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/people.js": 14_844,
     "app/views/admin/parts/peoplelist.js": 4_350,
     "app/views/admin/parts/personsecurity.js": 4_865,
-    "app/views/admin/parts/retention.js": 6_947,
+    "app/views/admin/parts/retention.js": 7_142,
     "app/views/admin/parts/roles.js": 4_988,
     "app/views/admin/parts/scopeexamples.js": 4_748,
-    "app/views/admin/parts/setrows.js": 4_966,
+    "app/views/admin/parts/setrows.js": 5_767,
     "app/views/admin/parts/snmp.js": 13_359,
     "app/views/admin/parts/snmpuser.js": 7_664,
-    "app/views/admin/parts/system.js": 13_694,
+    "app/views/admin/parts/system.js": 14_942,
     "app/views/admin/parts/tokenspanel.js": 7_693,
     "app/views/admin/parts/visibility.js": 4_462,
     "app/views/admin/settings.js": 4_172,
@@ -994,7 +994,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/caseacts.js": 6_412,
     "app/views/noc/parts/caseassign.js": 5_945,
     "app/views/noc/parts/caseclock.js": 2_916,
-    "app/views/noc/parts/casedetail.js": 12_771,
+    "app/views/noc/parts/casedetail.js": 13_135,
     "app/views/noc/parts/caseemail.js": 14_021,
     "app/views/noc/parts/casefeed.js": 10_620,
     "app/views/noc/parts/caseform.js": 10_126,
@@ -1026,7 +1026,7 @@ UI_SIZES: dict[str, int] = {
     "login-bg.svg": 18_884,
     "styles/admin/audit.css": 5_339,
     "styles/admin/people.css": 17_072,
-    "styles/admin/settings.css": 24_506,
+    "styles/admin/settings.css": 24_875,
     "styles/broker/brokers.css": 11_685,
     "styles/broker/catalogue.css": 6_296,
     "styles/broker/entities.css": 4_768,

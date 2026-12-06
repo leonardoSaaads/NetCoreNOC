@@ -94,3 +94,20 @@ export function SaveBar({ dirty, busy, saveLabel = "Save changes", danger, onSav
         : html`<span class="err" role="alert">${outcome.text}</span>`}
   </div>`;
 }
+
+/** Shown instead of leaving a section with unsaved changes (the console has no `confirm()`). */
+export function LeaveGuard({ from, to, onStay, onLeave }) {
+  return html`<div class="set-leave" role="alert">
+    <span class="set-savebar-text"><span class="set-dot" aria-hidden="true"></span>
+      ${from} has unsaved changes. Save or discard them before you open ${to}.</span>
+    <button type="button" onClick=${onStay}>Stay</button>
+    <button type="button" class="warn" onClick=${onLeave}>Discard and open ${to}</button>
+  </div>`;
+}
+
+/** Tells the section's owner whether this form differs from what is saved, once per change. */
+export function reportDirty(form, dirty) {
+  if (form.lastDirty === dirty) return;
+  form.lastDirty = dirty;
+  if (form.props.onDirty) form.props.onDirty(dirty);
+}

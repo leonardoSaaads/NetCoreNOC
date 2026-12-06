@@ -47,6 +47,28 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — brokers kept apart; each network's settings its own; System redrawn; the proxy reviewed (#522-#528)
+
+- **A person limited to some customers sees their networks alone** (#522): the Broker Overview, its
+  screens and the maps (`#/graph`, `#/brokers/{id}/graph`) show nothing of another broker, and the
+  appliance's own health is shown only to whoever sees every broker.
+- **Models, the Judge, Site training, Autonomy and SNMP are each broker's** (#525): Brokers → a
+  broker → Learning and → SNMP. A broker may hold its own SNMP policy, applied to its traps alone;
+  Settings keeps System and Email.
+- **The NOC's tiers are filters** (#523): the lowest tier takes a case first, a critical one starts
+  at Tier 2, and a case never climbs past its priority's ceiling (minor Tier 2, major Tier 3).
+- **A concluded case owes no next update, and a closed case is frozen** (#524): nothing more is
+  posted, sent or changed on it.
+- **Settings → System** reads as Paperclip's settings (#526): cards of rows, what each class lets you
+  do, where each value comes from, and one save bar while something differs; leaving a section with
+  unsaved changes asks first (#528).
+- **The proxy** (#527): `--server` takes an IPv4 or IPv6 address; it listens on both stacks; an HTTP
+  proxy is set in its configuration, never taken from the environment; `test` ends with one
+  `RESULT:` line and `report` prints a page for the NOC without the token; every install command
+  checks the SHA-256 the broker's page shows; the container recipe runs as written.
+- **Each caller has its own rate limit** (#528): operators behind one NAT or reverse proxy no
+  longer answer each other with *429*.
+
 ### Added — the proxy as its own package; brokers removed after a step-up (#511, #512)
 
 - **The proxy** lives in `src/netcorenoc/proxy/` and installs alone: the appliance serves

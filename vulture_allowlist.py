@@ -422,3 +422,6 @@ quarantine_summary  # unused function (netcorenoc/api/routes/audit.py) — a rou
 my_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
 read_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
 mentionable  # unused function (netcorenoc/api/routes/case_feed.py) — a route, ADR #518
+get_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
+set_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
+follow_default_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525

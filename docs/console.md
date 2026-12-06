@@ -533,6 +533,8 @@ its value on the right. Each card carries its class as a tag (*Yours to set*, *S
 override, effective) are one click away under *Where each value comes from*, so *"why is this value
 what it is?"* still has an answer on screen. Nothing is saved until the save bar, which appears only
 while something differs, is used; lowering history opens the deletion review instead of saving.
+Opening another section, or closing the tab, while a change is unsaved asks first: *Stay*, or
+*Discard and open …* (ADR #528).
 
 ## Nothing destructive happens without a preview
 
