@@ -158,8 +158,7 @@ class General extends Component {
       : html`<${Value}>${before[k]} ${unit}<//>`;
     return html`<div class="set-stack">
       ${writable ? null : html`<p class="set-note" role="note"><${Icon} name="eye" /> You can read these
-        settings, not change them: your account holds <code>config.read</code> without
-        <code>config.write</code>.</p>`}
+        settings, not change them: your account holds${" "}<code>config.read</code> without${" "}<code>config.write</code>.</p>`}
 
       <${SetCard} id="set-intake" title="Trap intake" tag="mechanism">
         <${SetRow} label="Accepted sources" htmlFor=${writable ? "cfgAllow" : null}

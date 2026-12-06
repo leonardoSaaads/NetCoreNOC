@@ -3,7 +3,7 @@
 #   curl -fsSLO https://noc.example.com/proxy/netcorenoc-proxy.pyz -O https://noc.example.com/proxy/Dockerfile
 #   sha256sum netcorenoc-proxy.pyz Dockerfile      # compare with the broker's page
 #   docker build --build-arg PROXY_SHA256=<the proxy's SHA-256 there> -t netcorenoc-proxy .
-#   (umask 077; printf '%s\n' 'ncp_...' > proxy.token)
+#   (umask 077; printf '%s\n' 'ncp_...' > proxy.token) && sudo chown 10162 proxy.token
 #   docker run -d --name netcorenoc-proxy --restart unless-stopped \
 #     --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
 #     -e NETCORENOC_PROXY_SERVER=https://noc.example.com \
@@ -30,10 +30,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 RUN useradd --system --uid 10162 --home-dir /var/lib/netcorenoc-proxy --shell /usr/sbin/nologin netcorenoc-proxy \
  && install -d -m 0700 -o netcorenoc-proxy -g netcorenoc-proxy /var/lib/netcorenoc-proxy \
+ && install -d -m 0755 /opt/netcorenoc-proxy \
  && printf '#!/bin/sh\nexec python3 -I /opt/netcorenoc-proxy/netcorenoc-proxy.pyz \\\n  --token-file "${NETCORENOC_PROXY_TOKEN_FILE:-/run/secrets/proxy.token}" --listen "${NETCORENOC_PROXY_LISTEN:-0.0.0.0:1162}" "$@"\n' \
       > /usr/local/bin/netcorenoc-proxy \
  && chmod 0755 /usr/local/bin/netcorenoc-proxy
 
+# The directory exists first: COPY --chmod would give a directory it creates the file's 0644,
+# which no one but root can enter.
 COPY --chmod=0644 netcorenoc-proxy.pyz /opt/netcorenoc-proxy/netcorenoc-proxy.pyz
 RUN if [ -n "$PROXY_SHA256" ]; then \
       echo "$PROXY_SHA256  /opt/netcorenoc-proxy/netcorenoc-proxy.pyz" | sha256sum -c - \

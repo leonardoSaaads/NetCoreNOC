@@ -83,10 +83,17 @@ def status_rows(status: dict[str, Any], version: str) -> tuple[bool, list[tuple[
             "dropped",
             f"{status.get('dropped', 0)} (buffer full) · refused sources {status.get('denied', 0)}",
         ),
-        ("last error", f"{error} ({ago(status.get('last_error_at'))})" if error else "none"),
+        ("last error", _last_error(status) if error else "none"),
         ("version", str(status.get("version") or version)),
     ]
     return fresh, rows
+
+
+def _last_error(status: dict[str, Any]) -> str:
+    text = f"{status.get('last_error')} ({ago(status.get('last_error_at'))})"
+    if (status.get("last_ok_at") or 0) > (status.get("last_error_at") or 0):
+        text += " — recovered: the server has answered since"
+    return text
 
 
 def tail(path: Path, lines: int = 40) -> list[str]:

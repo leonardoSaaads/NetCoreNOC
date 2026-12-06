@@ -34,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Server ${origin} -Sha25
     return `curl -fsSLO ${origin}/proxy/netcorenoc-proxy.pyz -O ${origin}/proxy/Dockerfile
 printf '%s  %s\\n' ${sha("netcorenoc-proxy.pyz")} netcorenoc-proxy.pyz ${sha("Dockerfile")} Dockerfile | sha256sum -c -
 docker build --build-arg PROXY_SHA256=${sha("netcorenoc-proxy.pyz")} -t netcorenoc-proxy .
-(umask 077; printf '%s\\n' 'ncp_…' > proxy.token)
+(umask 077; printf '%s\\n' 'ncp_…' > proxy.token) && sudo chown 10162 proxy.token
 docker run -d --name netcorenoc-proxy --restart unless-stopped \\
   --network host --read-only --cap-drop ALL --security-opt no-new-privileges \\
   -e NETCORENOC_PROXY_SERVER=${origin} \\

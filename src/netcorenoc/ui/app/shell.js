@@ -40,16 +40,16 @@ import { Icon } from "./icons.js";
 import { resolve, navigate, startRouting, currentFragment } from "./router.js";
 import { planeOf } from "./registry.js";
 import { PlaneSwitch, planeRedirect } from "./plane.js";
-import { session, scopeSummary, onSessionChange, can } from "./session.js";
+import { session, scopeSummary, onSessionChange } from "./session.js";
 import { Avatar } from "./avatar.js";
 import { theme, setTheme, nextTheme, navState, setNavState, nextNavState } from "./theme.js";
 import { Bell } from "./notices.js";
 import { Health } from "./health.js";
-import { StopButton } from "./views/admin/parts/autonomy.js";
+import { AutonomyMark } from "./views/admin/parts/autonomy.js";
 import * as store from "./store.js";
 import { customerList, hiddenViews, onRoster, roster, watchRoster } from "./roster.js";
 import { customerEntries, navEntries } from "./views/noc/parts/nocui.js";
-import { brokerEntries, brokerList, followRoute, liveCount, onBrokers, partHref, watchBrokers }
+import { brokerEntries, brokerList, followRoute, liveCount, onBrokers, watchBrokers }
   from "./brokers.js";
 import { plural, utcOffset, TIMEZONE } from "./format.js";
 
@@ -239,27 +239,6 @@ function TopBar({ live, onSignOut, nav, onNav, plane, lastByPlane }) {
       <button type="button" onClick=${onSignOut}>Sign out</button>
     </div>
   </header>`;
-}
-
-/**
- * **Autonomy, on every screen** (v0.26.0, ADR #412). Absent while no grade is on — the usual case
- * says nothing — and, while one is, a mark naming the grades and the kill switch beside it, one
- * click from wherever the operator is. When autonomy stopped itself the mark says so and links to
- * the explanation; the kill switch is not offered because there is nothing left to stop.
- */
-function AutonomyMark({ state }) {
-  if (!state || (!state.active && !state.suspended)) return null;
-  // ADR #525: autonomy is each broker's own — the mark opens the broker's Learning → Autonomy.
-  const href = partHref(state.broker || 1, "learning", "view=autonomy");
-  if (!state.active) {
-    return html`<a class="autonomy-mark autonomy-suspended" href=${href}
-      title="Autonomy stopped itself; an admin must switch it back on">autonomy stopped</a>`;
-  }
-  return html`<span class="autonomy-mark autonomy-on" role="status">
-    <a href=${href} title=${`Autonomy is acting: ${state.grades.join(", ")}`}>
-      autonomy: ${state.grades.join(", ")}</a>
-    ${can("autonomy.stop") ? html`<${StopButton} compact=${true} />` : null}
-  </span>`;
 }
 
 const TZ_TITLE =

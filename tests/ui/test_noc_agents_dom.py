@@ -50,6 +50,8 @@ async def _routes(store: Store) -> tuple[dict[str, dict[str, Any]], dict[str, in
         await store.add_alarm_to_situation(sid, alarm.alarm_id)
         await store.promote_situation(sid, time.time(), "promote")
         await store.noc_case_open(sid, time.time())  # ADR #480
+        # ADR #523: a major case may climb to Tier 3 — a minor one stops at Tier 2.
+        await store.noc_case_set_fields(sid, {"priority": "major"}, time.time(), "test")
         await store.commit()
     await case_loop.tick(store)
     assert (await agent_loop.tick(store))["routed"] == 1
@@ -108,7 +110,8 @@ async def test_a_routed_case_shows_its_milestones_and_who_holds_it(store: Store)
     dump = editor["dump"]
     assert ".milestones" in dump and ".case-path" in dump and ".highlights" in dump
     # ADR #519: the climb names whom it reaches — Vega's manager Atlas, at Tier 3 (the label said
-    # "Tier 2", one above the case, though `routing.escalate` takes it to its manager's tier).
+    # "Tier 2", one above the case, though `routing.escalate` takes it to its manager's tier);
+    # ADR #523: the case is major, whose ceiling is Tier 3.
     for words in (
         '"Take"',
         '"Customer update"',

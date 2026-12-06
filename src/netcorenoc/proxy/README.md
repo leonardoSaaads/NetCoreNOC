@@ -36,6 +36,7 @@ role for Zabbix.
 7. [Configuration reference](#7-configuration-reference)
 8. [Troubleshooting](#8-troubleshooting)
 9. [How it works](#9-how-it-works)
+10. [Installing from GitHub, and checking a build yourself](#10-installing-from-github-and-checking-a-build-yourself)
 
 ## 1. Before you start
 
@@ -142,7 +143,7 @@ Uninstall with `.\install.ps1 -Uninstall`. Add `-Purge` to remove the data as we
 curl -fsSLO https://noc.example.com/proxy/netcorenoc-proxy.pyz -O https://noc.example.com/proxy/Dockerfile
 printf '%s  %s\n' <pyz SHA-256> netcorenoc-proxy.pyz <Dockerfile SHA-256> Dockerfile | sha256sum -c -
 docker build --build-arg PROXY_SHA256=<pyz SHA-256> -t netcorenoc-proxy .
-(umask 077; printf '%s\n' 'ncp_…your token…' > proxy.token)
+(umask 077; printf '%s\n' 'ncp_…your token…' > proxy.token) && sudo chown 10162 proxy.token
 docker run -d --name netcorenoc-proxy --restart unless-stopped \
   --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
   -e NETCORENOC_PROXY_SERVER=https://noc.example.com \
@@ -160,6 +161,8 @@ docker exec netcorenoc-proxy netcorenoc-proxy test
   keeps the source address:
   `iptables -t nat -A PREROUTING -p udp --dport 162 -j REDIRECT --to-ports 1162`.
   If you keep `-p 162:1162/udp`, `test` warns when every trap seems to come from the gateway.
+* **The token file** is readable by its owner alone (`0600`), and the container runs as uid
+  10162: hence the `chown`. Without it the proxy stops with *this user cannot read it*.
 * **Hardened.** Read-only root file system, every capability dropped, no privilege escalation; it
   writes only to its volume. `NETCORENOC_PROXY_LISTEN` changes the port it listens on.
 * **Pinned.** `PROXY_SHA256` makes the build fail on any other `netcorenoc-proxy.pyz`. To pin the

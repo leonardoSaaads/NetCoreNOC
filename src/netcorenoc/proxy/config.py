@@ -200,7 +200,10 @@ def read_token(path: Path) -> str:
             "(NetCoreNOC → the broker → Administer → New token)"
         ) from exc
     except PermissionError as exc:
-        raise ConfigError(f"token_file = {path}: this user cannot read it") from exc
+        raise ConfigError(
+            f"token_file = {path}: this user cannot read it — give the file to the proxy's user "
+            "(in the container image: sudo chown 10162 on the host's file)"
+        ) from exc
     if sys.platform != "win32" and path.stat().st_mode & 0o077:
         raise ConfigError(f"token_file = {path}: other users can read it — run: chmod 600 {path}")
     if not text.startswith("ncp_") or len(text) < 20:

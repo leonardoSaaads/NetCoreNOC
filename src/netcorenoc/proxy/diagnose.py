@@ -94,8 +94,8 @@ _TCP_ADVICE = {
     "`server` (the appliance's HTTPS port) and that the appliance is running — or a firewall "
     "on the way rejects it",
     "timeout": "nothing answered within 5 s: a firewall or ACL between this host and the server "
-    "drops TCP {port} — allow this host to reach the server on {port} (outbound), or set the "
-    "proxy your network requires",
+    "drops TCP {port} — allow this host to reach the server on {port} (outbound), or, if your "
+    "network requires an HTTP proxy, set http_proxy = http://host:port",
     "unreachable": "this host has no route to the server: check its default gateway and the "
     "routes towards the appliance's network",
 }

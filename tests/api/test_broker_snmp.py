@@ -91,7 +91,7 @@ def test_the_version_crosses_the_process_boundary() -> None:
 
 
 async def test_a_broker_follows_the_default_until_it_has_its_own(store: Store) -> None:
-    engine, _app, runtime, admin, sul = await _env(store)
+    _engine, _app, runtime, admin, sul = await _env(store)
     try:
         follows = (await admin.get(f"/api/brokers/{sul}/snmp")).json()
         assert follows["own"] is False and follows["follows"] == "Default"

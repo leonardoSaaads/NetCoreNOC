@@ -79,6 +79,10 @@ done
 if [ -z "$SERVER" ] && [ -f "$ETC/proxy.conf" ]; then
   SERVER=$(sed -n 's/^server *= *//p' "$ETC/proxy.conf" | head -n 1)
 fi
+# An upgrade downloads through the CA the proxy already trusts, unless another is given.
+if [ -z "$CA_FILE" ] && [ -f "$ETC/proxy.conf" ]; then
+  CA_FILE=$(sed -n 's/^ca_file *= *//p' "$ETC/proxy.conf" | head -n 1)
+fi
 [ -n "$SERVER" ] || die "name the appliance: --server https://noc.example.com"
 # A bare name or address means https://; a bare IPv6 address is bracketed (2001:db8::10).
 case "$SERVER" in
@@ -147,7 +151,7 @@ install -d -m 0750 -o root -g "$USER_NAME" "$ETC"
 install -d -m 0700 -o "$USER_NAME" -g "$USER_NAME" "$DATA"
 install -d -m 0750 -o "$USER_NAME" -g "$USER_NAME" "$LOGS"
 install -m 0644 -o root -g root "$WORK/netcorenoc-proxy.pyz" "$PREFIX/netcorenoc-proxy.pyz"
-if [ -n "$CA_FILE" ]; then
+if [ -n "$CA_FILE" ] && [ "$CA_FILE" != "$ETC/ca.pem" ]; then
   install -m 0644 -o root -g root "$CA_FILE" "$ETC/ca.pem"
 fi
 
@@ -162,7 +166,7 @@ if [ ! -f "$ETC/proxy.conf" ]; then
   say "Wrote $ETC/proxy.conf"
 else
   say "Kept the existing $ETC/proxy.conf"
-  if [ -n "$CA_FILE" ]; then
+  if [ -n "$CA_FILE" ] && [ "$CA_FILE" != "$ETC/ca.pem" ]; then
     sed -i "s|^ca_file =.*|ca_file = $ETC/ca.pem|" "$ETC/proxy.conf"
     say "ca_file = $ETC/ca.pem"
   fi
