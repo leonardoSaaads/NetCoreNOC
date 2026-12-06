@@ -165,6 +165,46 @@ def test_a_recording_captures_the_full_feature_vector() -> None:
     assert {len(v) for v in vectors} == {len(FEATURE_NAMES)}
 
 
+def test_a_stalled_process_does_not_swap_the_probe_for_the_formula(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The fail-safe's per-call budget is wall-clock; a recording runs on the stream's clock. Late
+    in a long CI session a full garbage collection stalled one scoring call past the budget, the
+    probe degraded to the formula mid-stream, and every later candidate was recorded without its
+    vector (``{0, 15}``). Here every call reads as a full second: the recording must not notice."""
+    from types import SimpleNamespace
+
+    from netcorenoc.engine.correlate import scoring
+    from netcorenoc.engine.correlate.features import FEATURE_NAMES
+
+    from synth.record import record
+
+    clock = iter(range(10**9))
+    monkeypatch.setattr(scoring, "time", SimpleNamespace(monotonic=lambda: float(next(clock))))
+    spec = replace(dataset.specs(scale=1.0)["train"][0], hours=0.5)
+    vectors = [v for a in record(compose(spec)).activations() for _c, _w, v in a.candidates]
+    assert vectors, "the recording scored no pair at all"
+    assert {len(v) for v in vectors} == {len(FEATURE_NAMES)}
+
+
+def test_a_probe_that_stops_deciding_refuses_the_recording(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A real malfunction still degrades — and then the recording is refused, not written with
+    empty candidates that training would learn nothing from."""
+    from netcorenoc.engine.model import gam
+
+    from synth.record import RecordingError, record
+
+    def broken(_self: object, _vector: tuple[float, ...]) -> float:
+        raise ValueError("broken probe")
+
+    monkeypatch.setattr(gam.GamScorer, "logit", broken)
+    spec = replace(dataset.specs(scale=1.0)["train"][0], hours=0.25)
+    with pytest.raises(RecordingError, match="ValueError raised by scorer"):
+        record(compose(spec))
+
+
 def test_grouping_is_chosen_under_the_bar_itself(monkeypatch: pytest.MonkeyPatch) -> None:
     """ADR #420: the grouping is the fewest repair gestures among the settings that pass every
     check of the quality bar **on validation** — `splits` checks pooled, `held_out` checks per

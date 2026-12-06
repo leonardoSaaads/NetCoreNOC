@@ -47,7 +47,7 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
-### Changed — brokers kept apart; each network's settings its own; System redrawn; the proxy reviewed (#522-#528)
+### Changed — brokers kept apart; each network's settings its own; System redrawn; the proxy reviewed (#522-#529)
 
 - **A person limited to some customers sees their networks alone** (#522): the Broker Overview, its
   screens and the maps (`#/graph`, `#/brokers/{id}/graph`) show nothing of another broker, and the
@@ -68,6 +68,9 @@ stored device credential is unreadable (#455).
   checks the SHA-256 the broker's page shows; the container recipe runs as written.
 - **Each caller has its own rate limit** (#528): operators behind one NAT or reverse proxy no
   longer answer each other with *429*.
+- **A training recording is no longer at the mercy of a pause** (#529): the recorder's probe keeps
+  deciding through a stall of its own process, and a recording whose probe failed is refused, not
+  written without its feature vectors.
 
 ### Added — the proxy as its own package; brokers removed after a step-up (#511, #512)
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,7 +49,14 @@ import harness  # noqa: E402
 import pgtemp  # noqa: E402  (throwaway PostgreSQL databases, ADR #452)
 from synth.compose import EPOCH, Stream  # noqa: E402
 
-__all__ = ["PROBE", "Activation", "StreamLog", "record"]
+__all__ = ["PROBE", "Activation", "RecordingError", "StreamLog", "record"]
+
+
+class RecordingError(RuntimeError):
+    """The recording cannot be trusted: something other than the probe decided, so its candidates
+    carry no feature vector and training on them would learn from nothing. Refused, never written.
+    """
+
 
 #: The recording decider: valid, reachable, and deliberately uninformative.
 PROBE = json.dumps(
@@ -200,7 +208,16 @@ async def _record(stream: Stream) -> StreamLog:
         def listening_process(
             new: WindowAlarm, learner: Learner, **kwargs: Any
         ) -> CorrelationResult:
+            # The recording runs on the stream's clock, never the wall clock. The fail-safe's
+            # per-call budget is wall-clock, so a stall of this process — a full garbage collection
+            # over a long test session's heap, a busy CI runner — would swap the probe for the
+            # formula mid-stream, and every later candidate would be recorded without its vector.
+            # Set on each activation: a reload at the maintenance point would bring a new wrapper.
+            engine.correlator.scorer.budget_s = math.inf
             outcome = original_process(new, learner, **kwargs)
+            scorer = engine.correlator.scorer
+            if scorer.degraded:  # anything else — an exception, a non-finite logit — is real
+                raise RecordingError(f"the probe stopped deciding: {scorer.last_error}")
             in_window = {c.alarm_id for c in outcome.considered}
             truth = current["truth"]
             act = Activation(
