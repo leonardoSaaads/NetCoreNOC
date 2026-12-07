@@ -12,7 +12,7 @@
 
 services:
   postgres-test:
-    image: postgres:18.7-alpine3.24  # the version docker-compose.yml runs (ADR #532)
+    image: postgres:19.0-alpine3.24  # the version docker-compose.yml runs (ADR #532)
     environment:
       POSTGRES_USER: netcorenoc
       POSTGRES_DB: postgres
