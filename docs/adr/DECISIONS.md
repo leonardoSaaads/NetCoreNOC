@@ -8278,4 +8278,9 @@ From this release an entry is about six lines: decision, reason, release.*
   unset they answer *ICMP is not permitted here*, and the other steps are unaffected. Not done, and
   offered: a routine's steps run one after another, never in parallel; a profile is not scoped by
   customer — an editor limited to one customer sees another's people as they already see their names
-  and photos (#402).
+  and photos (#402). Dependabot's pull requests 75 and 76 moved the test database to PostgreSQL 19.0
+  and the lab to Python 3.15.2 alone — the product's Dockerfiles name their base through an ARG,
+  which it does not read — against #532's choice and the parity those files state: they are closed,
+  and Dependabot now proposes patches only for `postgres` and `python`; a new major or minor is a
+  decision for the whole appliance, with its migration. Pull request 72 (`action-gh-release` 3.0.5,
+  pinned by SHA) is taken here.

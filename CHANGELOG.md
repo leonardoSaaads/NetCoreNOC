@@ -96,6 +96,10 @@ database refuses to start and says why; it never starts empty over your data.
   and starts as its own user with no added capability. 0 critical findings, from 6.
 - **The appliance runs Python 3.14 on Debian 13** (#532): 0 critical findings, from 9; the image
   carries no `pip`. Python 3.12 or newer is still enough outside Docker.
+- **Dependabot proposes patches only for the PostgreSQL and Python images** (#533): it read the lab
+  and the test database, never the product's own images (their base is an ARG), so its jumps to
+  PostgreSQL 19.0 and Python 3.15.2 would have split them from what ships. A new major or minor is
+  taken for the whole appliance at once. `action-gh-release` is 3.0.5.
 - **Dependencies' minimums are the versions this release is tested with** (#532), and CI fails a
   build whose images hold a critical finding that has a fix.
 
