@@ -52,8 +52,10 @@
 
 services:
   db-secret:
-    # The database image's own shell, so nothing else is pulled or built for a one-line job.
-    image: postgres:17.5-alpine
+    # The database image's own shell, so nothing else is pulled or built for a one-line job. It is
+    # built by the `postgres` service below (ADR #532) and never pulled: no registry has it.
+    image: netcorenoc-postgres:18.7
+    pull_policy: never
     user: "0"                             # root, only to chown the file it writes, then it exits
     read_only: true
     cap_drop:
@@ -85,9 +87,12 @@ services:
     restart: "no"
 
   postgres:
-    # PostgreSQL 15 or newer is required; 17 is what this file is tested with. Pin by digest in
-    # production (`docker inspect --format='{{index .RepoDigests 0}}' postgres:17.5-alpine`).
-    image: postgres:17.5-alpine
+    # PostgreSQL 15 or newer is required; 18 is what this file is tested with (ADR #532). The image is
+    # the official one, patched and without `gosu`, and it starts as `postgres`
+    # (deploy/postgres/Dockerfile says why). Pin its base by digest in production there.
+    image: netcorenoc-postgres:18.7
+    build:
+      context: ./deploy/postgres
     container_name: netcorenoc-postgres
     restart: unless-stopped
     depends_on:
@@ -100,7 +105,11 @@ services:
       # SCRAM-SHA-256 for every connection, including the first role's.
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --data-checksums"
     volumes:
-      - netcorenoc-pgdata:/var/lib/postgresql/data
+      # PostgreSQL 18's layout: the cluster lives in `18/docker` below this mount, so a later major
+      # version can sit beside it for `pg_upgrade`. A volume that still holds an older cluster at
+      # its root stops the start with the image's own explanation — never a new, empty database
+      # over the old one (MIGRATION.md says how to move it).
+      - netcorenoc-pgdata:/var/lib/postgresql
       - netcorenoc-secrets:/run/netcorenoc-secrets:ro
     configs:
       # Run once, when the data directory is first initialised.
@@ -108,20 +117,14 @@ services:
         target: /docker-entrypoint-initdb.d/10-netcorenoc-role.sql
     networks:
       - backend
-    # The entrypoint starts as root to own its data directory, then drops to `postgres`: these are
-    # the capabilities that needs, and nothing else.
+    # It starts as `postgres` (uid 70), so it needs no capability: nothing to take ownership of and
+    # no user to drop to (ADR #532).
     read_only: true
     tmpfs:
       - /tmp
-      - /var/run/postgresql
+      - /var/run/postgresql:uid=70,gid=70   # its socket directory, the server's own
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETGID
-      - SETUID
     security_opt:
       - no-new-privileges:true
     shm_size: 256mb

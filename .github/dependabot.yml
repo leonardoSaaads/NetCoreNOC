@@ -1,6 +1,7 @@
 # Dependabot — harmless to commit, activates only if the maintainer enables Dependabot for the
-# repository. Keeps the pinned GitHub Actions (by SHA) and the Python dev/runtime dependencies
-# current, opening small PRs that go through the same CI gate as any other change.
+# repository. Keeps the pinned GitHub Actions (by SHA), the Python dev/runtime dependencies and the
+# base images (Dockerfiles and compose files) current, opening small PRs that go through the same CI
+# gate as any other change.
 version: 2
 updates:
   # Bump SHA-pinned GitHub Actions when a new release is tagged.
@@ -24,3 +25,29 @@ updates:
     labels:
       - "dependencies"
       - "python"
+
+  # ADR #532: the base images — Python and PostgreSQL — and the images the compose files name. A base
+  # left behind is how the database image came to carry a critical finding (CVE-2025-68121).
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/deploy/postgres"
+      - "/src/netcorenoc/proxy/packaging"
+      - "/tests/lab"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+    labels:
+      - "dependencies"
+      - "docker"

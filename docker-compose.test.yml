@@ -12,7 +12,7 @@
 
 services:
   postgres-test:
-    image: postgres:17.5-alpine
+    image: postgres:18.7-alpine3.24  # the version docker-compose.yml runs (ADR #532)
     environment:
       POSTGRES_USER: netcorenoc
       POSTGRES_DB: postgres
@@ -21,7 +21,7 @@ services:
     ports:
       - "127.0.0.1:55432:5432"
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql   # PostgreSQL 18's layout: the cluster is below it
     command:
       - postgres
       - -c

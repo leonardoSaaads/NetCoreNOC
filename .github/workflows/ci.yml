@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
       - name: Install
         run: pip install -e .[dev]
@@ -66,15 +66,21 @@ jobs:
         # --skip-editable: the project itself is not on PyPI; see the Makefile's `security` target.
         run: python -m pip_audit --skip-editable
 
-  # 2. The suite, the coverage number, the eval gate and the behaviour record.
+  # 2. The suite, the coverage number, the eval gate and the behaviour record — on the image's
+  #    Python (3.14) and on the oldest one `requires-python` still promises (3.12), so a bare-metal
+  #    install on an LTS distribution is tested, not assumed (ADR #532).
   tests:
-    name: tests (suite, coverage, eval, behaviour record)
+    name: tests (suite, coverage, eval, behaviour record) — Python ${{ matrix.python }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Install
         run: pip install -e .[dev]
@@ -123,7 +129,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
       - name: Install
         run: pip install -e .[dev]
@@ -177,7 +183,7 @@ jobs:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
       - name: Install
         run: pip install -e .[dev]
@@ -385,6 +391,15 @@ jobs:
           echo
           curl -fsS http://127.0.0.1:8080/readyz
           echo
+      - name: No fixable critical finding in either image (ADR #532)
+        # The scanner a registry runs, on the two images this file builds. `--ignore-unfixed`: a
+        # finding nobody has a fix for yet fails nothing (no rebuild clears it); one with a fix fails
+        # until the image is rebuilt or its base is bumped — which is the action it calls for.
+        run: |
+          for image in netcorenoc:local netcorenoc-postgres:18.7; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+              image --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          done
       - name: The database is PostgreSQL, migrated, and not reachable from the host
         run: |
           docker compose exec -T netcorenoc python -m netcorenoc db status | tee status.txt
@@ -392,6 +407,10 @@ jobs:
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
           ! grep -E '^postgres .*->5432' ports.txt  # exposed on the network, published nowhere
           docker compose logs db-migrate | grep -q 'at version 52: migrations applied'
+          # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
+          docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
+            | tee pg.txt
+          grep -qx '70' pg.txt && grep -qx 'no-gosu' pg.txt && grep -q 'PostgreSQL) 18\.' pg.txt
           # ADR #455: the secrets key was created owner-only on its own volume, not beside secret.key.
           test "$(docker compose exec -T netcorenoc stat -c %a /var/lib/netcorenoc-vault/secrets.key)" = 600
           ! docker compose exec -T netcorenoc test -e /home/netcorenoc/secrets.key

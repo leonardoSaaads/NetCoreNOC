@@ -435,8 +435,10 @@ the credential that matters most after an admin's (#452).
   command line `ps` shows.
 * **The bundled server is off the network.** Compose puts PostgreSQL on an internal network with no
   published port and no route out; only the appliance joins it. Every connection, local ones
-  included, authenticates with SCRAM-SHA-256. The container runs read-only, with every capability
-  dropped but the five its entrypoint needs to switch to its own user, and no privilege escalation.
+  included, authenticates with SCRAM-SHA-256. The container runs read-only, starts as its own
+  user (uid 70) with **every capability dropped**, and has no privilege escalation. Its image is the
+  official one patched and without `gosu`, the binary that carried a 10.0 finding (ADR #532); CI
+  fails a build in which either image holds a critical finding that has a fix.
 * **A server you run or rent is on the network**: require TLS (`sslmode=verify-full` with the
   provider's CA certificate, or at least `sslmode=require`) and allow connections only from the
   appliance (`pg_hba.conf`, the provider's network rules).

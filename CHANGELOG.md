@@ -47,6 +47,20 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — PostgreSQL 18, Python 3.14, no critical finding in either image (#532)
+
+⚠ **With Compose, PostgreSQL moves from 17 to 18: dump before you pull, restore after**
+([`MIGRATION.md`](MIGRATION.md#unreleased--postgresql-18-and-python-314-532)). Skipped, the
+database refuses to start and says why; it never starts empty over your data.
+
+- **The database image had a critical finding rated 10.0** (#532): `gosu`, in every official
+  PostgreSQL image. The database is now built from the official 18.7 image, patched and without it,
+  and starts as its own user with no added capability. 0 critical findings, from 6.
+- **The appliance runs Python 3.14 on Debian 13** (#532): 0 critical findings, from 9; the image
+  carries no `pip`. Python 3.12 or newer is still enough outside Docker.
+- **Dependencies' minimums are the versions this release is tested with** (#532), and CI fails a
+  build whose images hold a critical finding that has a fix.
+
 ### Fixed — found by a QA pass in the shipped shape (#531)
 
 - **A refused form says why** (#531): a validation failure showed an empty red line on 36 screens;

@@ -8,7 +8,7 @@
 # that cannot see it cannot accidentally start.
 #
 # Same pinned base as the product image, so the lab does not drag a second Python into the build.
-FROM python:3.12.8-slim
+FROM python:3.14.10-slim-trixie
 
 RUN useradd --uid 10002 --create-home --shell /usr/sbin/nologin labne
 

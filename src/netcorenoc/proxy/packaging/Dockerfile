@@ -18,11 +18,11 @@
 # point the devices at it, or redirect 162 there (see the guide); `test` warns when it sees the NAT.
 #
 # Supply chain: pin the base image by digest for a build that cannot change under you, e.g.
-#   docker build --build-arg PYTHON_IMAGE=python:3.12-slim@sha256:<digest> ...
+#   docker build --build-arg PYTHON_IMAGE=python:3.14-slim-trixie@sha256:<digest> ...
 # and give PROXY_SHA256 so a different netcorenoc-proxy.pyz fails the build instead of running.
 #
 # The buffer lives in the volume, so traps waiting for the server survive a new container.
-ARG PYTHON_IMAGE=python:3.12-slim
+ARG PYTHON_IMAGE=python:3.14-slim-trixie
 FROM ${PYTHON_IMAGE}
 
 ARG PROXY_SHA256=""

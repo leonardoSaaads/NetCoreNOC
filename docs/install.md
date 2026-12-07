@@ -4,7 +4,8 @@ Four routes, and a fifth way to try it with no equipment at all. All of them giv
 thing: **one appliance, one PostgreSQL schema, one static web console**, with five Python
 dependencies and no build step. Pick by what you already run.
 
-Python **3.12 or newer** is required everywhere, and **PostgreSQL 15 or newer**. Docker Compose
+Python **3.12 or newer** is required everywhere, and **PostgreSQL 15 or newer**. The image ships
+Python 3.14 and Compose brings PostgreSQL 18; CI tests Python 3.12 and 3.14. Docker Compose
 brings its own PostgreSQL; every other route points `NETCORENOC_DATABASE_URL` at one — on the same
 host, on your own cluster, or a managed one such as Supabase
 ([`configure.md`](configure.md#database)).
@@ -30,7 +31,7 @@ That is the whole setup. Three services start, in order:
 | Service | What it is |
 |---|---|
 | `db-secret` | Runs once and exits. On the first start it writes a random password into the `netcorenoc-secrets` volume, which only the two other services mount, read-only. PostgreSQL sets it for its role and the appliance reads it from the same file: it is never typed, never in `.env`, and in no container's environment |
-| `postgres` | PostgreSQL 17 (`postgres:17.5-alpine`) on an internal network with **no published port** and no route out; only the appliance joins it. Read-only root filesystem, every capability dropped except the five its entrypoint needs to drop to its own user, SCRAM-SHA-256 for every connection, data checksums, a health check, and settings tuned for many small transactions (in `command:`) within 2.0 CPUs and 1 GiB |
+| `postgres` | PostgreSQL 18, built from `deploy/postgres/Dockerfile` (the official `postgres:18.7-alpine3.24`, patched, without `gosu`), on an internal network with **no published port** and no route out; only the appliance joins it. Read-only root filesystem, started as its own user (uid 70) with **every capability dropped**, SCRAM-SHA-256 for every connection, data checksums, a health check, and settings tuned for many small transactions (in `command:`) within 2.0 CPUs and 1 GiB |
 | `netcorenoc` | The appliance, started once PostgreSQL is healthy: read-only root filesystem, every Linux capability dropped except `CAP_NET_BIND_SERVICE` (needed to bind privileged UDP 162), no privilege escalation |
 
 Three named volumes survive `docker compose down`: `netcorenoc-pgdata` (the database),
@@ -220,6 +221,11 @@ git pull && docker compose up -d --build
 Elsewhere, `python -m netcorenoc backup <file>` does the same with the PostgreSQL client tools
 (`pg_dump`, `pg_restore`) on the host. `pg_dump` reads one consistent snapshot while the appliance
 runs; a copy of PostgreSQL's data directory taken while the server runs is not a backup.
+
+**A new major version of PostgreSQL** (the Compose file moved from 17 to 18 in #532) cannot read
+the old one's data directory: dump on the old, restore on the new.
+[`MIGRATION.md`](../MIGRATION.md#unreleased--postgresql-18-and-python-314-532) has the commands. If
+the step is skipped, PostgreSQL refuses to start and says why; it never starts empty over your data.
 
 **Upgrading from v0.30.0 or earlier**, which kept everything in a SQLite file: the file is imported
 into PostgreSQL once, before the new release's first start. [`MIGRATION.md`](../MIGRATION.md) has

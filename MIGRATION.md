@@ -80,6 +80,59 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — PostgreSQL 18 and Python 3.14 (#532)
+
+**With Compose this upgrade has a step of its own: PostgreSQL moves from 17 to 18, and a major
+version cannot read the one before it.** The database is dumped on 17, the old cluster set aside,
+and the dump restored into 18. Nothing in the schema changes, and the dump is the rollback. Measured
+on the QA lab: every row and the audit chain identical after the move (`audit verify` OK).
+
+What changed, and why: the database image the compose file used, `postgres:17.5-alpine`, carried
+six critical findings — one rated **10.0** (CVE-2025-68121, in the `gosu` binary its entrypoint
+drops privileges with) and OpenSSL's CVE-2026-31789. The appliance's image, on Python 3.12 and
+Debian 12, carried nine. The database is now built from `deploy/postgres/Dockerfile` (the official
+18.7 image, patched, **without `gosu`**, started as `postgres`, so it needs no capability), and the
+appliance runs Python 3.14 on Debian 13; neither has a critical finding.
+
+**With Compose**, from the directory of your current release, before you pull the new one:
+
+```sh
+# 1. Dump, on the PostgreSQL that wrote it (the backup command of docs/operate.md):
+docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_password)" \
+  exec pg_dump --format=custom --schema=netcorenoc -U netcorenoc netcorenoc' > before-pg18.dump
+docker compose exec -T postgres pg_restore --list < before-pg18.dump > /dev/null && echo "dump readable"
+docker compose down                         # the volumes stay
+
+# 2. Keep the old cluster aside (optional, and the fastest rollback), then free its volume:
+docker volume create netcorenoc-pgdata17
+docker run --rm --user 0 --network none -v netcorenoc_netcorenoc-pgdata:/from:ro \
+  -v netcorenoc-pgdata17:/to postgres:17.5-alpine cp -a /from/. /to/
+docker volume rm netcorenoc_netcorenoc-pgdata
+
+# 3. Pull, start the database alone, restore, then start everything:
+git pull
+docker compose up --build --detach --wait postgres
+docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_password)" \
+  exec pg_restore -U netcorenoc -d netcorenoc' < before-pg18.dump
+docker compose up --build --detach
+docker compose exec netcorenoc python -m netcorenoc audit verify
+```
+
+`netcorenoc_` is Compose's project name — the directory's name unless you set another; `docker
+volume ls` shows yours. Keep the `netcorenoc-secrets` volume: the new cluster creates the two roles
+with the passwords it holds. **Skip step 2's removal and nothing is lost**: PostgreSQL 18 finds the
+old cluster on the volume and refuses to start, with its own explanation — it never creates an
+empty database over yours. To roll back, check out the previous release and mount
+`netcorenoc-pgdata17` (or restore the dump) on `postgres:17.5-alpine`.
+
+**Elsewhere** (your own PostgreSQL): nothing to do. PostgreSQL 15 or newer is still what the
+appliance needs; 18 is what it is tested with. **Python 3.12 or newer** is still enough for a
+`pip install`, and CI runs 3.12 and 3.14; the image ships 3.14. Every dependency's minimum is raised
+to the release it is tested with (`pyproject.toml`), so `pip install --upgrade` brings them along.
+
+**What you will notice**: the database container runs as uid 70 with no added capability, and the
+appliance's image has no `pip` (nothing ran it there; its own vendored libraries were reported).
+
 ## Unreleased — routines keep their versions; Routines on each customer (#501, #502)
 
 Migration **0049** applies at start and is additive: each routine's current tree becomes its first
