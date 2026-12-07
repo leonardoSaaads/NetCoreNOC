@@ -70,6 +70,6 @@ body:
     attributes:
       label: Environment
       description: OS, Python version, and anything else relevant.
-      placeholder: "Ubuntu 24.04, Python 3.12.8"
+      placeholder: "Ubuntu 24.04, Python 3.14.10"
     validations:
       required: false

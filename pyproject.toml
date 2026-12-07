@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=84"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -12,54 +12,56 @@ requires-python = ">=3.12"
 authors = [{ name = "NetCoreNOC contributors" }]
 keywords = ["snmp", "trap", "alarm-correlation", "noc", "root-cause"]
 dependencies = [
-    "pysnmp>=7.1",
-    "asyncpg>=0.30",
-    "fastapi>=0.115",
-    "uvicorn>=0.30",
-    "pydantic>=2.7",
+    # ADR #532: each floor is the release this version is tested with — current in December 2026,
+    # with wheels for Python 3.12 to 3.14 and no advisory open against it.
+    "pysnmp>=7.1.35",
+    "asyncpg>=0.32",
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+    "pydantic>=2.14",
     # ADR #453: personal data and secrets are sealed at rest (AES-256-GCM, HKDF) with a vetted
     # implementation; the standard library has none. It also decrypts SNMPv3 traps (#444).
-    "cryptography>=43",
+    "cryptography>=51",
 ]
 
 [project.optional-dependencies]
 # v0.30.0 (DECISIONS #444): SNMPv3 *privacy* needed `cryptography`, then optional. A core dependency
 # since ADR #453; the extra stays so `pip install ".[snmpv3]"` in existing scripts still works.
-snmpv3 = ["cryptography>=43"]
+snmpv3 = ["cryptography>=51"]
 # ADR #462: the NOC executor's SSH client, optional — without it the executor answers
-# "unavailable" for SSH and everything else runs. 2.14.2 is the first with the Terrapin fix
-# (CVE-2023-48795).
-noc = ["asyncssh>=2.14.2"]
+# "unavailable" for SSH and everything else runs. 2.14.2 was the first with the Terrapin fix
+# (CVE-2023-48795); 2.24 is what this release is tested with (ADR #532).
+noc = ["asyncssh>=2.24"]
 # ADR #467: the `claude` agent adapter — the appliance runs an agent through the Anthropic API with
 # the official SDK. Optional: without it a `claude` agent's runs fail with that sentence, and
 # `webhook` and `external` agents (and the MCP endpoint) need nothing more.
-agents = ["anthropic>=2.3.0"]
+agents = ["anthropic>=2.17"]
 dev = [
-    "pytest>=8.2",
-    "pytest-asyncio>=0.24",
-    "pytest-cov>=5.0",
-    "httpx>=0.27",
-    "hypothesis>=6.100",
-    "ruff>=0.6",
-    "mypy>=1.11",
-    "bandit[toml]>=1.7",
-    "pip-audit>=2.7",
-    "vulture>=2.11",
-    "build>=1.2",
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "pytest-cov>=7.1",
+    "httpx>=0.29",
+    "hypothesis>=6.170",
+    "ruff>=0.17",
+    "mypy>=2.4",
+    "bandit[toml]>=1.9",
+    "pip-audit>=2.10",
+    "vulture>=2.16",
+    "build>=1.6",
     # The build BACKEND, in the dev environment rather than only in `[build-system].requires`.
     # `tests/security/test_supply_chain.py` builds a wheel the way the Dockerfile builds one (F85), and it
     # does so with `--no-isolation` so the guard does not need the network — which means the
     # backend has to already be importable here. A Python 3.12 venv ships no setuptools.
     # Dev/CI tooling only: the runtime dependency list above is unchanged at five.
-    "setuptools>=69",
+    "setuptools>=84",
     # The `snmpv3` extra, so the suite exercises every privacy protocol (DECISIONS #444).
-    "cryptography>=43",
+    "cryptography>=51",
     # The `noc` extra, so the suite drives the executor against a real SSH server (ADR #462).
-    "asyncssh>=2.14.2",
+    "asyncssh>=2.24",
     # The `agents` extra (ADR #467), and the official MCP SDK — the client the MCP endpoint is
     # tested against, over real HTTP (ADR #466). Dev only: the server needs no MCP library.
-    "anthropic>=2.3.0",
-    "mcp>=2.3.0",
+    "anthropic>=2.17",
+    "mcp>=2.3",
 ]
 
 [project.urls]

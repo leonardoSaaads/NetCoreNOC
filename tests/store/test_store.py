@@ -5,6 +5,7 @@ from pathlib import Path
 import asyncpg
 import pytest
 
+import walls
 from netcorenoc.ingest.events import QuarantinedPacket
 from netcorenoc.store import EdgeRow, LinkRow, Store
 
@@ -52,11 +53,11 @@ async def test_migrations_are_idempotent(db_url: str) -> None:
 
 async def test_a_migration_edited_after_it_was_applied_is_reported(db_url: str) -> None:
     """The checksum is how an operator learns the schema may not be what the release expects."""
-    s = Store(db_url)
-    await s.open()
-    await s.conn.execute("UPDATE schema_migrations SET checksum = 'edited' WHERE version = 31")
-    await s.commit()
-    await s.close()
+    raw = await walls.owner(db_url)  # the migrations' ledger is the owner's (ADR #453)
+    try:
+        await raw.execute("UPDATE schema_migrations SET checksum = 'edited' WHERE version = 31")
+    finally:
+        await raw.close()
     again = Store(db_url)
     await again.open()
     assert any("changed after it was applied" in w for w in again.integrity_warnings)

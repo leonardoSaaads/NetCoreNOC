@@ -8,7 +8,7 @@
  */
 
 import { html, Component } from "./dom.js";
-import { post, ApiError } from "./api.js";
+import { post, ApiError, failureText } from "./api.js";
 import { PasswordInput, PasswordMeter, pairProblem } from "./password.js";
 import { LogoMark } from "./logo.js";
 
@@ -85,7 +85,7 @@ export class ResetForm extends Component {
         { token: this.props.token, new_password: this.state.next });
       this.props.onBack(out.status);
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

@@ -15,6 +15,7 @@ import { Icon } from "./icons.js";
 import { BrandMark } from "./brands.js";
 import { PasswordInput } from "./password.js";
 import { MicrosoftSignIn } from "./mssignin.js";
+import { failureText } from "./api.js";
 
 const STEPS = [["provider", "Provider"], ["account", "Account"], ["test", "Test and save"]];
 const SECURITY = [["starttls", "STARTTLS (587)"], ["tls", "SSL/TLS (465)"], ["none", "None (25)"]];
@@ -104,8 +105,8 @@ export class MailWizard extends Component {
       if (what === "try") this.setState({ test: await this.props.onTry(this.draft(), this.target()), busy: false });
       else { await this.props.onSave(this.draft()); this.setState({ busy: false }); }
     } catch (error) {
-      this.setState({ busy: false, ...(what === "try" ? { test: { ok: false, detail: error.detail || error.message } }
-        : { error: error.detail || error.message }) });
+      this.setState({ busy: false, ...(what === "try" ? { test: { ok: false, detail: failureText(error) } }
+        : { error: failureText(error) }) });
     }
   }
 

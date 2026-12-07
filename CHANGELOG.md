@@ -47,6 +47,46 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — PostgreSQL 18, Python 3.14, no critical finding in either image (#532)
+
+⚠ **With Compose, PostgreSQL moves from 17 to 18: dump before you pull, restore after**
+([`MIGRATION.md`](MIGRATION.md#unreleased--postgresql-18-and-python-314-532)). Skipped, the
+database refuses to start and says why; it never starts empty over your data.
+
+- **The database image had a critical finding rated 10.0** (#532): `gosu`, in every official
+  PostgreSQL image. The database is now built from the official 18.7 image, patched and without it,
+  and starts as its own user with no added capability. 0 critical findings, from 6.
+- **The appliance runs Python 3.14 on Debian 13** (#532): 0 critical findings, from 9; the image
+  carries no `pip`. Python 3.12 or newer is still enough outside Docker.
+- **Dependencies' minimums are the versions this release is tested with** (#532), and CI fails a
+  build whose images hold a critical finding that has a fix.
+
+### Fixed — found by a QA pass in the shipped shape (#531)
+
+- **A refused form says why** (#531): a validation failure showed an empty red line on 36 screens;
+  it is worded now (*password: String should have at least 1 character*).
+- **Waking an agent on a case checks whose case it is** (#531): someone limited to some customers
+  could wake an agent on another customer's case. It is answered as a case that does not exist, and
+  an agent is never woken on a customer it does not serve.
+- **Learning opens for someone limited to one broker** (#531), and *Assign a case* lists every open
+  case, pending ones included.
+- **An agent's webhook is never a link-local address** (#531) — `169.254.169.254` is a cloud's
+  metadata service.
+- **A broker says when Docker rewrote its senders** (#531): traps sent to a published port from
+  the machine Docker runs on all arrive from the bridge's gateway, one element; the broker's page
+  says so and how to avoid it.
+
+### Fixed — agents and the NOC work again as the appliance's own role (#530)
+
+- **`permission denied for table noc_case`** (#530): every agent run failed with
+  `InsufficientPrivilegeError` and *Assign a case to test* answered *Internal error* since a closed
+  case was frozen (#524) — the runtime role had lost `UPDATE` on cases. It is granted again on the
+  next start or `db migrate`; nothing to do by hand.
+- **The tests run as Compose runs the appliance** (#530): a schema owner and a runtime role, so a
+  missing grant fails the suite instead of production.
+- **Another provider's API key is refused** (#530): a Google AI Studio key saved under xAI, say, is
+  answered *400* naming the provider it belongs to, instead of being sent to the wrong host.
+
 ### Changed — brokers kept apart; each network's settings its own; System redrawn; the proxy reviewed (#522-#529)
 
 - **A person limited to some customers sees their networks alone** (#522): the Broker Overview, its

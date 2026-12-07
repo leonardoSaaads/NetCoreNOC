@@ -64,6 +64,7 @@ async def _routes(store: Store) -> tuple[dict[str, dict[str, Any]], dict[str, in
                 f"/api/noc/agents/{ids['Atlas']}?days=1",
                 f"/api/noc/cases/{sid}",
                 f"/api/noc/cases/{sid}/feed",
+                "/api/noc/cases?view=live",
             ):
                 tables[role][path] = {"status": 200, "json": (await client.get(path)).json()}
         finally:
@@ -158,3 +159,25 @@ async def test_an_admin_moves_an_agent_by_dragging_it_and_no_loop_is_offered(sto
     assert out["vega_onto_the_team"] is True and out["seven_onto_vega"] is True
     assert out["seven_onto_the_team"] is False
     assert (out["tier_under_atlas"], out["tier_under_vega"], out["tier_at_the_top"]) == (2, 1, 1)
+
+
+@dom_test
+async def test_assigning_offers_every_open_case_pending_ones_included(store: Store) -> None:
+    """Found in the deployed-shape QA (ADR #531): *Assign a case* read the queue and the worked
+    cases only, so with three cases pending on a carrier it said there was nothing to assign. It
+    reads every live case now — the server hands a pending one over too."""
+    tables, ids, sid = await _routes(store)
+    live = tables["admin"]["/api/noc/cases?view=live"]["json"]["cases"]
+    assert [c["id"] for c in live] == [sid]
+    seen = domdriver.run_scenario(
+        "submitForm",
+        {
+            "routes": tables["admin"],
+            "navigate": f"#/agents/{ids['Vega']}",
+            "click": ["Assign a case"],
+        },
+    )
+    asked = [f"{r['method']} {r['path']}" for r in seen["sent"]]
+    assert asked == ["GET /api/noc/cases?view=live"], asked
+    assert ".assign-panel" in seen["dump"] and f'"#"\n            "{sid}"' in seen["dump"]
+    assert '"No case is open."' not in seen["dump"]

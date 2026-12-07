@@ -170,6 +170,10 @@ def _webhook(config: Mapping[str, Any]) -> dict[str, Any]:
         address = None
     if address is not None and (address.is_multicast or address.is_unspecified):
         raise AgentError("adapter_config.url: not a multicast or unspecified address")
+    # ADR #531: a link-local address is where a cloud's metadata service answers (169.254.169.254),
+    # never an agent: the appliance would POST to it from its own place in the network.
+    if address is not None and address.is_link_local:
+        raise AgentError("adapter_config.url: not a link-local address (a metadata service)")
     out: dict[str, Any] = {
         "url": url,
         "timeout_s": _int("timeout_s", config.get("timeout_s", 10), 1, 30),

@@ -11,7 +11,7 @@
  */
 
 import { html, Component } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { withBroker } from "../../../brokers.js";
 import { Loading, Failed, SectionHeading, DataTable, TimeCell, cell } from "../../../widgets.js";
 import { can } from "../../../session.js";
@@ -92,7 +92,7 @@ export class SearchPanel extends Component {
               <button type="submit" disabled=${busy || Boolean(data.blocked)}>${busy ? "Starting…" : "Start a search"}</button></div>
           </form>`
         : html`<p class="hint">Only an admin can start or stop a search.</p>`}
-        ${outcome ? html`<p class="err" role="alert">${outcome.detail || outcome.message}</p>` : null}
+        ${outcome ? html`<p class="err" role="alert">${failureText(outcome)}</p>` : null}
       </section>
       <${Runs} runs=${data.runs} />
     </div>`;

@@ -41,25 +41,23 @@ name: netcorenoc-lab
 
 services:
   postgres:
-    image: postgres:17.5-alpine
+    # The product's database image (ADR #532): patched, no `gosu`, started as `postgres` — so this
+    # service adds no capability back either.
+    build:
+      context: ../../deploy/postgres
+    image: netcorenoc-postgres:18.7
     container_name: netcorenoc-lab-postgres
     environment:
       POSTGRES_USER: netcorenoc
       POSTGRES_DB: netcorenoc
       POSTGRES_PASSWORD: lab-only  # nosec - a lab database on the lab's network, no published port
     volumes:
-      - netcorenoc-lab-pgdata:/var/lib/postgresql/data
+      - netcorenoc-lab-pgdata:/var/lib/postgresql
     networks:
       lab:
         ipv4_address: 172.31.7.5
     cap_drop:
       - ALL
-    cap_add:
-      - CHOWN
-      - DAC_OVERRIDE
-      - FOWNER
-      - SETGID
-      - SETUID
     security_opt:
       - no-new-privileges:true
     healthcheck:

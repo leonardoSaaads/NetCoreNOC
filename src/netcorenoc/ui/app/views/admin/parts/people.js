@@ -15,7 +15,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { post, del } from "../../../api.js";
+import { post, del, failureText } from "../../../api.js";
 import { PhotoPicker, uploadPhoto } from "../../../avatar.js";
 import { Icon } from "../../../icons.js";
 import { Destructive } from "../../../destructive.js";
@@ -135,7 +135,7 @@ export class PersonEditor extends Component {
       }
       this.props.onSaved();
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

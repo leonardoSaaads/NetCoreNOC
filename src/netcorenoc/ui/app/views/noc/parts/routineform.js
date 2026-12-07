@@ -10,7 +10,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { post } from "../../../api.js";
+import { post, failureText } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 import { severityTone } from "../../../widgets.js";
 
@@ -143,7 +143,7 @@ export class RoutineForm extends Component {
       const view = await post(r ? `/api/noc/playbooks/${r.id}` : "/api/noc/playbooks", body);
       this.props.onSaved(view);
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

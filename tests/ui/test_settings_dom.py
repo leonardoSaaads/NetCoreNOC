@@ -108,3 +108,19 @@ async def test_the_visibility_tab_shows_worked_examples(store: Store) -> None:
     dump = (await _admin(store, "#/access?tab=visibility"))["dump"]
     assert "A regional team sees its region" in dump and "Use this" in dump
     assert "10.20.0.0/16" in dump
+
+
+@dom_test
+async def test_someone_limited_to_one_broker_opens_learning_on_that_broker(store: Store) -> None:
+    """Found in the deployed-shape QA (ADR #531): an editor limited to one customer sees one broker,
+    so `#/learning` drew the one-network screen — which asked for the **Default** broker's models,
+    a broker that editor cannot read, and the Learning page failed. It asks for theirs now."""
+    routes = dict((await uifixtures.all_routes(store))["editor"])
+    routes["/api/brokers"] = {
+        "status": 200,
+        "json": {"brokers": [{"id": 7, "name": "Vivo NE", "is_default": False}]},
+    }
+    seen = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/learning"})
+    models = [p for p in seen["requestPaths"] if "/api/judge" in p or "/api/decider" in p]
+    assert models, f"Learning read no model at all: {seen['requestPaths']}"
+    assert all("broker_id=7" in p for p in models), models

@@ -60,6 +60,8 @@ def _bound(
     port = body.port or kind.port
     try:
         providers.check_endpoint(kind.id, host, port)
+        if cleaned is not None:  # ADR #530: never another provider's key, sent to this one
+            providers.check_key(kind.id, cleaned.get("api_key", ""))
     except providers.ProviderError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     meta = {

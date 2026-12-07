@@ -11,7 +11,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { Loading, Failed, SectionHeading } from "../../../widgets.js";
 import { InfoTip } from "../../../info.js";
 import { can, session } from "../../../session.js";
@@ -56,7 +56,7 @@ export class EmailPanel extends Component {
       this.setState({ busy: false, outcome: { ok: true, text: "Saved." } });
       await this.load();
     } catch (error) {
-      this.setState({ busy: false, outcome: { ok: false, text: error.detail || error.message } });
+      this.setState({ busy: false, outcome: { ok: false, text: failureText(error) } });
     }
   }
 

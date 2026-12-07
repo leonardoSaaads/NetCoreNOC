@@ -166,7 +166,7 @@ docker exec netcorenoc-proxy netcorenoc-proxy test
 * **Hardened.** Read-only root file system, every capability dropped, no privilege escalation; it
   writes only to its volume. `NETCORENOC_PROXY_LISTEN` changes the port it listens on.
 * **Pinned.** `PROXY_SHA256` makes the build fail on any other `netcorenoc-proxy.pyz`. To pin the
-  base image too: `--build-arg PYTHON_IMAGE=python:3.12-slim@sha256:<digest>`.
+  base image too: `--build-arg PYTHON_IMAGE=python:3.14-slim-trixie@sha256:<digest>`.
 * The buffer lives in the `netcorenoc-proxy` volume, so traps waiting for the server survive a new
   container.
 * The log goes to `docker logs netcorenoc-proxy`.

@@ -33,7 +33,7 @@ import { age, plural, timeTitle } from "../../../format.js";
 import { Detail } from "./judge.js";
 import { MaintenanceMark } from "./mwmarker.js";
 import * as store from "../../../store.js";
-import { post } from "../../../api.js";
+import { post, failureText } from "../../../api.js";
 import { can } from "../../../session.js";
 
 export function SituationCard({ situation, onToggle, onChanged }) {
@@ -169,7 +169,7 @@ class Proposal extends Component {
         <button type="button" disabled=${busy} onClick=${() => this.answer("reject")}>
           Reject — keep separate</button>
       </span>` : html`<span class="hint">An editor can accept or reject it.</span>`}
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </div>`;
   }
 }

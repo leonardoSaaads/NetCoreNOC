@@ -22,7 +22,8 @@ import { Loader, Empty, Loading } from "../../widgets.js";
 import { Icon } from "../../icons.js";
 import { can } from "../../session.js";
 import { count, plural, relative, timeTitle } from "../../format.js";
-import { INTAKE, PARTS, brokerById, brokerIcon, brokerList, lastBroker, partHref, partsFor, refreshBrokers }
+import { INTAKE, PARTS, brokerById, brokerIcon, brokerList, lastBroker, modelsBroker, partHref, partsFor,
+  refreshBrokers }
   from "../../brokers.js";
 import { BrokerWizard } from "./parts/brokerwizard.js";
 import { BrokerHome, BrokerStatus } from "./parts/brokerhome.js";
@@ -184,7 +185,9 @@ export function brokerAlias(Classic, part, preset = {}, always = false) {
     }
 
     render(props, { split }) {
-      if (split === false) return html`<${Classic} ...${props} />`;
+      // One network: the screen as it shows one, **of the broker this person sees** (ADR #531). The
+      // server's default is the Default broker, which someone limited to another one cannot read.
+      if (split === false) return html`<${Classic} ...${props} brokerId=${props.brokerId ?? modelsBroker()} />`;
       return html`<${Loading} label="Opening the broker it belongs to" />`;
     }
   };

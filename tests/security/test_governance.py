@@ -17,12 +17,12 @@ import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import asyncpg
 import httpx
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+import walls
 from netcorenoc.crosscutting import audit, auth, rbac, shaping
 from netcorenoc.store import Store
 
@@ -368,7 +368,9 @@ async def test_f30_scope_change_takes_effect_on_the_next_request(store: Store) -
 # --- F31: provenance and audit integrity ---------------------------------------------------
 
 
-async def test_f31_policy_history_is_append_only_and_survives_a_clear(store: Store) -> None:
+async def test_f31_policy_history_is_append_only_and_survives_a_clear(
+    store: Store, db_url: str
+) -> None:
     _engine, _queue, app = await authutil.make_env(store)
     admin = await authutil.client_as(app, "admin")
     try:
@@ -384,10 +386,7 @@ async def test_f31_policy_history_is_append_only_and_survives_a_clear(store: Sto
             "UPDATE governance_policy SET document='{}' WHERE id=1",
             "DELETE FROM governance_policy WHERE id=1",
         ):
-            with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-                await store.conn.execute(sql)
-                await store.conn.commit()
-            await store.conn.rollback()  # PostgreSQL aborted the transaction the refusal was in
+            await walls.assert_append_only(store, db_url, sql)
     assert (await audit.verify_chain(store)).ok
 
 

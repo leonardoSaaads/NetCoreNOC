@@ -44,6 +44,8 @@ __all__ = [
     "base_url",
     "by_kind",
     "check_endpoint",
+    "check_key",
+    "container_gateway",
     "describe",
     "in_container",
     "loopback_hint",
@@ -68,7 +70,8 @@ class Provider:
     #: Where its OpenAI-compatible API lives below the host (Anthropic: its own API's root).
     base_path: str
     key_required: bool
-    #: How its keys begin, to recognise a paste (shown, never enforced); alternatives "A or B".
+    #: How its keys begin, to recognise a paste; alternatives "A or B". Shown, and never required
+    #: of its own keys — one that begins as *another* provider's is refused (:func:`check_key`).
     key_hint: str
     #: Where its owner creates a key.
     key_url: str
@@ -245,6 +248,12 @@ def _default_gateway(route: str = "/proc/net/route") -> str | None:
     return None
 
 
+def container_gateway() -> str | None:
+    """The address Docker's port proxy gives every datagram sent to a published port from the host
+    (the bridge's gateway, ADR #531) — or None outside a container."""
+    return _default_gateway() if in_container() else None
+
+
 def ollama_candidates() -> list[tuple[str, int]]:
     """Every address a local Ollama is tried at by "Detect" — fixed, never typed by a caller."""
     hosts = list(_OLLAMA_HOSTS)
@@ -257,6 +266,39 @@ def ollama_candidates() -> list[tuple[str, int]]:
 def by_kind(kind: str) -> Provider | None:
     """The provider whose key a credential of ``kind`` is, or None for a device credential."""
     return next((p for p in PROVIDERS.values() if p.kind == kind), None)
+
+
+def _prefixes(provider: Provider) -> tuple[str, ...]:
+    return tuple(h.strip() for h in provider.key_hint.split(" or ") if h.strip())
+
+
+def check_key(kind: str, key: str) -> None:
+    """Refuse a key that is plainly **another** cloud provider's (ADR #530).
+
+    A key is bound to its provider's host (:func:`check_endpoint`), so a Google key stored under
+    xAI would travel to api.x.ai with every call: a credential handed to a third party. The lab did
+    it with one misplaced click. A provider's *own* prefix is never required — formats change (AI
+    Studio's keys began ``AIza``; newer ones ``AQ.``) — but a key that begins as another provider's
+    is refused, the longest prefix deciding (``sk-ant-`` is Anthropic's, not OpenAI's ``sk-``). The
+    message names the provider, never the key."""
+    provider = by_kind(kind)
+    if provider is None or provider.own_host or not key:
+        return
+    matches = [
+        (len(prefix), other)
+        for other in PROVIDERS.values()
+        if not other.own_host
+        for prefix in _prefixes(other)
+        if key.startswith(prefix)
+    ]
+    if not matches:
+        return
+    owner = max(matches, key=lambda m: m[0])[1]
+    if owner.id != provider.id:
+        raise ProviderError(
+            f"api_key: this key is {owner.label}'s, and {provider.label} would be sent it — "
+            f"connect it under {owner.label}"
+        )
 
 
 def check_endpoint(kind: str, host: str, port: int) -> None:

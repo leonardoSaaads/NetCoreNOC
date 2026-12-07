@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import asyncpg
 import httpx
 import pytest
 
+import walls
 from netcorenoc.api import create_app
 from netcorenoc.crosscutting import audit
 from netcorenoc.engine.correlate.correlate import Correlator, WindowAlarm
@@ -217,7 +217,7 @@ async def test_audit_tamper_is_detected_at_the_exact_row(store: Store, db_url: s
         await store.commit()
     # Tamper with row 2 the way an attacker with raw database access would: a connection of their
     # own, not the store's, that drops the guard first.
-    raw = await asyncpg.connect(db_url, server_settings={"search_path": store._db.schema})
+    raw = await walls.owner(db_url)  # the owner's access: the runtime role cannot even try
     try:
         async with raw.transaction():
             await raw.execute("DROP TRIGGER audit_log_append_only ON audit_log")
@@ -249,7 +249,7 @@ async def _sealed_chain(store: Store) -> None:
 async def _as_owner(store: Store, db_url: str, *statements: str) -> None:
     """What an attacker holding the schema's owner (or a superuser) can do: drop the guard and
     rewrite rows, recomputing every hash so the plain chain still links."""
-    raw = await asyncpg.connect(db_url, server_settings={"search_path": store._db.schema})
+    raw = await walls.owner(db_url)  # the owner's access: the runtime role cannot even try
     try:
         async with raw.transaction():
             await raw.execute("DROP TRIGGER audit_log_append_only ON audit_log")
@@ -297,7 +297,7 @@ async def test_stripping_every_seal_is_a_break_too(store: Store, db_url: str) ->
 async def test_moving_or_removing_the_seal_anchor_is_a_break(store: Store, db_url: str) -> None:
     await _sealed_chain(store)
     await _as_owner(store, db_url, "UPDATE audit_log SET mac=NULL")
-    raw = await asyncpg.connect(db_url, server_settings={"search_path": store._db.schema})
+    raw = await walls.owner(db_url)  # the owner's access: the runtime role cannot even try
     try:
         await raw.execute("UPDATE meta SET value='999' WHERE key='audit.sealed_from'")
         assert not (await audit.verify_chain(store)).ok, "a plain anchor must not open"
@@ -314,7 +314,7 @@ async def test_the_export_carries_no_seal(store: Store) -> None:
     assert lines and all('"mac"' not in line for line in lines)
 
 
-async def test_audit_log_is_append_only(store: Store) -> None:
+async def test_audit_log_is_append_only(store: Store, db_url: str) -> None:
     async with store.lock:
         await audit.write_event(
             store,
@@ -327,12 +327,8 @@ async def test_audit_log_is_append_only(store: Store) -> None:
             details={},
         )
         await store.commit()
-        with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-            await store.conn.execute("UPDATE audit_log SET actor='x' WHERE id=1")
-        await store.rollback()  # PostgreSQL aborted the transaction the refusal happened in
-        with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-            await store.conn.execute("DELETE FROM audit_log WHERE id=1")
-        await store.rollback()
+        await walls.assert_append_only(store, db_url, "UPDATE audit_log SET actor='x' WHERE id=1")
+        await walls.assert_append_only(store, db_url, "DELETE FROM audit_log WHERE id=1")
         assert len(await store.audit_all()) == 1
 
 

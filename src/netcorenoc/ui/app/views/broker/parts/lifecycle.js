@@ -13,6 +13,7 @@
 import { html, Component } from "../../../dom.js";
 import { age, percent, plural, timeTitle } from "../../../format.js";
 import { Avatar } from "../../../avatar.js";
+import { failureText } from "../../../api.js";
 
 /**
  * The operator's own name for a situation.
@@ -58,7 +59,7 @@ export class NameField extends Component {
       ${outcome ? html`<p class=${outcome.ok ? "ok-note" : "err"} role="status">
         ${outcome.ok
           ? (outcome.cleared ? "Name withdrawn." : "Named.")
-          : `Not saved — ${outcome.error.detail || outcome.error.message}`}
+          : `Not saved — ${failureText(outcome.error)}`}
       </p>` : null}
     </section>`;
   }

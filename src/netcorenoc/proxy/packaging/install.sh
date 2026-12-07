@@ -68,7 +68,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
 fi
 
 PYTHON=""
-for candidate in python3 python3.13 python3.12 python3.11 python3.10; do
+for candidate in python3 python3.15 python3.14 python3.13 python3.12 python3.11 python3.10; do
   path=$(command -v "$candidate" 2>/dev/null || true)
   if [ -n "$path" ] && "$path" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
     PYTHON="$path"; break

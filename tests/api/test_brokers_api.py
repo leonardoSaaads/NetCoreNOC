@@ -18,6 +18,9 @@ import base64
 import time
 from typing import Any
 
+import pytest
+
+from netcorenoc.engine.noc import providers
 from netcorenoc.ingest import records
 from netcorenoc.store import Store
 
@@ -403,3 +406,26 @@ async def test_a_customer_change_moves_its_elements_but_not_the_defaults(store: 
     policy = shaping.parse_scope_policy('{"roles": {"viewer": ["broker:abc", "broker:2"]}}')
     problems = shaping.scope_policy_errors(policy)
     assert len(problems) == 1 and "broker:abc" in problems[0]
+
+
+async def test_a_broker_whose_element_is_the_containers_gateway_says_its_senders_were_rewritten(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #531, found in the lab: traps sent from the host to Docker's published port all arrived
+    from 172.18.0.1 — Docker's port proxy gives them the bridge's gateway — and the Default broker
+    held one element where two devices sent. The broker's page now says so, to whoever sees the
+    whole broker; outside a container, or with no element at that address, it says nothing."""
+    real = providers.container_gateway
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    async with store.lock:
+        await store.ne_id("172.18.0.1", 1.0, 1)
+        await store.commit()
+    monkeypatch.setattr(providers, "container_gateway", lambda: "172.18.0.1")
+    assert (await admin.get("/api/brokers/1")).json()["source_rewritten"] == "172.18.0.1"
+    monkeypatch.setattr(providers, "container_gateway", lambda: "172.19.0.1")
+    assert (await admin.get("/api/brokers/1")).json()["source_rewritten"] is None
+    monkeypatch.setattr(providers, "container_gateway", lambda: None)
+    assert (await admin.get("/api/brokers/1")).json()["source_rewritten"] is None
+    monkeypatch.setattr(providers, "in_container", lambda: False)
+    assert real() is None, "outside a container there is no port proxy to blame"

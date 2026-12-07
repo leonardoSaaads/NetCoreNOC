@@ -13,7 +13,7 @@
  */
 
 import { html, Component, cx } from "./dom.js";
-import { post, get, ApiError } from "./api.js";
+import { post, get, ApiError, failureText } from "./api.js";
 import { Icon } from "./icons.js";
 
 /** The QR code as one SVG path, with the four-module quiet zone the standard asks for. */
@@ -184,12 +184,12 @@ export class SecondStep extends Component {
       onSignedIn({ ...me, user: me.user ?? out.user, role: me.role ?? out.role });
     } catch (error) {
       if (error instanceof ApiError && error.status === 410) {
-        onRestart(error.detail || "This sign-in has expired. Enter your password again.");
+        onRestart(failureText(error, "This sign-in has expired. Enter your password again."));
         return;
       }
       this.setState({ busy: false, code: "", error: error instanceof ApiError && error.status === 429
         ? "Too many wrong codes. Wait a moment and try again."
-        : error.detail || "That code was not accepted." });
+        : failureText(error, "That code was not accepted.") });
     }
   }
 

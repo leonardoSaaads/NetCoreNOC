@@ -28,7 +28,7 @@
  */
 
 import { Component, html } from "../../../dom.js";
-import { get } from "../../../api.js";
+import { get, failureText } from "../../../api.js";
 import { withBroker } from "../../../brokers.js";
 import { Bars } from "../../../compare.js";
 import { Curve } from "../../../modelcharts.js";
@@ -65,7 +65,7 @@ export class ModelHealth extends Component {
     if (error) {
       // A role without the read sees nothing rather than a failure: the card is a courtesy.
       return error.status === 403 ? null : html`<p class="hint models-error">
-        Could not read the models (${error.detail || "request failed"}).</p>`;
+        Could not read the models (${failureText(error, "request failed")}).</p>`;
     }
     if (!data) return null;
     const members = data.members || [];

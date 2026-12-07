@@ -27,6 +27,7 @@
 
 import { html, Component } from "./dom.js";
 import { SectionHeading } from "./widgets.js";
+import { failureText } from "./api.js";
 
 export class Destructive extends Component {
   constructor(props) {
@@ -95,7 +96,7 @@ export class Destructive extends Component {
         </button>
       </div>` : null}
 
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </section>`;
   }
 }

@@ -30,7 +30,7 @@
  */
 
 import { html, Component } from "../../../dom.js";
-import { post, del } from "../../../api.js";
+import { post, del, failureText } from "../../../api.js";
 import { severity as severityOf } from "../../../format.js";
 
 /** The five tokens `known_oids.SEVERITY_VOCAB` holds. The route refuses anything else. */
@@ -156,7 +156,7 @@ class Declaration extends Component {
       <button type="button" class="tap"
         onClick=${() => this.setState({ editing: false, error: null, warn: null })}>Cancel</button>
       ${warn ? html`<div class="warnbox declare-warn" role="alert">${warn}</div>` : null}
-      ${error ? html`<span class="err" role="alert">${error.detail || error.message}</span>` : null}
+      ${error ? html`<span class="err" role="alert">${failureText(error)}</span>` : null}
     </form>`;
   }
 }
