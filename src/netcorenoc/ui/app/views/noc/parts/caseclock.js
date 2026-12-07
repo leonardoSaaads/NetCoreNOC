@@ -39,6 +39,8 @@ export function Clock({ clock, now, label }) {
 /** The next update: when, and whether it has come — advice beside it when beyond the cadence. */
 export function NextUpdate({ cadence, now }) {
   if (!cadence) return html`<span class="muted">—</span>`;
+  // A concluded case owes the customer no further update: the milestone is met, never overdue.
+  if (cadence.concluded) return html`<span class="clock clock-ok">concluded</span>`;
   const left = cadence.next_update_at - now;
   return html`<span class=${cx("clock", left <= 0 ? "clock-late" : "clock-ok")}
       title=${cadence.beyond_cadence ? `Further ahead than the ${span(cadence.cadence_s)} cadence for this priority` : ""}>

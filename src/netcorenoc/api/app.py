@@ -209,6 +209,7 @@ def create_app(
     routes.broker_ingest.register(app, ctx)
     routes.brokers.register(app, ctx)
     routes.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
+    routes.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
     routes.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
     routes.mcp.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
 

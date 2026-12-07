@@ -121,6 +121,24 @@ lists filter by it. The column answers one question — *"whose equipment is thi
 naming what still crosses the boundary), because an agent reading a field called `organization_id`
 is otherwise entitled to read it as a boundary.
 
+### A person limited to some customers sees their networks alone (ADR #522)
+
+A visibility policy that names brokers (`broker:<id>`) or customers (`org:<id>`) limits more than
+elements. Such a person is told nothing about another customer's network on any screen:
+
+| Read | What a limited person gets |
+|---|---|
+| `/api/brokers`, `/api/brokers/{id}` | Their brokers; another is the 404 of one that does not exist |
+| `/api/decider`, `/api/judge`, `/api/search`, `/api/autonomy?broker_id=` | Their brokers' models and autonomy; another broker is a 404 |
+| `/api/autonomy`, the top bar, the kill switch | Autonomy over their brokers; the kill switch stops theirs alone |
+| `/api/organizations` | Their customers, with counts over the elements they see |
+| `/api/noc/people`, a case's `@` list | People who share a customer with them; who can open the case |
+| `/api/stats`, `/api/events` | Their counters; `appliance: false` and no receiver, host, pipeline or warnings |
+| `/api/resources`, `/api/notices` | An empty host series (`withheld: true`); no warnings |
+
+The appliance's own health — the receiver, the host, the trap pipeline, its warnings — carries
+every customer's traffic at once, so it is for whoever sees every broker.
+
 ### Maintenance windows suppress collection, and the suppression is visible (v0.21.0)
 
 A window can stop an element's traps being recorded, which makes it a way to hide an outage. Three
@@ -167,6 +185,10 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   wrong password are the same response and the same timing. Its memory is bounded without ever
   forgetting an active lockout first, so a flood of throwaway usernames from many addresses cannot
   reset the backoff on the account under attack (v0.28.0).
+* **Each caller has its own rate limit** (ADR #528): a token bucket per signed-in user or service
+  token, not per address — a NOC behind one NAT, VPN or reverse proxy is many people at one
+  address, and one busy console must not answer the others with *429*. A caller is resolved
+  first, so an unauthenticated request is refused (401) before it costs anything else.
 * No request body over **1 MiB** is read, on any route, authenticated or not (v0.28.0) — a few
   oversized posts could otherwise exhaust the container's memory and lose traps in flight.
 * A forgotten password is reset from the host (`python -m netcorenoc admin reset-password`), which

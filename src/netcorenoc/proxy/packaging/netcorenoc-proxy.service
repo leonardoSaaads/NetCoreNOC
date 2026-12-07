@@ -1,5 +1,5 @@
 # NetCoreNOC proxy — systemd unit (ADR #512). install.sh puts it in /etc/systemd/system/ and
-# replaces @PYTHON@ with the path of a Python 3.10 or newer.
+# replaces @PYTHON@ with the path of a Python 3.10 or newer, run isolated (-I).
 [Unit]
 Description=NetCoreNOC proxy (SNMP traps forwarded to NetCoreNOC over HTTPS)
 Documentation=netcorenoc-proxy test
@@ -10,7 +10,7 @@ Wants=network-online.target
 Type=simple
 User=netcorenoc-proxy
 Group=netcorenoc-proxy
-ExecStart=@PYTHON@ /opt/netcorenoc-proxy/netcorenoc-proxy.pyz --config /etc/netcorenoc-proxy/proxy.conf run
+ExecStart=@PYTHON@ -I /opt/netcorenoc-proxy/netcorenoc-proxy.pyz --config /etc/netcorenoc-proxy/proxy.conf run
 Restart=always
 RestartSec=5
 UMask=0077

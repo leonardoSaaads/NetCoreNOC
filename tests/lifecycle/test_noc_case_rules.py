@@ -127,6 +127,10 @@ def test_the_update_cadence_is_advice() -> None:
     advice = kpi.cadence(case, 0.0)
     assert advice is not None and advice["beyond_cadence"] and not advice["overdue"]
     assert kpi.cadence({**case, "status": "queue"}, 0.0) is None
+    for done in ("validate", "resolved", "closed"):
+        met = kpi.cadence({**case, "status": done, "status_at": 9.0}, 0.0)
+        assert met is not None and met["concluded"] and not met["overdue"], done
+        assert met["next_update_at"] is None and met["at"] == 9.0
 
 
 def test_addresses_are_shown_as_networks_wherever_they_sit() -> None:

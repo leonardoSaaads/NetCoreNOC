@@ -30,6 +30,14 @@ const PATH = [
 const REFRESH_MS = 5000;
 
 /** What the step the case is on asks of the NOC — Salesforce's guidance, in the handbook's words. */
+/** Why no workflow button shows: said as the reason, not as a lock the reader does not have. */
+function idle(c) {
+  if (c.frozen || c.super_state === "closed") return "Closed: nothing more to do.";
+  if (c.super_state === "resolved") return "Resolved: nothing to act on unless it reopens.";
+  if (c.owner && !c.owner.you) return `Owned by ${c.owner.name}.`;
+  return can("cases.work") ? "Nothing to act on now." : "Read-only for you.";
+}
+
 function guidance(c) {
   const take = c.clocks && c.clocks.take;
   if (c.status === "auto") return "Automated checks are running a playbook on it before the queue.";
@@ -44,7 +52,7 @@ function guidance(c) {
     pending: "Waiting on someone outside the NOC; the restore clock is paused. It returns to the queue at its next update — sooner if someone posts.",
     validate: "Its alarms cleared. Confirm the service is restored, then resolve it.",
     resolved: "It closes after a day with nothing new; a new alarm reopens it.",
-    closed: "Closed.",
+    closed: "Closed: frozen as the record of what happened.",
   }[c.super_state] || "";
 }
 
@@ -117,8 +125,7 @@ export class CaseDetail extends Component {
         onClick=${() => this.setState({ mode: "resolve" })}>Resolve…</button>` : null}
       ${has("release") ? html`<button type="button" disabled=${busy}
         onClick=${() => this.act(() => post(`/api/noc/cases/${c.id}/release`, { note: "" }))}>Back to the queue</button>` : null}
-      ${!worked ? html`<span class="muted">${c.owner && !c.owner.you
-        ? `Owned by ${c.owner.name}.` : "Read-only for you."}</span>` : null}
+      ${!worked ? html`<span class="muted">${idle(c)}</span>` : null}
     </div>`;
   }
 
@@ -213,6 +220,9 @@ export class CaseDetail extends Component {
       </header>
       ${this.highlights(c)}
       <${StatusPath} c=${c} now=${now} />
+      ${c.frozen ? html`<p class="frozen-banner" role="status"><${Icon} name="lock" />
+        <span><b>Closed — kept as it was.</b> Nothing more can be posted, sent or changed on this
+        case; it stays here, and in the database, as the record of what happened.</span></p>` : null}
       ${note ? html`<p class="err" role="alert">${note}</p>` : null}
       ${mode === "pend" ? html`<${PendForm} c=${c} pending=${catalogue.pending} targets=${catalogue.targets}
         statuses=${catalogue.statuses} fields=${catalogue.fields} onDone=${(x) => this.done(x)}

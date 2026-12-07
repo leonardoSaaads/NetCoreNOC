@@ -127,7 +127,7 @@ export class CaseFeed extends Component {
 
   modes() {
     const st = this.state;
-    if (!can("cases.work")) return null;
+    if (!can("cases.work") || (st.feed && st.feed.frozen)) return null;  // ADR #524
     return html`<div class="feed-modes seg" role="tablist" aria-label="Write">
       <button type="button" role="tab" aria-selected=${st.mode === "post"} class=${cx("seg-btn", st.mode === "post" && "on")}
         onClick=${() => this.setState({ mode: "post" })}><${Icon} name="chat" /> Feed post</button>
@@ -179,7 +179,9 @@ export class CaseFeed extends Component {
     const posts = st.feed.posts.filter((p) => st.events || p.kind !== "event");
     return html`<section class="case-feed" aria-label="Feed">
       ${this.modes()}
-      ${can("cases.post") ? this.composer(st.feed) : null}
+      ${st.feed.frozen ? html`<p class="hint feed-frozen" role="status"><${Icon} name="lock" />
+          This case is closed and frozen: its feed is kept as it was, and nothing more can be posted.</p>`
+        : can("cases.post") && st.feed.can_post.length ? this.composer(st.feed) : null}
       ${st.mode === "email" && st.note ? html`<p class="hint" role="status">${st.note}</p>` : null}
       <label class="check-row feed-events"><input type="checkbox" checked=${st.events}
         onChange=${(e) => this.setState({ events: e.currentTarget.checked })} /> Show the case's history</label>

@@ -126,6 +126,14 @@ CLIENT_GETS: list[tuple[str, str]] = [
     ("model.read", "/api/judge?brief=true"),
     # v0.30.0: Settings → SNMP and Email, and the API reference on Service tokens.
     ("config.read", "/api/snmp"),
+    # ADR #525: models, training, autonomy and SNMP are each broker's own — the Default broker's
+    # screens, as Brokers → Default opens them.
+    ("brokers.read", "/api/brokers"),
+    ("brokers.read", "/api/brokers/1"),
+    ("config.read", "/api/brokers/1/snmp"),
+    ("scorer.read", "/api/decider?broker_id=1"),
+    ("model.read", "/api/judge?broker_id=1"),
+    ("model.read", "/api/search?broker_id=1"),
     ("config.read", "/api/email"),
     ("tokens.manage", "/api/reference"),
     # The NOC plane (ADRs #454-#458): the vault and its custodians.

@@ -5,6 +5,7 @@
     netcorenoc-proxy run      receive traps and forward them (what the service runs)
     netcorenoc-proxy test     check configuration, DNS, firewall, TLS, token, listener, buffer
     netcorenoc-proxy status   what the running proxy received, forwarded and keeps on disk
+    netcorenoc-proxy report   all of the above on one page for the NOC, without the token
     netcorenoc-proxy version
 
 Every command reads the same configuration (``--config``, else the platform's default); flags
@@ -19,12 +20,11 @@ import logging
 import logging.handlers
 import os
 import sys
-import time
 from dataclasses import replace
 from pathlib import Path
 
 from netcorenoc import __version__
-from netcorenoc.proxy import diagnose, forwarder
+from netcorenoc.proxy import diagnose, forwarder, report
 from netcorenoc.proxy.config import DEFAULT_CONFIG, ConfigError, ProxyConfig, load
 
 __all__ = ["main"]
@@ -36,6 +36,7 @@ _FLAGS = {
     "spool_dir": "the buffer's directory: traps wait there while the link is down",
     "spool_max_mb": "the buffer's maximum size in MB (1024)",
     "ca_file": "a CA bundle that signs the server's certificate",
+    "http_proxy": "an HTTP proxy to reach the server through, http://host:port (default: none)",
     "allowed_sources": "sources accepted, as CIDRs (default: every source)",
     "log_file": "write the log here, rotated (default: standard error / journald)",
     "log_level": "debug, info, warning or error",
@@ -63,6 +64,10 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument("--probe", help="the test identifier to send (default: a random one)")
     status = sub.add_parser("status", help="what the running proxy received and forwarded")
     status.add_argument("--json", action="store_true", help="the raw status, as JSON")
+    report_cmd = sub.add_parser(
+        "report", help="a support report to send to the NOC (never contains the token)"
+    )
+    report_cmd.add_argument("--probe", help=argparse.SUPPRESS)
     sub.add_parser("version", help="print the version")
     return parser
 
@@ -95,16 +100,6 @@ def _logging(config: ProxyConfig) -> None:
     root.setLevel(config.log_level.upper())
 
 
-def _ago(ts: object) -> str:
-    if not isinstance(ts, (int, float)) or not ts:
-        return "never"
-    seconds = max(0, int(time.time() - ts))
-    for size, unit in ((86400, "d"), (3600, "h"), (60, "min")):
-        if seconds >= size:
-            return f"{seconds // size} {unit} ago"
-    return f"{seconds} s ago"
-
-
 def _status(config: ProxyConfig, as_json: bool) -> int:
     status = diagnose.read_status(config.status_file)
     if status is None:
@@ -113,41 +108,7 @@ def _status(config: ProxyConfig, as_json: bool) -> int:
     if as_json:
         print(json.dumps(status, indent=2))
         return 0
-    fresh = time.time() - float(status.get("written_at", 0)) < diagnose.STALE_S
-    used = int(status.get("buffer_bytes", 0)) / 1024 / 1024
-    most = int(status.get("buffer_max_bytes", 1)) / 1024 / 1024
-    rows = [
-        (
-            "state",
-            f"running (pid {status['pid']})"
-            if fresh
-            else "NOT RUNNING — last seen " + _ago(status.get("written_at")),
-        ),
-        ("server", status.get("server")),
-        ("listening", f"UDP {status.get('listen')}"),
-        (
-            "received",
-            f"{status.get('received', 0)} trap(s) since it started, "
-            + _ago(status.get("started_at")),
-        ),
-        (
-            "forwarded",
-            f"{status.get('forwarded', 0)} · the server last answered "
-            + _ago(status.get("last_ok_at")),
-        ),
-        ("waiting", f"{status.get('backlog', 0)} trap(s) on disk ({used:.1f} of {most:.0f} MB)"),
-        (
-            "dropped",
-            f"{status.get('dropped', 0)} (buffer full) · refused sources {status.get('denied', 0)}",
-        ),
-        (
-            "last error",
-            f"{status.get('last_error')} ({_ago(status.get('last_error_at'))})"
-            if status.get("last_error")
-            else "none",
-        ),
-        ("version", status.get("version") or __version__),
-    ]
+    fresh, rows = report.status_rows(status, __version__)
     for label, value in rows:
         print(f"{label:>11}  {value}")
     return 0 if fresh else 1
@@ -163,16 +124,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"NetCoreNOC proxy {__version__} — testing the path to the server\n")
         results = list(diagnose.checks(lambda: _load(args), probe_id=args.probe))
         print(diagnose.render(results))
-        failed = [r for r in results if r.state == "fail"]
-        print(
-            "\n"
-            + (
-                "All checks passed."
-                if not failed
-                else f"{len(failed)} check(s) failed — the arrows above say what to do."
-            )
+        print("\n" + diagnose.verdict(results))
+        return 1 if any(r.state == "fail" for r in results) else 0
+    if command == "report":
+        text = report.build(
+            lambda: _load(args),
+            __version__,
+            lambda: diagnose.checks(lambda: _load(args), probe_id=args.probe),
         )
-        return 1 if failed else 0
+        sys.stdout.write(text)
+        return 0
     try:
         config = _load(args)
     except ConfigError as exc:

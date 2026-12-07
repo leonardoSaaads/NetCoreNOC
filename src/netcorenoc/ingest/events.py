@@ -40,6 +40,9 @@ class TrapEvent(BaseModel):
     #: broker from these and the source address (`engine/operate/routing.py`).
     port: int = 0
     broker: int = 0
+    #: ADR #525: the SNMP version it arrived in (``v1``, ``v2c``, ``v3``), so its broker's own
+    #: policy can be applied once its broker is known; empty for an event the decoder did not build.
+    snmp: str = ""
 
     @property
     def fingerprint(self) -> Fingerprint:

@@ -266,6 +266,34 @@ async def test_rate_limit_returns_429(
     assert 429 in statuses[5:]
 
 
+async def test_the_rate_limit_is_each_callers_not_each_address(
+    engine_env: tuple[Engine, asyncio.Queue[QueueItem]],
+) -> None:
+    """ADR #528: operators behind one NAT or reverse proxy share an address. One of them spending
+    the bucket must not answer the next with 429 — and still spends their own."""
+    other = "ncp_" + "Z" * 43
+    await _seed_admin_token(engine_env[0].store)
+    async with engine_env[0].store.lock:
+        from netcorenoc.crosscutting import auth
+
+        await engine_env[0].store.create_token(
+            auth.hash_token(other), "second", "admin", "adm", 0.0
+        )
+        await engine_env[0].store.commit()
+    app = create_app(engine_env[0], rate_capacity=5, rate_refill=0.0001)
+    transport = httpx.ASGITransport(app=app)  # every request from the same client address
+    async with httpx.AsyncClient(transport=transport, base_url="http://netcorenoc.test") as client:
+
+        async def as_(token: str) -> int:
+            got = await client.get("/api/stats", headers={"Authorization": f"Bearer {token}"})
+            return got.status_code
+
+        busy = [await as_(TOKEN) for _ in range(7)]
+        assert busy[:5] == [200] * 5 and 429 in busy[5:]
+        assert await as_(other) == 200, "a second caller at the same address has its own bucket"
+        assert await as_(TOKEN) == 429, "the busy caller is still limited"
+
+
 async def test_end_to_end_udp_replay_to_http(
     client: httpx.AsyncClient, engine_env: tuple[Engine, asyncio.Queue[QueueItem]]
 ) -> None:

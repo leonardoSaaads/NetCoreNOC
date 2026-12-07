@@ -129,7 +129,8 @@ const TILE = {
   timeline: "Its raises and clears over time",
   entities: "Its elements and their components",
   maintenance: "Planned work on its elements",
-  learning: "Its labels, its judge and its models",
+  learning: "Its labels, its judge, its models and its autonomy",
+  snmp: "The versions, communities and SNMPv3 users it accepts",
 };
 
 class BrokerEdit extends Component {

@@ -279,9 +279,12 @@ class Perimeter:
         if principal.must_change_password and (method, path) not in BOOTSTRAP_ALLOWED:
             raise HTTPException(status_code=403, detail="password change required")
         # (4) rate limit — before RBAC, so a flood of refused requests is refused cheaply too
-        # (ADR #453). A request the appliance made to itself (`asgi_call`) was paid for once.
+        # (ADR #453). A request the appliance made to itself (`asgi_call`) was paid for once. The
+        # bucket is the caller's own (ADR #528): a NOC behind one NAT or reverse proxy is many
+        # people at one address, and one busy console must not answer the others with 429.
         paid = request.scope.get("netcorenoc.in_process") is True
-        if not (paid or self._limiter.allow(_client_ip(request), time.monotonic())):
+        key = principal.ref or _client_ip(request)
+        if not (paid or self._limiter.allow(key, time.monotonic())):
             raise HTTPException(status_code=429, detail="rate limit exceeded")
         # (5) RBAC (single source of truth). v0.7.0: the capability set is resolved per request as
         # `ceiling(role) ∩ stored policy` — the compiled map is the first operand, so no stored

@@ -35,9 +35,11 @@ from netcorenoc.engine.evaluation.league_shadow import LeagueShadow
 from netcorenoc.engine.model import league as league_model
 from netcorenoc.engine.operate import routing
 from netcorenoc.engine.operate.scorer_lifecycle import ScorerLifecycleMixin
+from netcorenoc.engine.operate.snmp_gate import SnmpGate
+from netcorenoc.ingest.events import TrapEvent
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
-    from netcorenoc.ingest.events import TrapEvent
+    from netcorenoc.ingest.receiver import QueueItem
     from netcorenoc.store import Store
 
 __all__ = ["Lane", "Lanes"]
@@ -87,6 +89,7 @@ class Lanes:
         self.by_id: dict[int, Lane] = {}
         self.names: dict[int, str] = {routing.DEFAULT_BROKER: "Default"}
         self.default = self._new(routing.DEFAULT_BROKER)
+        self.snmp = SnmpGate()  # ADR #525: each broker's own SNMP policy
 
     def _new(self, broker_id: int) -> Lane:
         lane = Lane(broker_id, self.store, self.latency_us)
@@ -109,6 +112,11 @@ class Lanes:
         """Which broker a trap belongs to: its port, its proxy, or its source's longest range."""
         broker = self.routing.resolve(event.device, event.port, event.broker)
         return broker if broker in self.by_id else routing.DEFAULT_BROKER
+
+    def admit(self, item: QueueItem) -> QueueItem:
+        """A trap its broker's own SNMP policy accepts, or the quarantine entry it becomes
+        (ADR #525). Anything else passes as it came."""
+        return self.snmp.admit(self.resolve(item), item) if isinstance(item, TrapEvent) else item
 
     # -- across every lane: cheap, and each id lives in exactly one lane --------------------------
 
@@ -149,6 +157,7 @@ class Lanes:
                 await lane.restore(store, shared=False)
         for broker_id in sorted(set(self.by_id) - present):
             del self.by_id[broker_id]
+        await self.snmp.load(store)  # ADR #525: what each broker accepts, as stored now
         return self.routing.ports() != before
 
     async def load_scorers(self) -> None:

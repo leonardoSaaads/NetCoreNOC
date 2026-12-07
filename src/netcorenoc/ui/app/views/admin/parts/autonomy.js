@@ -17,6 +17,7 @@ import { get, post } from "../../../api.js";
 import { Loading, Failed, SectionHeading, DataTable, TimeCell, Stat, cell } from "../../../widgets.js";
 import { can } from "../../../session.js";
 import { percent } from "../../../format.js";
+import { partHref } from "../../../brokers.js";
 
 const GRADES = [
   ["grouping", "Grouping", "Accept a situation the model made as an incident."],
@@ -227,4 +228,25 @@ function History({ rows }) {
       },
     }))} />
   </section>`;
+}
+
+/**
+ * **Autonomy, on every screen** (v0.26.0, ADR #412). Absent while no grade is on — the usual case
+ * says nothing — and, while one is, a mark naming the grades and the kill switch beside it, one
+ * click from wherever the operator is. When autonomy stopped itself the mark says so and links to
+ * the explanation; the kill switch is not offered because there is nothing left to stop.
+ */
+export function AutonomyMark({ state }) {
+  if (!state || (!state.active && !state.suspended)) return null;
+  // ADR #525: autonomy is each broker's own — the mark opens the broker's Learning → Autonomy.
+  const href = partHref(state.broker || 1, "learning", "view=autonomy");
+  if (!state.active) {
+    return html`<a class="autonomy-mark autonomy-suspended" href=${href}
+      title="Autonomy stopped itself; an admin must switch it back on">autonomy stopped</a>`;
+  }
+  return html`<span class="autonomy-mark autonomy-on" role="status">
+    <a href=${href} title=${`Autonomy is acting: ${state.grades.join(", ")}`}>
+      autonomy: ${state.grades.join(", ")}</a>
+    ${can("autonomy.stop") ? html`<${StopButton} compact=${true} />` : null}
+  </span>`;
 }

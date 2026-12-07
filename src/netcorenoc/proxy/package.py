@@ -30,6 +30,7 @@ MODULES = (
     "proxy/diagnose.py",
     "proxy/forwarder.py",
     "proxy/link.py",
+    "proxy/report.py",
 )
 #: What the appliance serves beside the zip, at ``/proxy/<name>``.
 PACKAGING = ("install.sh", "install.ps1", "netcorenoc-proxy.service", "proxy.conf", "Dockerfile")

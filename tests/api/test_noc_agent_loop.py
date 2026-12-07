@@ -65,6 +65,9 @@ async def test_routing_and_the_climb(store: Store) -> None:
         reports_to=head["agent"]["id"],
     )
     sid = await _open_case(store)
+    async with store.lock:  # ADR #523: a major case may climb to Tier 3; a minor one stops at 2
+        await store.noc_case_set_fields(sid, {"priority": "major"}, time.time(), "test")
+        await store.commit()
     assert (await agent_loop.tick(store))["routed"] == 1
     async with store.reading():
         case = await store.noc_case(sid)

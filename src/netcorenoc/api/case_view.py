@@ -85,8 +85,8 @@ def _who(
 def actions(case: Mapping[str, Any], reader: feed.Reader) -> list[str]:
     """What this reader may do to this case now — the server's answer, so neither the console nor
     an agent has to work it out from a role. Each is still checked again when it is asked for."""
-    if not reader.works:
-        return []
+    if not reader.works or str(case["status"]) in cases.FROZEN:
+        return []  # ADR #524: a closed case is frozen — nothing more is done to it
     status = str(case["status"])
     yours = reader.ref is not None and case.get("owner_ref") == reader.ref
     out = []
@@ -211,6 +211,8 @@ def case_view(
         },
         "missing": cases.missing(case, "pending_customer", now=now),
         "actions": actions(case, reader),
+        # ADR #524: closed is frozen — kept as it was, nothing posted, sent or changed.
+        "frozen": str(case["status"]) in cases.FROZEN,
         "resolution": None
         if case["resolution"] is None
         else {

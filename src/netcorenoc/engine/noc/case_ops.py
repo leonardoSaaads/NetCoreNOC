@@ -1,15 +1,13 @@
 """The acts on a case, once each, for every caller: the API, the case loop, automation (ADR #459).
 
 Each act checks its transition (`cases.transition`), writes the case and its cycle, and posts an
-`internal` event to the feed saying what happened and who did it — so the feed is the case's
-history as well as its conversation, as a case management system's is. The caller holds
-``store.lock`` (or the API's write transaction) and commits; nothing here commits or audits, so
-an act and its audit row land together or not at all.
+`internal` event saying what happened and who did it — the feed is the case's history as well as
+its conversation. The caller holds ``store.lock`` (or the API's write transaction) and commits;
+nothing here commits or audits, so an act and its audit row land together or not at all.
 
 **What is not here**: closing the situation and clearing its alarms when a case is resolved. Those
-are the broker's gestures, with the broker's evidence (`engine/dataset/gestures.py`) and its
-in-memory state; the NOC domain may not import them (`tests/repo/test_layers.py`), so the API does
-that half (`api/case_close.py`) in the same transaction.
+are the broker's gestures (`engine/dataset/gestures.py`), which the NOC domain may not import
+(`tests/repo/test_layers.py`), so the API does that half (`api/case_close.py`) in one transaction.
 """
 
 from __future__ import annotations
@@ -130,7 +128,8 @@ async def update(
     in the feed under their name. ``admin`` is kept for the callers; it no longer decides."""
     del admin
     sid = int(case["situation_id"])
-    if str(case["status"]) in ("resolved", "closed"):
+    cases.ensure_not_frozen(case)  # ADR #524
+    if str(case["status"]) == "resolved":
         raise CaseError("a resolved case is not edited; its feed still takes posts")
     for name, value in fields.items():
         if name in cases.FIELD_LIMITS and len(value) > cases.FIELD_LIMITS[name][1]:
@@ -171,8 +170,7 @@ async def send_update(store: Store, case: Mapping[str, Any], actor: Actor, now: 
     read the case — the customer included (`feed.customer_update`). Whoever works cases may send
     it, as whoever works cases keeps it (ADR #470). Returns the post."""
     sid = int(case["situation_id"])
-    if str(case["status"]) == "closed":
-        raise CaseError("a closed case sends nothing; its feed still takes posts")
+    cases.ensure_not_frozen(case)  # ADR #524
     lacking = cases.missing(case, "pending_customer", now=now)
     if lacking:
         raise CaseError(f"complete the customer update first: {', '.join(lacking)}")
@@ -300,7 +298,7 @@ async def reprioritize(store: Store, sid: int, now: float) -> str | None:
     person's call, and a clock relaxed after the fact is a clock gamed (ADR #464). Returns the
     new priority, or None when it stays."""
     case = await store.noc_case(sid)
-    if case is None or case.get("priority_by") is not None:
+    if case is None or case.get("priority_by") is not None or case["status"] in cases.FROZEN:
         return None
     worst = await store.noc_case_severity(sid)
     derived = cases.priority_of(worst)
@@ -335,7 +333,10 @@ async def requeue(
     came back, access to its device was granted, the customer answered by email, or automation did
     not conclude. A case still with an agent goes back to that agent, woken (:func:`_back_to_agent`)
     — unless ``rebalance`` (ADR #481: the customer answered), when it leaves its agent and the
-    routing gives it to whichever agent at its tier has the fewest cases."""
+    routing gives it to whichever agent at its tier has the fewest cases; never a closed one."""
+    current = await store.noc_case(sid)
+    if current is None or str(current["status"]) in cases.FROZEN:
+        return
     await reprioritize(store, sid, now)
     await store.noc_case_enqueue(sid, reason, now)
     back = await (_rebalanced(store, sid, now) if rebalance else _back_to_agent(store, sid, now))
@@ -407,5 +408,6 @@ async def auto_resolve(store: Store, sid: int, now: float, resolution: str, why:
 
 
 async def close(store: Store, sid: int, now: float) -> None:
+    """Resolved a day ago with nothing since: its last post, then closed and frozen (ADR #524)."""
+    await event(store, sid, "Closed: resolved a day ago with nothing since. Kept as it is.", now)
     await store.noc_case_move(sid, "closed", now, "system")
-    await event(store, sid, "Closed: resolved a day ago with nothing since.", now)

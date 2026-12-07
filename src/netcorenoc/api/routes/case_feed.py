@@ -24,14 +24,14 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api import case_mentions
+from netcorenoc.api import case_mentions, people_view
 from netcorenoc.api.case_view import actor_of, post_view, reader_of
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_cases import PostIn, SendUpdateIn
 from netcorenoc.api.routes.case_email import mail_view
 from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.engine.noc import case_ops, feed
+from netcorenoc.engine.noc import case_ops, cases, feed
 from netcorenoc.engine.noc.cases import CaseError
 
 NO_SUCH = "no such case"
@@ -41,7 +41,7 @@ SCAN = 500
 
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the case feed's routes on `app`."""
-    store, security, scope_for = ctx.store, ctx.security, ctx.scope_for
+    store, security, scope_for, governance = ctx.store, ctx.security, ctx.scope_for, ctx.governance
     audit_row, write_txn = ctx.perimeter.audit_row, ctx.write_txn
     route = DeclaredRoutes(app)
 
@@ -60,8 +60,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         limit: int = 50,
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
-        """The posts you may read, newest first; ``before`` (a post id) pages back."""
-        await visible_case(sid, await scope_for(principal))
+        """The posts you may read, newest first; ``before`` (a post id) pages back. A closed case
+        is frozen (ADR #524): nothing may be posted on it, so ``can_post`` is empty."""
+        case = await visible_case(sid, await scope_for(principal))
         reader = reader_of(request, principal)
         async with store.reading():
             rows = await store.noc_posts(sid, limit=SCAN, before=before)
@@ -82,7 +83,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "posts": posts,
             "more": len(shown) > len(page) or len(rows) == SCAN,
             # Naming readers needs the people list, which is the NOC's (`/api/noc/people`).
-            "can_post": sorted(feed.VISIBILITIES) if reader.works else ["all"],
+            "can_post": []
+            if str(case["status"]) in cases.FROZEN
+            else sorted(feed.VISIBILITIES)
+            if reader.works
+            else ["all"],
+            "frozen": str(case["status"]) in cases.FROZEN,
         }
 
     @route.post("/api/noc/cases/{sid}/feed", operation_id="noc_post_to_case")
@@ -112,6 +118,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         async with write_txn():
             case = await store.noc_case(sid)
             assert case is not None
+            if str(case["status"]) in cases.FROZEN:  # ADR #524: kept as it was
+                raise HTTPException(status_code=409, detail=cases.FROZEN_DETAIL)
             post_id = await store.noc_post(
                 sid,
                 actor.author(),
@@ -195,11 +203,24 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         case = await visible_case(sid, await scope_for(principal))
         async with store.reading():
             found = await case_mentions.candidates(store, case, principal.role)
+        # ADR #522: a person is offered when they can open this case — its customer is theirs.
+        people = [{"id": f["id"], "role": f["title"]} for f in found if f["kind"] == "user"]
+        allowed = {
+            int(p["id"])
+            for p in await people_view.people_seeing(
+                store, governance, people, customer_id=case.get("customer_id")
+            )
+        }
+        found = [f for f in found if f["kind"] != "user" or int(f["id"]) in allowed]
         return {"mentionable": found}
 
     @route.get("/api/noc/people", operation_id="noc_list_people")
     async def people(principal: auth.Principal = Depends(security)) -> dict[str, Any]:
-        """The people a `specified` post may name: id and username."""
+        """The people a `specified` post may name: id and username — for a person limited to some
+        customers, those who share one with them (ADR #522)."""
         async with store.reading():
-            rows = await store.noc_people()
+            everyone = await store.noc_people()
+        rows = await people_view.people_seeing(
+            store, governance, everyone, reader=await scope_for(principal)
+        )
         return {"people": [{"id": r["id"], "username": r["username"]} for r in rows]}

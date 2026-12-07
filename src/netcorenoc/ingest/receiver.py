@@ -1,9 +1,8 @@
 """Asyncio SNMP trap listener — v1, v2c and v3 — with source allowlist and quarantine.
 
-Defensive by construction: a malformed packet can never crash or block the process —
-it is truncated, wrapped in a :class:`QuarantinedPacket`, and queued for storage so an
-operator can inspect it later. Backpressure is a bounded queue; overflow is counted,
-never awaited inside the datagram callback.
+Defensive by construction: a malformed packet can never crash or block the process — it is
+truncated, wrapped in a :class:`QuarantinedPacket`, and queued for storage so an operator can
+inspect it later. Backpressure is a bounded queue; overflow is counted, never awaited.
 
 **What is accepted is an :class:`~netcorenoc.ingest.snmpconf.SnmpPolicy`** (v0.30.0): which
 versions, which v1/v2c communities (any, by default) and which SNMPv3 users. A refusal is a
@@ -34,8 +33,7 @@ _SKIP_FOR_INSTANCE = (known_oids.SYS_UPTIME_OID, known_oids.SNMP_TRAP_OID)
 MAX_QUARANTINE_BYTES = 4096
 MAX_INSTANCE_CHARS = 120
 COMMUNITY_TAG_HEX = 12  # first 12 hex chars of the HMAC (F4)
-#: Distinct refusal reasons counted per process. The reasons are a closed vocabulary; the cap only
-#: guarantees the counter cannot grow with hostile input (`not-a-trap-pdu:<type>`).
+#: Distinct refusal reasons counted per process: a cap, so hostile input cannot grow the counter.
 MAX_REASONS = 64
 
 # RFC 3584 §3.1: an SNMPv1 generic trap 0-5 maps to a standard snmpTraps.(generic+1) OID; a
@@ -164,7 +162,7 @@ def _parse_v3(
     if not isinstance(pdu, _PMOD.TrapPDU):
         raise TrapParseError(f"not-a-trap-pdu:{type(pdu).__name__}")
     tag = community_tag(b"usm:" + user.name.encode("utf-8"), community_key)
-    return _event_from_pdu(source, pdu, ts, tag)
+    return _event_from_pdu(source, pdu, ts, tag, "v3")
 
 
 def _parse_v2c(
@@ -180,10 +178,10 @@ def _parse_v2c(
     community = bytes(_PMOD.apiMessage.get_community(message).asOctets())
     tag = _accepted_tag(community, community_key, policy)
     del community  # never keep the plaintext community
-    return _event_from_pdu(source, pdu, ts, tag)
+    return _event_from_pdu(source, pdu, ts, tag, "v2c")
 
 
-def _event_from_pdu(source: str, pdu: Any, ts: float, tag: str) -> TrapEvent:
+def _event_from_pdu(source: str, pdu: Any, ts: float, tag: str, snmp: str) -> TrapEvent:
     """An SNMPv2-Trap-PDU's varbinds as a :class:`TrapEvent` — the v2c and v3 paths share it."""
     varbinds: list[Varbind] = []
     trap_oid = ""
@@ -205,6 +203,7 @@ def _event_from_pdu(source: str, pdu: Any, ts: float, tag: str) -> TrapEvent:
         ts=ts,
         varbinds=varbinds,
         community_tag=tag,
+        snmp=snmp,
     )
 
 
@@ -268,6 +267,7 @@ def _parse_v1(
         ts=ts,
         varbinds=varbinds,
         community_tag=tag,
+        snmp="v1",
     )
 
 

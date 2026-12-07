@@ -516,6 +516,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/parts/snmpuser.js"),
     ("GET", "/app/views/admin/parts/email.js"),
     ("GET", "/app/views/admin/parts/system.js"),
+    ("GET", "/app/views/admin/parts/setrows.js"),
     ("GET", "/app/views/admin/parts/apiref.js"),
     ("GET", "/app/views/admin/parts/scopeexamples.js"),
     # The NOC plane (ADRs #454-#458): the plane switch, the Secrets screen and its parts.
@@ -843,6 +844,10 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/elements/{ne_id}/broker"),
     ("POST", "/api/brokers/{broker_id}/token"),
     ("POST", "/api/brokers/{broker_id}/delete"),
+    # ADR #525: a broker's own SNMP policy — read, save, follow the Default broker's again.
+    ("GET", "/api/brokers/{broker_id}/snmp"),
+    ("POST", "/api/brokers/{broker_id}/snmp"),
+    ("POST", "/api/brokers/{broker_id}/snmp/follow"),
     ("GET", "/proxy/netcorenoc-proxy.pyz"),
     ("GET", "/proxy/SHA256SUMS"),
     ("GET", "/proxy/README.md"),
@@ -997,7 +1002,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #510: a customer's mailbox, tried and kept — 219.
     # ADRs #515, #516: one of a customer's items released to its agents, and the refused traps'
     # summary — 221.
-    assert len(live) == 224, (
+    # ADR #525: a broker's own SNMP policy (read, save, follow the Default broker's), concrete
+    # segments below a broker's id that no other route uses — 227.
+    assert len(live) == 227, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1648,8 +1655,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "dba97ca82ce6047594a65b458b65fa6d5c192a804819497226fb99b0b9e77587"
-SRC_FILE_COUNT = 640
+SRC_TREE_DIGEST = "68a7f91d01766c70e5f1e87da93198ea1941d2057919842dadb8eda86b30d177"
+SRC_FILE_COUNT = 646
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

@@ -25,6 +25,10 @@ BROKER_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/brokers/{broker_id}/token"): "brokers.write",
     ("POST", "/api/brokers/{broker_id}/delete"): "brokers.write",
     ("POST", "/api/elements/{ne_id}/broker"): "brokers.write",
+    # ADR #525: a broker's own SNMP policy — `/api/snmp`'s two capabilities, for the same reason.
+    ("GET", "/api/brokers/{broker_id}/snmp"): "config.read",
+    ("POST", "/api/brokers/{broker_id}/snmp"): "config.write",
+    ("POST", "/api/brokers/{broker_id}/snmp/follow"): "config.write",
 }
 
 BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -38,6 +42,10 @@ BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_o
     ("POST", "/api/brokers/{broker_id}/token"): "admin_only",
     ("POST", "/api/brokers/{broker_id}/delete"): "admin_only",
     ("POST", "/api/elements/{ne_id}/broker"): "admin_only",
+    # ADR #525: what a network's equipment may send is the appliance's to decide, as `/api/snmp`.
+    ("GET", "/api/brokers/{broker_id}/snmp"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/snmp"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/snmp/follow"): "admin_only",
 }
 
 assert set(BROKER_ROUTE_SCOPE) == set(BROKER_ROUTE_PERMISSIONS), "the two broker tables must agree"

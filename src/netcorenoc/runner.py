@@ -38,7 +38,7 @@ from netcorenoc.crosscutting.settings import (
 )
 from netcorenoc.crosscutting.supervisor import Supervisor as Supervisor
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
-from netcorenoc.engine.operate import intake, listening, pipeline
+from netcorenoc.engine.operate import intake, listening, pipeline, snmp_gate
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
 from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
@@ -233,6 +233,8 @@ async def _serve(settings: Settings, store: Store) -> None:
     effective_retention = float(saved_ret) if saved_ret is not None else settings.retention_days
     _check_allowlist(effective_allowlist, stored=saved_allow is not None)
     snmp_policy = snmpconf.stored_policy(await store.get_meta(snmpconf.META_KEY))
+    broker_snmp = await snmp_gate.stored_broker_policies(store)  # ADR #525: each broker's own
+    decoded = snmpconf.union(snmp_policy, broker_snmp.values())  # what any broker accepts
 
     transport: asyncio.DatagramTransport | IngestProcess
     receiver: TrapReceiver | IngestProcess
@@ -242,7 +244,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         # ADRs #449, #450: traps are received, decoded and spooled to disk in a process of their
         # own, on the socket bound here; the main process reads the spool and correlates.
         queue, feed, process = await intake.start_spooled(
-            store, settings, effective_allowlist, community_key, snmp_policy
+            store, settings, effective_allowlist, community_key, decoded
         )
         transport = receiver = process
     else:
@@ -258,7 +260,7 @@ async def _serve(settings: Settings, store: Store) -> None:
             settings.trap_port,
             effective_allowlist,
             community_key,
-            snmp_policy,
+            decoded,
         )
     runtime = RuntimeConfig(
         allowlist=effective_allowlist,
@@ -266,6 +268,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         on_allowlist_change=lambda nets: setattr(receiver, "networks", nets),
         snmp=snmp_policy,
         on_snmp_change=lambda accepted: setattr(receiver, "accepts", accepted),
+        broker_snmp=broker_snmp,
         refusals=lambda: dict(receiver.reasons),
     )
     engine = Engine(store, queue)

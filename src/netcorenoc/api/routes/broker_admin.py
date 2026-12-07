@@ -25,6 +25,7 @@ from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_noc import StepUpOnly
 from netcorenoc.crosscutting import auth
+from netcorenoc.ingest import snmpconf
 
 _HELD = "it has history — switch it off instead, so its map and its situations stay readable: "
 
@@ -121,6 +122,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             removed = await store.remove_broker(broker_id, actor=principal.actor, now=time.time())
             if not removed:  # it received something meanwhile
                 raise HTTPException(status_code=409, detail=_HELD.rstrip(": ") + ".")
+            await store.del_meta(snmpconf.broker_meta_key(broker_id))  # ADR #525: its own SNMP
             await audit_row(
                 request,
                 principal,
@@ -131,4 +133,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 details={"removed": True, "name": broker["name"], **outcome.audit()},
             )
             await engine.load_scorer_config()
+        if ctx.runtime is not None:
+            ctx.runtime.apply_broker_snmp(broker_id, None)
         return {"deleted": True, "id": broker_id}

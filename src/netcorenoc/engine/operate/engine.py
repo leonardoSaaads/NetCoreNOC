@@ -241,6 +241,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         ]
 
     async def _process(self, item: QueueItem) -> None:
+        item = self.lanes.admit(item)  # ADR #525: its broker's own SNMP policy, once it is known
         if isinstance(item, QuarantinedPacket):
             await self.store.quarantine_packet(item)
             return

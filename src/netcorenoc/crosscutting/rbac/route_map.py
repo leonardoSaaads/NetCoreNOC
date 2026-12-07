@@ -313,14 +313,10 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     ("POST", "/api/maintenance-windows/{wid}/cancel"): "scoped",
     ("POST", "/api/maintenance-windows/{wid}/end"): "scoped",
     ("POST", "/api/maintenance-windows/{wid}/extend"): "scoped",
-    # An organization is a row naming a provider, and the table carries no NE reference at all.
-    # The count that would leak — *"a provider you cannot see has 40 elements"* — is `ne_count`,
-    # and that one is the reason this is worth a sentence rather than a shrug: the count is over
-    # the whole estate. It is admitted here as **unscoped and aggregate**, on the same terms as
-    # `/api/classes`: it names no element, and the per-element question is `/api/entities`, which
-    # is scoped. A deployment that considers the provider list itself sensitive withholds
-    # `organizations.read` from the role, which `ceiling ∩ policy` makes a one-line policy.
-    ("GET", "/api/organizations"): "unscoped",
+    # ADR #522: a person limited to some customers is listed those — the customers their policy
+    # names and the owners of what they see — with counts over the elements they see. Until then
+    # it was unscoped and aggregate, which told one customer every other customer's name and size.
+    ("GET", "/api/organizations"): "scoped",
     ("POST", "/api/organizations"): "admin_only",
     ("POST", "/api/organizations/{organization_id}/name"): "admin_only",
     ("POST", "/api/entities/{ne_id}/organization"): "admin_only",
@@ -328,9 +324,9 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     # A property of the host's `tzdata`. Public information about a public database, naming no
     # element and no principal.
     ("GET", "/api/timezones"): "unscoped",
-    # A CPU percentage and a queue depth over time. They describe the appliance's own host, name no
-    # network element and no principal, and every role already reads the current value of each.
-    ("GET", "/api/resources"): "unscoped",
+    # ADR #522: the appliance's own host carries every customer's traffic; a person limited to
+    # some customers is answered 404, as `/api/stats` no longer carries its current reading.
+    ("GET", "/api/resources"): "scoped",
     ("GET", "/api/activity/severity"): "scoped",
     ("GET", "/api/activity/lanes"): "scoped",
     ("GET", "/api/activity/groups"): "scoped",
@@ -339,10 +335,11 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     ("GET", "/api/inventory"): "scoped",
     ("GET", "/api/elements/{ne_id}/components"): "scoped",
     ("GET", "/api/elements/{ne_id}"): "scoped",
-    # The warnings are the appliance's about itself — the same list `/api/stats` has always served
-    # every role unscoped (F107 took the addresses out of them) — and a snooze is the caller's own.
-    ("GET", "/api/notices"): "unscoped",
-    # Writes a row keyed on the caller's own user id and a warning's text; names no element.
+    # ADR #522: the warnings are the appliance's about itself, every customer's traffic at once —
+    # an unrestricted reader's; a person limited to some customers is shown none.
+    ("GET", "/api/notices"): "scoped",
+    # Writes a row keyed on the caller's own user id and a warning's text; names no element. A
+    # scoped caller is shown no warning, so theirs is the 404 of a warning not being shown.
     ("POST", "/api/notices/snooze"): "unscoped",
     # Deletes only the caller's own snooze row; another user's digest answers the same 404.
     ("DELETE", "/api/notices/snooze/{digest}"): "unscoped",
@@ -365,27 +362,25 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     ("POST", "/api/catalogue/import"): "unscoped",
     # The undo for every import; touches `source='imported'` rows only, never a declared rule.
     ("DELETE", "/api/catalogue/imported"): "unscoped",
-    # Which family decides, its provenance and its history: arithmetic, naming no element — the
-    # reasoning `/api/scorer` has carried since v0.6.0.
-    ("GET", "/api/decider"): "unscoped",
+    # ADR #522: one broker's models, autonomy, search and judge. Each names a broker, and a broker
+    # the caller cannot see is the 404 of one that does not exist; with no broker named, autonomy's
+    # glance covers the brokers the caller sees, and the search refuses a scoped caller.
+    ("GET", "/api/decider"): "scoped",
     ("POST", "/api/decider"): "admin_only",
-    # Autonomy's status is counts and switches; no situation is named in it.
-    ("GET", "/api/autonomy"): "unscoped",
+    ("GET", "/api/autonomy"): "scoped",
     # Every act names a situation, across every scope: admin, whose scope is the estate.
     ("GET", "/api/autonomy/decisions"): "admin_only",
     ("POST", "/api/autonomy"): "admin_only",
-    # The kill switch turns autonomy off for the whole estate and reveals nothing: unscoped, and
-    # deliberately below admin (see `autonomy.stop` in PERMISSIONS).
-    ("POST", "/api/autonomy/stop"): "unscoped",
+    # The kill switch turns autonomy off in every broker the caller sees, deliberately below admin
+    # (see `autonomy.stop` in PERMISSIONS). ADR #522: scoped — another customer's network is not
+    # a scoped caller's to stop, nor to be told of in the list of what stopped.
+    ("POST", "/api/autonomy/stop"): "scoped",
     # A gesture on one situation: scope-checked through the not-found branch like every other.
     ("POST", "/api/situations/{sid}/severity"): "scoped",
-    # Trials, losses and verdicts: statements about models, counts of the operators' own labels.
-    ("GET", "/api/search"): "unscoped",
+    ("GET", "/api/search"): "scoped",
     ("POST", "/api/search"): "admin_only",
     ("POST", "/api/search/stop"): "admin_only",
-    # The judge: the shipped model's generated-data numbers, this site's label counts and verdicts,
-    # and the live monitor — the reasoning `/api/models` and `/api/correlation` already carry.
-    ("GET", "/api/judge"): "unscoped",
+    ("GET", "/api/judge"): "scoped",
     **SETTINGS_ROUTE_SCOPE,  # the appliance's settings, each with its reason (`settings_map.py`)
     **NOC_ROUTE_SCOPE,
 }

@@ -139,6 +139,10 @@ async def test_a_case_climbs_the_chain_to_the_people(store: Store) -> None:
         head = await _hire(admin, "Atlas", role="head", tier=3)
         l1 = await _hire(admin, "Vega", entry=True, reports_to=head["agent"]["id"])
         sid = await _open_case(store)
+        # ADR #523: a major case may climb to Tier 3 (a minor one stops at Tier 2).
+        async with store.lock:
+            await store.noc_case_set_fields(sid, {"priority": "major"}, time.time(), "test")
+            await store.commit()
         assigned = await admin.post(
             f"/api/noc/cases/{sid}/assign", json={"agent_id": l1["agent"]["id"]}
         )

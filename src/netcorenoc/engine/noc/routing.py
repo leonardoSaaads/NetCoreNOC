@@ -12,6 +12,12 @@ agent loop (routing a queued case, escalating one that was not concluded in time
 * **route** picks the agent for a queued case: the one with the fewest live cases — an entry
   agent, or one at the case's tier when it had climbed (ADR #481).
 
+**The tiers are filters** (ADR #523). The lowest tier takes a case first, except a critical one: a
+minor or major case starts at Tier 1, a critical one at Tier 2. A case climbs one tier at a time —
+when its agent escalates it or its time runs out — and never past its priority's ceiling: a minor
+case stops at Tier 2, a major one at Tier 3; Tier 4 is for critical cases alone. Past the ceiling,
+or with nobody at the next tier, it is the NOC team's.
+
 Each act posts an `internal` event to the case feed. The caller holds the lock and commits; nothing
 here commits or audits (as `case_ops`).
 """
@@ -24,20 +30,62 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc.engine.noc import case_ops
 from netcorenoc.engine.noc.agents import WORKING
 from netcorenoc.engine.noc.case_ops import Actor
-from netcorenoc.engine.noc.cases import CaseError
+from netcorenoc.engine.noc.cases import CaseError, priority_of
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
 __all__ = [
+    "CEILING_TIER",
+    "START_TIER",
     "WORKING",
+    "anyone_ready",
     "assign",
     "escalate",
+    "next_up",
     "pick_entry",
     "serves",
     "tier_label",
+    "tiers_for",
     "with_people",
 ]
+
+#: ADR #523: the tier a new case starts at, by its priority. The lowest tier takes cases first;
+#: a critical case starts at Tier 2.
+START_TIER: dict[str, int] = {"minor": 1, "major": 1, "critical": 2}
+#: ...and the highest it may climb to. A minor case stops at Tier 2, a major one at Tier 3; Tier 4
+#: works critical cases alone — a backbone, an intercontinental cable. Past it: the NOC team.
+CEILING_TIER: dict[str, int] = {"minor": 2, "major": 3, "critical": 4}
+
+
+def tiers_for(priority: str | None) -> tuple[int, int]:
+    """``(start, ceiling)`` for a case's priority (anything but critical or major is minor)."""
+    level = priority_of(priority)
+    return START_TIER[level], CEILING_TIER[level]
+
+
+def _tier(agent: Mapping[str, Any]) -> int:
+    return int(agent.get("tier") or 1)
+
+
+def _least_loaded(
+    agents_: list[Mapping[str, Any]], loads: Mapping[int, int] | None
+) -> Mapping[str, Any]:
+    return min(agents_, key=lambda a: ((loads or {}).get(int(a["id"]), 0), int(a["id"])))
+
+
+def _chain(
+    everyone: Mapping[int, Mapping[str, Any]], holder: Mapping[str, Any] | None
+) -> list[Mapping[str, Any]]:
+    """The managers above ``holder``, nearest first (a forest: no loops, ADR #465)."""
+    out: list[Mapping[str, Any]] = []
+    boss = None if holder is None else holder.get("reports_to")
+    while boss is not None and (manager := everyone.get(int(boss))) is not None:
+        if any(int(m["id"]) == int(manager["id"]) for m in out):
+            break  # never loop, whatever a row says
+        out.append(manager)
+        boss = manager.get("reports_to")
+    return out
 
 
 def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
@@ -47,20 +95,60 @@ def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
     return allowed is None or (customer is not None and int(customer) in allowed)
 
 
+def next_up(
+    everyone: Mapping[int, Mapping[str, Any]],
+    case: Mapping[str, Any],
+    loads: Mapping[int, int] | None = None,
+) -> tuple[Mapping[str, Any] | None, list[Mapping[str, Any]]]:
+    """Where an escalation takes ``case`` (ADR #523), without acting: the agent at the **next tier
+    up** that works and serves its customer — its holder's manager when the chain reaches that
+    tier, else the least loaded there — never past the priority's ceiling; None for the NOC team.
+    And the advisors in the holder's chain it passes on the way, who are asked to advise (#519).
+
+    A case nobody's agent holds (a person took it, or it is the team's) has no chain to climb: it
+    is the NOC team's, as before."""
+    holder = None if case.get("agent_id") is None else everyone.get(int(case["agent_id"]))
+    if holder is None:
+        return None, []
+    _start, ceiling = tiers_for(case.get("priority"))
+    level = max(int(case.get("tier") or 1), _tier(holder))
+    chain = _chain(everyone, holder)
+    able = [
+        a
+        for a in everyone.values()
+        if a["status"] in WORKING
+        and serves(a, case.get("customer_id"))
+        and not a.get("advises")
+        and int(a["id"]) != int(holder["id"])
+        and level < _tier(a) <= ceiling
+    ]
+    target: Mapping[str, Any] | None = None
+    if able:
+        nearest = min(_tier(a) for a in able)
+        at_tier = [a for a in able if _tier(a) == nearest]
+        in_chain = [m for m in chain if any(int(m["id"]) == int(a["id"]) for a in at_tier)]
+        target = in_chain[0] if in_chain else _least_loaded(at_tier, loads)
+    reach = _tier(target) if target is not None else 4
+    advisors = [
+        m
+        for m in chain
+        if m.get("advises")
+        and m["status"] in WORKING
+        and serves(m, case.get("customer_id"))
+        and _tier(m) <= reach
+    ]
+    return target, advisors
+
+
 def climbs_to(everyone: Mapping[int, Mapping[str, Any]], case: Mapping[str, Any]) -> dict[str, Any]:
-    """Where an escalation would take the case now (`escalate`'s walk, without acting): the next
-    manager who works and serves its customer, else the NOC team — and the advisors it passes,
-    who are asked to advise (ADR #519)."""
-    advisors: list[str] = []
-    current = case.get("agent_id")
-    boss = None if current is None else everyone.get(int(current), {}).get("reports_to")
-    while boss is not None and (manager := everyone.get(int(boss))) is not None:
-        if manager["status"] in WORKING and serves(manager, case.get("customer_id")):
-            if not manager.get("advises"):
-                return {"to": f"{manager['name']} (Tier {manager['tier']})", "advisors": advisors}
-            advisors.append(str(manager["name"]))
-        boss = manager.get("reports_to")
-    return {"to": "the NOC team", "advisors": advisors}
+    """Where an escalation would take the case now (`escalate`, without acting): the agent at the
+    next tier within its priority's ceiling, else the NOC team — and the advisors it passes, who
+    are asked to advise (ADR #519, #523)."""
+    target, advisors = next_up(everyone, case)
+    names = [str(m["name"]) for m in advisors]
+    if target is None:
+        return {"to": "the NOC team", "advisors": names}
+    return {"to": f"{target['name']} (Tier {target['tier']})", "advisors": names}
 
 
 def sid_of(case: Mapping[str, Any]) -> int:
@@ -121,38 +209,36 @@ async def escalate(
     now: float,
     *,
     why: str,
+    loads: Mapping[int, int] | None = None,
 ) -> str:
-    """Up one level: to the nearest manager who can work, else to the NOC team. Returns the name of
-    who has the case now."""
-    current = case.get("agent_id")
-    boss = None if current is None else everyone.get(int(current), {}).get("reports_to")
-    while boss is not None:
-        manager = everyone.get(int(boss))
-        if manager is None:
-            break
-        working = manager["status"] in WORKING and serves(manager, case.get("customer_id"))
-        if working and manager.get("advises"):
-            # ADR #519: an advisor is told, never given the case — it climbs on past it.
-            if manager["adapter"] != "external":
-                await store.noc_wake(int(manager["id"]), "escalation", sid_of(case), actor.ref, now)
-            await case_ops.event(
-                store, sid_of(case), f"{manager['name']} was asked to advise: {why}", now, actor
-            )
-        elif working:
-            tier = min(4, int(case.get("tier") or 1) + 1)
-            await assign(
-                store,
-                case,
-                manager,
-                actor,
-                now,
-                trigger="escalation",
-                tier=max(tier, int(manager["tier"])),
-                escalated=True,
-                note=why,
-            )
-            return str(manager["name"])
-        boss = manager.get("reports_to")
+    """Up one tier (ADR #523): to the agent at the next tier within the priority's ceiling, else
+    to the NOC team. The advisors passed are asked to advise. Returns who has the case now."""
+    target, advisors = next_up(everyone, case, loads)
+    for advisor in advisors:
+        # ADR #519: an advisor is told, never given the case — it climbs on past it.
+        if advisor["adapter"] != "external":
+            await store.noc_wake(int(advisor["id"]), "escalation", sid_of(case), actor.ref, now)
+        await case_ops.event(
+            store, sid_of(case), f"{advisor['name']} was asked to advise: {why}", now, actor
+        )
+    if target is not None:
+        await assign(
+            store,
+            case,
+            target,
+            actor,
+            now,
+            trigger="escalation",
+            tier=_tier(target),
+            escalated=True,
+            note=why,
+        )
+        return str(target["name"])
+    holder = None if case.get("agent_id") is None else everyone.get(int(case["agent_id"]))
+    _start, ceiling = tiers_for(case.get("priority"))
+    if holder is not None and max(int(case.get("tier") or 1), _tier(holder)) >= ceiling:
+        level = priority_of(case.get("priority"))
+        why = f"{why} — a {level} case climbs no higher than Tier {ceiling}"
     await with_people(store, case, actor, now, why=why)
     return "the NOC team"
 
@@ -163,25 +249,43 @@ def pick_entry(
     tier: int = 1,
     customer: int | None = None,
     *,
+    priority: str | None = None,
     any_customer: bool = False,
 ) -> Mapping[str, Any] | None:
-    """The agent with the fewest live cases (the lowest id on a tie), or None: an entry agent for
-    a case at tier 1; for a case that had climbed (ADR #481: back from the customer), an agent at
-    its tier, else an entry agent. ADR #515: only one that serves the case's customer — unless
-    ``any_customer``, the quick "is anyone at all ready?" before the cases are read."""
+    """The agent a queued case is routed to, or None (ADR #523): the least loaded (the lowest id on
+    a tie) **at the lowest tier** its priority starts at — an entry agent, Tier 1 for a minor or
+    major case; for a critical one, Tier 2 and up, an entry agent first, else whoever works there.
+    A case that had climbed (ADR #481: back from the customer) goes to an agent at its tier first.
+    Never above the priority's ceiling. ADR #515: only one that serves the case's customer —
+    unless ``any_customer``, the quick "is anyone at all ready?" before the cases are read."""
+    start, ceiling = tiers_for(priority)
     team = [
         a
         for a in everyone.values()
-        if (any_customer or serves(a, customer)) and not a.get("advises")  # ADR #519
+        if (any_customer or serves(a, customer))
+        and not a.get("advises")  # ADR #519
+        and a["status"] in WORKING
+        and _tier(a) <= ceiling
     ]
-    if tier > 1:
-        at_tier = [a for a in team if int(a["tier"]) == tier and a["status"] in WORKING]
+    if tier > start:
+        at_tier = [a for a in team if _tier(a) == min(tier, ceiling)]
         if at_tier:
-            return min(at_tier, key=lambda a: (loads.get(int(a["id"]), 0), int(a["id"])))
-    ready = [a for a in team if a["entry"] and a["status"] in WORKING]
+            return _least_loaded(at_tier, loads)
+    ready = [a for a in team if a["entry"] and _tier(a) >= start]
+    if not ready and start > 1:
+        ready = [a for a in team if _tier(a) >= start]  # the critical desk: Tier 2 and up
     if not ready:
         return None
-    return min(ready, key=lambda a: (loads.get(int(a["id"]), 0), int(a["id"])))
+    lowest = min(_tier(a) for a in ready)
+    return _least_loaded([a for a in ready if _tier(a) == lowest], loads)
+
+
+def anyone_ready(everyone: Mapping[int, Mapping[str, Any]], loads: Mapping[int, int]) -> bool:
+    """Whether any agent could take a queued case of some priority — the loop's quick check."""
+    return any(
+        pick_entry(everyone, loads, priority=level, any_customer=True) is not None
+        for level in START_TIER
+    )
 
 
 def tier_label(tier: int | None, with_team: bool) -> str:

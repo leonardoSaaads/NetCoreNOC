@@ -769,11 +769,14 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
-    assert len(served) == 444, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
+    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
+    assert len(served) == 448, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 224, (
+    # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
+    assert len(api_pairs) == 227, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1008,11 +1011,14 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
-    assert len(served) == 444, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
+    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
+    assert len(served) == 448, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
-    assert len(api_pairs) == 224, (
+    # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
+    assert len(api_pairs) == 227, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1121,7 +1127,11 @@ def test_every_unscoped_declaration_carries_a_written_justification() -> None:
     # version is read under its own tier and customer as the routine is.
     # ADR #510: 67 -> 69 — starting and polling a Microsoft sign-in for a mailbox: an account at
     # Microsoft, held for the person who started it, naming no network element.
-    assert len(entries) == 70, entries
+    # ADR #522: 70 -> 62 — one broker's models, autonomy, search and judge, the customers, the
+    # host series, the warnings and the people a post may name are scoped now: each told a person
+    # limited to some customers about every other customer's network. 62 -> 61, the kill switch,
+    # which stops autonomy in the brokers the caller sees.
+    assert len(entries) == 61, entries
     unjustified = [lines[i].strip() for i in entries if not lines[i - 1].strip().startswith("#")]
     assert not unjustified, (
         "every `unscoped` route must be preceded by a comment saying why it is not scoped:\n  "
@@ -1308,7 +1318,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #499: 58 -> 59. Which customers one person serves, by `scope.write`, as the policy.
     # Unreleased: 59 -> 60, a customer renamed in place (ADR #507).
     # Unreleased: 60 -> 61, the refused datagrams by source and reason (ADR #516).
-    assert len(ADMIN_ONLY) == 61, len(ADMIN_ONLY)
+    # Unreleased: 61 -> 64, a broker's own SNMP policy: read, save, follow the Default (ADR #525).
+    assert len(ADMIN_ONLY) == 64, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).
@@ -1332,7 +1343,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #492: 65 -> 66, running a routine on a case, named there too.
     # ADR #501: 66 -> 67, an earlier version of a routine, named there too.
     # Unreleased: 67 -> 69, a mailbox signed in with Microsoft — start and poll (ADR #510).
-    assert len(UNSCOPED) == 70, UNSCOPED
+    # ADR #522: 70 -> 61, the nine named at the justification test above, now scoped.
+    assert len(UNSCOPED) == 61, UNSCOPED
     # v0.16.0: 12 -> 17. Every one of the five gestures names a network element and every one
     # is below `admin`, so every one is `scoped` — the write perimeter F34 established,
     # widened by exactly the routes this release adds.
@@ -1378,7 +1390,11 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #500: 80 -> 82, an email sent from one case and its editor's draft (targeted).
     # ADR #510: 82 -> 84, a customer's mailbox tried and kept (targeted).
     # ADR #515: 84 -> 85, one of a customer's items released to its agents (targeted).
-    assert len(SCOPED) == 87, SCOPED
+    # ADR #522: 87 -> 95. One broker's models, autonomy, search and judge name a broker (targeted:
+    # one the caller cannot see is a 404); the customers, the host series, the warnings and the
+    # people a post may name narrow to what the caller sees (collections), and the kill switch
+    # stops autonomy in the brokers the caller sees (a collection).
+    assert len(SCOPED) == 96, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1535,6 +1551,13 @@ async def test_unscoped_routes_answer_a_scoped_caller_identically(
     assert seen[0] == seen[1], f"{method} {path} is declared unscoped but the scope reached it"
 
 
+#: ADR #522: the reads that name their broker in the query rather than the path.
+BROKER_QUERY_ROUTES = [
+    ("GET", "/api/decider"),
+    ("GET", "/api/autonomy"),
+    ("GET", "/api/search"),
+    ("GET", "/api/judge"),
+]
 SCOPED_TARGETED = [
     ("GET", "/api/situations/{sid}"),
     # ADR #489: the merge picker names its situation, so an out-of-scope one is a 404.
@@ -1617,6 +1640,8 @@ SCOPED_TARGETED = [
     # ADR #496: a broker none of whose elements the caller can see is the 404 of one that does not
     # exist.
     ("GET", "/api/brokers/{broker_id}"),
+    # ADR #522: one broker's models, autonomy, search and judge — named by `?broker_id=`.
+    *BROKER_QUERY_ROUTES,
 ]
 SCOPED_COLLECTION = [r for r in SCOPED if r not in SCOPED_TARGETED]
 
@@ -1687,6 +1712,8 @@ async def test_scoped_routes_404_an_out_of_scope_target(
     )
     if path == "/api/noc/customers/{customer_id}/docs":
         concrete += "?name=guard.txt"  # the file's name is a required query parameter
+    if route in BROKER_QUERY_ROUTES:
+        concrete += f"?broker_id={out_of_scope_ne['broker']}"
     client = await authutil.client_as(app, "editor")
     try:
         resp = await client.request(method, concrete, json=body or None)
@@ -1701,9 +1728,15 @@ async def test_scoped_collection_routes_answer_differently_under_a_policy(
 ) -> None:
     """`scoped`, collection form: the response is a function of the caller's visible set, so a
     policy that hides half the estate must change what comes back."""
-    engine, queue, app = await authutil.make_env(store)
-    hidden_ids = await _out_of_scope_ids(store, engine, queue)
     method, path = route
+    # ADR #522: the appliance's warnings are an unrestricted reader's, so there must be one.
+    if path == "/api/notices":
+        engine, queue, app = await authutil.make_env(
+            store, warnings=lambda: ["A warning about the appliance itself."]
+        )
+    else:
+        engine, queue, app = await authutil.make_env(store)
+    hidden_ids = await _out_of_scope_ids(store, engine, queue)
     if path.startswith(("/api/noc/cases", "/api/noc/overview")):
         await _open_every_situation(store)
     if path == "/api/me/mentions":
@@ -1733,8 +1766,29 @@ async def test_scoped_collection_routes_answer_differently_under_a_policy(
                 util.event(device="10.0.0.1", trap_oid=util.HUAWEI_TRAP, instance="now"),
             ],
         )
+    narrow: dict[str, Any] = NARROW
+    if path == "/api/noc/people":
+        # ADR #522: a person who shares no customer with the caller — the viewer, limited to the
+        # hidden customer's element — is not listed to them; with no policy, everyone is.
+        await _out_of_scope_customer(store, hidden_ids["ne"])
+        async with store.lock:
+            viewer = await store.get_user_by_name(authutil.ROLE_USER["viewer"])
+            assert viewer is not None
+        narrow = {
+            "version": 1,
+            "roles": {"editor": ["10.0.0.0/8"]},
+            "principals": {f"user:{viewer['id']}": ["192.168.50.0/24"]},
+        }
     seen: list[bytes] = []
-    for document in (None, NARROW):
+    for document in (None, narrow):
+        if path == "/api/autonomy/stop":
+            # ADR #522: autonomy on in every broker before each press, the hidden one included —
+            # so what one press stops is the scope's answer, not the previous press's.
+            async with store.lock:
+                for broker in await store.brokers():
+                    on = {"grouping": 1, "naming": 0, "closing": 0, "severity": 0}
+                    await store.set_autonomy(on, "test", BASE, "test", int(broker["id"]))
+                await store.commit()
         await _activate_scope(store, document)
         client = await authutil.client_as(app, "editor")
         try:

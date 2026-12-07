@@ -40,12 +40,12 @@ import { Icon } from "./icons.js";
 import { resolve, navigate, startRouting, currentFragment } from "./router.js";
 import { planeOf } from "./registry.js";
 import { PlaneSwitch, planeRedirect } from "./plane.js";
-import { session, scopeSummary, onSessionChange, can } from "./session.js";
+import { session, scopeSummary, onSessionChange } from "./session.js";
 import { Avatar } from "./avatar.js";
 import { theme, setTheme, nextTheme, navState, setNavState, nextNavState } from "./theme.js";
 import { Bell } from "./notices.js";
 import { Health } from "./health.js";
-import { StopButton } from "./views/admin/parts/autonomy.js";
+import { AutonomyMark } from "./views/admin/parts/autonomy.js";
 import * as store from "./store.js";
 import { customerList, hiddenViews, onRoster, roster, watchRoster } from "./roster.js";
 import { customerEntries, navEntries } from "./views/noc/parts/nocui.js";
@@ -220,7 +220,10 @@ function TopBar({ live, onSignOut, nav, onNav, plane, lastByPlane }) {
     <div class="topbar-who">
       <${AutonomyMark} state=${live.stats && live.stats.autonomy} />
       <${Bell} stats=${live.stats} />
-      <${Health} stats=${live.stats} rate=${live.trapRate} />
+      ${/* ADR #522: the appliance's own health is every customer's traffic at once — shown to
+            whoever sees every broker; the server sends a scoped reader `appliance: false`. */ null}
+      ${live.stats && live.stats.appliance === false ? null
+        : html`<${Health} stats=${live.stats} rate=${live.trapRate} />`}
       <span class="topbar-sep" aria-hidden="true"></span>
       ${scope ? html`<span class="badge badge-scope" title=${scope.title}>
         scoped: ${plural(scope.neCount, "NE", "NE")}</span>` : null}
@@ -236,25 +239,6 @@ function TopBar({ live, onSignOut, nav, onNav, plane, lastByPlane }) {
       <button type="button" onClick=${onSignOut}>Sign out</button>
     </div>
   </header>`;
-}
-
-/**
- * **Autonomy, on every screen** (v0.26.0, ADR #412). Absent while no grade is on — the usual case
- * says nothing — and, while one is, a mark naming the grades and the kill switch beside it, one
- * click from wherever the operator is. When autonomy stopped itself the mark says so and links to
- * the explanation; the kill switch is not offered because there is nothing left to stop.
- */
-function AutonomyMark({ state }) {
-  if (!state || (!state.active && !state.suspended)) return null;
-  if (!state.active) {
-    return html`<a class="autonomy-mark autonomy-suspended" href="#/settings?tab=autonomy"
-      title="Autonomy stopped itself; an admin must switch it back on">autonomy stopped</a>`;
-  }
-  return html`<span class="autonomy-mark autonomy-on" role="status">
-    <a href="#/settings?tab=autonomy" title=${`Autonomy is acting: ${state.grades.join(", ")}`}>
-      autonomy: ${state.grades.join(", ")}</a>
-    ${can("autonomy.stop") ? html`<${StopButton} compact=${true} />` : null}
-  </span>`;
 }
 
 const TZ_TITLE =

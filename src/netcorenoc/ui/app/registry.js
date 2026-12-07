@@ -161,9 +161,9 @@ export const VIEWS = [
   },
   {
     id: "settings", label: "Settings", icon: "settings", group: "administer",
-    // v0.26.0 (ADR #414): Link scorer folded in as the Correlation tab, beside Autonomy and Search.
+    // ADR #525: System and Email only; models, autonomy, training and SNMP are each broker's.
     capability: "config.read", component: Settings,
-    summary: "Autonomy, what the receiver accepts, email, every parameter — and, for one network, what decides links.",
+    summary: "What is the appliance's alone: every parameter, data retention, its guarantees, and email.",
   },
   {
     id: "quarantine", label: "Quarantine", icon: "quarantine", group: "administer",
@@ -248,8 +248,7 @@ export const VIEWS = [
     id: "scorer", label: "Link scorer", icon: "scorer", group: null, hidden: true,
     capability: ["scorer.read", "scorer.write"],
     // ADR #495: who decides links is each broker's own, so this opens a broker's Models.
-    component: brokerAlias((p) => html`<${Settings} ...${p} tab="correlation" />`, "learning",
-      { view: "models" }),
+    component: brokerAlias(null, "learning", { view: "models" }, true),
     summary: "The formula that decides which alarms group, when the formula is chosen.",
   },
   // The three addresses v0.24.0 had, kept so links and bookmarks still land (v0.25.0).

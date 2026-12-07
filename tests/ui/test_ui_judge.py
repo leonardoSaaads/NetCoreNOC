@@ -275,8 +275,11 @@ async def test_settings_explains_models_and_offers_automatic_or_pinned(
     store: Store, leagued: league.League
 ) -> None:
     routes = await _routes(store)
-    settings = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/settings"})
-    for tab in ("Models", "Autonomy", "Site training", "System"):
+    # ADR #525: the models are each broker's own — Brokers → a broker → Learning → Models.
+    settings = domdriver.run_scenario(
+        "render", {"routes": routes, "navigate": "#/brokers/1/learning?view=models"}
+    )
+    for tab in ("Models", "Autonomy", "Site training", "Judge"):
         assert tab in settings["dump"], f"the {tab} tab is missing"
     for text in (
         "Models compete; the judge chooses.",
@@ -288,14 +291,18 @@ async def test_settings_explains_models_and_offers_automatic_or_pinned(
     ):
         assert text in settings["dump"], text
     assert "Additive formula" not in settings["dump"], "the formula offered as a choice"
+    assert "1970" not in settings["dump"]
     old = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/scorer"})
-    assert "Models compete; the judge chooses." in old["dump"]
-    assert "1970" not in old["dump"]
-    for tab in ("search", "autonomy", "system"):
+    assert old["hash"] == "#/brokers/1/learning?view=models"  # an old address still lands
+    for view in ("training", "autonomy"):
         page = domdriver.run_scenario(
-            "render", {"routes": routes, "navigate": f"#/settings?tab={tab}"}
+            "render", {"routes": routes, "navigate": f"#/brokers/1/learning?view={view}"}
         )
-        assert "settings-intro" in page["dump"], f"the {tab} tab does not say what it is for"
+        assert "settings-intro" in page["dump"], f"the {view} tab does not say what it is for"
+    system = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/settings"})
+    assert "settings-intro" in system["dump"] or "sys-" in system["dump"]
+    for gone in ("Site training", "Models compete"):
+        assert gone not in system["dump"], f"{gone} is still in the global Settings"
 
 
 @pytest.fixture
@@ -309,7 +316,7 @@ async def test_with_no_model_the_fail_safe_is_a_fault_and_says_so(
 ) -> None:
     routes = await _routes(store)
     assert routes["/api/decider"]["json"]["fallback"] is True
-    for where in ("#/settings", "#/promotion"):
+    for where in ("#/brokers/1/learning?view=models", "#/promotion"):  # ADR #525: the broker's
         page = domdriver.run_scenario("render", {"routes": routes, "navigate": where})
         assert "No model could be loaded" in page["dump"], where
         assert re.search(r"<p \.err[^>]*>", page["dump"]), f"{where}: not shown as a fault"

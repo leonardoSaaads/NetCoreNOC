@@ -68,6 +68,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
     "case_view.py",  # how a case and its feed read, shared by both case route modules
     "case_mentions.py",  # ADR #518: what a mention on a case's feed does
+    "people_view.py",  # ADR #522: the people a reader limited to some customers may be shown
     "routine_access.py",  # ADR #501: who may read which routine, and how one reads
     "case_close.py",  # the broker's half of resolving a case
     "customer_view.py",  # ADR #473: how a customer's book reads, shared by its three route modules
@@ -152,6 +153,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "routes/broker_ingest.py",
     "routes/brokers.py",
     "routes/broker_admin.py",  # ADR #511
+    "routes/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
     "routes/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
     "routes/mcp.py",
 )

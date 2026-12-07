@@ -59,8 +59,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     @route.get("/api/notices")
     async def notices(principal: auth.Principal = Depends(security)) -> dict[str, Any]:
-        """The warnings as this user sees them: which are snoozed, which are security posture."""
+        """The warnings as this user sees them: which are snoozed, which are security posture.
+
+        The appliance's own warnings — its receiver, its host, its security posture — are about
+        every customer's traffic at once: a person limited to some customers has none (ADR #522)."""
         now = time.time()
+        if not (await scope_for(principal)).unrestricted:
+            return {"notices": [], "security_snoozes": None}
         async with store.reading():
             mine = await store.snoozes_for(principal.user_id, now) if principal.user_id else {}
             await governance.load()
@@ -87,7 +92,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def snooze(
         body: SnoozeIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        text = current().get(body.digest)
+        """Snooze a warning this user is shown — none, for a person limited to some customers."""
+        text = current().get(body.digest) if (await scope_for(principal)).unrestricted else None
         if text is None:
             raise HTTPException(status_code=404, detail="no such warning is being shown")
         if principal.user_id is None:

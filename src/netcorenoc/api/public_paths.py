@@ -223,6 +223,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/parts/snmpuser.js",
         "/app/views/admin/parts/email.js",
         "/app/views/admin/parts/system.js",
+        "/app/views/admin/parts/setrows.js",
         "/app/views/admin/parts/apiref.js",
         "/app/views/admin/parts/scopeexamples.js",
         # The NOC plane (ADRs #454-#458): the plane switch and the Secrets screen's modules.

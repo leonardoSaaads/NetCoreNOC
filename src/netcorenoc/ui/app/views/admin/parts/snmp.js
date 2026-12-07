@@ -1,9 +1,11 @@
-/* Settings → SNMP: what the trap receiver accepts (v0.30.0, ADR #444).
+/* A broker's SNMP: what its devices' traps may be (v0.30.0, ADR #444; each broker's own, ADR #525).
  *
  * The default needs nothing: every SNMPv1 and v2c trap is accepted, whatever its community — the
- * appliance's zero-configuration promise. This tab is where an admin narrows that: which versions,
- * which communities, and the SNMPv3 users whose traps are authenticated (and decrypted). A save
- * reaches the running receiver at once; nothing restarts.
+ * appliance's zero-configuration promise. This screen is where an admin narrows that for one
+ * network: which versions, which communities, and the SNMPv3 users whose traps are authenticated
+ * (and decrypted). A broker follows the Default broker's policy until it is given its own; saving
+ * here gives it its own, and "Follow the Default broker's" hands it back. A save reaches the running
+ * receiver at once; nothing restarts.
  *
  * Secrets go one way. A community or a passphrase is typed, sent once, and never shown again: the
  * server keeps a keyed hash of a community and the RFC 3414 master key of a passphrase. A user saved
@@ -49,9 +51,12 @@ export class SnmpPanel extends Component {
 
   componentDidMount() { this.load(); }
 
+  /** The broker's policy (ADR #525); the Default broker's is the appliance's (`/api/snmp`). */
+  url() { return this.props.brokerId ? `/api/brokers/${this.props.brokerId}/snmp` : "/api/snmp"; }
+
   async load() {
     try {
-      const data = await get("/api/snmp");
+      const data = await get(this.url());
       this.setState({ data, form: draft(data), error: null, editing: null });
     } catch (error) {
       this.setState({ error });
@@ -64,13 +69,24 @@ export class SnmpPanel extends Component {
     const { form } = this.state;
     this.setState({ busy: true, outcome: null });
     try {
-      await post("/api/snmp", {
+      await post(this.url(), {
         v1: form.v1, v2c: form.v2c, v3: form.v3, time_window: form.time_window,
         communities: { any: form.any, keep: form.keep, add: form.add },
         users: form.users.map(({ name, auth, priv, engine_id: engine, auth_passphrase: a,
           priv_passphrase: p }) => ({ name, auth, priv, engine_id: engine || null,
           auth_passphrase: a || null, priv_passphrase: p || null })),
       });
+      this.setState({ busy: false, outcome: { ok: true } });
+      await this.load();
+    } catch (error) {
+      this.setState({ busy: false, outcome: { ok: false, text: error.detail || error.message } });
+    }
+  }
+
+  async follow() {
+    this.setState({ busy: true, outcome: null });
+    try {
+      await post(`${this.url()}/follow`, {});
       this.setState({ busy: false, outcome: { ok: true } });
       await this.load();
     } catch (error) {
@@ -92,10 +108,21 @@ export class SnmpPanel extends Component {
     const writable = can("config.write");
     const hints = Object.fromEntries(data.communities.entries.map((e) => [e.id, e.hint]));
     const refusals = Object.entries(data.refusals || {}).sort((a, b) => b[1] - a[1]);
+    const shared = !data.is_default && data.is_default !== undefined;  // the replay window is not its own
     return html`<div class="settingsview snmp">
-      <div class="settings-intro"><p><b>What the trap receiver accepts.</b> Out of the box every
-        SNMPv1 and v2c trap is accepted, whatever its community, and SNMPv3 traps from the users
-        listed here. Changes apply at once — no restart.</p></div>
+      <div class="settings-intro"><p><b>What this network's devices may send.</b> Out of the box
+        every SNMPv1 and v2c trap is accepted, whatever its community, and SNMPv3 traps from the
+        users listed here. Changes apply at once — no restart.</p></div>
+      ${data.follows ? html`<p class="snmp-follows" role="note"><b>Follows the ${data.follows} broker's policy.</b>
+        What you see is that policy; saving gives this broker its own, and the ${data.follows}
+        broker's stays as it is.</p>` : null}
+      ${shared && data.own ? html`<p class="snmp-own" role="note"><b>This broker's own policy.</b>
+        ${writable ? html` <button type="button" class="linkish" disabled=${busy} onClick=${() => this.follow()}>
+          Follow the Default broker's again</button>` : null}</p>` : null}
+      ${data.is_default ? html`<p class="snmp-own" role="note"><b>The Default broker's policy.</b> Every
+        broker that has none of its own follows it.</p>` : null}
+      ${(data.problems || []).length ? html`<p class="warnbox" role="alert"><b>Its stored policy could not
+        be read</b> (${data.problems.join("; ")}); it follows the Default broker's until it is saved again.</p>` : null}
       ${data.privacy_available ? null : html`<p class="warnbox" role="note"><b>SNMPv3 privacy is not
         available on this install.</b> Encrypted (authPriv) traps are quarantined until the optional
         package is installed: <code class="mono">pip install "netcorenoc[snmpv3]"</code>. The Docker
@@ -170,14 +197,15 @@ export class SnmpPanel extends Component {
             Add a user</button>` : null}
       </section>
 
-      <section class="panel-block">
+      ${shared ? null : html`<section class="panel-block">
         <label class="check-row"><input type="checkbox" checked=${form.time_window} disabled=${!writable}
           onChange=${(e) => this.set({ time_window: e.currentTarget.checked })} />
           <span><b>Replay protection</b> — refuse an SNMPv3 trap more than 150 s older than the
             sender's clock (RFC 3414).${" "}<${InfoTip} label="When to switch it off">A device whose
             engine boots counter does not survive a reboot looks like a replay after it restarts.
             Switch this off for such equipment, or fix its engine boots persistence.<//></span></label>
-      </section>
+        ${data.is_default ? html`<p class="hint">It protects every broker, so it is set here only.</p>` : null}
+      </section>`}
 
       ${refusals.length ? html`<section class="panel-block">
         <${SectionHeading} title="Refused since the appliance started"
@@ -190,7 +218,7 @@ export class SnmpPanel extends Component {
 
       ${writable ? html`<div class="roles-foot save-bar">
         <button type="button" class="primary" disabled=${busy} onClick=${() => this.save()}>
-          ${busy ? "Saving…" : "Save SNMP settings"}</button>
+          ${busy ? "Saving…" : data.follows ? "Give this broker its own policy" : "Save SNMP settings"}</button>
         <button type="button" disabled=${busy} onClick=${() => this.setState({ form: draft(data), outcome: null })}>Discard</button>
         ${outcome && outcome.ok ? html`<span class="ok-note" role="status">Saved — the receiver uses it now.</span>` : null}
         ${outcome && !outcome.ok ? html`<span class="err" role="alert">${outcome.text}</span>` : null}

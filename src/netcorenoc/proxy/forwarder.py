@@ -47,7 +47,13 @@ from pathlib import Path
 from typing import Any
 
 from netcorenoc.ingest import rawrecord, spool
-from netcorenoc.proxy.config import ProxyConfig, allowed, check_server, parse_allowlist
+from netcorenoc.proxy.config import (
+    ProxyConfig,
+    allowed,
+    check_server,
+    parse_allowlist,
+    plain_source,
+)
 from netcorenoc.proxy.link import Link, bind, explain, probe_body
 
 __all__ = [
@@ -127,6 +133,9 @@ class Forwarder:
         self.forwarded = 0
         self.failures = 0
         self.probes = 0  # the listener's own test datagrams
+        #: The latest distinct senders, newest last: what `status` shows, and how `test` sees a NAT
+        #: in front of a container that rewrites every device to one address.
+        self.sources: dict[str, float] = {}
         self.last_ok_at: float | None = None
         self.last_error: str | None = None
         self.last_error_at: float | None = None
@@ -138,7 +147,8 @@ class Forwarder:
         """Spool what arrived, raw, durable on return. Thread-confined: the receiving thread."""
         now = time.time()
         payloads = []
-        for data, source, port in datagrams:
+        for data, sender, port in datagrams:
+            source = plain_source(sender)
             if data.startswith(PROBE_MAGIC):
                 self.probes += 1
                 log.info("listener test received from %s", source)
@@ -147,6 +157,10 @@ class Forwarder:
                 log.debug("refused a trap from %s: not in allowed_sources", source)
             else:
                 payloads.append(rawrecord.raw(source, port, now, data))
+                self.sources.pop(source, None)
+                self.sources[source] = now
+                if len(self.sources) > 16:
+                    del self.sources[next(iter(self.sources))]
         if not payloads:
             return
         try:
@@ -308,7 +322,12 @@ class Forwarder:
             "version": self.config.version,
             "host": self.host,
             "server": self.server,
-            "listen": f"{self.config.host}:{self.config.port}",
+            "listen": (
+                f"[{self.config.host}]:{self.config.port}"
+                if ":" in self.config.host
+                else f"{self.config.host}:{self.config.port}"
+            ),
+            "sources": list(self.sources.copy())[-5:],
             "stream": self.stream,
             "started_at": self.started,
             "written_at": time.time(),

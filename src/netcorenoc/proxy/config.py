@@ -32,8 +32,10 @@ __all__ = [
     "allowed",
     "check_server",
     "load",
+    "normalize_server",
     "parse_allowlist",
     "parse_listen",
+    "plain_source",
 ]
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -68,6 +70,9 @@ class ProxyConfig:
     port: int = 162
     max_bytes: int = 1024 * 1024 * 1024
     ca_file: str | None = None
+    #: An HTTP proxy the network requires for HTTPS (CONNECT), or empty: connect directly. Never
+    #: taken from the environment, so `test` checks the path the batches really take.
+    http_proxy: str = ""
     allowlist: str = ""
     version: str = ""
     #: Empty: to standard error (journald on Linux keeps it). Else a file rotated at `log_size_mb`.
@@ -80,18 +85,70 @@ class ProxyConfig:
     source: str = ""
 
 
+def normalize_server(text: str) -> str:
+    """What an administrator types, as a URL: a bare name or address is ``https://`` (the only
+    scheme a token may travel over), and a bare IPv6 address is bracketed — ``2001:db8::5`` →
+    ``https://[2001:db8::5]``. ``host:port`` and ``[v6]:port`` keep their port."""
+    text = text.strip()
+    if "://" in text or not text:
+        return text
+    try:
+        if ipaddress.ip_address(text).version == 6:
+            return f"https://[{text}]"
+    except ValueError:
+        pass
+    return f"https://{text}"
+
+
+def _loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def check_server(url: str) -> str:
-    """The server's base URL, refused unless the token would travel encrypted."""
-    parts = urlsplit(url)
-    loopback = parts.hostname in {"localhost", "127.0.0.1", "::1"}
-    if parts.scheme != "https" and not (parts.scheme == "http" and loopback):
+    """The server's base URL, refused unless the token would travel encrypted.
+
+    A name, an IPv4 address or a bracketed IPv6 address (``https://[2001:db8::5]:8443``) are all
+    servers. Credentials, a query or a fragment in it are refused: a password in a URL is written
+    to every log that prints the configuration."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:  # an unbracketed IPv6 address, or a port that is not a number
+        raise ConfigError(
+            f"server = {url!r}: {exc} — write an IPv6 address in brackets, such as "
+            "https://[2001:db8::5]:443"
+        ) from exc
+    host = parts.hostname or ""
+    if parts.scheme != "https" and not (parts.scheme == "http" and _loopback(host)):
         raise ConfigError(
             f"server = {url!r}: it must be an https:// URL — the proxy's token travels with every "
             "batch (http:// is accepted only for a server on this same host)"
         )
-    if not parts.hostname:
+    if not host:
         raise ConfigError(f"server = {url!r} names no host")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ConfigError(f"server = {url!r}: only scheme, host, port and path belong in it")
+    if port == 0:
+        raise ConfigError(f"server = {url!r}: port 0 is not a port")
     return url.rstrip("/")
+
+
+def plain_source(source: str) -> str:
+    """A sender's address as the appliance should see it: an IPv4 device reaching a dual-stack
+    socket arrives as ``::ffff:10.0.0.5`` and is ``10.0.0.5`` — so `allowed_sources` written in
+    IPv4 still applies, and the device is the same device whichever socket heard it."""
+    try:
+        mapped = ipaddress.ip_address(source.split("%", 1)[0])
+    except ValueError:
+        return source
+    if isinstance(mapped, ipaddress.IPv6Address) and mapped.ipv4_mapped is not None:
+        return str(mapped.ipv4_mapped)
+    return source
 
 
 def parse_listen(text: str) -> tuple[str, int]:
@@ -143,7 +200,10 @@ def read_token(path: Path) -> str:
             "(NetCoreNOC → the broker → Administer → New token)"
         ) from exc
     except PermissionError as exc:
-        raise ConfigError(f"token_file = {path}: this user cannot read it") from exc
+        raise ConfigError(
+            f"token_file = {path}: this user cannot read it — give the file to the proxy's user "
+            "(in the container image: sudo chown 10162 on the host's file)"
+        ) from exc
     if sys.platform != "win32" and path.stat().st_mode & 0o077:
         raise ConfigError(f"token_file = {path}: other users can read it — run: chmod 600 {path}")
     if not text.startswith("ncp_") or len(text) < 20:
@@ -173,7 +233,7 @@ def load(path: Path | None, overrides: dict[str, str] | None = None) -> ProxyCon
         raise ConfigError(f"unknown setting(s): {', '.join(sorted(unknown))}")
     if not values.get("server"):
         raise ConfigError("server: name the NetCoreNOC appliance, such as https://noc.example.com")
-    server = check_server(values["server"])
+    server = check_server(normalize_server(values["server"]))
     host, port = parse_listen(values.get("listen", "0.0.0.0:162"))
     parse_allowlist(values.get("allowed_sources", ""))
     level = values.get("log_level", "info").lower()
@@ -194,6 +254,7 @@ def load(path: Path | None, overrides: dict[str, str] | None = None) -> ProxyCon
         port=port,
         max_bytes=_whole(values, "spool_max_mb", 1024, 16, 1024 * 1024) * 1024 * 1024,
         ca_file=values.get("ca_file") or None,
+        http_proxy=_http_proxy(values.get("http_proxy", "")),
         allowlist=values.get("allowed_sources", ""),
         log_file=values.get("log_file", ""),
         log_level=level,
@@ -210,12 +271,32 @@ _KEYS = {
     "spool_dir",
     "spool_max_mb",
     "ca_file",
+    "http_proxy",
     "allowed_sources",
     "log_file",
     "log_level",
     "log_size_mb",
     "status_file",
 }
+
+
+def _http_proxy(text: str) -> str:
+    """``http://proxy.example.com:3128`` or empty. The token never reaches it: HTTPS is tunnelled
+    through it (CONNECT) and the server's certificate is still verified end to end."""
+    if not text:
+        return ""
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError as exc:
+        raise ConfigError(f"http_proxy = {text!r}: {exc}") from exc
+    if parts.scheme != "http" or not parts.hostname or not port:
+        raise ConfigError(
+            f"http_proxy = {text!r}: write it as http://host:port, such as http://10.0.0.1:3128"
+        )
+    if parts.username or parts.password:
+        raise ConfigError(f"http_proxy = {text!r}: no credentials in it")
+    return f"http://{parts.netloc}"
 
 
 def _whole(values: dict[str, str], key: str, default: int, low: int, high: int) -> int:

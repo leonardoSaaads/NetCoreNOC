@@ -87,6 +87,23 @@ function Climb({ c, now }) {
   <//>`;
 }
 
+const CONCLUDED_AS = { validate: "waits for validation", resolved: "is resolved", closed: "is closed" };
+
+/** The next update the NOC promised — met once the case is concluded: nothing more is owed. */
+function NextUpdateRow({ cadence, now }) {
+  if (cadence && cadence.concluded) {
+    return html`<${Row} name="Next update" state="met"
+        meta=${`No further update is owed: the case ${CONCLUDED_AS[cadence.status] || "is concluded"}` +
+          (cadence.at ? ` · ${absolute(cadence.at)}` : "") + "."}>
+      <${NextUpdate} cadence=${cadence} now=${now} />
+    <//>`;
+  }
+  return html`<${Row} name="Next update" state=${!cadence ? "off" : cadence.next_update_at <= now ? "late" : "run"}
+      meta=${cadence ? `Promised for ${absolute(cadence.next_update_at)}` : "Set while the case is worked or waits."}>
+    <${NextUpdate} cadence=${cadence} now=${now} />
+  <//>`;
+}
+
 export function Milestones({ c, now }) {
   const clocks = c.clocks || {};
   return html`<section class="panel-block milestones" aria-label="Milestones">
@@ -98,10 +115,7 @@ export function Milestones({ c, now }) {
         idle="Starts when someone takes the case." />
       <${ClockRow} name="Restore service" clock=${clocks.restore} now=${now}
         idle="From the event to validate or resolved." />
-      <${Row} name="Next update" state=${!c.cadence ? "off" : c.cadence.next_update_at <= now ? "late" : "run"}
-        meta=${c.cadence ? `Promised for ${absolute(c.cadence.next_update_at)}` : "Set while the case is worked or waits."}>
-        <${NextUpdate} cadence=${c.cadence} now=${now} />
-      <//>
+      <${NextUpdateRow} cadence=${c.cadence} now=${now} />
       <${Climb} c=${c} now=${now} />
     </ol>
   </section>`;

@@ -48,7 +48,7 @@
 
 import { html, Component } from "../../dom.js";
 import { get } from "../../api.js";
-import { brokerName, withBroker } from "../../brokers.js";
+import { brokerName, modelsBroker, withBroker } from "../../brokers.js";
 import { Loading, Failed, SectionHeading, Empty } from "../../widgets.js";
 
 /** The two counted reads re-read on this period, so the screen is never older than it. */
@@ -176,6 +176,8 @@ export class Overview extends Component {
     if (quiet) return html`<${FirstRun} />`;
 
     const nodes = (live.graph && live.graph.nodes) || [];
+    const appliance = stats.appliance !== false;
+    const modelsOf = this.broker() ? undefined : modelsBroker();
     return html`<div class="overview">
       ${scope ? html`<p class="warnbox" title=${scope.title}>
         Your view is scoped to ${plural(scope.neCount, "network element", "network elements")}.
@@ -203,13 +205,16 @@ export class Overview extends Component {
         <//>
         <div class="ov-5 ov-slot"><${SituationSummary} stats=${stats} situations=${situations} /></div>
         <div class="ov-7 ov-slot"><${TopAssets} rangeS=${rangeS} tick=${tick} brokerId=${this.broker()} /></div>
-        <div class="ov-12 ov-slot"><${Pipeline} stats=${stats} rate=${live.trapRate} rangeS=${rangeS} tick=${tick} /></div>
-        <div class="ov-5 ov-slot"><${Estate} nodes=${nodes} edges=${(live.graph && live.graph.edges) || []} /></div>
-        <div class="ov-7 ov-slot"><${Keeping} stats=${stats} rate=${live.trapRate} rangeS=${rangeS} tick=${tick} /></div>
+        ${/* ADR #522: the trap pipeline and the host are the appliance's — every customer's
+              traffic at once — so a person limited to some customers is not shown them. */ null}
+        ${appliance ? html`<div class="ov-12 ov-slot"><${Pipeline} stats=${stats} rate=${live.trapRate} rangeS=${rangeS} tick=${tick} /></div>` : null}
+        <div class=${appliance ? "ov-5 ov-slot" : "ov-12 ov-slot"}><${Estate} nodes=${nodes} edges=${(live.graph && live.graph.edges) || []} /></div>
+        ${appliance ? html`<div class="ov-7 ov-slot"><${Keeping} stats=${stats} rate=${live.trapRate} rangeS=${rangeS} tick=${tick} /></div>` : null}
         <section class="panel-block ov-12 ov-models">
-          <${SectionHeading} icon="scorer" title="The models" />
-          <${ModelHealth} key=${this.broker() || "all"} admin=${can("model.register")}
-            brokerId=${this.broker() || undefined} />
+          <${SectionHeading} icon="scorer"
+            title=${modelsOf && !this.broker() ? `The models · ${brokerName(modelsOf)}` : "The models"} />
+          <${ModelHealth} key=${this.broker() || modelsOf || "all"} admin=${can("model.register")}
+            brokerId=${this.broker() || modelsOf} />
           <p class="learned-line">
             <b>${count(stats.devices)}</b>${" "}devices${" "}·${" "}
             <b>${count(stats.classes)}</b>${" "}alarm classes${" "}·${" "}learned from the stream

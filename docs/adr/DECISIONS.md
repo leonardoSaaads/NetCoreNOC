@@ -7874,3 +7874,181 @@ From this release an entry is about six lines: decision, reason, release.*
   the same devices, live or changed in the last day — the lab's customer reported alarms on a
   node a second case was about, and the agent, told only of its own, called them a transient.
 
+
+## 522. A person limited to some customers is told about their networks alone (unreleased)
+
+- **Context**: a lab user limited to two of four brokers saw, on the Overview and its top bar,
+  every broker's name and autonomy state, every customer's name and size, every account's username,
+  the Default broker's models (the judge and the decider fell back to broker 1 for anyone), and the
+  appliance's own health — the receiver's counters, the host, the trap backlog, its warnings: every
+  customer's traffic at once. Each read was declared `unscoped` because it names no element.
+- **Decision (per broker)**: `/api/decider`, `/api/judge`, `/api/search` and `/api/autonomy` name a
+  broker and are `scoped`: one the caller cannot see is the 404 of one that does not exist
+  (`broker_view.require_broker`, the one answer to "which brokers does this person see"). The
+  glance at autonomy, its warnings and the kill switch cover the brokers the caller sees. The
+  Overview shows the models of the Default broker when the person sees it, else of their first.
+- **Decision (the appliance)**: its health — the receiver, the host series, the pipeline, ingest
+  gaps, operator warnings and notices — is an unrestricted reader's; `/api/stats` and the stream
+  carry `appliance: false` for anyone else and the console hides those panels. The customers list
+  and the people a post may name (`people_view`) narrow to those the caller shares a customer
+  with; a mention is offered only of people who can open the case.
+
+## 523. The tiers are filters: the lowest takes a case first, a critical one starts at Tier 2 (unreleased)
+
+- **Context**: a new case went to any entry agent, whatever its tier, so a Tier 2 agent marked
+  entry took minor cases beside Tier 1; and a case climbed the reporting chain to whoever was
+  above, so a minor case reached Tier 4 and a Tier 1 agent reporting to Tier 3 skipped Tier 2.
+- **Decision**: by priority, a start and a ceiling (`routing.START_TIER`, `CEILING_TIER`):
+  minor and major start at Tier 1, critical at Tier 2; minor stops at Tier 2, major at Tier 3,
+  critical at Tier 4. A queued case goes to the least loaded entry agent at the lowest tier from
+  its start (for a critical one, anyone at Tier 2 and up when no entry agent is there) — none
+  there, it waits for the people. A climb (its agent escalates, or its time runs out) goes to the
+  next tier with someone at work — the holder's manager when the chart reaches it, else the least
+  loaded there — never past the ceiling; past it, the NOC team. A case that turns critical while
+  Tier 1 holds it climbs at the loop's next pass. Until it climbs a case is its tier's: a question
+  for the tier above is a mention on the feed, not an escalation (the agents' rule 11 says so).
+
+## 524. A closed case is frozen; a concluded case owes no next update (unreleased)
+
+- **Context**: a closed case still took feed posts and its customer update could still be sent,
+  so a record a customer may already have read could grow after the fact; and a resolved case's
+  "Next update" milestone showed "—" as if the promise had lapsed.
+- **Decision (frozen)**: every act on a closed case — a post, an email, the customer update,
+  routing, a climb, a command naming it — is a 409 (`cases.ensure_not_frozen`); the case view
+  says `frozen`, offers no action and nothing to post, and the console shows a lock line instead
+  of a composer. Migration 0052 is the floor under that: the row is not updated and its feed,
+  summaries and queue cycles take no new row. Closing writes its last event before the row
+  freezes. Kept in the database as it was; deleting stays the retention's and a customer's end.
+- **Decision (next update)**: once a case is in validate, resolved or closed, `kpi.cadence` says
+  `concluded`: the milestone reads met ("No further update is owed") and is never overdue.
+
+## 525. What belongs to one network is that broker's: Settings keeps the appliance's alone (unreleased)
+
+- **Context**: Settings held Models, Autonomy and Site training beside System and Email, hidden only
+  when there was more than one broker — so with one broker they looked global, and an admin had two
+  places for the same thing. SNMP was one policy for every network although communities and
+  SNMPv3 users are each customer's equipment's: narrowing one network narrowed all of them.
+- **Decision (Settings)**: Settings is **System** and **Email** only. Models, Judge, Site training
+  and Autonomy are Brokers → a broker → Learning; SNMP is Brokers → a broker → SNMP (admins). The
+  old addresses open the matching broker screen (`?tab=snmp` the Default broker's); the top bar's
+  autonomy mark opens the broker where autonomy acts, else where it stopped itself.
+- **Decision (SNMP per broker)**: the Default broker's policy is the appliance's (`config.snmp`,
+  `/api/snmp`); every other broker follows it until an admin gives it its own
+  (`config.snmp.broker.<id>`; `GET/POST /api/brokers/{id}/snmp`, `POST …/snmp/follow`, admin-only,
+  audited without secrets). Following by default keeps an install that narrowed SNMP before as
+  narrow as it was. The decoder runs before the broker is known, so it accepts the **union**
+  (`snmpconf.union`); the engine applies the broker's own part as soon as `lanes.resolve` names the
+  broker (`engine/operate/snmp_gate.py`): version, community tag or SNMPv3 user, refused into
+  Quarantine with the receiver's reasons and counted per broker. `TrapEvent.snmp` carries the
+  version across the process boundary. Replay protection stays the Default broker's — one broker
+  cannot switch off what every other relies on — and an SNMPv3 user name means one set of keys
+  (a USM name selects the keys before the broker is known), so a clash is a 409.
+- **Consequences**: a trap a broker refuses was decoded and then dropped, so its payload is not in
+  Quarantine (the decoder kept none); the refusal names the source and the reason. Removing a
+  broker removes its policy. One Python line in `engine.py` (`lanes.admit`), inside its ceiling.
+
+## 526. Settings → System reads as Paperclip's settings: cards of rows, one save bar (unreleased)
+
+- **Context**: System was four long panels of prose, a three-column table per value and one form
+  whose save button sat under the text — correct, and hard to use: the classes were a legend to
+  learn, the cost of a value was a paragraph, and nothing said a change was not saved yet.
+- **Decision**: the sections keep their order and their address (`?tab=system&section=general|
+  retention|guarantees|restart`). Each is built from `views/admin/parts/setrows.js`: a card per
+  topic, tagged with its class as a verb (*Yours to set*, *Stricter only*, *Always true*, *Needs a
+  restart*), rows of name and one line beside the control, a unit inside the number field, a
+  *Default* / *Saved here* badge whose title gives the environment's value, and a sticky save bar
+  shown only while something differs (Discard / Save). The precedence table stays, folded. Lowering
+  history still opens `Destructive` before anything is saved; the corpus tiers are rows with the
+  three drawn on one time axis, and their apply sits in a danger zone with its real preview.
+  Guarantees are rows and pills, never inputs (draft §6.1), with each reason behind an info button;
+  start-up values are named rows with their variable.
+- **Consequences**: one new console module (`setrows.js`, served and pinned); no route or rule
+  changed. The widths are set through the style property (CSSOM), which the CSP's `style-src
+  'self'` allows.
+
+
+## 527. The proxy is installed by hash, reached by address and explained in one line (unreleased)
+
+- **Context**: a customer's proxy is the one piece of NetCoreNOC that runs on a network the NOC
+  does not run. The review against a Zabbix-proxy-like deployment found five gaps: the installer
+  trusted whatever it downloaded; `--server` took a name only (an appliance known by its IPv4 or
+  IPv6 address was refused or misread); `urllib` silently followed `HTTPS_PROXY` from the
+  environment, so `test` checked one path and the batches took another; a failure was a list of
+  checks with no conclusion; and the container recipe did not run as written (BuildKit's
+  `COPY --chmod` made `/opt/netcorenoc-proxy` 0644; a root-owned 0600 token could not be read by
+  uid 10162; `-p 162:1162/udp` can rewrite every device to the bridge's gateway).
+- **Decision**:
+  - **Supply chain.** The broker's page shows each file's SHA-256 (`/proxy/SHA256SUMS`) and every
+    command checks it before running anything: `sha256sum -c` for `install.sh`, `--sha256` for the
+    zipapp, `Get-FileHash` on Windows, `--build-arg PROXY_SHA256` (and an optional base image
+    digest) for the image. Downloads are https-only (`--proto '=https' --tlsv1.2`); plain http is
+    accepted for loopback alone, matched exactly. Python runs isolated (`-I`) everywhere it starts
+    the zipapp. `--ca-file` installs a private CA once and an upgrade reuses it.
+  - **Addresses.** `server` may be a name, an IPv4 address or an IPv6 address, bare or as a URL;
+    a bare address becomes `https://…` (IPv6 bracketed) and an unbracketed IPv6 URL, credentials,
+    a query or port 0 are refused by name. `listen = [::]:1162` is dual-stack; an IPv4 device heard
+    there is its IPv4 address (`plain_source`), so `allowed_sources` and the appliance see one device.
+  - **Outbound proxy.** `http_proxy = http://host:port` is the only proxy the batches use: the
+    opener never reads the environment, and `test` checks DNS and TCP against that proxy.
+  - **Troubleshooting.** `test` ends with one `RESULT:` line (reached / warnings on / blocked at
+    *step* — *fix*); a TLS name or address mismatch names the SAN entry needed (`IP:` or `DNS:`);
+    in a container, `test` warns when every trap comes from the gateway (NAT). `report` prints one
+    page for the NOC — version, settings, test, status, latest senders, log tail — with the token
+    and anything token-shaped hidden.
+  - **Container.** `--network host --read-only --cap-drop ALL --security-opt no-new-privileges`;
+    the directory exists before `COPY --chmod`; the token is `chown 10162`.
+  - **Installing from GitHub.** Not recommended: `refs/heads/main` moves under the customer (an
+    install is not reproducible), the proxy can be newer than the appliance it talks to, and many
+    customer networks reach the NOC but not GitHub. The appliance serves the build that matches it;
+    the guide (§10) shows how to rebuild it from a tag and compare the hash.
+- **Consequences**: one new module in the zipapp (`proxy/report.py`), one key (`http_proxy`), no
+  third-party dependency. Tested on a lab network: install by IP literal with a private CA, five
+  devices, WAN outage buffered and drained, refused vs dropped firewall, CONNECT proxy with the
+  environment's ignored, Docker pinned build and NAT detection. IPv6 is covered by unit tests only
+  (the lab kernel had no AF_INET6).
+
+## 528. Found by people using it: the rate limit is each caller's; an unsaved section is not left unnoticed (unreleased)
+
+- **Context**: four personas driven by AI agents in real browsers, on a lab network sending live
+  traps, used the console at once (an operator working a case, a customer's admin, the appliance's
+  admin, a scoped viewer). Three things a person meets were wrong:
+  1. the API's rate limit was a bucket **per client address**: four people opening the Overview
+     together from one address — a NOC behind one NAT, VPN or the reverse proxy that terminates
+     TLS — were answered *429* and saw "Could not read planned work. rate limit exceeded";
+  2. in Settings → System, changing a value and opening another section dropped the change
+     without a word, and closing the tab did too;
+  3. a resolved case told its own owner "Read-only for you." beside a composer they could use: the
+     line said *no workflow button* as if it were *no permission*.
+- **Decision**:
+  1. the bucket is the caller's: `principal.ref` (`user:<id>` or `token:<id>`), the address only
+     when there is none. Identity is resolved before the limit (unchanged), so an unauthenticated
+     flood is refused at 401 and a busy caller is still limited — wherever it comes from;
+  2. General and Data retention report whether they differ from what is saved; while one does, the
+     section menu holds the click and says so (`LeaveGuard`: *Stay* / *Discard and open …*) — the
+     console has no `confirm()` — and `beforeunload` asks before the tab closes;
+  3. the line says why nothing is offered: *Closed: nothing more to do.*, *Resolved: nothing to act
+     on unless it reopens.*, *Owned by …*, *Nothing to act on now.*, and *Read-only for you.* only to
+     a reader without `cases.work`.
+- **Consequences**: one test proves two callers at one address have two buckets and the busy one is
+  still refused (it fails with the per-address key). No route, rule or schema changed. Also checked
+  in the same run and found sound: cross-broker isolation in every screen and JSON response, a
+  customer admin's URL probing (`#/brokers/1..5`, Settings), a case taken, updated, sent, resolved
+  and closed by the appliance's own loop — frozen, with posts refused 409.
+
+## 529. A recording runs on the stream's clock: a stalled process does not swap its probe (unreleased)
+
+- **Context**: CI failed `test_a_recording_captures_the_full_feature_vector` once with
+  `{0, 15} == {15}`: part of a recording carried no feature vector. The recorder's probe runs under
+  `SafeScorer`, whose per-call budget (0.5 s) is **wall-clock** and degrades for good after one call
+  over it. Late in the suite, under coverage, full garbage collections of the test session's heap
+  measured 0.43–0.53 s; one landed inside a scoring call, the probe fell back to the formula
+  mid-stream, and every later candidate was recorded without its vector — silently.
+- **Decision**: the recorder (`eval/synth/record.py`) lifts the budget on each activation
+  (`budget_s = inf`): a recording runs on the stream's clock, and a stall of its own process is not
+  a slow scorer. Any other degradation — an exception, a non-finite logit — still happens, and the
+  recording is then **refused** (`RecordingError`) instead of written with empty candidates.
+- **Consequences**: two tests. One makes every scoring call read as a full second; it fails with
+  `{0, 15}` without the change and passes with it. The other breaks the probe and expects the
+  refusal. The appliance is unchanged: there one over-budget call still degrades to the formula,
+  audited and warned. Not changed here, and worth deciding apart: a single GC pause in a large
+  long-lived process can trip that one-strike budget.

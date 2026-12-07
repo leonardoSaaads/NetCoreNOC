@@ -1,115 +1,95 @@
-/* The two read-only parameter classes: **hardening-only** and **structural** (draft §6).
+/* What an admin may not loosen and what no one can change: **hardening-only**, **structural** and
+ * **read at start-up** (draft §6, drawn as the rest of System since ADR #526).
  *
- * Split out of `settings.js` because these render facts rather than forms, and the distinction is
- * the point of the screen. §6.1:
+ * §6.1 is the rule this file keeps:
  *
  * > A structural value is rendered *visibly differently* from a settable one — not a disabled
- * > input. A greyed-out field says "you may not"; a fact says "this is what is true". They are
- * > different sentences and the UI must not conflate them.
+ * > input. A greyed-out field says "you may not"; a fact says "this is what is true".
  *
- * So nothing here renders an `<input>` at all. An admin who sees *"seal: intact, 0 queries"* and
- * finds no control learns something true: it is a guarantee, not a preference.
+ * So nothing here renders an `<input>`. Each value is a row with its name, the one direction it may
+ * move (if any) and the value as a pill; the reason it is fixed is one click away (an InfoTip)
+ * rather than a paragraph under every row.
  */
 
 import { html } from "../../../dom.js";
-import { DataTable, SectionHeading, Empty } from "../../../widgets.js";
-import { plural, score } from "../../../format.js";
-import { HARDENING, STRUCTURAL, RESTART_REQUIRED } from "../../../parameters.js";
+import { InfoTip } from "../../../info.js";
+import { score } from "../../../format.js";
+import { RESTART_REQUIRED } from "../../../parameters.js";
+import { SetCard, SetRow, Value } from "./setrows.js";
 
-/** Hardening-only: the floors, where they are enforced, and which of them have a write path. */
-export function Hardening({ scorer }) {
-  return html`<section class=${`panel-block param-${HARDENING}`}>
-    <${SectionHeading} icon="shield" title="Hardening-only"
-      hint=${"resolved = max(project floor, deployment policy) — stricter only. A looser value " +
-             "is refused here before it is sent, and by the appliance if it is sent anyway."} />
-    ${scorer ? html`<${DataTable}
-      caption="The scorer's degeneracy bounds — enforced live, on the Link scorer screen"
-      columns=${[
-        { key: "name", label: "floor" },
-        { key: "value", label: "project value", numeric: true },
-        { key: "direction", label: "you may" },
-        { key: "where", label: "where it is enforced" },
-      ]}
-      rows=${[
-        ["minimum tau", scorer.bounds.min_tau_s, "raise it", "scoring.validate_params, and this console"],
-        ["maximum tau", scorer.bounds.max_tau_s, "lower it", "scoring.validate_params, and this console"],
-        ["minimum weight sum", scorer.bounds.min_weight_sum, "raise it", "scoring.validate_params, and this console"],
-        ["threshold margin", scorer.bounds.threshold_margin, "raise it", "scoring.validate_params, and this console"],
-      ].map(([name, value, direction, where]) => ({
-        key: name,
-        cells: { name, value: score(value, 4), direction, where },
-      }))} />`
-      : html`<p class="hint">The scorer's bounds could not be read, so they are not shown rather
-          than guessed.</p>`}
+/** The scorer's degeneracy bounds: a deployment may make each stricter, never looser. */
+const BOUNDS = [
+  ["min_tau_s", "Minimum tau", "raise"],
+  ["max_tau_s", "Maximum tau", "lower"],
+  ["min_weight_sum", "Minimum weight sum", "raise"],
+  ["threshold_margin", "Threshold margin", "raise"],
+];
 
-    <p class="structural-note"><b>The sufficiency floors have no write path.</b>${" "}
-      <code>asserting_bags ≥ 50</code> and <code>asserting_incidents ≥ 30</code> are constants in
-      the promotion route: changing them changes the gate's inputs. See${" "}
-      <code class="mono">docs/ROADMAP.md</code>.</p>
-  </section>`;
+/** Facts with no control: name, value (or a function of the scorer), why it is not a setting. */
+const FACTS = [
+  ["Sealed holdout", () => "Judge & promotion",
+   "Its query count is a property of what has been read, not a setting. A control that could " +
+   "change it would make the number meaningless."],
+  ["Audit hash chain", () => "audit verify",
+   "Each row hashes the row before it. There is no repair, because a repairable chain is not " +
+   "evidence. Verify it with `python -m netcorenoc audit verify`."],
+  ["Asserting bags floor", () => "≥ 50",
+   "Pre-registered in PREREGISTRATION-0.10.0 §2.2 before any data was seen. Registering a floor " +
+   "after seeing the data is choosing the answer."],
+  ["Asserting incidents floor", () => "≥ 30", "Pre-registered alongside the bag floor."],
+  ["Evaluation output", () => "byte-identical",
+   "The offline evaluation gate reproduces byte-for-byte across releases: a property of the " +
+   "pipeline, not something a deployment tunes."],
+  ["Capability ceiling", () => "rbac.PERMISSIONS",
+   "A stored policy can only take capabilities away. The compiled map is the most any role may " +
+   "ever hold."],
+  ["Scorer contract", (scorer) => (scorer ? `v${scorer.contract_version}` : "—"),
+   "Which scoring contract the running engine implements."],
+];
+
+/** A short name for each start-up value; its sentence (`RESTART_REQUIRED`) is the variable's tooltip. */
+const NAMES = {
+  database: "Database", db_schema: "Schema", trap_host: "Trap address", trap_port: "Trap port",
+  http_host: "Console address", http_port: "Console port", audit_retention_days: "Audit log kept (days)",
+  tls_enabled: "TLS", log_json: "JSON logs",
+};
+
+/** Hardening-only and structural, as two cards of rows. */
+export function Guarantees({ scorer }) {
+  return html`<div class="set-stack">
+    <${SetCard} id="set-hardening" title="Scorer floors" tag="hardening"
+      note="The project's floors. You may tighten them on the Models screen; a looser value is refused.">
+      ${scorer ? BOUNDS.map(([key, label, way]) => html`<${SetRow} key=${key} label=${label}
+          help=${`You may ${way} it.`}>
+          <${Value}>${score(scorer.bounds[key], 4)}<//>
+        <//>`)
+        : html`<p class="set-note">The scorer's bounds could not be read, so they are not shown
+            rather than guessed.</p>`}
+    <//>
+    <${SetCard} id="set-facts" title="Fixed by design" tag="structural"
+      note="Guarantees, not preferences: there is nothing to choose, so there is no control.">
+      <dl class="set-facts">${FACTS.map(([name, value, why]) => html`<div class="set-fact" key=${name}>
+        <dt>${name}<${InfoTip} label=${`Why ${name.toLowerCase()} is fixed`}>${why}<//></dt>
+        <dd><${Value} tone="fact">${value(scorer)}<//></dd>
+      </div>`)}</dl>
+    <//>
+  </div>`;
 }
 
-/** Structural: facts, with no control, because there is no choice. */
-export function Structural({ config, scorer }) {
-  const rows = [
-    ["sealed holdout", "displayed on the Judge & promotion screen",
-     "The holdout's query count is a property of what has been read, not a setting. A control " +
-     "that could change it would make the number meaningless."],
-    ["audit hash chain", "verified by `python -m netcorenoc audit verify`",
-     "Each row hashes the row before it. There is no repair, because a repairable chain is not " +
-     "evidence."],
-    ["asserting_bags floor", "50",
-     "Pre-registered in PREREGISTRATION-0.10.0 §2.2 before any data was seen. Registering a " +
-     "floor after seeing the data is choosing the answer."],
-    ["asserting_incidents floor", "30", "Pre-registered alongside the bag floor."],
-    ["eval output hash", "byte-identical across releases",
-     "The offline evaluation gate reproduces byte-for-byte. That is a property of the pipeline " +
-     "and not something a deployment tunes."],
-    ["capability ceiling", "rbac.PERMISSIONS",
-     "A stored policy can only take capabilities away. The compiled map is the maximum any role " +
-     "may ever hold, and an intersection cannot exceed its first operand."],
-    ["scorer contract version", scorer ? String(scorer.contract_version) : "—",
-     "Which scoring contract the running engine implements."],
-  ];
-  return html`<section class=${`panel-block param-${STRUCTURAL}`}>
-    <${SectionHeading} icon="settings" title="Structural — facts, not settings"
-      hint="No edit control, because these are not choices. A greyed-out field would say “you may
-            not”; these say “this is what is true”." />
-    <dl class="facts">
-      ${rows.map(([name, value, why]) => html`<div class="fact" key=${name}>
-        <dt>${name}</dt>
-        <dd><b class="mono">${value}</b><span class="why">${why}</span></dd>
-      </div>`)}
-    </dl>
-    ${config.effective_env == null ? null : html`<p class="hint">Read from the running process.</p>`}
-  </section>`;
-}
-
-/** What needs a restart, said before it is saved rather than after (draft §7.3). */
+/** What the process reads once, said before anyone expects a save to change it (draft §7.3). */
 export function RestartRequired({ config }) {
   const startup = config.startup || {};
-  const rows = RESTART_REQUIRED.map(([key, env, what]) => ({
-    key,
-    cells: {
-      setting: html`<code class="mono">${env}</code>`,
-      value: startup[key] === undefined
-        ? html`<span class="muted">(not reported)</span>`
-        : html`<b class="mono">${String(startup[key])}</b>`,
-      what,
-    },
-  }));
-  return html`<section class=${`panel-block param-${STRUCTURAL}`}>
-    <${SectionHeading} icon="bolt" title="Read at startup — a change needs a restart"
-      hint=${"Read once at process start and never mutated. Shown rather than editable: a form " +
-             "that accepted a new trap port while the receiver kept the old one would leave an " +
-             "operator believing traps were arriving."} />
-    ${rows.length ? html`<${DataTable} columns=${[
-      { key: "setting", label: "environment variable" },
-      { key: "value", label: "value at startup" },
-      { key: "what", label: "what it controls" },
-    ]} rows=${rows} /> ` : html`<${Empty} title="Nothing reported." will="" meanwhile="" />`}
-    <p class="hint">To change one: set the environment variable and restart the process. Nothing
-      on this screen can do it, and pretending otherwise is the failure this section exists to
-      avoid. ${plural(rows.length, "setting")} are in this class.</p>
-  </section>`;
+  return html`<div class="set-stack">
+    <${SetCard} id="set-startup" title="Read at start-up" tag="restart"
+      note="Set the environment variable, then restart the service. Nothing on this screen changes these.">
+      ${RESTART_REQUIRED.map(([key, env, what]) => html`<${SetRow} key=${key} label=${NAMES[key] || key}
+          help=${html`<code class="mono" title=${what}>${env}</code>`}>
+          ${startup[key] === undefined ? html`<span class="muted">not reported</span>`
+            : html`<${Value}>${String(startup[key])}<//>`}
+        <//>`)}
+    <//>
+    <p class="set-callout">
+      A form that accepted a new trap port while the receiver kept the old one would leave you
+      believing traps were arriving. That is why these are shown, not edited.</p>
+  </div>`;
 }
