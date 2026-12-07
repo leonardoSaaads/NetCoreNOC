@@ -241,11 +241,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         kept; `"customer_id": null` makes it every customer's. The answer carries `warnings`."""
         await require_author(request, principal)
         document = checked(body.document)
-        row = await visible(playbook_id, principal)
+        stored = await visible(playbook_id, principal)
         # ADR #533 (F170): what a write leaves out it keeps. An agent that replaced the tree alone
         # made one customer's routine every customer's — its credentials and its cases — and one
         # without `tier` would have lowered a Tier 2 routine to Tier 1.
-        kept = {"customer_id": row["organization_id"], "tier": int(row["tier"])}
+        kept = {"customer_id": stored["organization_id"], "tier": int(stored["tier"])}
         body = body.model_copy(
             update={k: v for k, v in kept.items() if k not in body.model_fields_set}
         )

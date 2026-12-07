@@ -1666,7 +1666,7 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "bb05d4369a28fd06e905f9df95d992d1eefcccf2c159e4d1c5abbc489cf17b41"
+SRC_TREE_DIGEST = "43c9b8f4729fcb3f108a0aca186cfded7e027b03d1e52ab71fb899fba5452829"
 SRC_FILE_COUNT = 660
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
