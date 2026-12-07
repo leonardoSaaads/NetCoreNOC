@@ -178,9 +178,14 @@ class RoutineAccess:
                     f"one's tier {tier}",
                 )
             if row["organization_id"] not in (None, customer):
+                # ADR #533 (F170): said so that it is put right, not worked around — the agent that
+                # met the bare refusal dropped the call and copied the steps.
+                this = "every customer's" if customer is None else f"customer #{customer}'s"
                 raise HTTPException(
                     status_code=400,
-                    detail=f"{where}.id: routine #{row['id']} is another customer's",
+                    detail=f"{where}.id: routine #{row['id']} is another customer's — customer "
+                    f"#{row['organization_id']}'s only, and this one is {this}: give the "
+                    f"`customer_id` it is for",
                 )
             wanted = playbook.contract(json.loads(row["document"]))["inputs"]
             given = set(call.get("inputs") or {})

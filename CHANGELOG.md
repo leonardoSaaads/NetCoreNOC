@@ -66,7 +66,11 @@ stored device credential is unreadable (#455).
   rules and four worked examples (among them a Zayo circuit on a Ciena XCVR), and
   `noc_check_playbook` validates a draft as a write would, storing nothing, and **warns** of what
   is valid but almost surely not meant — a test on an SSH step's `detail`, its status line, for
-  what the device answered. The console's form has *Check* and *Edit as JSON*.
+  what the device answered — and a write's answer carries the same warnings. The console's form
+  has *Check* and *Edit as JSON*.
+- **Replacing a routine keeps its customer and tier unless they are given** (#533, F170): a write
+  of the tree alone made one customer's routine every customer's, and would have lowered a Tier 2
+  routine to Tier 1. `"customer_id": null`, said, still makes it every customer's.
 - **Ciena Waveserver's object-first commands are read-only commands** (#533): `xcvrs show xcvr 32`
   is accepted, for a fixed list of objects; a write word anywhere is still refused.
 - **A critical case is worked by Tier 1 when nobody works above it** (#533): it stayed in the

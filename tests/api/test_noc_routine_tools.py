@@ -184,6 +184,12 @@ async def test_a_routine_built_from_another_reads_its_answer(
             },
         )
         assert mine.status_code == 400 and "another customer's" in mine.text
+        # F170, seen live: a check with no customer said only "another customer's"; the agent
+        # dropped the call and copied the steps. It now says what to give.
+        unsaid = await lead.post(
+            "/api/noc/playbooks/check", json={"document": _caller(theirs.json()["id"], xcvr="1")}
+        )
+        assert "this one is every customer's: give the `customer_id`" in unsaid.json()["error"]
 
         await lead.post(f"/api/noc/playbooks/{port}/enabled", json={"enabled": False})
         off = (
@@ -192,6 +198,44 @@ async def test_a_routine_built_from_another_reads_its_answer(
         assert off["result"] == "fine" and "none this run may call" in off["summary"], (
             "a callee switched off is a failed step, and the caller's tree decides"
         )
+    finally:
+        await lead.aclose()
+
+
+async def test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out(
+    store: Store, device_port: int
+) -> None:
+    """F170, seen live: an agent replaced a Vivo routine's tree alone, and the routine became every
+    customer's — no longer reading with Vivo's credentials, and free to match anyone's cases. Left
+    out is kept; ``null`` is said, and makes it every customer's."""
+    _engine, _queue, app = await authutil.make_env(store)
+    estate = await routines._estate(store, app, device_port)
+    lead = await authutil.client_as(app, "admin")
+    try:
+        made = await lead.post(
+            "/api/noc/playbooks",
+            json={"document": _zayo(), "customer_id": estate["acme"], "tier": 2},
+        )
+        assert made.status_code == 200, made.text
+        rid = made.json()["id"]
+
+        better = {**_zayo(), "description": "Reads the port; says whether the circuit is down."}
+        kept = await lead.post(f"/api/noc/playbooks/{rid}", json={"document": better})
+        assert kept.status_code == 200, kept.text
+        assert (kept.json()["customer_id"], kept.json()["tier"]) == (estate["acme"], 2)
+        assert kept.json()["version"] == 2 and kept.json()["warnings"] == []
+
+        status = copy.deepcopy(better)
+        status["steps"]["read"]["next"][2]["if"] = {"value": "read.detail", "has": "DOWN"}
+        warned = (await lead.post(f"/api/noc/playbooks/{rid}", json={"document": status})).json()
+        assert warned["warnings"][0].startswith("steps.read.next[2]"), "said by the write as well"
+
+        shared = await lead.post(
+            f"/api/noc/playbooks/{rid}", json={"document": better, "customer_id": None}
+        )
+        assert shared.status_code == 200, shared.text
+        assert (shared.json()["customer_id"], shared.json()["tier"]) == (None, 2)
+        assert shared.json()["version"] == 4
     finally:
         await lead.aclose()
 

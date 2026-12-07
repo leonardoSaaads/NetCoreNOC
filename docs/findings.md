@@ -2914,3 +2914,25 @@ this into a sentence in a build report instead of a failed gate.
   says it in its rules. A warning never refuses a routine.
 - **What now catches it**: `tests/lifecycle/test_noc_routine_dsl.py::test_a_valid_routine_that_tests_a_status_line_for_the_answer_is_warned`
   and `tests/api/test_noc_routine_tools.py::test_the_guide_and_a_draft_checked_before_it_is_stored`.
+
+## F170 — an agent's replacing a routine's tree made one customer's routine every customer's
+
+- **What**: found live, supervising an agent asked to correct the Zayo routine (ADR #533). It sent
+  `noc_update_playbook` with the tree alone; the routine, Vivo's, became every customer's — its
+  runs free to use credentials of no customer instead of Vivo's, and, given a `match`, it would
+  run on every customer's cases. A write
+  without `tier` would likewise have lowered a Tier 2 routine to Tier 1. First, its
+  `noc_check_playbook` without `customer_id` had been refused with a bare *routine #1 is another
+  customer's*; the agent dropped the call to routine #1 and copied its steps, then stored the
+  routine without checking again — so it never saw the three warnings on its `read.detail` tests,
+  and said it had passed "with no warnings".
+- **Cause**: `PlaybookIn` defaults `customer_id` to none and `tier` to 1, and a replace wrote the
+  defaults over what was stored (ADR #492, #501).
+- **Reproduce**: a routine for one customer at Tier 2; `POST /api/noc/playbooks/{id}` with
+  `{"document": …}` only — it answered `customer_id: null`, `tier: 1`.
+- **Repair**: a replace keeps the customer and tier it was not given; `"customer_id": null`, said,
+  still makes it every customer's. The check's refusal says what to give (*customer #3's only, and
+  this one is every customer's: give the `customer_id` it is for*); the guide says to check with
+  the customer and tier it will be stored with; a write's answer carries the check's `warnings`.
+- **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out`
+  and `::test_a_routine_built_from_another_reads_its_answer`.

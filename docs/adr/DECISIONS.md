@@ -8240,7 +8240,13 @@ From this release an entry is about six lines: decision, reason, release.*
        (`routine_guide.lint`, `warnings` in the check's answer and under the form): a value test on
        `detail` of an `ssh` or `snmp_get` step — the step's one-line status, not the device's answer.
        Seen live: the agent's first Zayo routine tested `read.detail` for *LinkStatus : DOWN*, a
-       branch that could never be taken; the guide now says so in its rules;
+       branch that could never be taken; the guide now says so in its rules, and a write's answer
+       carries the same warnings — the agent that met a refusal at the check stored without
+       checking again;
+     - **a replace keeps what it is not given** (F170): `customer_id` and `tier` left out of
+       `noc_update_playbook` are the routine's own; `"customer_id": null`, said, makes it every
+       customer's. Seen live: an agent replaced a Vivo routine's tree alone and made it every
+       customer's. A check refused for a callee of one customer says to give `customer_id`;
   3. **A person's profile.** The feed resolves each author's photo with their name;
      `GET /api/people/{uid}` serves a profile — photo, name, username, role, since when, disabled,
      and a **Brief Summary** — read-only, under the photo's rule (#402): your own always, someone
@@ -8258,7 +8264,7 @@ From this release an entry is about six lines: decision, reason, release.*
 - **Consequences**: a test fails without each change — the tiers (`test_noc_tiers`), the resume
   (`test_noc_resume`), the empty answer (`test_noc_providers`), the DSL and its probes on a fake
   socket (`test_noc_routine_dsl`), the API (`test_noc_routine_tools`) and the profile
-  (`test_profile`); each defect is a finding, F162–F169. Two migrations, both additive: `0053` (a
+  (`test_profile`); each defect is a finding, F162–F170. Two migrations, both additive: `0053` (a
   run's case may be `NULL`), `0054` (`app_user.summary`). The `/api` surface is 230 operations (+3:
   the guide, the check — both before `…/playbooks/{playbook_id}`, which would read them as an id —
   and a person's profile); three console modules are new (`admin/profile.js`, `parts/routinerun.js`,

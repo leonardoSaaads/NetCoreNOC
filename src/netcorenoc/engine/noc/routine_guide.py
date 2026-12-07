@@ -311,7 +311,9 @@ def guide() -> dict[str, Any]:
             "Every branch reaches an end; no cycle; every step reachable from start.",
             "A routine calls only routines its author may read, at or below its tier, of its "
             "customer or of every customer.",
-            "Check a draft with noc_check_playbook before storing it.",
+            "Check a draft with noc_check_playbook before storing it, with the `customer_id` and "
+            "`tier` it will be stored with: a routine for every customer may not call one that is "
+            "a single customer's. Replacing a routine keeps its customer and tier unless given.",
             "A step's `detail` is its one-line status (`exit 0`, `3/3 answered`), never the "
             "device's answer: test the answer with `contains`, or `save` a value from it and test "
             "that value.",

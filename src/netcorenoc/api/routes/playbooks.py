@@ -34,7 +34,7 @@ from netcorenoc.api.models_cases import PlaybookEnabledIn, PlaybookIn
 from netcorenoc.api.noc_gate import is_lead, require_lead
 from netcorenoc.api.routine_access import NO_SUCH, RoutineAccess, routine_view
 from netcorenoc.crosscutting import auth
-from netcorenoc.engine.noc import cases, executor, playbook, runbook
+from netcorenoc.engine.noc import cases, executor, playbook, routine_guide, runbook
 from netcorenoc.engine.noc.playbook import PlaybookError
 
 NOT_AUTHOR = (
@@ -124,7 +124,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         body: PlaybookIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
         """Store a playbook — active at once. Read-only commands only; refused with the path to
-        the first thing wrong."""
+        the first thing wrong. The answer carries `warnings`, as `noc_check_playbook`'s does."""
         await require_author(request, principal)
         document = checked(body.document)
         await owner_or_400(body, principal)
@@ -160,7 +160,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             row = await store.noc_playbook(playbook_id)
             versions = await store.noc_playbook_versions(playbook_id)
         assert row is not None
-        return routine_view(row, runs=[], versions=versions)
+        # ADR #533 (F170): the warnings a check gives, in the write's answer too — the agent that
+        # met a refusal at the check stored its routine without checking again.
+        return {
+            **routine_view(row, runs=[], versions=versions),
+            "warnings": routine_guide.lint(document),
+        }
 
     @route.get("/api/noc/playbooks/{playbook_id}", operation_id="noc_get_playbook")
     async def get_playbook(
@@ -232,11 +237,19 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     ) -> dict[str, Any]:
         """Replace a routine's tree — the whole tree — as a new version, validated as a new one
         is. Say in `note` what changed and why, naming the case that taught it: every version is
-        kept with its note and how its runs end (ADR #501)."""
+        kept with its note and how its runs end (ADR #501). `customer_id` and `tier` left out are
+        kept; `"customer_id": null` makes it every customer's. The answer carries `warnings`."""
         await require_author(request, principal)
         document = checked(body.document)
+        row = await visible(playbook_id, principal)
+        # ADR #533 (F170): what a write leaves out it keeps. An agent that replaced the tree alone
+        # made one customer's routine every customer's — its credentials and its cases — and one
+        # without `tier` would have lowered a Tier 2 routine to Tier 1.
+        kept = {"customer_id": row["organization_id"], "tier": int(row["tier"])}
+        body = body.model_copy(
+            update={k: v for k, v in kept.items() if k not in body.model_fields_set}
+        )
         await owner_or_400(body, principal)
-        await visible(playbook_id, principal)
         if playbook_id in playbook.callees(document):
             raise HTTPException(status_code=400, detail="a routine may not call itself")
         await access.callees_or_400(document, body.tier, body.customer_id, principal)
@@ -266,7 +279,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 details={"version": row["version"], "note": body.note},
             )
             versions = await store.noc_playbook_versions(playbook_id)
-        return routine_view(row, runs=[], versions=versions)
+        # ADR #533 (F170): the warnings a check gives, in the write's answer too — the agent that
+        # met a refusal at the check stored its routine without checking again.
+        return {
+            **routine_view(row, runs=[], versions=versions),
+            "warnings": routine_guide.lint(document),
+        }
 
     @route.post("/api/noc/playbooks/{playbook_id}/enabled", operation_id="noc_enable_playbook")
     async def enable_playbook(
