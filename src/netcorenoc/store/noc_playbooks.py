@@ -145,7 +145,12 @@ class NocPlaybookMixin(StoreBase):
         return [dict(r) for r in await cur.fetchall()]
 
     async def noc_run_start(
-        self, playbook_id: int, version: int, sid: int, now: float, started_by: str | None = None
+        self,
+        playbook_id: int,
+        version: int,
+        sid: int | None,
+        now: float,
+        started_by: str | None = None,
     ) -> int:
         cur = await self.conn.execute(
             "INSERT INTO noc_playbook_run (playbook_id, version, situation_id, started_at, "
@@ -169,7 +174,8 @@ class NocPlaybookMixin(StoreBase):
             "RETURNING situation_id",
             (now,),
         )
-        sids = sorted({int(r[0]) for r in await cur.fetchall()})
+        # A run asked for with no case (ADR #533) has none to send back to the queue.
+        sids = sorted({int(r[0]) for r in await cur.fetchall() if r[0] is not None})
         if not sids:
             return []
         cur = await self.conn.execute(
@@ -212,11 +218,17 @@ class NocPlaybookMixin(StoreBase):
         }
 
     async def noc_secret_for(
-        self, host: str, kinds: Sequence[str], least: str = "view_only"
+        self,
+        host: str,
+        kinds: Sequence[str],
+        least: str = "view_only",
+        customers: Sequence[int] | None = None,
     ) -> dict[str, Any] | None:
         """The credential agents may use for ``host``, of one of ``kinds``, granting at least
         ``least`` — sealed, for the executor's caller to open in process. The **least** access
-        level that suffices comes first: a read-only command is never sent with root."""
+        level that suffices comes first: a read-only command is never sent with root. With
+        ``customers`` (ADR #533), only one of those customers' credentials, or one of no
+        customer's: a routine on one customer's case never logs in with another's."""
         rank = (
             "CASE access_level WHEN 'view_only' THEN 0 WHEN 'diagnostic' THEN 1 "
             "WHEN 'operator' THEN 2 ELSE 3 END"
@@ -225,8 +237,9 @@ class NocPlaybookMixin(StoreBase):
         cur = await self.conn.execute(
             "SELECT id, ref, name, kind, access_level, host, port, protocol_version, version, "
             "sealed, host_key FROM noc_secret WHERE host = ? AND agent_access AND kind = ANY(?) "
+            "AND (?::boolean OR organization_id IS NULL OR organization_id = ANY(?)) "
             f"AND {rank} >= ? ORDER BY {rank}, id LIMIT 1",  # nosec B608 - a literal
-            (host, sorted(kinds), floor),
+            (host, sorted(kinds), customers is None, list(customers or []), floor),
         )
         row = await cur.fetchone()
         return dict(row) if row else None

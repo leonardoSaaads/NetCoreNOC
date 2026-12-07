@@ -77,6 +77,9 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/playbooks/{playbook_id}/enabled"): "playbooks.write",
     # ADR #492: running a routine on a case reads the device the way the automation does.
     ("POST", "/api/noc/playbooks/{playbook_id}/run"): "playbooks.read",
+    # ADR #533: how to write a routine, and a draft checked — nothing stored.
+    ("GET", "/api/noc/playbooks/guide"): "playbooks.read",
+    ("POST", "/api/noc/playbooks/check"): "playbooks.read",
     # -- the NOC's agents and their runs (ADRs #465-#467) --
     ("GET", "/api/noc/agents"): "agents.read",
     ("POST", "/api/noc/agents"): "agents.manage",
@@ -211,6 +214,11 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     # ADR #492: a run names its case in the body, checked with `situation_in_scope` as the case
     # routes check theirs (out of scope and no such case answer one 404); the routine names none.
     ("POST", "/api/noc/playbooks/{playbook_id}/run"): "unscoped",
+    # ADR #533: the guide is the same text for everyone and names no element.
+    ("GET", "/api/noc/playbooks/guide"): "unscoped",
+    # ADR #533: a draft's check stores nothing; the routines it calls are read under the caller's
+    # tier and customers, as a write reads them.
+    ("POST", "/api/noc/playbooks/check"): "unscoped",
     # The agents (ADRs #465-#467): an agent is a member of the NOC's staff, not an element; every
     # scope reads the same organization. The cases each one has are listed by number.
     ("GET", "/api/noc/agents"): "unscoped",

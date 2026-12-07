@@ -5,6 +5,8 @@
  * A photo is `/api/avatars/<id>?v=<digest>`: the digest makes the URL immutable, so each browser
  * fetches each photo once, however many screens show it.
  *
+ * `PersonLink` makes a face or a name open that person's profile, read-only (`#/people/<id>`).
+ *
  * `PhotoPicker` never sends the file the operator chose. It decodes it here, crops the centre
  * square, draws it at 192 px on a canvas and sends the canvas's re-encoding (WebP, or PNG where
  * the browser cannot write WebP). That strips EXIF — location included — colour profiles and
@@ -37,6 +39,14 @@ function hue(key) {
   let h = 0;
   for (const ch of String(key || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return h % 8;
+}
+
+/** A face or a name that opens the person's profile (`#/people/<id>`), read-only; as it is when
+ * the person is not known (an agent, the appliance, someone the reader may not name). */
+export function PersonLink({ id, label, className, children }) {
+  if (id == null) return children;
+  return html`<a class=${cx("person-link", className)} href=${`#/people/${id}`}
+    aria-label=${`${label || "This person"} — open the profile`}>${children}</a>`;
 }
 
 /** The URL of a person's photo, or null. */

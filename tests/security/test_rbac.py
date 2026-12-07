@@ -75,7 +75,11 @@ async def _status(client: httpx.AsyncClient, method: str, path: str, key: tuple[
 
 #: ADR #470: routes a capability opens only for a NOC lead — an admin, a named editor or an agent.
 #: Their one other refusal is the lead gate's own, with its own sentence; any other 403 still fails.
-LEAD_GATED = {("GET", "/api/noc/cases/kpis"), ("GET", "/api/noc/playbooks")}
+LEAD_GATED = {
+    ("GET", "/api/noc/cases/kpis"),
+    ("GET", "/api/noc/playbooks"),
+    ("GET", "/api/noc/playbooks/guide"),  # ADR #533: how to write one, for whoever may read them
+}
 
 
 async def test_authorization_matrix(store: Store) -> None:

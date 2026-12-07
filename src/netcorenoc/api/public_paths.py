@@ -105,6 +105,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/store.js",
         "/app/theme.js",
         "/app/views/admin/account.js",
+        "/app/views/admin/profile.js",
         "/app/views/admin/audit.js",
         "/app/views/broker/classes.js",
         "/app/views/broker/entities.js",
@@ -274,6 +275,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/parts/firstrun.js",
         "/app/views/noc/parts/routineform.js",
+        "/app/views/noc/parts/routinerun.js",
+        "/app/views/noc/parts/routinedoc.js",
         "/app/views/noc/parts/nocstart.js",
         "/app/views/admin/parts/personsecurity.js",
         # ADR #473: the customers' books.

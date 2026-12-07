@@ -77,12 +77,20 @@ class ProviderCallError(RuntimeError):
         status: int | None = None,
         retry_after: float | None = None,
         exhausted: bool = False,
+        unreachable: bool = False,
     ):
         super().__init__(message)
         self.status = status
         self.retry_after = retry_after
         #: ADR #520: a quota spent for the day — no pause this side of tomorrow brings it back.
         self.exhausted = exhausted
+        #: ADR #533: no answer at all (refused, reset, timed out, no route) — likely to pass.
+        self.unreachable = unreachable
+
+    @property
+    def transient(self) -> bool:
+        """Busy or not reachable just now, and not a quota spent for the day: worth a resume."""
+        return (self.status in TRANSIENT or self.unreachable) and not self.exhausted
 
 
 def provider_wait(raw: bytes) -> tuple[float | None, bool]:
@@ -161,7 +169,7 @@ def _call(url: str, headers: dict[str, str], payload: Any, timeout: float) -> di
         ) from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
-        raise ProviderCallError(f"unreachable: {reason}") from None
+        raise ProviderCallError(f"unreachable: {reason}", unreachable=True) from None
     if len(raw) > MAX_BODY:
         raise ProviderCallError("the answer is larger than this appliance reads")
     try:

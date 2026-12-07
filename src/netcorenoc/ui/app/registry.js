@@ -43,6 +43,7 @@ import { Settings } from "./views/admin/settings.js";
 import { Quarantine } from "./views/broker/quarantine.js";
 import { Audit } from "./views/admin/audit.js";
 import { Account } from "./views/admin/account.js";
+import { Profile } from "./views/admin/profile.js";
 import { Secrets } from "./views/noc/secrets.js";
 import { Cases } from "./views/noc/cases.js";
 import { NocOverview } from "./views/noc/nocoverview.js";
@@ -242,6 +243,12 @@ export const VIEWS = [
     id: "account", label: "Your account", icon: "account", group: null, hidden: true,
     capability: "self.read", component: Account,
     summary: "Your name, photo, password and what you can do.",
+  },
+  // A colleague's profile, read-only, from their photo or name on a case or a situation.
+  {
+    id: "people", label: "Profile", icon: "account", group: null, hidden: true,
+    capability: "self.read", component: Profile,
+    summary: "Who they are here: their name, photo, role and Brief Summary.",
   },
   // v0.25.0's Link scorer address, kept so links and bookmarks still land (v0.26.0).
   {

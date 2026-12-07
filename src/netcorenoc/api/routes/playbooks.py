@@ -4,9 +4,10 @@
 that customer's cases, and is chosen before a routine for every customer) and has a tier: the
 least tier of agent that may see it, run it and write one like it. A person who reads routines is a
 lead (below); an agent reads only those at or below its own tier, and a routine above it answers
-404 as one that does not exist. **An agent runs a routine on demand** (`…/{id}/run`): its read-only
-checks run on the case's element and the conclusion it reaches is handed back — never applied —
-so a provider's troubleshooting is one call instead of a session of commands typed one by one.
+404 as one that does not exist. **An agent runs a routine on demand** (`…/{id}/run`, with the
+guide and a draft's check in `routine_tools.py`, ADR #533): its read-only checks run and the
+conclusion it reaches is handed back — never applied — so a provider's troubleshooting is one call
+instead of a session of commands typed one by one.
 
 **Reading, writing and switching one on are a lead's** (ADRs #465, #470): `playbooks.read` or
 `playbooks.write` and, on top, `noc_gate.is_lead` — an admin, an editor an admin named a lead, or
@@ -29,19 +30,13 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
-from netcorenoc.api.models_cases import PlaybookEnabledIn, PlaybookIn, RoutineRunIn
+from netcorenoc.api.models_cases import PlaybookEnabledIn, PlaybookIn
 from netcorenoc.api.noc_gate import is_lead, require_lead
 from netcorenoc.api.routine_access import NO_SUCH, RoutineAccess, routine_view
 from netcorenoc.crosscutting import auth
 from netcorenoc.engine.noc import cases, executor, playbook, runbook
-from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.playbook import PlaybookError
 
-#: ADR #492: the cases a routine is running on because somebody asked — one at a time per case,
-#: and at most :data:`MAX_ON_DEMAND` at once, so a burst of asks never becomes a burst of sessions
-#: on the customers' devices (each run is bounded by `runbook.ON_DEMAND_S`).
-_ON_DEMAND: set[int] = set()
-MAX_ON_DEMAND = 8
 NOT_AUTHOR = (
     "a playbook acts with the credentials agents may use: it is written, or switched on, by an "
     "agent the NOC hired, an admin, or an editor an admin named a NOC lead"
@@ -115,6 +110,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "customers": [{"id": c["id"], "name": c["name"]} for c in customers],
             "tiers": [t for t in (1, 2, 3, 4) if t <= top],
             "actions": list(playbook.ACTIONS),
+            "input_types": list(playbook.INPUT_TYPES),
             "ends": list(playbook.ENDS),
             # What a `resolve` leaf's cause and a `pending` leaf's status may be, with their labels.
             "causes": cases.CAUSES,
@@ -132,6 +128,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         await require_author(request, principal)
         document = checked(body.document)
         await owner_or_400(body, principal)
+        await access.callees_or_400(document, body.tier, body.customer_id, principal)
         text = playbook.canonical(document)
         async with write_txn():
             if body.source_case is not None and await store.noc_case(body.source_case) is None:
@@ -181,7 +178,14 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             versions = await store.noc_playbook_versions(playbook_id)
         if not scope.unrestricted:  # a shared routine's runs on another customer's cases
             runs = [
-                r for r in runs if await ctx.perimeter.situation_in_scope(r["situation_id"], scope)
+                r
+                for r in runs
+                if (
+                    await ctx.perimeter.situation_in_scope(r["situation_id"], scope)
+                    if r["situation_id"] is not None
+                    # ADR #533: a run with no case is seen with its customer's routine only.
+                    else row["organization_id"] is not None
+                )
             ]
         return routine_view(
             row, runs=runs, versions=[v for v in versions if readable(v, top, scope)]
@@ -233,6 +237,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         document = checked(body.document)
         await owner_or_400(body, principal)
         await visible(playbook_id, principal)
+        if playbook_id in playbook.callees(document):
+            raise HTTPException(status_code=400, detail="a routine may not call itself")
+        await access.callees_or_400(document, body.tier, body.customer_id, principal)
         async with write_txn():
             if await store.noc_playbook(playbook_id) is None:
                 raise HTTPException(status_code=404, detail=NO_SUCH)
@@ -288,81 +295,3 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             row = await store.noc_playbook(playbook_id)
         assert row is not None
         return routine_view(row)
-
-    @route.post("/api/noc/playbooks/{playbook_id}/run", operation_id="noc_run_playbook")
-    async def run_playbook(
-        playbook_id: int,
-        body: RoutineRunIn,
-        request: Request,
-        principal: auth.Principal = Depends(security),
-    ) -> dict[str, Any]:
-        """Run a routine on a case now and report what it found and where it ends (ADR #492).
-
-        Each check is the routine's own — read-only, with the vault's credentials agents may use —
-        and is a line on the case's feed and an audit row under the caller. The conclusion (resolve,
-        wait, or the NOC queue) is **advice**: nothing is applied to the case. One run per case at a
-        time; a routine above the caller's tier, or another customer's, is refused.
-        """
-        await require_lead(ctx, request, principal)
-        row = await visible(playbook_id, principal)
-        facts = await case_facts(body.situation_id, principal)
-        if facts["case"]["status"] in ("resolved", "closed"):
-            raise HTTPException(status_code=409, detail="that case is over")
-        if not row["enabled"]:
-            raise HTTPException(status_code=409, detail="that routine is switched off")
-        if not runbook.applies(row, facts):
-            raise HTTPException(
-                status_code=409,
-                detail="that routine does not apply to this case: it is for another customer or "
-                "matches other alarms",
-            )
-        _top, agent = await ceiling(principal)
-        invoker = (
-            Actor(str(principal.ref), str(agent["name"]), "agent", None)
-            if agent
-            else Actor(str(principal.ref), principal.actor, "person", principal.role)
-        )
-        sid = body.situation_id
-        if sid in _ON_DEMAND:
-            raise HTTPException(status_code=409, detail="a routine is already running on this case")
-        if len(_ON_DEMAND) >= MAX_ON_DEMAND:
-            raise HTTPException(
-                status_code=429,
-                detail=f"{MAX_ON_DEMAND} routines are running already; try again in a minute",
-                headers={"Retry-After": "30"},
-            )
-        _ON_DEMAND.add(sid)
-        try:
-            # The run is opened and closed here, each in the transaction helper; the walk between
-            # them is the engine's, outside any transaction, since it waits on devices (ADR #462).
-            async with write_txn():
-                # Who asked, by name for the screen; the audit row below carries the exact ref.
-                run_id = await store.noc_run_start(
-                    int(row["id"]), int(row["version"]), sid, time.time(), invoker.name[:120]
-                )
-            report = await runbook.advise(store, row, sid, run_id, facts, invoker)
-            trace = report.pop("trace")
-            async with write_txn():
-                await store.noc_run_end(
-                    run_id, time.time(), "advised", json.dumps(trace, separators=(",", ":"))[:60000]
-                )
-                await audit_row(
-                    request,
-                    principal,
-                    "noc.playbook.run",
-                    "ok",
-                    object_type="noc_case",
-                    object_id=str(sid),
-                    # The same exact identity as each check's `noc.exec` row (the engine's `ref`).
-                    actor=invoker.ref,
-                    details={
-                        "playbook": row["id"],
-                        "version": row["version"],
-                        "outcome": "advised",
-                        "advice": str(report["advice"].get("end")),
-                        "steps": len(trace),
-                    },
-                )
-            return report
-        finally:
-            _ON_DEMAND.discard(sid)

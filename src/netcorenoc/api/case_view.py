@@ -257,10 +257,14 @@ def case_view(
 
 
 def post_view(
-    post: Mapping[str, Any], reader: feed.Reader, names: Mapping[str, str] | None = None
+    post: Mapping[str, Any],
+    reader: feed.Reader,
+    names: Mapping[str, str] | None = None,
+    faces: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """One post as ``reader`` reads it; a person's author by the name they go by (``names``: their
-    display name by ref) rather than the username they signed in with."""
+    display name by ref) rather than the username they signed in with, with their photo's digest
+    (``faces``, by ref) — the face the Broker's verdicts show, here too."""
     text = _text(reader)
     ref = str(post["author_ref"])
     author = _who(
@@ -269,6 +273,7 @@ def post_view(
         str(post["author_kind"]),
         post["author_role"],
         reader,
+        (faces or {}).get(ref),
     )
     out = {
         "id": post["id"],

@@ -20,17 +20,25 @@ import { AgentGlyph } from "./nocui.js";
 import { EmailComposer, EmailCard, draftFor } from "./caseemail.js";
 import { Markdown } from "../../../markdown.js";
 import { MentionBox, withMentions } from "../../../mentions.js";
+import { Avatar, PersonLink } from "../../../avatar.js";
 
 const SHORT = { internal: "Internal", specified: "Specified", all: "All with access" };
 
-/** Who wrote it, as a mark: an agent's glyph, the appliance's, or a person's initial. */
+/** Who wrote it, as a mark: an agent's glyph (opening its page), the appliance's, or a person's
+ * photo — the one they chose under Your account — opening their profile. */
 function Author({ author }) {
   if (author && author.kind === "agent") {
     const known = (roster() || []).find((a) => a.name === author.name);
-    return html`<${AgentGlyph} agent=${known || { role: "engineer", icon: "bot" }} size="sm" />`;
+    const glyph = html`<${AgentGlyph} agent=${known || { role: "engineer", icon: "bot" }} size="sm" />`;
+    return known && known.id != null ? html`<a class="person-link" href=${`#/agents/${known.id}`}
+      aria-label=${`${author.name} — open the agent`}>${glyph}</a>` : glyph;
   }
   if (author && author.kind === "system") {
     return html`<span class="feed-avatar feed-avatar-system"><${Icon} name="pulse" /></span>`;
+  }
+  if (author && author.user_id != null) {
+    return html`<${PersonLink} id=${author.user_id} label=${author.name}><${Avatar} id=${author.user_id}
+      digest=${author.avatar} name=${author.name} username=${author.name} size=${32} /></${PersonLink}>`;
   }
   return html`<span class="feed-avatar" aria-hidden="true">${((author && author.name) || "?").slice(0, 1).toUpperCase()}</span>`;
 }
@@ -190,7 +198,8 @@ export class CaseFeed extends Component {
         <${Author} author=${p.author} />
         <div class="feed-main">
           <div class="feed-head">
-            <b>${p.author ? p.author.name : "—"}</b>
+            <b>${p.author && p.author.user_id != null ? html`<${PersonLink} id=${p.author.user_id}
+              label=${p.author.name}>${p.author.name}</${PersonLink}>` : p.author ? p.author.name : "—"}</b>
             ${p.kind === "post" ? html`<span class=${cx("feed-badge", `feed-badge-${p.visibility}`)}>
               ${SHORT[p.visibility]}</span>` : null}
             <span class="muted" title=${timeTitle(p.created_at)}>${relative(p.created_at)}</span>

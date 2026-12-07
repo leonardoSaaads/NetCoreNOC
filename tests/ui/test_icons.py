@@ -102,7 +102,8 @@ def test_every_view_in_the_registry_names_an_icon() -> None:
     # ADR #484: 27 -> 28 — Learning joins, and Labelling and Corpus stay as hidden addresses.
     # ADR #492: 28 -> 29 — Playbooks became Routines, and `#/playbooks` stays as a hidden address.
     # ADR #494: 29 -> 30 — Brokers, each monitored network with its screens under it.
-    assert len(ids) == 30, f"expected 30 views with icons, parsed {len(ids)}: {ids}"
+    # ADR #533: 30 -> 31 — a person's profile, a hidden address (`account`) its photo opens.
+    assert len(ids) == 31, f"expected 31 views with icons, parsed {len(ids)}: {ids}"
     known = defined()
     for view_id, icon in ids:
         assert icon in known, f"view {view_id!r} names icon {icon!r}, which is not in the set"

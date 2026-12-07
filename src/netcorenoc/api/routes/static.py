@@ -79,6 +79,7 @@ _UI_MODULES = (
     "app/store.js",
     "app/theme.js",
     "app/views/admin/account.js",
+    "app/views/admin/profile.js",  # ADR #533: a person's profile, read-only
     "app/views/admin/audit.js",
     "app/views/broker/classes.js",
     "app/views/broker/entities.js",
@@ -277,6 +278,8 @@ _UI_MODULES = (
     # ADR #483: the Overview before the first trap — three pictures of what to do.
     "app/views/broker/parts/firstrun.js",
     "app/views/noc/parts/routineform.js",  # ADR #492: writing a routine
+    "app/views/noc/parts/routinerun.js",  # ADR #533: a routine's contract, and a run asked for
+    "app/views/noc/parts/routinedoc.js",  # ADR #533: the guided form's model, off routineform.js
     "app/views/noc/parts/nocstart.js",  # ADR #490: the NOC's three set-up panels
     "app/views/admin/parts/personsecurity.js",  # ADR #490: a person's Security tab
     # ADR #473: the customers' books.

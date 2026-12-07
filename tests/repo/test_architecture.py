@@ -429,6 +429,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/store.js"),
     ("GET", "/app/theme.js"),
     ("GET", "/app/views/admin/account.js"),
+    ("GET", "/app/views/admin/profile.js"),
     ("GET", "/app/views/admin/audit.js"),
     ("GET", "/app/views/broker/classes.js"),
     ("GET", "/app/views/broker/entities.js"),
@@ -562,6 +563,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/parts/orgmove.js"),
     ("GET", "/app/views/broker/parts/firstrun.js"),
     ("GET", "/app/views/noc/parts/routineform.js"),
+    ("GET", "/app/views/noc/parts/routinerun.js"),
+    ("GET", "/app/views/noc/parts/routinedoc.js"),
     ("GET", "/app/views/noc/parts/nocstart.js"),
     ("GET", "/app/views/admin/parts/personsecurity.js"),
     ("GET", "/app/views/noc/customers.js"),
@@ -662,6 +665,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/dataset/retention"),
     ("POST", "/api/dataset/retention"),
     ("GET", "/api/avatars/{uid}"),
+    ("GET", "/api/people/{uid}"),
     ("POST", "/api/me/avatar"),
     ("DELETE", "/api/me/avatar"),
     ("POST", "/api/me/profile"),
@@ -791,13 +795,17 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/customers/{customer_id}/mail/account"),
     ("POST", "/api/noc/exec"),
     ("POST", "/api/noc/secrets/{secret_id}/hostkey"),
+    # ADR #533: the guide and a draft's check before `…/{playbook_id}`, which would read them as
+    # ids; a run asked for is registered with them.
+    ("GET", "/api/noc/playbooks/guide"),
+    ("POST", "/api/noc/playbooks/check"),
+    ("POST", "/api/noc/playbooks/{playbook_id}/run"),
     ("GET", "/api/noc/playbooks"),
     ("POST", "/api/noc/playbooks"),
     ("GET", "/api/noc/playbooks/{playbook_id}"),
     ("GET", "/api/noc/playbooks/{playbook_id}/versions/{version}"),
     ("POST", "/api/noc/playbooks/{playbook_id}"),
     ("POST", "/api/noc/playbooks/{playbook_id}/enabled"),
-    ("POST", "/api/noc/playbooks/{playbook_id}/run"),
     ("GET", "/api/noc/agents"),
     ("POST", "/api/noc/agents"),
     ("GET", "/api/noc/agents/me"),
@@ -1004,7 +1012,10 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # summary — 221.
     # ADR #525: a broker's own SNMP policy (read, save, follow the Default broker's), concrete
     # segments below a broker's id that no other route uses — 227.
-    assert len(live) == 227, (
+    # ADR #533: +2 (`GET …/playbooks/guide`, `POST …/playbooks/check`, literal segments registered
+    # before `…/{playbook_id}`, which the baseline pins) and a person's read-only profile
+    # (`GET /api/people/{uid}`, a new segment) — 230.
+    assert len(live) == 230, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1655,8 +1666,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "e2f6f73b063037ccab736d92fb3e91516e208abbc84240d53bfb96f3dfd99fd9"
-SRC_FILE_COUNT = 647
+SRC_TREE_DIGEST = "3a1c9e33691fd028bd39c9295d82d9d85c7d9534cc5f9dff8be7d481f2dc137f"
+SRC_FILE_COUNT = 661
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

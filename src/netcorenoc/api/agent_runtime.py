@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from netcorenoc.api import agent_openai
 from netcorenoc.api.agent_tools import (
+    EMPTY_TURN,
     Usage,
     briefing,
     call_tool,
@@ -94,6 +95,7 @@ def claude_runner(
         model = str(config.get("model", next(iter(agents.MODELS))))
         deadline = time.monotonic() + int(agent["run_timeout_s"])
         used = Usage(model)
+        nudged = False
         for _turn in range(int(config.get("max_turns", 20))):
             if time.monotonic() > deadline:
                 return used.outcome("timed_out", error="past the agent's time limit")
@@ -124,8 +126,16 @@ def claude_runner(
             calls = [b for b in response.content if b.type == "tool_use"]
             if not calls:
                 text = " ".join(b.text for b in response.content if b.type == "text").strip()
+                if not text:
+                    # ADR #533: nothing at all — asked once to go on, never an empty success.
+                    if nudged:
+                        return used.outcome("failed", error="it answered nothing, twice")
+                    nudged = True
+                    await step(store, run, "text", "empty", False, "an empty answer; nudged")
+                    messages.append({"role": "user", "content": EMPTY_TURN})
+                    continue
                 await step(store, run, "text", "summary", True, text[:4000])
-                return used.outcome("succeeded", summary=text[:8000] or "(no summary)")
+                return used.outcome("succeeded", summary=text[:8000])
             results = []
             for block in calls:
                 arguments = block.input if isinstance(block.input, dict) else {}

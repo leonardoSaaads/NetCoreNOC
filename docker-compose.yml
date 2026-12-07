@@ -294,6 +294,11 @@ services:
       - CAP_NET_BIND_SERVICE
     security_opt:
       - no-new-privileges:true
+    # ADR #533: a routine's `ping` and `trace` steps use the kernel's unprivileged ICMP socket, no
+    # capability and no binary. Docker 20.10+ already sets this in a container's own network
+    # namespace; it is said here so another runtime does too.
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
 
     # --- resource limits (v0.16.4) ---------------------------------------------------------
     #

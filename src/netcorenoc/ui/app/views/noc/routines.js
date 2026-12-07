@@ -25,9 +25,10 @@ import { count, plural, relative, timeTitle } from "../../format.js";
 import { Icon } from "../../icons.js";
 import { readNocAccess } from "../../roster.js";
 import { RoutineForm } from "./parts/routineform.js";
+import { Contract, RunNow } from "./parts/routinerun.js";
 import { Toggle } from "./parts/vaultui.js";
 
-const END = { resolve: "Resolve", pending: "Wait", queue: "NOC queue" };
+const END = { resolve: "Resolve", pending: "Wait", queue: "NOC queue", report: "Report" };
 const TIER_WORD = { 1: "Any agent", 2: "Tier 2 and above", 3: "Tier 3 and above", 4: "Tier 4 only" };
 
 function condition(cond) {
@@ -40,15 +41,35 @@ function condition(cond) {
     const bound = "below" in cond ? `below ${cond.below}` : `above ${cond.above}`;
     parts.push(`the number after “${cond.number_after}” is ${bound}`);
   }
+  // ADR #533: a test on a value the run read, saved or was given.
+  if (cond.value) {
+    const v = cond.value;
+    const by = cond.by ? ` by more than ${cond.by}` : "";
+    if ("is" in cond) parts.push(`${v} is “${cond.is}”`);
+    if ("is_not" in cond) parts.push(`${v} is not “${cond.is_not}”`);
+    if (cond.is_one_of) parts.push(`${v} is one of ${cond.is_one_of.join(", ")}`);
+    if (cond.has) parts.push(`${v} has “${cond.has}”`);
+    if ("is_set" in cond) parts.push(cond.is_set ? `${v} was read` : `${v} was not read`);
+    if (!cond.number_after && "above" in cond) parts.push(`${v} is above ${cond.above}`);
+    if (!cond.number_after && "below" in cond) parts.push(`${v} is below ${cond.below}`);
+    if (cond.above_value) parts.push(`${v} is above ${cond.above_value}${by}`);
+    if (cond.below_value) parts.push(`${v} is below ${cond.below_value}${by}`);
+    if (cond.differs_from) parts.push(`${v} differs from ${cond.differs_from}${by}`);
+  }
+  if (cond.any) parts.push(`(${cond.any.map(condition).join(" or ")})`);
   return parts.join(" and ");
 }
 
 function action(step) {
   if (!step.do) return "decide";
   const [name, args] = Object.entries(step.do)[0];
-  if (name === "reach") return html`<${Icon} name="signal" /> Reach the element`;
-  if (name === "ssh") return html`<${Icon} name="terminal" /> Run <code>${args.command}</code>`;
-  return html`<${Icon} name="code" /> SNMP GET <code>${args.oids.join(", ")}</code>`;
+  const on = args.host && args.host !== "{ip}" ? html` on <code>${args.host}</code>` : "";
+  if (name === "reach") return html`<${Icon} name="signal" /> Reach the management port${on}`;
+  if (name === "ping") return html`<${Icon} name="signal" /> Ping${on} <span class="muted">· no credential</span>`;
+  if (name === "trace") return html`<${Icon} name="chart" /> Trace the path${on} <span class="muted">· no credential</span>`;
+  if (name === "routine") return html`<${Icon} name="playbook" /> Call routine <a href=${`#/routines/${args.id}`}>#${args.id}</a>`;
+  if (name === "ssh") return html`<${Icon} name="terminal" /> Run <code>${args.command}</code>${on}`;
+  return html`<${Icon} name="code" /> SNMP GET <code>${args.oids.join(", ")}</code>${on}`;
 }
 
 /** One step and everything below it, depth first — the tree as a flow of cards. */
@@ -59,7 +80,8 @@ function Step({ doc, name, seen, labels }) {
   if (step.end) {
     return html`<span class=${cx("pb-leaf", `pb-${step.end}`)}><b>${END[step.end]}</b>${step.end === "resolve"
       ? html` — ${labels.causes[step.cause] || step.cause}${step.clear_alarms ? ", clearing the alarms" : ""}`
-      : step.end === "pending" ? html` — ${labels.pending[step.status] || step.status}` : ""}</span>`;
+      : step.end === "pending" ? html` — ${labels.pending[step.status] || step.status}`
+      : step.end === "report" ? html` <code>${step.result}</code> — ${step.summary}` : ""}</span>`;
   }
   return html`<div class="rt-step"><span class="rt-step-do">${action(step)}</span>
     <ul class="pb-branches">${step.next.map((b, i) => html`<li key=${i}>
@@ -69,7 +91,7 @@ function Step({ doc, name, seen, labels }) {
   </div>`;
 }
 
-const DO_WORD = { reach: "Reach", ssh: "SSH", snmp_get: "SNMP" };
+const DO_WORD = { reach: "Reach", ping: "Ping", trace: "Trace", routine: "Routine", ssh: "SSH", snmp_get: "SNMP" };
 
 /** A run's path in words: each check it made and whether it worked (never the step's inner id). */
 function pathText(doc, trace) {
@@ -81,6 +103,7 @@ function pathText(doc, trace) {
 }
 
 export function matchText(m) {
+  if (!m) return "";
   return [...(m.vendors || []), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
 }
 
@@ -180,14 +203,18 @@ export class RoutineDetail extends Component {
           <button type="button" onClick=${() => onEdit(p)}><${Icon} name="wrench" /> Edit</button></span>` : null}
       </header>
       ${p.description ? html`<p class="rt-desc">${p.description}</p>` : null}
-      <p class="rt-when"><b>When</b> ${matchText(p.match) || "—"} <span class="muted">· stops after ${p.timeout_s} s</span></p>
+      <p class="rt-when"><b>When</b> ${p.match ? matchText(p.match) : "on demand only — a tool agents call"}
+        <span class="muted"> · stops after ${p.timeout_s} s</span></p>
+      <${Contract} contract=${p.contract} />
       <div class="pb-tree"><${Step} doc=${p.document} name=${p.document.start} seen=${new Set()} labels=${labels} /></div>
+      ${p.enabled ? html`<${RunNow} key=${p.id} id=${p.id} contract=${p.contract} />` : null}
       <h4>Recent runs</h4>
       ${p.recent_runs.length ? html`<div class="table-scroll"><table class="data compact-table"><thead><tr>
         <th scope="col">Case</th><th scope="col">Started</th><th scope="col">By</th><th scope="col">Outcome</th>
         <th scope="col" class="wide-only">Steps</th></tr></thead>
         <tbody>${p.recent_runs.map((r) => html`<tr key=${r.id}>
-          <td><a href=${`#/cases/${r.situation_id}`}>#${r.situation_id}</a></td>
+          <td>${r.situation_id == null ? html`<span class="muted">no case</span>`
+            : html`<a href=${`#/cases/${r.situation_id}`}>#${r.situation_id}</a>`}</td>
           <td title=${timeTitle(r.started_at)}>${relative(r.started_at)}</td>
           <td>${r.started_by ? r.started_by : html`<span class="muted">automation</span>`}</td>
           <td>${r.outcome || "running"}</td>
@@ -269,7 +296,7 @@ export class Routines extends Loader {
             class=${cx("rt-card", selected === p.id && "is-on", !p.enabled && "is-off")} onClick=${() => this.open(p.id)}>
           <span class="rt-card-top"><${TierBadge} tier=${p.tier} /><b>${p.name}</b>
             <span class=${cx("run-state", p.enabled ? "run-ok" : "run-off")}>${p.enabled ? "On" : "Off"}</span></span>
-          <span class="rt-card-when">${matchText(p.match) || "—"}</span>
+          <span class="rt-card-when">${p.match ? matchText(p.match) : "on demand"}</span>
           <span class="rt-card-foot"><span>${count(p.checks)} ${p.checks === 1 ? "check" : "checks"}</span><span>${count(p.runs || 0)} runs</span>
             <span title=${timeTitle(p.last_run_at)}>${p.last_run_at ? relative(p.last_run_at) : "never run"}</span></span>
         </button>`)}</div>

@@ -44,6 +44,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "models_agents.py",  # the NOC's agents and case routing (ADRs #465-#467)
     "models_customers.py",  # the customers' books (ADR #473)
     "models_brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
+    "models_people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
     "public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
     "reference.py",  # v0.30.0: one sentence per route, for the API reference
     "shipped_view.py",  # v0.26.0: the shipped model as the console sees it, off `routes/decider.py`
@@ -140,6 +141,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "routes/case_feed.py",
     "routes/case_email.py",  # ADR #500
     "routes/noc_exec.py",
+    "routes/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for
     "routes/playbooks.py",
     "routes/agents.py",
     "routes/case_agents.py",

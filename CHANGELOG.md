@@ -47,6 +47,39 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — routines as tools, in a tree; agents woken at their tier; a person's profile (#533)
+
+- **A routine is also a tool** (#533): it declares the **inputs** it takes (`host`, `text`,
+  `number`) and runs with them alone, with no case — from its page (*Run now*) or by an agent
+  (`noc_run_playbook` with `inputs`). Its **contract** — what it takes and every result it may
+  answer, each with its summary — is on its page and in the API, as an MCP tool's schema is.
+  Without a `match` it never runs on its own.
+- **Ping and an mtr-style trace need no credential** (#533): the appliance probes itself, through
+  the kernel's unprivileged ICMP socket (no capability, no binary), and reports loss and latency
+  per hop and where the path degrades. A trace into a firewall that drops ICMP gives up after five
+  silent hops.
+- **Two devices in one routine, and routines that call routines** (#533): each step may name its
+  `host`, so both ends of a circuit are read and compared; a step may `save` a value it read and
+  test it (`is`, `is_one_of`, `number_above`, …); a `routine` step calls another routine — at most
+  three deep, never one already on the way — and a `report` end answers a result code and a summary.
+- **Agents write routines from a guide and check them first** (#533): `noc_routine_guide` gives the
+  rules and four worked examples (among them a Zayo circuit on a Ciena XCVR), and
+  `noc_check_playbook` validates a draft as a write would, storing nothing, and **warns** of what
+  is valid but almost surely not meant — a test on an SSH step's `detail`, its status line, for
+  what the device answered. The console's form has *Check* and *Edit as JSON*.
+- **Ciena Waveserver's object-first commands are read-only commands** (#533): `xcvrs show xcvr 32`
+  is accepted, for a fixed list of objects; a write word anywhere is still refused.
+- **A critical case is worked by Tier 1 when nobody works above it** (#533): it stayed in the
+  queue, or went to the people at once if it turned critical. Tier 2 still leads it when there is
+  one for the case's customer. **A provider that cannot be reached** (refused, reset, timed out)
+  no longer ends an agent's run for good: the run resumes, as after a busy provider. **An agent
+  that answers nothing** is asked once to go on; a second empty answer fails the run — it was
+  recorded as a success with nothing done.
+- **A person's profile, and a Brief Summary** (#533): a photo or name in a case's feed, its holder,
+  the NOC overview or a situation's history opens that person's profile, read-only (`#/people/<id>`);
+  *Your account* → Profile takes a Brief Summary of up to 600 characters. Your photo now shows on
+  your posts in a case's feed. Migrations **0053** and **0054**.
+
 ### Changed — PostgreSQL 18, Python 3.14, no critical finding in either image (#532)
 
 ⚠ **With Compose, PostgreSQL moves from 17 to 18: dump before you pull, restore after**

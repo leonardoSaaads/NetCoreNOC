@@ -3,8 +3,8 @@
 What a copy of the database must not hand over, and where it lives:
 
 * a person's **recovery address** (`app_user.email`, with `email_index`, a keyed digest, for the
-  case-insensitive lookup a reset request needs), **display name** and **photo**
-  (`user_avatar.image`);
+  case-insensitive lookup a reset request needs), **display name**, **Brief Summary**
+  (`app_user.summary`) and **photo** (`user_avatar.image`);
 * the **SMTP password** and the **SNMPv3 keys** (the `meta` documents ``config.email`` and
   ``config.snmp``), and the **community HMAC key** (``community_hmac_key``), which turns the stored
   community digests back into a dictionary attack if it leaks with them.
@@ -33,6 +33,7 @@ __all__ = [
     "DISPLAY_NAME",
     "EMAIL",
     "SECRET_META",
+    "SUMMARY",
     "SealingMixin",
     "email_index",
     "open_bytes",
@@ -44,6 +45,7 @@ __all__ = [
 
 EMAIL = "app_user.email"
 DISPLAY_NAME = "app_user.display_name"
+SUMMARY = "app_user.summary"
 AVATAR = "user_avatar.image"
 #: `meta` keys whose values are secrets.
 SECRET_META = frozenset({"config.email", "config.snmp", "community_hmac_key"})
@@ -85,6 +87,7 @@ def open_person(row: dict[str, Any]) -> dict[str, Any]:
         ("email", EMAIL),
         ("display_name", DISPLAY_NAME),
         ("actor_display", DISPLAY_NAME),
+        ("summary", SUMMARY),
     ):
         if key in row:
             row[key] = open_text(place, row[key])

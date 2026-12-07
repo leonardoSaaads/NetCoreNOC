@@ -18,7 +18,7 @@ import { get } from "../../api.js";
 import { Loader, Empty } from "../../widgets.js";
 import { relative, timeTitle } from "../../format.js";
 import { roster } from "../../roster.js";
-import { Avatar } from "../../avatar.js";
+import { Avatar, PersonLink } from "../../avatar.js";
 import { Clock, NextUpdate, Priority } from "./parts/caseclock.js";
 import { CaseDetail } from "./parts/casedetail.js";
 import { AgentGlyph } from "./parts/nocui.js";
@@ -43,9 +43,9 @@ function Holder({ c }) {
     ? ` · routed to ${c.agent.name}` : ` · T${c.tier}`}</span>` : null;
   if (c.owner && c.owner.kind === "person") {
     return html`<span class="holder">
-      <${Avatar} id=${c.owner.user_id} digest=${c.owner.avatar} name=${c.owner.name}
-        username=${c.owner.name} size=${24} />
-      <span>${c.owner.name}${c.owner.you ? html`<span class="muted"> (you)</span>` : null}${agent}</span>
+      <${PersonLink} id=${c.owner.user_id} label=${c.owner.name}><${Avatar} id=${c.owner.user_id}
+        digest=${c.owner.avatar} name=${c.owner.name} username=${c.owner.name} size=${24} /></${PersonLink}>
+      <span><${PersonLink} id=${c.owner.user_id} label=${c.owner.name}>${c.owner.name}</${PersonLink}>${c.owner.you ? html`<span class="muted"> (you)</span>` : null}${agent}</span>
     </span>`;
   }
   if (c.agent) {

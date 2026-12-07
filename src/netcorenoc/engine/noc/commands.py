@@ -16,6 +16,11 @@ may run when its command is `print`, `monitor … once` or (diagnostic) `ping`, 
 anywhere on it — each part of a hyphenated word counted, so `reset-counters` is `reset` — and no
 bracket or brace, which RouterOS evaluates as a nested command (`[/system script run x]`).
 
+**Object first** (ADR #533): Ciena Waveserver and SAOS 10 name the object before the verb —
+`xcvrs show xcvr 32`, `ports show port 1/1`. Such a line may run when its second word is `show` and
+its first is one of :data:`SHOW_OBJECTS`: a fixed list, because on a host with a shell the first
+word is a program, and `show` after an arbitrary one would run it.
+
 **Why a deny-list of words on top of an allow-list of verbs**: `show` on some CLIs takes
 sub-commands that act (`show tech-support | redirect`), and text a device returned can reach a
 playbook's next command through a substituted value. Refusing every write word anywhere on the
@@ -28,7 +33,7 @@ from __future__ import annotations
 
 import re
 
-__all__ = ["MAX_COMMAND", "READ_VERBS", "CommandError", "check"]
+__all__ = ["MAX_COMMAND", "READ_VERBS", "SHOW_OBJECTS", "CommandError", "check"]
 
 MAX_COMMAND = 512
 
@@ -43,6 +48,33 @@ READ_VERBS: dict[str, str] = {
     "tracert": "diagnostic",
 }
 _RANK = {"view_only": 0, "diagnostic": 1, "operator": 2, "root": 3}
+#: ADR #533: the objects of an object-first CLI (Ciena Waveserver, SAOS 10) that `show` may follow.
+SHOW_OBJECTS = frozenset(
+    {
+        "alarm",
+        "alarms",
+        "chassis",
+        "interface",
+        "interfaces",
+        "lldp",
+        "log",
+        "logs",
+        "module",
+        "modules",
+        "ntp",
+        "pm",
+        "port",
+        "ports",
+        "ptp",
+        "ptps",
+        "slot",
+        "slots",
+        "software",
+        "system",
+        "xcvr",
+        "xcvrs",
+    }
+)
 
 #: A word anywhere on the line that writes, restarts, or escalates. Matched whole, case-folded.
 _WRITES = frozenset(
@@ -151,13 +183,17 @@ def check(command: str, access_level: str) -> str:
     if line.startswith("/"):
         return _routeros(line, access_level)
     words = [w.lower() for w in _WORD.findall(line)]
-    verb = line.split()[0].lower()
+    first = line.split()
+    verb = first[0].lower()
+    if verb in SHOW_OBJECTS and len(first) > 1 and first[1].lower() == "show":
+        verb = "show"  # object first: `xcvrs show xcvr 32`
     least = READ_VERBS.get(verb)
     if least is None:
         raise CommandError(
-            f"command: read-only — it must begin with one of {', '.join(sorted(READ_VERBS))}"
+            f"command: read-only — it must begin with one of {', '.join(sorted(READ_VERBS))}, "
+            "or be `<object> show …` (Ciena Waveserver)"
         )
-    writes = sorted(set(words[1:]) & _WRITES)
+    writes = sorted(set(words) & _WRITES)
     if writes:
         raise CommandError(f"command: read-only — {writes[0]!r} writes or escalates")
     if _RANK.get(access_level, -1) < _RANK[least]:

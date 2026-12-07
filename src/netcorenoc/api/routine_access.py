@@ -8,12 +8,15 @@ customers they serve, the case they name — are written once, here, and the rou
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import HTTPException
 
 from netcorenoc.api.context import AppContext
 from netcorenoc.crosscutting import auth
+from netcorenoc.engine.noc import playbook
+from netcorenoc.engine.noc.routine_walk import Loader
 
 NO_SUCH = "no such routine"
 
@@ -31,7 +34,11 @@ def routine_view(
         "id": row["id"],
         "name": row["name"],
         "description": document.get("description", ""),
-        "match": document["match"],
+        # ADR #533: none for a tool, run on demand only.
+        "match": document.get("match"),
+        # ADR #533: how to call it — its inputs and the results it may answer — and what it calls.
+        "contract": playbook.contract(document),
+        "calls": playbook.callees(document),
         "timeout_s": document.get("timeout_s", 300),
         "steps": len(document["steps"]),
         # What a reader counts (ADR #492): the checks a routine runs, not the ends it may reach.
@@ -123,3 +130,71 @@ class RoutineAccess:
         if case is None:
             raise HTTPException(status_code=404, detail="no such case")
         return {"case": case, **facts}
+
+    async def loader(
+        self, principal: auth.Principal, customer: int | None
+    ) -> tuple[Loader, list[int]]:
+        """ADR #533: what a run the caller asked for may call — an enabled routine the caller may
+        read, of the run's customer or of every customer — and the customers whose credentials
+        it may use: the run's, or none (only the credentials that are no customer's)."""
+        top, _agent = await self.ceiling(principal)
+        scope = await self.ctx.scope_for(principal)
+
+        async def load(routine_id: int) -> Mapping[str, Any] | None:
+            async with self.store.reading():
+                row = await self.store.noc_playbook(routine_id)
+            if row is None or not row["enabled"] or int(row["tier"]) > top:
+                return None
+            if not self.reaches(row, scope) or row["organization_id"] not in (None, customer):
+                return None
+            return row
+
+        return load, [customer] if customer is not None else []
+
+    async def callees_or_400(
+        self,
+        document: Mapping[str, Any],
+        tier: int,
+        customer: int | None,
+        principal: auth.Principal,
+    ) -> None:
+        """ADR #533: every routine a routine calls must be one its author may read, at or below its
+        tier, of its customer or of every customer — and be given every input it requires."""
+        top, _agent = await self.ceiling(principal)
+        scope = await self.ctx.scope_for(principal)
+        for name, step in document["steps"].items():
+            call = (step.get("do") or {}).get("routine")
+            if not call:
+                continue
+            where = f"steps.{name}.do.routine"
+            async with self.store.reading():
+                row = await self.store.noc_playbook(int(call["id"]))
+            if row is None or int(row["tier"]) > top or not self.reaches(row, scope):
+                raise HTTPException(status_code=400, detail=f"{where}.id: {NO_SUCH}")
+            if int(row["tier"]) > tier:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{where}.id: routine #{row['id']} is tier {row['tier']}, above this "
+                    f"one's tier {tier}",
+                )
+            if row["organization_id"] not in (None, customer):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{where}.id: routine #{row['id']} is another customer's",
+                )
+            wanted = playbook.contract(json.loads(row["document"]))["inputs"]
+            given = set(call.get("inputs") or {})
+            unknown = sorted(given - set(wanted))
+            if unknown:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{where}.inputs.{unknown[0]}: routine #{row['id']} takes no such "
+                    f"input (it takes {', '.join(wanted) or 'none'})",
+                )
+            lacking = sorted(n for n, spec in wanted.items() if spec["required"] and n not in given)
+            if lacking:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{where}.inputs.{lacking[0]}: routine #{row['id']} requires it — "
+                    f"{wanted[lacking[0]]['description'] or wanted[lacking[0]]['type']}",
+                )

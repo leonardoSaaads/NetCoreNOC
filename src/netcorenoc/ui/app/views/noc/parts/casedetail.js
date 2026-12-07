@@ -13,7 +13,7 @@ import { get, post } from "../../../api.js";
 import { can } from "../../../session.js";
 import { age, relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
-import { Avatar } from "../../../avatar.js";
+import { Avatar, PersonLink } from "../../../avatar.js";
 import { Clock, Priority, span } from "./caseclock.js";
 import { CaseForm } from "./caseform.js";
 import { PendForm, ResolveForm } from "./caseacts.js";
@@ -135,8 +135,9 @@ export class CaseDetail extends Component {
         ${c.priority_auto ? html`<span class="muted hl-note">from the Broker</span>` : null}</dd></div>
       <div><dt>Status</dt><dd><span class=${cx("case-status", `case-${c.super_state}`)}>${c.status_label}</span></dd></div>
       <div><dt>Level</dt><dd>${c.agent || c.with_people ? c.level_label : "—"}</dd></div>
-      <div><dt>Owner</dt><dd>${c.owner ? html`${c.owner.kind === "person" ? html`<${Avatar} id=${c.owner.user_id}
-        digest=${c.owner.avatar} name=${c.owner.name} username=${c.owner.name} size=${22} />` : null}
+      <div><dt>Owner</dt><dd>${c.owner ? html`${c.owner.kind === "person" ? html`<${PersonLink} id=${c.owner.user_id}
+        label=${c.owner.name}><${Avatar} id=${c.owner.user_id}
+        digest=${c.owner.avatar} name=${c.owner.name} username=${c.owner.name} size=${22} /></${PersonLink}>` : null}
         ${c.owner.name}${c.owner.you ? " (you)" : ""}` : html`<span class="muted">Nobody has taken it</span>`}</dd></div>
       <div><dt>Opened</dt><dd title=${timeTitle(c.opened_at)}>${relative(c.opened_at)}</dd></div>
       <div><dt>Take</dt><dd><${Clock} clock=${c.clocks && c.clocks.take} now=${this.state.now} label="Take" /></dd></div>

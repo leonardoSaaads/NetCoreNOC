@@ -35,6 +35,7 @@ from netcorenoc.store import Store
 
 __all__ = [
     "APPLIANCE",
+    "EMPTY_TURN",
     "MAX_RESULT",
     "Keys",
     "Usage",
@@ -51,6 +52,13 @@ __all__ = [
 APPLIANCE = ("127.0.0.1", 0)
 #: The most of one tool result the model is sent; the rest is counted, not shown.
 MAX_RESULT = 20_000
+#: ADR #533: what a model is told when it answers nothing — no text and no tool call. Seen live: a
+#: small model read the routine guide and fell silent, and the run was recorded as a success that
+#: did nothing. It is asked once to go on; a second empty answer fails the run, saying so.
+EMPTY_TURN = (
+    "Your last answer was empty. Continue the work you were asked for, with your tools, or say "
+    "in one or two sentences why you stop."
+)
 #: The credential kinds each in-process adapter takes its key from.
 KEY_KINDS: dict[str, frozenset[str]] = {
     "claude": frozenset({"api_token", providers.PROVIDERS["anthropic"].kind}),

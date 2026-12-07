@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.engine.noc import commands, playbook
+from netcorenoc.engine.noc import commands, playbook, routine_eval
 from netcorenoc.engine.noc.playbook import PlaybookError
 
 #: The owner's example: reach it, is it SAOS 10, is the alarm still active — and so on.
@@ -79,7 +79,7 @@ def test_the_owners_example_is_a_valid_playbook() -> None:
     [
         (["steps", "alarms", "do", "ssh", "command"], "configure terminal", "read-only"),
         (["steps", "alarms", "do", "ssh", "command"], "show alarm; reload", "one line"),
-        (["steps", "alarms", "do", "ssh", "command"], "show {password}", "placeholders"),
+        (["steps", "alarms", "do", "ssh", "command"], "show {password}", "is not ip, entity"),
         (["steps", "alarms", "next"], [{"go": "nowhere"}], "no step"),
         (["steps", "noc"], {"do": {"reach": {}}, "next": [{"go": "reach"}]}, "cycle"),
         (["steps", "clear", "cause"], "gremlins", "cause"),
@@ -118,22 +118,23 @@ def test_matching() -> None:
 
 def test_the_four_tests_and_the_substitution() -> None:
     answer = "Port 3/4\n  Rx Power   -31.20 dBm\n  Tx Power -2.1 dBm"
-    assert playbook.test(
+    assert routine_eval.test(
         {"number_after": "Rx Power", "below": -25}, ok=True, output=answer, vendor=None
     )
-    assert not playbook.test(
+    assert not routine_eval.test(
         {"number_after": "rx power", "above": -25}, ok=True, output=answer, vendor=None
     )
-    assert playbook.test({"contains": "rx power", "ok": True}, ok=True, output=answer, vendor="x")
-    assert not playbook.test({"ok": True}, ok=False, output="", vendor=None)
-    assert playbook.test({"vendor": "Ciena"}, ok=True, output="", vendor="ciena")
-    assert playbook.substitute("show xcvr status port {entity}", {"entity": "3/4"}) == (
+    contains = {"contains": "rx power", "ok": True}
+    assert routine_eval.test(contains, ok=True, output=answer, vendor="x")
+    assert not routine_eval.test({"ok": True}, ok=False, output="", vendor=None)
+    assert routine_eval.test({"vendor": "Ciena"}, ok=True, output="", vendor="ciena")
+    assert routine_eval.substitute("show xcvr status port {entity}", {"entity": "3/4"}) == (
         "show xcvr status port 3/4"
     )
     with pytest.raises(commands.CommandError):
-        playbook.substitute("show port {entity}", {"entity": "3/4; reload"})
+        routine_eval.substitute("show port {entity}", {"entity": "3/4; reload"})
     with pytest.raises(commands.CommandError):
-        playbook.substitute("show port {entity}", {"entity": None})
+        routine_eval.substitute("show port {entity}", {"entity": None})
 
 
 def test_a_phrase_names_the_alarm_s_entity_and_never_matches_its_placeholder_literally() -> None:
@@ -142,14 +143,14 @@ def test_a_phrase_names_the_alarm_s_entity_and_never_matches_its_placeholder_lit
     active = "Port 3/4 LOS critical\nPort 1/1 OK"
     gone = {"not_contains": "{entity}"}
     slots = {"ip": "10.0.0.1", "entity": "3/4"}
-    assert not playbook.test(gone, ok=True, output=active, vendor=None, slots=slots)
-    assert playbook.test(gone, ok=True, output="No active alarms", vendor=None, slots=slots)
+    assert not routine_eval.test(gone, ok=True, output=active, vendor=None, slots=slots)
+    assert routine_eval.test(gone, ok=True, output="No active alarms", vendor=None, slots=slots)
     power = "Port 1/1 Rx Power -2.0 dBm\nPort 3/4 Rx Power -31.2 dBm"
     low = {"number_after": "port {entity} rx power", "below": -25}
-    assert playbook.test(low, ok=True, output=power, vendor=None, slots=slots)
-    with pytest.raises(commands.CommandError, match="no plain value"):
-        playbook.test(gone, ok=True, output=active, vendor=None, slots={"entity": None})
-    with pytest.raises(PlaybookError, match="only placeholders"):
+    assert routine_eval.test(low, ok=True, output=power, vendor=None, slots=slots)
+    with pytest.raises(commands.CommandError, match="no value for it"):
+        routine_eval.test(gone, ok=True, output=active, vendor=None, slots={"entity": None})
+    with pytest.raises(PlaybookError, match="is not ip, entity, vendor, an input"):
         playbook.validate(_with(["steps", "alarms", "next", "0", "if"], {"contains": "{port}"}))
 
 
@@ -160,12 +161,15 @@ def test_a_leaf_s_texts_are_filled_and_bounded() -> None:
         "update": {"title": "Loss of light on {entity}"},
         "note": "Seen on {ip}.",
     }
-    filled = playbook.fill(leaf, {"ip": "10.0.0.1", "entity": "3/4"})
+    filled = routine_eval.fill(leaf, {"ip": "10.0.0.1", "entity": "3/4"})
     assert (
         filled["update"]["title"] == "Loss of light on 3/4"
         and filled["note"] == "Seen on 10.0.0.1."
     )
     with pytest.raises(commands.CommandError):
-        playbook.fill(leaf, {"ip": "10.0.0.1", "entity": None})
-    with pytest.raises(PlaybookError, match="only placeholders"):
+        routine_eval.fill(leaf, {"ip": "10.0.0.1", "entity": None})
+    with pytest.raises(PlaybookError, match="is not ip, entity, vendor, an input"):
         playbook.validate(_with(["steps", "clear", "solution"], "Cleared {port}."))
+    # ADR #533: what the NOC reads shows a value the run never read; what the case keeps may not.
+    said = routine_eval.fill({"end": "queue", "note": "Seen on {ip}."}, {})
+    assert said["note"] == f"Seen on {routine_eval.UNREAD}."

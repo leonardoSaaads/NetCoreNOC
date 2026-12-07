@@ -60,6 +60,10 @@ from netcorenoc.api.models_maintenance import (
 from netcorenoc.api.models_maintenance import (
     WindowExtendIn as WindowExtendIn,
 )
+from netcorenoc.api.models_people import MAX_DISPLAY_NAME as MAX_DISPLAY_NAME
+from netcorenoc.api.models_people import MAX_SUMMARY as MAX_SUMMARY
+from netcorenoc.api.models_people import ProfileIn as ProfileIn
+from netcorenoc.api.models_people import UserIn as UserIn
 from netcorenoc.api.models_restructure import MergeIn as MergeIn
 from netcorenoc.api.models_restructure import MoveIn as MoveIn
 from netcorenoc.api.models_restructure import ProposalIn as ProposalIn
@@ -78,8 +82,6 @@ from netcorenoc.ingest.receiver import parse_allowlist
 
 MAX_LABEL_CHARS = 120
 MAX_NOTE_CHARS = 500
-#: v0.25.0 (ADR #401): a person's display name.
-MAX_DISPLAY_NAME = 80
 
 
 class FeedbackIn(BaseModel):
@@ -262,41 +264,6 @@ class LoginIn(BaseModel):
 class PasswordIn(BaseModel):
     old_password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
     new_password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
-
-
-def _printable(value: str | None) -> str | None:
-    """A display name without control characters — a name is one line of text, and a newline or
-    a bidi override in it would rearrange every sentence it is shown in."""
-    if value is None:
-        return None
-    return "".join(ch for ch in value if ch.isprintable()).strip() or None
-
-
-class UserIn(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
-    role: Literal["viewer", "editor", "admin"]
-    # v0.25.0 (ADR #401): what the console shows beside the photo; the username stays the login.
-    display_name: str | None = Field(default=None, max_length=MAX_DISPLAY_NAME)
-    # ADR #499: the customers this person serves, set in the same commit as the account.
-    organizations: list[Annotated[int, Field(ge=1)]] | None = Field(default=None, max_length=200)
-    # ADR #508: the brokers and the NOC customers this person reaches, set in the same commit.
-    # Sent: None is every one, [] none. Not sent: no limit on that plane.
-    brokers: list[Annotated[int, Field(ge=1)]] | None = Field(default=None, max_length=500)
-    customers: list[Annotated[int, Field(ge=1)]] | None = Field(default=None, max_length=500)
-
-    _clean = field_validator("display_name")(_printable)
-
-
-class ProfileIn(BaseModel):
-    display_name: str | None = Field(default=None, max_length=MAX_DISPLAY_NAME)
-    # v0.30.0 (ADR #445): where a reset link goes. Applied only when sent; "" or null clears it.
-    email: str | None = Field(default=None, max_length=254)
-    # ADR #453: changing your OWN address takes your password — whoever holds only your session
-    # must not be able to send your next reset link to themselves.
-    current_password: str | None = Field(default=None, max_length=auth.MAX_PASSWORD)
-
-    _clean = field_validator("display_name")(_printable)
 
 
 class RoleIn(BaseModel):

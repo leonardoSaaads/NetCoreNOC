@@ -14,6 +14,7 @@ from netcorenoc.store.base import StoreBase
 from netcorenoc.store.sealing import (
     AVATAR,
     DISPLAY_NAME,
+    SUMMARY,
     open_bytes,
     open_person,
     seal_bytes,
@@ -26,6 +27,13 @@ class PeopleMixin(StoreBase):
         await self.conn.execute(
             "UPDATE app_user SET display_name=?, updated_at=? WHERE id=?",
             (seal_text(DISPLAY_NAME, name), now, user_id),
+        )
+
+    async def set_summary(self, user_id: int, summary: str | None, now: float) -> None:
+        """A person's Brief Summary, sealed like their name (ADR #453)."""
+        await self.conn.execute(
+            "UPDATE app_user SET summary=?, updated_at=? WHERE id=?",
+            (seal_text(SUMMARY, summary), now, user_id),
         )
 
     async def put_avatar(self, user_id: int, avatar: Avatar, now: float) -> None:
@@ -63,9 +71,11 @@ class PeopleMixin(StoreBase):
         return {**dict(row), "image": open_bytes(AVATAR, row["image"])}
 
     async def person(self, user_id: int) -> dict[str, Any] | None:
-        """One account as a person: id, username, display name, address, role, photo digest."""
+        """One account as a person: id, username, display name, address, role, photo digest, Brief
+        Summary, since when, and whether it is switched off."""
         cur = await self.conn.execute(
-            "SELECT u.id, u.username, u.display_name, u.email, u.role, a.sha256 AS avatar "
+            "SELECT u.id, u.username, u.display_name, u.email, u.role, a.sha256 AS avatar, "
+            "u.summary, u.created_at, u.disabled "
             "FROM app_user u "
             "LEFT JOIN user_avatar a ON a.user_id=u.id WHERE u.id=?",
             (user_id,),

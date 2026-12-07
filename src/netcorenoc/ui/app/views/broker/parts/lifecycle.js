@@ -12,7 +12,7 @@
 
 import { html, Component } from "../../../dom.js";
 import { age, percent, plural, timeTitle } from "../../../format.js";
-import { Avatar } from "../../../avatar.js";
+import { Avatar, PersonLink } from "../../../avatar.js";
 import { failureText } from "../../../api.js";
 
 /**
@@ -156,10 +156,13 @@ export function History({ events }) {
       ${runs(events).map((e, index) => html`<li key=${index}>
         <span class="history-kind">${e.kind.replaceAll("_", " ")}${runCount(e)}</span>
         ${EVENT_NOTE[e.kind] ? html`<span class="muted">${" "}${EVENT_NOTE[e.kind]}</span>` : null}
-        ${e.actor_name ? html`<${Avatar} id=${userId(e.actor)} digest=${e.actor_avatar}
-                               name=${e.actor_display} username=${e.actor_name} size=${20} />` : null}
+        ${e.actor_name ? html`<${PersonLink} id=${userId(e.actor)} label=${e.actor_display || e.actor_name}><${Avatar}
+                               id=${userId(e.actor)} digest=${e.actor_avatar}
+                               name=${e.actor_display} username=${e.actor_name} size=${20} /></${PersonLink}>` : null}
         ${e.actor ? html`<span class="muted" title=${e.actor_name ? e.actor : ACTOR_TITLE}
-                         >${" by "}${e.actor_display || e.actor_name || e.actor}</span>` : null}
+                         >${" by "}${e.actor_name ? html`<${PersonLink} id=${userId(e.actor)}
+                           label=${e.actor_display || e.actor_name}>${e.actor_display || e.actor_name}</${PersonLink}>`
+                           : e.actor}</span>` : null}
         ${e.confidence != null
           ? html`<span class="muted">${` at ${percent(e.confidence)} confidence`}</span>` : null}
         ${" "}<span class="age" title=${timeTitle(e.at)}>${age(e.at)}</span>

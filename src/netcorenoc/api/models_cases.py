@@ -153,11 +153,14 @@ class PlaybookIn(BaseModel):
 
 
 class RoutineRunIn(BaseModel):
-    """ADR #492: run a routine on a case, on demand — its checks run, its conclusion is reported."""
+    """ADR #492: run a routine on demand — its checks run, its conclusion is reported. ADR #533: on
+    a case (its element is ``{ip}``), or with its inputs alone, as a tool."""
 
     model_config = ConfigDict(extra="forbid")
 
-    situation_id: int = Field(ge=1)
+    situation_id: int | None = Field(default=None, ge=1)
+    #: The routine's inputs, by name (its `contract`); a missing one takes its default.
+    inputs: dict[str, str | int | float] = Field(default_factory=dict, max_length=10)
 
 
 class PlaybookEnabledIn(BaseModel):

@@ -771,12 +771,15 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # agents (#515) and the refused traps' summary (#516), and five console modules
     # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
     # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
-    assert len(served) == 448, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
+    # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
+    assert len(served) == 454, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
-    assert len(api_pairs) == 227, (
+    # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
+    assert len(api_pairs) == 230, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1013,12 +1016,15 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # agents (#515) and the refused traps' summary (#516), and five console modules
     # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
     # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
-    assert len(served) == 448, f"the served surface moved: {len(served)} method/path pairs"
+    # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
+    # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
+    assert len(served) == 454, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
-    assert len(api_pairs) == 227, (
+    # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
+    assert len(api_pairs) == 230, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1131,7 +1137,10 @@ def test_every_unscoped_declaration_carries_a_written_justification() -> None:
     # host series, the warnings and the people a post may name are scoped now: each told a person
     # limited to some customers about every other customer's network. 62 -> 61, the kill switch,
     # which stops autonomy in the brokers the caller sees.
-    assert len(entries) == 61, entries
+    # ADR #533: 61 -> 64 — how to write a routine and a draft's check (a tree names no element; a
+    # check reads the routines it calls under the caller's own tier and customers), and a person's
+    # profile (an account, read under the photo's rule).
+    assert len(entries) == 64, entries
     unjustified = [lines[i].strip() for i in entries if not lines[i - 1].strip().startswith("#")]
     assert not unjustified, (
         "every `unscoped` route must be preceded by a comment saying why it is not scoped:\n  "
@@ -1344,7 +1353,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #501: 66 -> 67, an earlier version of a routine, named there too.
     # Unreleased: 67 -> 69, a mailbox signed in with Microsoft — start and poll (ADR #510).
     # ADR #522: 70 -> 61, the nine named at the justification test above, now scoped.
-    assert len(UNSCOPED) == 61, UNSCOPED
+    # ADR #533: 61 -> 64, the three named at the justification test above.
+    assert len(UNSCOPED) == 64, UNSCOPED
     # v0.16.0: 12 -> 17. Every one of the five gestures names a network element and every one
     # is below `admin`, so every one is `scoped` — the write perimeter F34 established,
     # widened by exactly the routes this release adds.

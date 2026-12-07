@@ -261,10 +261,12 @@ def pick_entry(
 ) -> Mapping[str, Any] | None:
     """The agent a queued case is routed to, or None (ADR #523): the least loaded (the lowest id on
     a tie) **at the lowest tier** its priority starts at — an entry agent, Tier 1 for a minor or
-    major case; for a critical one, Tier 2 and up, an entry agent first, else whoever works there.
-    A case that had climbed (ADR #481: back from the customer) goes to an agent at its tier first.
-    Never above the priority's ceiling. ADR #515: only one that serves the case's customer —
-    unless ``any_customer``, the quick "is anyone at all ready?" before the cases are read."""
+    major case; for a critical one, Tier 2 and up, an entry agent first, else whoever works there,
+    and with nobody working above Tier 1, the entry agent (ADR #533: a critical case is never left
+    in the queue while an agent could take it). A case that had climbed (ADR #481: back from the
+    customer) goes to an agent at its tier first. Never above the priority's ceiling. ADR #515:
+    only one that serves the case's customer — unless ``any_customer``, the quick "is anyone at
+    all ready?" before the cases are read."""
     start, ceiling = tiers_for(priority)
     team = [
         a
@@ -281,6 +283,8 @@ def pick_entry(
     ready = [a for a in team if a["entry"] and _tier(a) >= start]
     if not ready and start > 1:
         ready = [a for a in team if _tier(a) >= start]  # the critical desk: Tier 2 and up
+    if not ready and start > 1:
+        ready = [a for a in team if a["entry"]]  # ADR #533: no critical desk — the entry point
     if not ready:
         return None
     lowest = min(_tier(a) for a in ready)

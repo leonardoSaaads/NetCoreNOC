@@ -194,6 +194,9 @@ def create_app(
     routes.case_email.register(app, ctx)  # ADR #500: email from the case's feed
     routes.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
     routes.noc_exec.register(app, ctx)  # ADR #462: the executor
+    # ADR #533: `…/playbooks/guide` and `…/check` before `…/{playbook_id}`, which would read them
+    # as ids; a run asked for is with them.
+    routes.routine_tools.register(app, ctx)
     routes.playbooks.register(app, ctx)  # ADR #463
     # ADRs #465-#467: the agents (`/me` before `/{agent_id}`, in the module), case routing.
     routes.agents.register(app, ctx)

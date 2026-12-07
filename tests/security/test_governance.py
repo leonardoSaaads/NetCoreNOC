@@ -1656,6 +1656,14 @@ def test_f39_every_mutating_handler_uses_the_transaction_helper() -> None:
                     for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
                 ), "the preview route started writing; it needs write_txn() after all"
                 continue
+            if route == "/api/noc/playbooks/check":
+                # ADR #533: a draft routine checked exactly as a write would check it, and nothing
+                # stored — a POST only because the draft is a body. Held to the preview's rule.
+                assert not any(
+                    write in body
+                    for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
+                ), "the check route started writing; it needs write_txn() after all"
+                continue
             if route in ("/api/mail/oauth/start", "/api/mail/oauth/poll"):
                 # ADR #510: a sign-in held in memory for the person who started it; nothing is
                 # stored until the settings that use it are saved, by routes that take the helper.
