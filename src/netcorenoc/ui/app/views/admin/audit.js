@@ -16,7 +16,7 @@
  */
 
 import { html, Component, cx } from "../../dom.js";
-import { get, post } from "../../api.js";
+import { get, post, failureText } from "../../api.js";
 import { absolute, count, relative, timeTitle } from "../../format.js";
 import { Icon } from "../../icons.js";
 import { InfoTip } from "../../info.js";
@@ -165,7 +165,7 @@ export class Audit extends Component {
           <${Icon} name=${SECTION_ICON[s.id] || "audit"} /> ${s.label} <span class="audit-chip-n">${count(s.count)}</span></button>`)}
       </div>
 
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
       ${rows === null ? html`<p class="muted">Reading the audit log…</p>` : rows.length === 0
         ? html`<div class="audit-empty"><${Icon} name="search" /> Nothing matches these filters.</div>`
         : html`<p class="audit-summary muted">${count(rows.length)} ${rows.length === 1 ? "entry" : "entries"}

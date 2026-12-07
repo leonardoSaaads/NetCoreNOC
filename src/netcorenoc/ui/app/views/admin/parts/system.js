@@ -17,7 +17,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { post, readAll } from "../../../api.js";
+import { post, readAll, failureText } from "../../../api.js";
 import { Loading, Failed, Partial, DataTable } from "../../../widgets.js";
 import { can } from "../../../session.js";
 import { Destructive } from "../../../destructive.js";
@@ -160,7 +160,7 @@ class General extends Component {
         outcome: { ok: true, text: "Saved — in effect now, and audited." } });
       this.props.onSaved();
     } catch (err) {
-      this.setState({ busy: false, outcome: { ok: false, text: err.detail || err.message } });
+      this.setState({ busy: false, outcome: { ok: false, text: failureText(err) } });
     }
   }
 

@@ -10,7 +10,7 @@
  */
 
 import { html, Component } from "../../../dom.js";
-import { post } from "../../../api.js";
+import { post, failureText } from "../../../api.js";
 import { InfoTip } from "../../../info.js";
 import { can } from "../../../session.js";
 import { plural, relative, timeTitle } from "../../../format.js";
@@ -32,7 +32,7 @@ export class VisibilityPanel extends Component {
       this.setState({ busy: false });
       this.props.onChanged();
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

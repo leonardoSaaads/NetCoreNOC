@@ -33,7 +33,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get } from "../../../api.js";
+import { get, failureText } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 import { age, percent, plural, timeTitle } from "../../../format.js";
 import { navigate } from "../../../router.js";
@@ -194,7 +194,7 @@ export class Restructure extends Component {
       ${outcome ? html`<p class=${cx("restructure-outcome", outcome.ok ? "ok-note" : "err")} role="status">
         ${outcome.ok
           ? (outcome.kind === "move" ? `${plural(outcome.count, "member")} moved.` : DONE_TEXT[outcome.kind])
-          : `Not applied — ${outcome.error.detail || outcome.error.message}`}
+          : `Not applied — ${failureText(outcome.error)}`}
       </p>` : null}
     </span>`;
   }

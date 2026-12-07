@@ -34,6 +34,7 @@ from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_brokers import BrokerIn, BrokerUpdateIn, ElementBrokerIn, check_update
 from netcorenoc.crosscutting import auth, shaping
 from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.engine.noc import providers
 from netcorenoc.engine.operate import routing
 
 #: A proxy that sent nothing for this long is reported silent: it forwards while traps flow and says
@@ -135,7 +136,16 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if visible is None:  # ADR #511: what removing it would erase — an unrestricted reader's
             async with store.reading():
                 out["history"] = await store.broker_history(broker_id)
+                out["source_rewritten"] = await _rewritten(broker)
         return shaping.shape(out, principal.role)
+
+    async def _rewritten(broker: dict[str, Any]) -> str | None:
+        """ADR #531: the container's gateway, when it is one of this broker's elements — Docker's
+        port proxy gave every trap sent from the host that one source, so those devices are one."""
+        gateway = providers.container_gateway()
+        if broker["intake"] == "proxy" or gateway is None:
+            return None  # a proxy reports each datagram's own source (ADR #496)
+        return gateway if await store.broker_has_element(int(broker["id"]), gateway) else None
 
     async def _conflicts(
         broker_id: int | None, name: str, udp_port: int | None, networks: list[str]

@@ -41,7 +41,7 @@ import { Icon } from "../../../icons.js";
 import { WhyGrouped } from "./why.js";
 import { History, NameField, RESOLUTION_TEXT } from "./lifecycle.js";
 import { Restructure } from "./restructure.js";
-import { post } from "../../../api.js";
+import { post, failureText } from "../../../api.js";
 import { Loading, Failed } from "../../../widgets.js";
 import { alarmName, deviceName, percent, plural } from "../../../format.js";
 import { Members } from "./members.js";
@@ -268,7 +268,7 @@ export class Detail extends Component {
             // of the two records.
             ? `${plural(this.state.outcome.count, "alarm")} hand-cleared.`
             : OUTCOME_TEXT[this.state.outcome.kind]
-          : `Not recorded — ${this.state.outcome.error.detail || this.state.outcome.error.message}`}
+          : `Not recorded — ${failureText(this.state.outcome.error)}`}
       </p>` : null}
     </div>`;
   }

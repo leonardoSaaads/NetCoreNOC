@@ -43,6 +43,7 @@ __all__ = [
     "assign",
     "escalate",
     "next_up",
+    "not_served",
     "pick_entry",
     "serves",
     "tier_label",
@@ -93,6 +94,14 @@ def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
     every customer (``customers`` NULL) works any."""
     allowed = agent.get("customers")
     return allowed is None or (customer is not None and int(customer) in allowed)
+
+
+def not_served(agent: Mapping[str, Any], case: Mapping[str, Any]) -> str | None:
+    """Why ``agent`` may not work ``case`` — its customer is not one it serves — or None. One
+    sentence for every way a case reaches an agent: routed, assigned, woken on it (ADR #531)."""
+    if serves(agent, case.get("customer_id")):
+        return None
+    return f"{agent['name']} does not serve {case.get('customer_name') or 'this'}'s cases"
 
 
 def next_up(
@@ -171,10 +180,8 @@ async def assign(
     sid = int(case["situation_id"])
     if str(case["status"]) in ("resolved", "closed"):
         raise CaseError("a resolved case is not routed")
-    if not serves(agent, case.get("customer_id")):
-        raise CaseError(
-            f"{agent['name']} does not serve {case.get('customer_name') or 'this'}'s cases"
-        )
+    if why := not_served(agent, case):
+        raise CaseError(why)
     if agent["status"] not in WORKING:
         raise CaseError(f"{agent['name']} is {agent['status']}: it takes no cases now")
     if agent.get("advises"):

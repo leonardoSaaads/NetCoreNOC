@@ -18,7 +18,7 @@
  */
 
 import { html, Component, cx } from "../../dom.js";
-import { get, post } from "../../api.js";
+import { get, post, failureText } from "../../api.js";
 import { Loader, Empty } from "../../widgets.js";
 import { can } from "../../session.js";
 import { count, plural, relative, timeTitle } from "../../format.js";
@@ -108,7 +108,7 @@ class Versions extends Component {
     if (this.state.open === v.version) { this.setState({ open: null, doc: null }); return; }
     this.setState({ open: v.version, doc: null, error: null });
     try { this.setState({ doc: await get(`/api/noc/playbooks/${this.props.p.id}/versions/${v.version}`) }); }
-    catch (error) { this.setState({ error: error.detail || error.message }); }
+    catch (error) { this.setState({ error: failureText(error) }); }
   }
 
   render({ p, labels, onRestore }, { open, doc, error }) {
@@ -151,7 +151,7 @@ export class RoutineDetail extends Component {
       // Opened from a card above: bring it into view, as a drawer would be.
       if (first && this.base && this.base.scrollIntoView) this.base.scrollIntoView({ block: "nearest" });
     }
-    catch (error) { this.setState({ error: error.detail || error.message }); }
+    catch (error) { this.setState({ error: failureText(error) }); }
   }
 
   async toggle(enabled) {
@@ -160,7 +160,7 @@ export class RoutineDetail extends Component {
       await post(`/api/noc/playbooks/${this.props.id}/enabled`, { enabled });
       await this.read();
       this.props.onChanged();
-    } catch (error) { this.setState({ error: error.detail || error.message }); }
+    } catch (error) { this.setState({ error: failureText(error) }); }
     this.setState({ busy: false });
   }
 

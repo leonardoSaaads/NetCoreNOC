@@ -37,9 +37,9 @@ class AssignPanel extends Component {
 
   async componentDidMount() {
     try {
-      const queue = await get("/api/noc/cases?view=queue");
-      const working = await get("/api/noc/cases?view=working");
-      this.setState({ cases: [...queue.cases, ...working.cases] });
+      // Every live case: waiting, worked **and pending** — a case an agent left pending on a
+      // customer or a carrier is still one to hand over, and the server takes it (ADR #531).
+      this.setState({ cases: (await get("/api/noc/cases?view=live")).cases });
     } catch (error) {
       this.setState({ error: error.message });
     }
@@ -60,7 +60,7 @@ class AssignPanel extends Component {
       <h3>Assign a case to ${agent.name}</h3>
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
       ${cases === null && !error ? html`<p class="muted">Reading the queue…</p>` : null}
-      ${cases && !cases.length ? html`<p class="muted">Nothing is waiting or being worked.</p>` : null}
+      ${cases && !cases.length ? html`<p class="muted">No case is open.</p>` : null}
       ${cases && cases.length ? html`<ul class="pick-list">${cases.map((c) => html`<li key=${c.id}>
         <span class=${cx("case-priority", `prio-${c.priority}`)}>${c.priority_label}</span>
         <span class="pick-name"><span class="mono">#${c.id}</span> ${c.title || c.situation.name || "Untitled"}</span>

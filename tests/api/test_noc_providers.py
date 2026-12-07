@@ -105,6 +105,44 @@ async def test_a_cloud_key_works_only_at_its_providers_api(store: Store) -> None
         await admin.aclose()
 
 
+async def test_another_providers_key_is_never_bound_to_this_one(store: Store) -> None:
+    """ADR #530: the lab stored a Google AI Studio key under xAI with one misplaced click, and the
+    appliance at once called api.x.ai with it — a credential handed to a third party. A key that
+    begins as another provider's is refused, naming the provider and never the key; a provider's
+    own prefix is not required (AI Studio's keys began ``AIza`` and now also ``AQ.``)."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    google = "AQ.Ab8-lab-only-not-a-real-key"
+    try:
+        wrong = await admin.post(
+            "/api/noc/secrets", json=_key("ai_xai", "api.x.ai", api_key=google)
+        )
+        assert wrong.status_code == 400, wrong.text
+        detail = wrong.json()["detail"]
+        assert "Google AI Studio" in detail and google not in detail
+        home = await admin.post(
+            "/api/noc/secrets",
+            json=_key("ai_google", "generativelanguage.googleapis.com", api_key=google),
+        )
+        assert home.status_code == 200, home.text
+    finally:
+        await admin.aclose()
+    for kind, key in [
+        ("ai_openai", "sk-ant-x"),
+        ("ai_anthropic", "sk-proj-x"),
+        ("ai_google", "xai-1"),
+    ]:
+        with pytest.raises(providers.ProviderError, match="api_key"):
+            providers.check_key(kind, key)
+    for kind, key in [
+        ("ai_openai", "sk-proj-x"),
+        ("ai_anthropic", "sk-ant-x"),
+        ("ai_google", "new"),
+    ]:
+        providers.check_key(kind, key)  # its own, or a format nobody else claims
+    providers.check_key("ai_ollama", google)  # Ollama runs where its owner says: no claim made
+
+
 async def test_a_custodian_asks_the_provider_for_its_models(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -343,3 +381,14 @@ def test_a_refusal_shaped_as_a_list_reads_as_its_message() -> None:
         [{"error": {"code": 503, "message": "This model is busy.", "status": "UNAVAILABLE"}}]
     )
     assert llm_http._message(raw.encode()) == "This model is busy."
+
+
+def test_a_webhook_is_never_a_link_local_address() -> None:
+    """ADR #531: the cloud metadata service answers on a link-local address; a webhook pointed there
+    would have the appliance POST to it from inside the network. A loopback or private address stays
+    allowed — an agent on the appliance's own host or LAN is the common case."""
+    for url in ("http://169.254.169.254/latest/meta-data", "http://[fe80::1]:8080/wake"):
+        with pytest.raises(agents.AgentError, match="link-local"):
+            agents.validate_config("webhook", {"url": url})
+    for url in ("http://127.0.0.1:9/wake", "https://10.0.0.5/wake", "https://agents.example/wake"):
+        assert agents.validate_config("webhook", {"url": url})["url"] == url

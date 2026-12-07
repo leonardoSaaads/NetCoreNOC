@@ -2782,3 +2782,43 @@ this into a sentence in a build report instead of a failed gate.
   (fails in 30 s without the repair, where the appliance hung) and
   `tests/ops/test_main.py::test_a_stop_is_bounded_and_a_second_signal_ends_it_at_once`.
 
+
+## F159 — a validation failure rendered as an empty red line on 36 screens
+
+- **What**: found by the deployed-shape QA (ADR #531). *Change password* with an empty field showed
+  a red line with no text; so did the same mistake on 35 other screens.
+- **Cause**: each screen rendered `error.detail || error.message`. FastAPI's 422 `detail` is a list
+  of `{loc, msg, type}` objects, and Preact renders an object child as nothing. F149 met the same
+  thing on one screen and fixed that screen.
+- **Reproduce**: Account → *Change password* with the new password left empty (`POST /api/password`).
+- **Repair**: `api.js::failureText` words any failure (a list becomes `password: String should have
+  at least 1 character`); every screen uses it.
+- **What now catches it**: `tests/ui/test_failure_text.py` — runs `failureText` on each shape, and
+  fails on any UI module that reads an error's `.detail` itself.
+
+## F160 — waking an agent on a case did not check whose case it was
+
+- **What**: found by the deployed-shape QA (ADR #531). An editor limited to one customer woke an
+  agent with another customer's case id, and the agent read that case.
+- **Cause**: `POST /api/noc/agents/{id}/invoke` checked the agent (`may_run`) and that the case
+  existed, never the caller's scope nor the agent's customers. Scope checks are written per handler,
+  in 15 modules; this one was missed.
+- **Reproduce**: as the limited editor, `POST /api/noc/agents/{id}/invoke` with
+  `{"situation_id": <another customer's case>}` — *200*, a run on that case.
+- **Repair**: the caller's scope first (*400 no such case*, as for a missing one), then the agent's
+  customers (*409*), as `assign` does (#515).
+- **What now catches it**: `tests/api/test_agent_privacy.py::test_waking_an_agent_on_a_case_respects_both_the_callers_and_the_agents_customers`,
+  and `tests/api/test_scope_guard.py`, which fails on any route taking a case in its body whose
+  handler checks no scope.
+
+## F161 — every trap sent from the Docker host arrived from one address
+
+- **What**: found by the deployed-shape QA (ADR #531). 40 simulated routers, sending to a broker's
+  published UDP port from the host, were one element, `172.18.0.1`.
+- **Cause**: Docker's userland port proxy re-sends a datagram from the bridge's gateway; the
+  original source is lost before the appliance sees it. Not the appliance's defect — but nothing
+  said so.
+- **Reproduce**: `docker compose up`, then send traps from the host to the published port.
+- **Repair**: the broker's page says the senders were rewritten, names the address, and offers the
+  two ways out (another machine, or a proxy, which reports each datagram's own source).
+- **What now catches it**: `tests/api/test_brokers_api.py::test_a_broker_whose_element_is_the_containers_gateway_says_its_senders_were_rewritten`.

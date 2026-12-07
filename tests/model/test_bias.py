@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import walls
 from netcorenoc.engine.report import bias, bias_report
 from netcorenoc.store import Store
 
@@ -174,7 +175,7 @@ async def _report_measurements(store: Store) -> dict[str, Any]:
 # --- v0.8.1: the coverage denominator, and the orphan count ---------------------------------
 
 
-async def test_the_coverage_rate_cannot_exceed_100_percent(store: Store) -> None:
+async def test_the_coverage_rate_cannot_exceed_100_percent(store: Store, db_url: str) -> None:
     """**The skew, constructed.** Labels outliving their situations must not print >100%.
 
     v0.8.0 divided `COUNT(DISTINCT situation_id) FROM feedback` by `COUNT(*) FROM situation` — a
@@ -202,14 +203,19 @@ async def test_the_coverage_rate_cannot_exceed_100_percent(store: Store) -> None
                 (i + 1, TS + 10.0),
             )
         await store.commit()
-        # Two situations collected, their labels surviving — the v0.8.0 state.
-        await store.conn.execute("ALTER TABLE feedback DROP CONSTRAINT feedback_situation_id_fkey")
-        await store.conn.execute("DELETE FROM situation WHERE id IN (1,2)")
-        await store.conn.execute(
-            "ALTER TABLE feedback ADD CONSTRAINT feedback_situation_id_fkey "
-            "FOREIGN KEY (situation_id) REFERENCES situation (id) NOT VALID"
-        )
-        await store.commit()
+    # Two situations collected, their labels surviving — the v0.8.0 state. Changing a constraint
+    # is the schema owner's, never the appliance's runtime role (ADR #453).
+    raw = await walls.owner(db_url)
+    try:
+        async with raw.transaction():
+            await raw.execute("ALTER TABLE feedback DROP CONSTRAINT feedback_situation_id_fkey")
+            await raw.execute("DELETE FROM situation WHERE id IN (1,2)")
+            await raw.execute(
+                "ALTER TABLE feedback ADD CONSTRAINT feedback_situation_id_fkey "
+                "FOREIGN KEY (situation_id) REFERENCES situation (id) NOT VALID"
+            )
+    finally:
+        await raw.close()
 
     async with store.lock:
         measured = await bias.collect(store)

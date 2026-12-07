@@ -13,7 +13,7 @@
  */
 
 import { html, Component, cx } from "../../dom.js";
-import { get, post, del } from "../../api.js";
+import { get, post, del, failureText } from "../../api.js";
 import { session, setSession, scopeSummary } from "../../session.js";
 import { PasswordInput, PasswordMeter, pairProblem } from "../../password.js";
 import { PhotoPicker, uploadPhoto } from "../../avatar.js";
@@ -43,7 +43,7 @@ class Header extends Component {
       await refreshSession();
       this.setState({ status: { ok: true, text: blob ? "Photo saved." : "Photo removed." } });
     } catch (error) {
-      this.setState({ status: { ok: false, text: error.detail || error.message } });
+      this.setState({ status: { ok: false, text: failureText(error) } });
     }
   }
 
@@ -81,7 +81,7 @@ class Profile extends Component {
       await refreshSession();
       this.setState({ busy: false, password: "", status: { ok: true, text: "Saved." } });
     } catch (error) {
-      this.setState({ busy: false, status: { ok: false, text: error.detail || error.message } });
+      this.setState({ busy: false, status: { ok: false, text: failureText(error) } });
     }
   }
 
@@ -129,7 +129,7 @@ class Password extends Component {
       this.setState({ busy: false, current: "", next: "", confirm: "", outcome: { ok: true,
         message: "Password changed. Every session was signed out — sign in again." } });
     } catch (error) {
-      this.setState({ busy: false, outcome: { ok: false, message: error.detail || error.message } });
+      this.setState({ busy: false, outcome: { ok: false, message: failureText(error) } });
     }
   }
 
@@ -165,7 +165,7 @@ class Confirm extends Component {
     try {
       await this.props.onConfirm({ password: this.state.password, code: this.state.code });
     } catch (error) {
-      this.setState({ busy: false, code: "", error: error.detail || error.message });
+      this.setState({ busy: false, code: "", error: failureText(error) });
     }
   }
 

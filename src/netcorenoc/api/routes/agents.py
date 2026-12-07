@@ -25,20 +25,17 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api import agent_hire, agent_scope
+from netcorenoc.api.agent_settings import checked as settings
 from netcorenoc.api.agent_view import agent_view, catalogue, org_tree, run_view
 from netcorenoc.api.context import AppContext
 from netcorenoc.api.declare import DeclaredRoutes
 from netcorenoc.api.models_agents import AgentIn, AgentPatchIn, FinishIn, InvokeIn, PauseIn
 from netcorenoc.crosscutting import auth
-from netcorenoc.engine.noc import agents
+from netcorenoc.engine.noc import agents, routing
 
 NO_SUCH = "no such agent"
 NO_RUN = "no such run"
 DAY = 86400.0
-
-
-def _fail(exc: agents.AgentError) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=str(exc))
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -90,37 +87,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             object_id=str(agent_id),
             details=details or None,
         )
-
-    def settings(fields: dict[str, Any], current: dict[str, Any] | None) -> dict[str, Any]:
-        """Check what is being set, against the agent as it is: role, icon, adapter."""
-        out = dict(fields)
-        if "role" in out and out["role"] not in agents.ROLES:
-            raise HTTPException(400, f"role: one of {', '.join(agents.ROLES)}")
-        if "icon" in out and out["icon"] not in agents.ICONS:
-            raise HTTPException(400, f"icon: one of {', '.join(agents.ICONS)}")
-        if "adapter" in out or "adapter_config" in out:
-            adapter = out.get("adapter") or (current or {}).get("adapter", "")
-            given = out.get("adapter_config")
-            config = (
-                given
-                if given is not None
-                else json.loads((current or {}).get("adapter_config", "{}"))
-            )
-            try:
-                out["adapter_config"] = json.dumps(
-                    agents.validate_config(adapter, config), sort_keys=True
-                )
-            except agents.AgentError as exc:
-                raise _fail(exc) from exc
-        if out.get("heartbeat_s") and not 60 <= out["heartbeat_s"] <= 86400:
-            raise HTTPException(400, "heartbeat_s: 0 (off) or 60 to 86400 seconds")
-        try:
-            agents.check_advisor(out, current)  # ADR #519
-        except agents.AgentError as exc:
-            raise _fail(exc) from exc
-        if out.get("escalate_after_s") == 0:
-            out["escalate_after_s"] = None  # back to the handbook's per priority
-        return out
 
     async def check_links(fields: dict[str, Any], agent_id: int | None) -> None:
         """A manager that exists and works, no loop; run here, a usable provider key."""
@@ -282,18 +248,27 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     ) -> dict[str, Any]:
         """Wake an agent now (merged into the run it already has queued, if any)."""
         await may_run(principal, agent_id)
+        # ADR #531: a case outside the caller's customers is answered as one that does not exist —
+        # a person limited to Vivo could otherwise set an agent to work a Claro case.
+        sid = body.situation_id
+        if sid is not None and not await in_scope(sid, await ctx.scope_for(principal)):
+            raise HTTPException(400, "situation_id: no such case")
         async with write_txn():
             agent = await subject(agent_id)
             if agent["adapter"] == "external":
                 raise HTTPException(409, f"{agent['name']} is external: it comes on its own")
             if agent["status"] == "paused":
                 raise HTTPException(409, f"{agent['name']} is paused: resume it first")
-            if body.situation_id is not None and await store.noc_case(body.situation_id) is None:
-                raise HTTPException(400, "situation_id: no such case")
+            if sid is not None:
+                case = await store.noc_case(sid)
+                if case is None:
+                    raise HTTPException(400, "situation_id: no such case")
+                if why := routing.not_served(agent, case):  # as `assign` (ADR #515)
+                    raise HTTPException(409, why)
             run_id = await store.noc_wake(
                 agent_id,
                 "on_demand",
-                body.situation_id,
+                sid,
                 principal.ref or principal.actor,
                 time.time(),
             )

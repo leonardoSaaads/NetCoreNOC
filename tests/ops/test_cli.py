@@ -97,7 +97,7 @@ def test_audit_verify_cli_detects_tamper(
 
     async def tamper() -> None:
         """Someone with the database's credentials, behind the appliance's back."""
-        raw = await asyncpg.connect(db_url)
+        raw = await asyncpg.connect(pgtemp.owner_url(db_url))  # the owner's: a trigger is theirs
         try:
             await raw.execute("DROP TRIGGER audit_log_append_only ON netcorenoc.audit_log")
             await raw.execute("UPDATE netcorenoc.audit_log SET actor = 'x' WHERE id = 2")

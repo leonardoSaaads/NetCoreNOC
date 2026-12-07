@@ -10,7 +10,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get } from "../../../api.js";
+import { get, failureText } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 import { plural } from "../../../format.js";
 
@@ -74,7 +74,7 @@ export class AccessScope extends Component {
 
   async componentDidMount() {
     try { this.setState({ estate: await load() }); }
-    catch (error) { this.setState({ error: error.detail || error.message }); }
+    catch (error) { this.setState({ error: failureText(error) }); }
   }
 
   render({ value, owner, onChange }, { estate, error }) {

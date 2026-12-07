@@ -76,6 +76,7 @@ MODULE_ORDER: tuple[str, ...] = (
     # tools, and the `claude` adapter — helpers the route modules and the runner import.
     "agent_hire.py",
     "agent_scope.py",  # ADR #515: the customers an agent serves, in its row and its scope
+    "agent_settings.py",  # ADR #531: what an admin sets on an agent, checked
     "agent_view.py",
     "asgi_call.py",
     "mcp_tools.py",

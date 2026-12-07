@@ -34,7 +34,7 @@
 
 import { html } from "../../../dom.js";
 import { Component } from "../../../dom.js";
-import { get } from "../../../api.js";
+import { get, failureText } from "../../../api.js";
 import { count, percent, score } from "../../../format.js";
 import { InfoTip } from "../../../info.js";
 
@@ -119,7 +119,7 @@ export class CorrelationHealth extends Component {
     // and a good one must not look the same (#289).
     if (error) {
       return html`<p class="corr-line corr-quiet">
-        Could not read how the correlator is deciding (${error.detail || "request failed"}).
+        Could not read how the correlator is deciding (${failureText(error, "request failed")}).
       </p>`;
     }
     if (!data) return null;

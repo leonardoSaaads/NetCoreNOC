@@ -11,7 +11,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { can } from "../../../session.js";
 import { relative, timeTitle } from "../../../format.js";
 import { Icon } from "../../../icons.js";
@@ -115,7 +115,7 @@ export class CaseFeed extends Component {
       this.setState({ mode: "email", draft: { ...draft, key: Date.now() } });
       globalThis.document.querySelector(".case-feed")?.scrollIntoView?.({ block: "start" });
     } catch (error) {
-      this.setState({ note: error.detail || error.message });
+      this.setState({ note: failureText(error) });
     }
   }
 

@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+import walls
 from netcorenoc.engine.correlate.features import FEATURE_NAMES
 from netcorenoc.engine.model import (
     gam,
@@ -355,7 +356,7 @@ def test_a_site_member_is_compared_only_on_labels_newer_than_its_fit(
 
 
 async def test_the_slow_loop_records_the_champion_and_the_fast_loop_runs_it(
-    store: Store, monkeypatch: pytest.MonkeyPatch, fitted: dict[str, str]
+    store: Store, db_url: str, monkeypatch: pytest.MonkeyPatch, fitted: dict[str, str]
 ) -> None:
     a = _member("gam", fitted["gam"], _suite(0.80))
     b = _member("random_forest", fitted["random_forest"], _suite(0.95))
@@ -380,9 +381,8 @@ async def test_the_slow_loop_records_the_champion_and_the_fast_loop_runs_it(
         await store.commit()
     await engine.load_scorer_config()
     assert engine.decider_ref == a.ref
-    with pytest.raises(Exception, match="append-only"):
-        async with store.lock:
-            await store.conn.execute("DELETE FROM league_decision")
+    async with store.lock:
+        await walls.assert_append_only(store, db_url, "DELETE FROM league_decision")
 
 
 def test_the_live_shadow_is_bounded_and_never_raises() -> None:

@@ -8,7 +8,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get } from "../../../api.js";
+import { get, failureText } from "../../../api.js";
 import { Empty } from "../../../widgets.js";
 import { can } from "../../../session.js";
 import { count, plural, relative, timeTitle } from "../../../format.js";
@@ -58,7 +58,7 @@ export class CustomerRoutines extends Component {
       const access = await readNocAccess();
       if (access && !access.lead) { this.setState({ closed: access.explanations.lead }); return; }
       this.setState({ data: await get(`/api/noc/playbooks?customer_id=${this.props.c.id}`), error: null });
-    } catch (error) { this.setState({ error: error.detail || error.message }); }
+    } catch (error) { this.setState({ error: failureText(error) }); }
   }
 
   open(id) { this.props.navigate(`#/customers/${this.props.c.id}/routines${id == null ? "" : `/${id}`}`); }

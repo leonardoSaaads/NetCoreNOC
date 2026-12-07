@@ -20,6 +20,7 @@ import ast
 import asyncpg
 import pytest
 
+import walls
 from netcorenoc.engine.dataset import seal
 from netcorenoc.store import Store
 
@@ -271,7 +272,7 @@ async def test_ratifying_is_not_spending(store: Store) -> None:
     assert len(await store.access_log()) == 1, "the ratify row is still recorded"
 
 
-async def test_the_access_log_is_append_only(store: Store) -> None:
+async def test_the_access_log_is_append_only(store: Store, db_url: str) -> None:
     """A release that could delete its own query count could report 0 having spent the seal.
 
     Committed first, so each statement has a row to refuse; each refusal aborts its transaction in
@@ -281,11 +282,7 @@ async def test_the_access_log_is_append_only(store: Store) -> None:
     await seal.spend(store, release="v0.11.0", plan_sha256=PLAN, purpose="probe", now=TS + 1)
     await store.commit()
     for sql in ("UPDATE holdout_access SET granted = false", "DELETE FROM holdout_access"):
-        with pytest.raises(
-            asyncpg.exceptions.RestrictViolationError, match="holdout_access is append-only"
-        ):
-            await store.conn.execute(sql)
-        await store.rollback()
+        await walls.assert_append_only(store, db_url, sql, "holdout_access is append-only")
 
 
 # --- the query count ----------------------------------------------------------------------------

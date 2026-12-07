@@ -29,7 +29,7 @@
  */
 
 import { html, Component, cx } from "./dom.js";
-import { post, get, ApiError } from "./api.js";
+import { post, get, ApiError, failureText } from "./api.js";
 import { setPasswordPolicy } from "./session.js";
 import { PasswordInput, PasswordMeter, pairProblem } from "./password.js";
 import { CardHead, ForgotForm, ResetForm, resetToken } from "./recover.js";
@@ -82,7 +82,7 @@ export class Login extends Component {
       this.setState({
         busy: false,
         error: error instanceof ApiError && error.status === 400 && this.state.mustChange
-          ? error.detail || "That new password was not accepted."
+          ? failureText(error, "That new password was not accepted.")
           : error instanceof ApiError && error.status === 429
             ? "Too many attempts. Wait a moment and try again."
             : "Sign-in failed. Check your credentials.",

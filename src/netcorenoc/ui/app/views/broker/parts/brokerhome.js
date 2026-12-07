@@ -3,7 +3,8 @@
  * The record page, as Zabbix shows a proxy: how its traps reach this server and whether they are
  * reaching it now (its port listening, or its proxy's last batch), what it holds, and the way into
  * its five screens. An admin changes its name, customer, port or ranges here; switching it off,
- * a proxy's new token and removing it are `brokeradmin.js` (ADR #511).
+ * a proxy's new token and removing it are `brokeradmin.js` (ADR #511). When one of its elements is
+ * the container's own gateway, its senders were rewritten on the way in, and the page says so (#531).
  */
 
 import { html, Component } from "../../../dom.js";
@@ -103,6 +104,10 @@ export class BrokerHome extends Loader {
             ${b.live != null ? html`<dt>Live situations</dt><dd><a href=${`#/situations?broker=${b.id}`}>${count(b.live)}</a></dd>` : null}
             ${b.last_trap ? html`<dt>Last trap</dt><dd title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</dd>` : null}
           </dl>`}
+        ${b.source_rewritten ? html`<p class="warn-text brk-rewritten" role="status"><${Icon} name="warn" />
+          Traps arrive from <code class="mono">${b.source_rewritten}</code>, this container's gateway: Docker
+          gives that one address to every trap sent from the machine it runs on, so those devices are one
+          element here. Send them from another machine, or through a proxy.</p>` : null}
         ${error ? html`<p class="err" role="alert">${error.message || String(error)}</p>` : null}
       </section>
       ${b.intake === "proxy" ? html`<section class="panel-block px-panel" aria-labelledby="px-h">

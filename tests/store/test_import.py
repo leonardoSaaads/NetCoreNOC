@@ -27,6 +27,7 @@ from netcorenoc.main import Engine
 from netcorenoc.store import Store, importer
 
 import paths
+import pgtemp
 
 SCHEMA = paths.FIXTURES / "sqlite-v030.sql"
 T0 = 1_760_000_000.0
@@ -187,7 +188,9 @@ def build_v030(path: Path, *, bad_address: bool = False) -> str:
 
 
 async def _open(url: str) -> Store:
-    store = Store(url, exclusive=False)
+    """As the schema's owner, as Compose's `db-import` runs it: the importer replaces seeded rows of
+    append-only tables, which the runtime role may never touch (ADR #453)."""
+    store = Store(pgtemp.owner_url(url), exclusive=False)
     await store.open()
     return store
 

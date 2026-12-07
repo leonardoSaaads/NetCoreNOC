@@ -8,7 +8,7 @@
  */
 
 import { html, Component } from "../../../dom.js";
-import { post } from "../../../api.js";
+import { post, failureText } from "../../../api.js";
 
 /** An administrator's one power over someone's password: replace it, and hand over the new one. */
 export class PasswordReset extends Component {
@@ -23,7 +23,7 @@ export class PasswordReset extends Component {
       const out = await post(`/api/users/${this.props.user.id}/password-reset`, {});
       this.setState({ busy: false, issued: out.temporary_password });
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 
@@ -78,7 +78,7 @@ export class TwoFactorReset extends Component {
       await post(`/api/users/${this.props.user.id}/two-factor/reset`, {});
       this.setState({ busy: false, done: true, open: false });
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

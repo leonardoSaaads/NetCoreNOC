@@ -13,7 +13,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { Loading, Failed, SectionHeading, DataTable, TimeCell, Stat, cell } from "../../../widgets.js";
 import { can } from "../../../session.js";
 import { percent } from "../../../format.js";
@@ -119,7 +119,7 @@ export class StopButton extends Component {
       <button type="button" class="danger" disabled=${busy} onClick=${() => this.stop()}
         aria-label="Stop autonomy now: every grade off">
         ${busy ? "Stopping…" : compact ? "Stop autonomy" : "Stop autonomy now"}</button>
-      ${error ? html`<span class="err" role="alert">${error.detail || error.message}</span>` : null}
+      ${error ? html`<span class="err" role="alert">${failureText(error)}</span>` : null}
     </span>`;
   }
 }
@@ -172,7 +172,7 @@ class Form extends Component {
         <button type="submit" disabled=${busy || reason.trim().length < 3}>${busy ? "Saving…" : "Save"}</button>
       </form>
       ${saved ? html`<p class="ok-note" role="status">Saved. The next autonomy pass uses it.</p>` : null}
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </section>`;
   }
 }

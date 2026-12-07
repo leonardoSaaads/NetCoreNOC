@@ -64,6 +64,18 @@ export function readableDetail(detail) {
     .join("; ");
 }
 
+/**
+ * What a person is told of a failure — the **one** way a screen words it (F149, ADR #531).
+ *
+ * `readableDetail` of the server's `detail`, else `fallback`, else the error's own message. A
+ * screen that rendered `error.detail` itself showed nothing at all for a validation failure: the
+ * list of objects FastAPI sends is not text, and Preact drops an object child without a word.
+ */
+export function failureText(error, fallback = "") {
+  return readableDetail(error && error.detail) || fallback || (error && error.message)
+    || "No reason was given.";
+}
+
 /** Invoked on any 401, wired by the entry point so this module depends on nothing. */
 let onUnauthenticated = () => {};
 export function setUnauthenticatedHandler(handler) { onUnauthenticated = handler; }

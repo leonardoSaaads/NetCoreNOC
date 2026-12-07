@@ -19,6 +19,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+import walls
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.correlate.correlate import Correlator, WindowAlarm
 from netcorenoc.engine.correlate.learn import Learner
@@ -439,16 +440,15 @@ async def test_f23_situation_provenance_recovers_exact_parameters(store: Store) 
     )
 
 
-async def test_f23_scorer_config_is_append_only(store: Store) -> None:
+async def test_f23_scorer_config_is_append_only(store: Store, db_url: str) -> None:
     """F23: the parameter history behind a historical grouping cannot be edited or deleted —
     the same storage-level guarantee `audit_log` has, and here with no sanctioned deleter."""
     async with store.lock:
-        with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-            await store.conn.execute("UPDATE scorer_config SET w_t=0.9 WHERE id=1")
-        await store.rollback()
-        with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-            await store.conn.execute("DELETE FROM scorer_config WHERE id=1")
-        await store.rollback()
+        for sql in (
+            "UPDATE scorer_config SET w_t=0.9 WHERE id=1",
+            "DELETE FROM scorer_config WHERE id=1",
+        ):
+            await walls.assert_append_only(store, db_url, sql)
 
 
 async def test_f23_prune_does_not_touch_scorer_config(store: Store) -> None:

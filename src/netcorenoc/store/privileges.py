@@ -24,13 +24,18 @@ __all__ = ["append_only_tables", "grant_runtime"]
 
 
 async def append_only_tables(raw: asyncpg.Connection, schema: str) -> list[str]:
-    """The tables guarded by ``forbid_change()``: no update, no delete, ever."""
+    """The tables guarded by ``forbid_change()`` on **every** row: no update, no delete, ever.
+
+    A trigger with a ``WHEN`` condition guards some rows only — ``noc_case`` refuses a change to a
+    closed case (ADR #524) while every open case is updated all day — so it makes no table
+    append-only, and revoking ``UPDATE`` for it would stop the NOC (ADR #530)."""
     rows = await raw.fetch(
         "SELECT DISTINCT c.relname FROM pg_trigger t "
         "JOIN pg_class c ON c.oid = t.tgrelid "
         "JOIN pg_namespace n ON n.oid = c.relnamespace "
         "JOIN pg_proc p ON p.oid = t.tgfoid "
-        "WHERE n.nspname = $1 AND p.proname = 'forbid_change' ORDER BY c.relname",
+        "WHERE n.nspname = $1 AND p.proname = 'forbid_change' AND t.tgqual IS NULL "
+        "ORDER BY c.relname",
         schema,
     )
     return [str(r[0]) for r in rows]

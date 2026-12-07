@@ -20,8 +20,10 @@ from dataclasses import dataclass
 import asyncpg
 import pytest
 
+import walls
 from netcorenoc.crosscutting import audit
 from netcorenoc.store import Store, StoreRefusedError
+from netcorenoc.store.privileges import append_only_tables
 
 import pgtemp
 
@@ -137,6 +139,38 @@ async def test_the_runtime_role_still_does_everything_the_appliance_does(roles: 
         await store.close()
 
 
+async def test_the_runtime_role_works_open_cases_and_a_closed_one_stays_frozen(
+    roles: Roles,
+) -> None:
+    """ADR #530. 0052 froze a closed case with a ``forbid_change`` trigger *with a condition*, and
+    ``grant_runtime`` read every table with such a trigger as append-only: it revoked ``UPDATE``
+    on all of ``noc_case``, and in production the case loop, every agent's run and *Assign a case*
+    failed with ``permission denied for table noc_case``. The suite never saw it: its one role
+    owned the schema. An open case is worked by the runtime role; a closed one is refused by the
+    trigger — the floor — and not by a missing privilege; a case may still be deleted."""
+    store = await _migrated(roles)
+    raw = await asyncpg.connect(roles.app_url, server_settings={"search_path": "netcorenoc"})
+    try:
+        tables = await append_only_tables(raw, "netcorenoc")
+        assert "noc_case" not in tables and {"audit_log", "noc_case_post"} <= set(tables)
+        async with store.lock:
+            sid = await store.create_situation(1.0, None)
+            await store.noc_case_open(sid, 1.0)
+            await store.noc_case_raise_priority(sid, "critical", 2.0)
+            await store.commit()
+        row = await raw.fetchrow(
+            "SELECT priority, version FROM noc_case WHERE situation_id = $1", sid
+        )
+        assert (row["priority"], row["version"]) == ("critical", 2)
+        await raw.execute("UPDATE noc_case SET status = 'closed' WHERE situation_id = $1", sid)
+        with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="frozen"):
+            await raw.execute("UPDATE noc_case SET priority = 'minor' WHERE situation_id = $1", sid)
+        assert await raw.execute("DELETE FROM noc_case WHERE situation_id = $1", sid) == "DELETE 1"
+    finally:
+        await raw.close()
+        await store.close()
+
+
 async def test_a_runtime_role_on_a_current_schema_runs_no_ddl(roles: Roles) -> None:
     """Started without the owner's URL on a schema the owner already migrated: no CREATE is
     attempted, so the role needs no CREATE privilege at all."""
@@ -165,10 +199,8 @@ async def test_a_runtime_role_is_refused_pending_migrations_with_the_command_to_
     await store.close()
 
 
-async def test_truncate_is_refused_even_for_the_owner(store: Store) -> None:
+async def test_truncate_is_refused_even_for_the_owner(store: Store, db_url: str) -> None:
     """0032's statement-level trigger: one role owning everything still cannot empty the
     append-only tables in one statement (the row triggers never fire for TRUNCATE)."""
-    with pytest.raises(asyncpg.exceptions.RestrictViolationError, match="append-only"):
-        async with store.lock:
-            await store.conn.execute("TRUNCATE audit_log")
-    await store.rollback()
+    async with store.lock:
+        await walls.assert_append_only(store, db_url, "TRUNCATE audit_log")

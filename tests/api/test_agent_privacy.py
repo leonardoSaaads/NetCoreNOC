@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-from test_customer_access import _estate
+from test_customer_access import _estate, _person
 
 from netcorenoc.engine.noc import agent_loop, case_loop
 from netcorenoc.store import Store
@@ -123,3 +123,49 @@ async def test_an_agent_serves_its_customers_and_reads_what_was_released(store: 
         json={"name": "Nobody", "role": "engineer", "adapter": "external", "customers": [99999]},
     )
     assert bad.status_code == 400
+
+
+async def test_waking_an_agent_on_a_case_respects_both_the_callers_and_the_agents_customers(
+    store: Store,
+) -> None:
+    """ADR #531, found in the lab: an editor limited to Vivo woke an agent on a **Claro** case with
+    `POST /api/noc/agents/{id}/invoke` — 200, and a run queued on a case they cannot even read.
+    Another customer's case is now the same 400 as one that does not exist; and an agent is woken
+    only on a case of a customer it serves, as `assign` already required (ADR #515)."""
+    env = await _estate(store)
+    app, admin, orgs = env["app"], env["admin"], env["orgs"]
+    cases = await _cases_by_customer(admin, store)
+    webhook = {"adapter": "webhook", "adapter_config": {"url": "http://127.0.0.1:9/wake"}}
+    anyone = await admin.post(
+        "/api/noc/agents", json={"name": "All", "role": "engineer", **webhook}
+    )
+    claro_only = await admin.post(
+        "/api/noc/agents",
+        json={"name": "Claro L1", "role": "engineer", **webhook, "customers": [orgs["Claro"]]},
+    )
+    assert anyone.status_code == 200 and claro_only.status_code == 200, claro_only.text
+    every, claro_agent = anyone.json()["agent"]["id"], claro_only.json()["agent"]["id"]
+
+    editor = await _person(store, app, admin, "vivo-editor", "editor", [orgs["Vivo"]])
+    try:
+        theirs = await editor.post(
+            f"/api/noc/agents/{every}/invoke", json={"situation_id": cases["Claro"]}
+        )
+        missing = await editor.post(f"/api/noc/agents/{every}/invoke", json={"situation_id": 99999})
+        assert theirs.status_code == missing.status_code == 400, theirs.text
+        assert theirs.json() == missing.json(), "another customer's case reads as no case at all"
+        own = await editor.post(
+            f"/api/noc/agents/{every}/invoke", json={"situation_id": cases["Vivo"]}
+        )
+        assert own.status_code == 200 and own.json()["run"]["situation_id"] == cases["Vivo"]
+    finally:
+        await editor.aclose()
+
+    wrong = await admin.post(
+        f"/api/noc/agents/{claro_agent}/invoke", json={"situation_id": cases["Vivo"]}
+    )
+    assert wrong.status_code == 409 and "does not serve" in wrong.json()["detail"], wrong.text
+    right = await admin.post(
+        f"/api/noc/agents/{claro_agent}/invoke", json={"situation_id": cases["Claro"]}
+    )
+    assert right.status_code == 200, right.text

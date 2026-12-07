@@ -12,7 +12,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 
 const SIZES = [["", "Normal"], ["small", "Small"], ["large", "Large"], ["huge", "Huge"]];
@@ -203,7 +203,7 @@ export class EmailComposer extends Component {
       this.setState({ busy: false });
       this.props.onSent(sent);
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

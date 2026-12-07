@@ -9,7 +9,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { get, post } from "../../../api.js";
+import { get, post, failureText } from "../../../api.js";
 import { Icon } from "../../../icons.js";
 import { can } from "../../../session.js";
 import { plural } from "../../../format.js";
@@ -63,7 +63,7 @@ export class CustomerName extends Component {
       this.setState({ editing: false, busy: false });
       this.props.onRenamed();
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

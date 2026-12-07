@@ -21,7 +21,7 @@
  */
 
 import { html, Component } from "../../dom.js";
-import { post } from "../../api.js";
+import { post, failureText } from "../../api.js";
 import { DataTable, SectionHeading, TimeCell, cell } from "../../widgets.js";
 import { score, count, plural } from "../../format.js";
 import { scorerRefusals } from "../../parameters.js";
@@ -186,7 +186,7 @@ class Form extends Component {
         apply=${() => this.apply()}
         onDone=${onApplied} />
 
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </section>`;
   }
 }
@@ -281,7 +281,7 @@ class History extends Component {
             ${busy === row.id ? "Rolling back…" : "Roll back"}</button>`,
         },
       }))} />
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </section>`;
   }
 }

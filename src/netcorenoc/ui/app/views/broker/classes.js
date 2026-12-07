@@ -15,7 +15,7 @@
  */
 
 import { html, Component } from "../../dom.js";
-import { get, post } from "../../api.js";
+import { get, post, failureText } from "../../api.js";
 import { DataTable, Empty, Failed, Loading, SeverityChip, cell } from "../../widgets.js";
 import { band, count } from "../../format.js";
 import { can } from "../../session.js";
@@ -171,7 +171,7 @@ class ClassName extends Component {
       <button type="submit" class="primary" disabled=${busy || !value.trim()}>Save</button>
       <button type="button" onClick=${() => this.setState({ editing: false, error: null })}
       >Cancel</button>
-      ${error ? html`<span class="err" role="alert">${error.detail || error.message}</span>` : null}
+      ${error ? html`<span class="err" role="alert">${failureText(error)}</span>` : null}
     </form>`;
   }
 }

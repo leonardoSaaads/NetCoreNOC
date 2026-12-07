@@ -284,6 +284,14 @@ class BrokerMixin(StoreBase):
         )
         return True
 
+    async def broker_has_element(self, broker_id: int, ip: str) -> bool:
+        """Has this broker an element at ``ip``? (ADR #531: is its traffic arriving rewritten?)"""
+        cur = await self.conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM ne WHERE broker_id = ? AND ip = ?::inet)", (broker_id, ip)
+        )
+        row = await cur.fetchone()
+        return bool(row and row[0])
+
     async def ne_brokers(self, ne_ids: list[int]) -> dict[int, int]:
         """``{element: its broker}`` for these elements — one query for a whole target list."""
         if not ne_ids:

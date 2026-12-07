@@ -22,6 +22,7 @@ import { html, Component, cx } from "./dom.js";
 import { InfoTip } from "./info.js";
 import { Icon } from "./icons.js";
 import { severity as severityOf, count, timeTitle, absolute, relative } from "./format.js";
+import { failureText } from "./api.js";
 
 /* ---------- the four states ---------- */
 
@@ -50,7 +51,7 @@ export function Failed({ error, retry, what }) {
   const status = error && error.status;
   return html`<div class="state state-error" role="alert">
     <h3>${what ? `Could not load ${what}` : "Something did not load"}</h3>
-    <p class="detail">${(error && (error.detail || error.message)) || "No reason was given."}</p>
+    <p class="detail">${failureText(error)}</p>
     ${status ? html`<p class="hint">The server answered ${status}.</p>` : null}
     ${retry ? html`<button type="button" onClick=${retry}>Try again</button>` : null}
   </div>`;
@@ -63,7 +64,7 @@ export function Partial({ results }) {
   return html`<div class="state state-partial" role="alert">
     <strong>Partly loaded.</strong>
     <ul>${broken.map(([key, r]) => html`<li key=${key}>
-      <code>${key}</code> — ${(r.error && (r.error.detail || r.error.message)) || "no reason given"}
+      <code>${key}</code> — ${failureText(r.error)}
     </li>`)}</ul>
   </div>`;
 }

@@ -19,7 +19,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { post, readAll } from "../../../api.js";
+import { post, readAll, failureText } from "../../../api.js";
 import { withBroker } from "../../../brokers.js";
 import { Loading, Failed, SectionHeading, DataTable, TimeCell, cell } from "../../../widgets.js";
 import { can } from "../../../session.js";
@@ -150,7 +150,7 @@ class Choice extends Component {
       </form>
       ${done ? html`<p class="ok-note" role="status">Saved (${done}). It takes effect within seconds,
         at the next maintenance pass.</p>` : null}
-      ${error ? html`<p class="err" role="alert">${error.detail || error.message}</p>` : null}
+      ${error ? html`<p class="err" role="alert">${failureText(error)}</p>` : null}
     </section>`;
   }
 }

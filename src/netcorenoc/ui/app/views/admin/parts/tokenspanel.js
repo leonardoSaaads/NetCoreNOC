@@ -11,7 +11,7 @@
  */
 
 import { html, Component, cx } from "../../../dom.js";
-import { post, del } from "../../../api.js";
+import { post, del, failureText } from "../../../api.js";
 import { InfoTip } from "../../../info.js";
 import { Destructive } from "../../../destructive.js";
 import { can } from "../../../session.js";
@@ -66,7 +66,7 @@ export class TokensPanel extends Component {
       this.setState({ busy: false, issued, name: "", purpose: "" });
       this.props.onChanged();
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 

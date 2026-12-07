@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncpg
 import pytest
 
+import walls
 from netcorenoc.engine.dataset import incidents
 from netcorenoc.engine.evaluation import evaluation_folds
 from netcorenoc.engine.evaluation.shadow_cv import FOLDS, REPEATS, assign_folds
@@ -95,7 +96,9 @@ async def test_the_run_id_depends_on_the_model_as_well_as_the_corpus(store: Stor
 # -- the rows are immutable ------------------------------------------------------------------
 
 
-async def test_a_stored_fold_assignment_cannot_be_edited_or_deleted(store: Store) -> None:
+async def test_a_stored_fold_assignment_cannot_be_edited_or_deleted(
+    store: Store, db_url: str
+) -> None:
     """A cited fold assignment that can move is not a citation.
 
     **The control comes first**: the insert is asserted to have worked, because a `BEFORE UPDATE`
@@ -113,11 +116,7 @@ async def test_a_stored_fold_assignment_cannot_be_edited_or_deleted(store: Store
         ("UPDATE", "UPDATE evaluation_fold SET fold = 99"),
         ("DELETE", "DELETE FROM evaluation_fold"),
     ):
-        with pytest.raises(
-            asyncpg.exceptions.RestrictViolationError, match="evaluation_fold is append-only"
-        ):
-            await store.conn.execute(sql)
-        await store.rollback()
+        await walls.assert_append_only(store, db_url, sql, "evaluation_fold is append-only")
         assert label  # named so a failure says which statement was permitted
 
 

@@ -8,7 +8,7 @@
  */
 
 import { html, Component } from "./dom.js";
-import { post } from "./api.js";
+import { post, failureText } from "./api.js";
 import { Icon } from "./icons.js";
 
 const TENANTS = [["consumers", "Personal account — Outlook.com, Hotmail, Live"],
@@ -40,7 +40,7 @@ export class MicrosoftSignIn extends Component {
       this.props.onFlow(null);
       this.wait(code);
     } catch (error) {
-      this.setState({ busy: false, error: error.detail || error.message });
+      this.setState({ busy: false, error: failureText(error) });
     }
   }
 
@@ -53,7 +53,7 @@ export class MicrosoftSignIn extends Component {
           this.props.onFlow(code.flow);
         } else this.wait(code);
       } catch (error) {
-        this.setState({ code: null, error: error.detail || error.message });
+        this.setState({ code: null, error: failureText(error) });
       }
     }, Math.max(2, code.interval || 5) * 1000);
   }
