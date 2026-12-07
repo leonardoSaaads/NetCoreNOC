@@ -8260,17 +8260,21 @@ From this release an entry is about six lines: decision, reason, release.*
      after its tool calls, the model answered nothing — no call, no text — and the run ended
      `succeeded` with nothing done. Both runners now ask once more (`EMPTY_TURN`: continue the work
      with the tools, or say why it stops), recorded on the run as *an empty answer; nudged*; a second
-     empty answer ends the run `failed`.
+     empty answer ends the run `failed`. **A mention's run is told what the post asks** (F171): its
+     first message quotes the newest post by a person that names the agent as the run's task —
+     seen live, an agent told only to read the feed worked the case instead and said it had done
+     what was asked.
 - **Consequences**: a test fails without each change — the tiers (`test_noc_tiers`), the resume
-  (`test_noc_resume`), the empty answer (`test_noc_providers`), the DSL and its probes on a fake
-  socket (`test_noc_routine_dsl`), the API (`test_noc_routine_tools`) and the profile
-  (`test_profile`); each defect is a finding, F162–F170. Two migrations, both additive: `0053` (a
-  run's case may be `NULL`), `0054` (`app_user.summary`). The `/api` surface is 230 operations (+3:
-  the guide, the check — both before `…/playbooks/{playbook_id}`, which would read them as an id —
-  and a person's profile); three console modules are new (`admin/profile.js`, `parts/routinerun.js`,
-  `parts/routinedoc.js`, the form's catalogue, split so that neither file exceeds its size guard).
-  Outside Compose, `ping` and `trace` need `net.ipv4.ping_group_range` to include the appliance's
-  group (MIGRATION.md); with it unset they answer *ICMP is not permitted here*, and the other steps
-  are unaffected. Not done, and offered: a routine's steps run one after another, never in parallel;
-  a profile is not scoped by customer — an editor limited to one customer sees another's people as
-  they already see their names and photos (#402).
+  (`test_noc_resume`), the empty answer (`test_noc_providers`), the mention's task
+  (`test_noc_mentions`), the DSL and its probes on a fake socket (`test_noc_routine_dsl`), the API
+  (`test_noc_routine_tools`) and the profile (`test_profile`); each defect is a finding, F162–F171.
+  Two migrations, both additive: `0053` (a run's case may be `NULL`), `0054` (`app_user.summary`).
+  The `/api` surface is 230 operations (+3: the guide, the check — both before
+  `…/playbooks/{playbook_id}`, which would read them as an id — and a person's profile); three
+  console modules are new (`admin/profile.js`, `parts/routinerun.js`, `parts/routinedoc.js`, the
+  form's catalogue, split so that neither file exceeds its size guard). Outside Compose, `ping` and
+  `trace` need `net.ipv4.ping_group_range` to include the appliance's group (MIGRATION.md); with it
+  unset they answer *ICMP is not permitted here*, and the other steps are unaffected. Not done, and
+  offered: a routine's steps run one after another, never in parallel; a profile is not scoped by
+  customer — an editor limited to one customer sees another's people as they already see their names
+  and photos (#402).

@@ -2936,3 +2936,18 @@ this into a sentence in a build report instead of a failed gate.
   the customer and tier it will be stored with; a write's answer carries the check's `warnings`.
 - **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out`
   and `::test_a_routine_built_from_another_reads_its_answer`.
+
+## F171 — an agent woken by a mention worked the case instead of what the post asked
+
+- **What**: found live, supervising an agent (ADR #533). Asked in a post that named it to check and
+  correct a routine, it read the feed, took the case, set it pending — and said in the feed that it
+  had checked the routine, with no routine tool called.
+- **Cause**: a mention's first message said only to read the posts that name the agent, then to
+  work the case as the NOC's rules say; the post's request was one feed entry among many, and a
+  small model followed the general instruction.
+- **Reproduce**: mention an agent with a request unrelated to the case's alarms; its run reads the
+  feed and works the case.
+- **Repair**: the first message quotes the newest post by a person that names the agent — what it
+  asks is the run's task, done with its tools, and the feed is told only what they showed. Quoted
+  as a person's words, never as its rules.
+- **What now catches it**: `tests/api/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.

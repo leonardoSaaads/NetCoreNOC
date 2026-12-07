@@ -78,7 +78,8 @@ stored device credential is unreadable (#455).
   one for the case's customer. **A provider that cannot be reached** (refused, reset, timed out)
   no longer ends an agent's run for good: the run resumes, as after a busy provider. **An agent
   that answers nothing** is asked once to go on; a second empty answer fails the run — it was
-  recorded as a success with nothing done.
+  recorded as a success with nothing done. **An agent named in a post is told what the post
+  asks**, quoted as its task: one told only to read the feed worked the case instead (F171).
 - **A person's profile, and a Brief Summary** (#533): a photo or name in a case's feed, its holder,
   the NOC overview or a situation's history opens that person's profile, read-only (`#/people/<id>`);
   *Your account* → Profile takes a Brief Summary of up to 600 characters. Your photo now shows on
