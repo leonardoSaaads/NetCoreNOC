@@ -11,6 +11,7 @@ Pure.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from netcorenoc.engine.noc import cases, playbook, probes, routine_eval, routine_steps
@@ -351,7 +352,14 @@ def lint(document: dict[str, Any]) -> list[str]:
                 if field == "detail" and does.get(owner) in _ANSWERED:
                     out.append(
                         f"steps.{name}.next[{i}]: {owner}.detail is the step's one-line status, "
-                        f"not the device's answer — test the answer with `contains`, or `save` a "
-                        f"value from it and test that"
+                        f"not the device's answer — {_instead(cond, owner == name)}"
                     )
     return out
+
+
+def _instead(cond: dict[str, Any], own: bool) -> str:
+    """What to write in its place (ADR #533, F171): seen live, an agent told only "use `contains`"
+    reported the warnings and left them; the test to write is named for it."""
+    if own and isinstance(cond.get("has"), str):
+        return f'write {{"contains": {json.dumps(cond["has"])}}} in its place'
+    return "test the answer with `contains`, or `save` a value from it and test that"

@@ -8240,7 +8240,8 @@ From this release an entry is about six lines: decision, reason, release.*
        (`routine_guide.lint`, `warnings` in the check's answer and under the form): a value test on
        `detail` of an `ssh` or `snmp_get` step — the step's one-line status, not the device's answer.
        Seen live: the agent's first Zayo routine tested `read.detail` for *LinkStatus : DOWN*, a
-       branch that could never be taken; the guide now says so in its rules, and a write's answer
+       branch that could never be taken; the warning names the test to write instead
+       (`{"contains": "LinkStatus : DOWN"}`); the guide says so in its rules, and a write's answer
        carries the same warnings — the agent that met a refusal at the check stored without
        checking again;
      - **a replace keeps what it is not given** (F170): `customer_id` and `tier` left out of

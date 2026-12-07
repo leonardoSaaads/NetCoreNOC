@@ -302,6 +302,9 @@ def test_a_valid_routine_that_tests_a_status_line_for_the_answer_is_warned() -> 
         assert playbook.validate(copy.deepcopy(doc))
         (warning,) = routine_guide.lint(doc)
         assert warning.startswith("steps.read.next[2]: read.detail is the step's one-line status")
+        assert warning.endswith('write {"contains": "LinkStatus : DOWN"} in its place'), (
+            "F171: the test to write is named, not only the rule"
+        )
     probe = {
         "name": "Reach",
         "start": "ping",
