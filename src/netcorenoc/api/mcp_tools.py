@@ -186,6 +186,16 @@ TOOLS: tuple[Tool, ...] = (
         "Get an earlier version of a routine",
         **_READ,
     ),
+    # ADR #533: how to write one, and a draft checked before it is stored.
+    _t("noc_routine_guide", "GET", "/api/noc/playbooks/guide", "How to write a routine", **_READ),
+    _t(
+        "noc_check_playbook",
+        "POST",
+        "/api/noc/playbooks/check",
+        "Check a routine before storing it",
+        read_only=True,
+        idempotent=True,
+    ),
     _t("noc_create_playbook", "POST", "/api/noc/playbooks", "Write a routine"),
     _t(
         "noc_update_playbook",
@@ -197,7 +207,7 @@ TOOLS: tuple[Tool, ...] = (
         "noc_run_playbook",
         "POST",
         "/api/noc/playbooks/{playbook_id}/run",
-        "Run a routine on a case",
+        "Run a routine, on a case or with its inputs",
         open_world=True,
         untrusted=True,
     ),

@@ -1,21 +1,24 @@
-"""Running a playbook on a case, before the NOC is called (ADR #463).
+"""Running a routine: on its own on a case, before the NOC is called, or as a tool (ADRs #463,
+#492, #533).
 
-The case loop sends a new case to `auto` when an enabled playbook matches its situation
-(`automation`). This loop picks every `auto` case up and walks its playbook:
+The case loop sends a new case to `auto` when an enabled routine that runs on its own (one with a
+`match`) matches its situation (`automation`). This loop picks every `auto` case up and walks the
+routine; an agent or a lead runs one on demand (`advise`) — on a case, or with its inputs alone:
 
-1. **Each step's action runs outside the lock** (`executor.py`, #454). The credential is the
-   vault's: one whose host is the element's address, whose agent access a custodian switched on —
-   the same switch an agent's lease needs — and whose access level is the least that suffices. It
-   is opened in this process and never written anywhere. A first SSH connection pins the host key.
-2. **Every step is recorded**: an `internal` event in the case feed with what ran, where, how it
-   ended and the device's answer (bounded, and said to be the device's text), and an audit row
-   (`noc.exec`) under the playbook's name — the bot that used the credential.
-3. **The leaf is applied under the lock**, and only while the case is still `auto`: a person who
-   took it in the meantime wins, and is left the trace in the feed. `resolve` resolves the case and
-   closes its situation, clearing the alarms when the leaf says they were verified clear;
-   `pending` writes the leaf's customer update and waits until the next update; `queue` sends it
-   to the NOC.
-4. **A run that outlives its playbook's `timeout_s`** sends the case to the NOC queue, saying at
+1. **The run's values** start as the case's (`ip`, `entity`, `vendor`) and the inputs, filled from
+   their defaults where the caller gave none (`routine_eval.inputs`). Each step's answer adds its
+   fields (``step.field``) and what the step saves; tests and texts read them (`routine_eval`).
+2. **Each step's action runs outside the lock** (`stepact.py`, #454), on the host it names — the
+   case's element by default — with the credentials of the run's customer only. A ``routine`` step
+   walks another routine here, with the inputs it gives, under the same clock and customer, at
+   most :data:`MAX_DEPTH` deep and never one already on the way: its result is the step's answer.
+3. **Every step is recorded**: an `internal` event in the case feed (with a case), the trace, and
+   an audit row (`noc.exec`) under whoever acted.
+4. **The leaf**: the automation applies it under the lock, only while the case is still `auto` —
+   `resolve`, `pending`, `queue`, and a `report` goes to the queue with its summary, for whoever
+   takes the case. On demand nothing is applied: the leaf comes back as the answer — its
+   ``result``, its ``summary`` filled with the run's values, and the values (`advise`).
+5. **A run that outlives its routine's `timeout_s`** sends the case to the NOC queue, saying at
    which step it stopped; so does a run that fails, one whose conclusion could not be applied, and
    one a restart interrupted.
 """
@@ -23,7 +26,6 @@ The case loop sends a new case to `auto` when an enabled playbook matches its si
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import logging
 import time
@@ -32,8 +34,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting import audit
-from netcorenoc.engine.noc import case_ops, commands, executor, playbook, stepact
-from netcorenoc.engine.noc.case_ops import Actor
+from netcorenoc.engine.noc import case_ops, playbook, routine_eval
+from netcorenoc.engine.noc.routine_walk import Loader, Run, advise, base_values, walk
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -43,10 +45,6 @@ __all__ = ["Broker", "advise", "applies", "automation", "run_case", "run_loop"]
 log = logging.getLogger("netcorenoc")
 
 LOOK_EVERY_S = 2.0
-#: ADR #492: the longest a run asked for on demand may take — it answers the request that asked.
-ON_DEMAND_S = 120
-#: How much of each answer an on-demand run hands back to whoever asked (the feed has more).
-ADVICE_EXCERPT = 1500
 
 
 @dataclass(frozen=True)
@@ -59,33 +57,9 @@ class Broker:
     forget: Callable[[int], None]
 
 
-@dataclass
-class _Run:
-    sid: int
-    run_id: int
-    chosen: Mapping[str, Any]
-    doc: Mapping[str, Any]
-    facts: Mapping[str, Any]
-    trace: list[dict[str, Any]]
-    #: ADR #492: who asked for an on-demand run — the actor of its checks and its feed lines.
-    invoker: Actor | None = None
-    #: The automation stops when a person or an agent takes the case; a run asked for does not.
-    watch: bool = True
-    #: What each step's answer began with, handed back to whoever asked (never stored).
-    seen: list[dict[str, Any]] | None = None
-
-    @property
-    def actor(self) -> Actor:
-        if self.invoker is not None:
-            return self.invoker
-        return Actor(
-            f"playbook:{self.chosen['id']}", f"Routine “{self.chosen['name']}”", "agent", None
-        )
-
-
 def applies(row: Mapping[str, Any], facts: Mapping[str, Any]) -> bool:
     """ADR #492: a routine applies to a case when it is for the case's customer (or for every
-    customer) and its match fits the situation."""
+    customer) and its match fits the situation (one with no match: any of its customer's)."""
     owner = row.get("organization_id")
     if owner is not None and owner != facts.get("organization_id"):
         return False
@@ -93,7 +67,7 @@ def applies(row: Mapping[str, Any], facts: Mapping[str, Any]) -> bool:
 
 
 async def automation(store: Store, sid: int) -> bool:
-    """The case loop's hook: does an enabled routine match this situation?"""
+    """The case loop's hook: does an enabled routine that runs on its own match this situation?"""
     return (await _choose(store, sid)) is not None
 
 
@@ -101,15 +75,30 @@ async def _choose(store: Store, sid: int) -> dict[str, Any] | None:
     facts = await store.noc_situation_facts(sid)
     # The store lists a customer's own routines before every customer's: the specific one wins.
     for row in await store.noc_playbooks(enabled_only=True):
-        if applies(row, facts):
+        if playbook.runs_alone(json.loads(row["document"])) and applies(row, facts):
             return row
     return None
+
+
+def _automation_loader(store: Store, parent: Mapping[str, Any], facts: Mapping[str, Any]) -> Loader:
+    """What the automation may call: an enabled routine of the case's customer or every customer's,
+    at or below the calling routine's tier."""
+
+    async def load(routine_id: int) -> Mapping[str, Any] | None:
+        async with store.reading():
+            row = await store.noc_playbook(routine_id)
+        owner = None if row is None else row["organization_id"]
+        if row is None or not row["enabled"] or int(row["tier"]) > int(parent.get("tier", 1)):
+            return None
+        return row if owner in (None, facts.get("organization_id")) else None
+
+    return load
 
 
 async def run_case(
     store: Store, sid: int, broker: Broker, *, now: Callable[[], float] = time.time
 ) -> str:
-    """Walk the matching playbook on one `auto` case; returns how the run ended."""
+    """Walk the matching routine on one `auto` case; returns how the run ended."""
     async with store.lock:
         case = await store.noc_case(sid)
         if case is None or case["status"] != "auto":
@@ -122,9 +111,26 @@ async def run_case(
         run_id = await store.noc_run_start(int(chosen["id"]), int(chosen["version"]), sid, now())
         facts = await store.noc_situation_facts(sid)
         await store.commit()
-    run = _Run(sid, run_id, chosen, json.loads(chosen["document"]), facts, [])
+    doc = json.loads(chosen["document"])
+    org = facts.get("organization_id")
+    run = Run(
+        sid,
+        run_id,
+        chosen,
+        doc,
+        facts,
+        [],
+        # Only the case's customer's credentials, or those that are no customer's (#533).
+        customers=[int(org)] if org else [],
+        stack=(int(chosen["id"]),),
+    )
+    run.load = _automation_loader(store, chosen, facts)
     try:
-        leaf = await _walk(run, store, now)
+        base = base_values(facts)
+        run.values = base | routine_eval.inputs(doc.get("inputs") or {}, {}, base)
+        leaf = await walk(run, store, now)
+    except routine_eval.InputError as exc:
+        leaf = {"end": "queue", "note": f"Automated checks could not start: {exc}"}
     except Exception as exc:  # a failed run is the NOC's to finish, never a stuck case
         log.exception("playbook %s on case %s failed", chosen["id"], sid)
         leaf = {"end": "error", "why": type(exc).__name__}
@@ -144,109 +150,14 @@ async def run_case(
         return "error"
 
 
-async def _walk(run: _Run, store: Store, now: Callable[[], float]) -> Mapping[str, Any]:
-    deadline = time.monotonic() + int(run.doc.get("timeout_s", 300))
-    host = str(run.facts.get("ip") or "")
-    slots = {"ip": host or None, "entity": run.facts.get("entity")}
-    name = str(run.doc["start"])
-    while True:
-        step = run.doc["steps"][name]
-        if "end" in step:
-            try:
-                return playbook.fill(step, slots)
-            except commands.CommandError as exc:
-                return {"end": "queue", "note": f"Automated checks reached “{name}”: {exc}"}
-        left = deadline - time.monotonic()
-        if left <= 0:
-            return {"end": "timeout", "at": name}
-        async with store.reading():
-            current = await store.noc_case(run.sid)
-        if current is None or (run.watch and current["status"] != "auto"):
-            return {"end": "taken"}
-        outcome = executor.Outcome(True, "decide", "", "no action", 0.0)
-        if "do" in step:
-            outcome = await stepact.act(store, run.sid, run.facts, run.actor, step["do"], left)
-            async with store.lock:
-                text = stepact.event_text(name, step["do"], outcome, host)
-                await case_ops.event(store, run.sid, text, now(), run.actor)
-                await store.commit()
-        if run.seen is not None:
-            run.seen.append({"step": name, "output": outcome.output[:ADVICE_EXCERPT]})
-        run.trace.append(
-            {
-                "step": name,
-                "ok": outcome.ok,
-                "detail": outcome.detail[:200],
-                "ms": outcome.duration_ms,
-                "sha256": hashlib.sha256(outcome.output.encode()).hexdigest()
-                if outcome.output
-                else None,
-            }
-        )
-        try:
-            name = next(
-                branch["go"]
-                for branch in step["next"]
-                if "if" not in branch
-                or playbook.test(
-                    branch["if"],
-                    ok=outcome.ok,
-                    output=outcome.output,
-                    vendor=run.facts.get("vendor"),
-                    slots=slots,
-                )
-            )
-        except commands.CommandError as exc:  # a test that cannot be read is not a decision
-            return {"end": "queue", "note": f"Automated checks could not decide at “{name}”: {exc}"}
-
-
-async def advise(
-    store: Store,
-    chosen: Mapping[str, Any],
-    sid: int,
-    run_id: int,
-    facts: Mapping[str, Any],
-    invoker: Actor,
-    *,
-    now: Callable[[], float] = time.time,
-) -> dict[str, Any]:
-    """ADR #492: walk a routine on a case because an agent (or a lead) asked, and report.
-
-    The same walk as the automation — the same read-only checks, each audited as `noc.exec`
-    under the one who asked, each answer a feed line on the case — but **nothing is applied**:
-    the leaf the routine reaches (resolve, wait, the NOC queue) is handed back as advice, and
-    whoever asked decides. Bounded by :data:`ON_DEMAND_S`, because the request is waiting. The
-    caller opens and closes the run (`routes/playbooks.py`, in its transaction helper); this is the
-    walk alone, and never raises for what a device did — a failed walk is reported as an `error`.
-    """
-    doc = dict(json.loads(chosen["document"]))
-    doc["timeout_s"] = min(int(doc.get("timeout_s", 300)), ON_DEMAND_S)
-    run = _Run(sid, run_id, chosen, doc, dict(facts), [], invoker=invoker, watch=False, seen=[])
-    try:
-        leaf = dict(await _walk(run, store, now))
-    except Exception as exc:  # the report says so; the case is untouched either way
-        log.exception("routine %s asked for on case %s failed", chosen["id"], sid)
-        leaf = {"end": "error", "why": type(exc).__name__}
-    seen = {s["step"]: s["output"] for s in run.seen or []}
-    return {
-        "run_id": run_id,
-        "routine": {"id": chosen["id"], "name": chosen["name"], "version": chosen["version"]},
-        "advice": leaf,
-        # The device's own words, marked as such — as `/api/noc/exec` answers them (G6).
-        "steps": [
-            {**s, "output": {"untrusted": True, "text": seen.get(s["step"], "")}} for s in run.trace
-        ],
-        "trace": run.trace,
-    }
-
-
 async def _finish(
-    run: _Run,
+    run: Run,
     store: Store,
     leaf: Mapping[str, Any],
     broker: Broker,
     now: Callable[[], float],
 ) -> str:
+    assert run.sid is not None
     sid, actor, kind = run.sid, run.actor, str(leaf["end"])
     closed = False
     async with store.lock:
@@ -285,6 +196,9 @@ async def _finish(
             note = {
                 "timeout": f"Automated checks timed out at “{leaf.get('at')}”.",
                 "error": f"Automated checks failed ({leaf.get('why')}).",
+                # ADR #533: what a routine found goes to whoever takes the case.
+                "report": f"Automated checks found `{leaf.get('result')}`: {leaf.get('summary')}"
+                + (f" Next: {leaf['recommend']}" if leaf.get("recommend") else ""),
             }.get(kind, str(leaf.get("note", "")))
             await case_ops.requeue(store, sid, "automation", at, note=note)
             outcome = kind if kind in ("timeout", "error") else "queue"

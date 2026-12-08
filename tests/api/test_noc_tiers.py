@@ -2,12 +2,13 @@
 Tier 2, and a case climbs one tier at a time, never past its priority's ceiling.
 
 * a minor or major case is routed to Tier 1, even when an entry agent waits at Tier 2;
-* a critical case is routed to Tier 2 and up — never to Tier 1 — and stays queued when nobody
-  above Tier 1 works;
+* a critical case is routed to Tier 2 and up, and to the entry agent when nobody above Tier 1
+  works (ADR #533: before, it stayed in the queue with an agent idle at Tier 1);
 * a minor case climbs Tier 1 → Tier 2 → the people; a major one Tier 1 → 2 → 3 → the people; a
   critical one Tier 2 → 3 → 4;
 * a climb prefers the holder's manager at the next tier, and skips a tier nobody works;
-* a case that turns critical while Tier 1 holds it climbs at the next pass of the loop.
+* a case that turns critical while Tier 1 holds it climbs at the next pass of the loop — and
+  stays with Tier 1 when nobody works above it (ADR #533: before, it went to the people at once).
 """
 
 from __future__ import annotations
@@ -61,11 +62,20 @@ def test_a_critical_case_starts_at_tier_two() -> None:
     assert picked is not None and picked["tier"] == 2
 
 
-def test_a_critical_case_waits_for_the_people_when_only_tier_one_works() -> None:
-    only_tier_one = {1: _agent(1, 1, entry=True)}
-    assert routing.pick_entry(only_tier_one, {}, priority="critical") is None
-    assert routing.pick_entry(only_tier_one, {}, priority="minor") is not None
-    assert routing.anyone_ready(only_tier_one, {}), "a minor case could still be routed"
+def test_a_critical_case_goes_to_the_entry_agent_when_only_tier_one_works() -> None:
+    """ADR #533: the operator's rule — Tier 2 leads a critical case when there is a Tier 2, and
+    Tier 1 works it when there is none; it never waits in the queue for nobody."""
+    only_tier_one = {1: _agent(1, 1, entry=True), 2: _agent(2, 1)}
+    picked = routing.pick_entry(only_tier_one, {}, priority="critical")
+    assert picked is not None and picked["id"] == 1, "the entry agent, not any Tier 1"
+    assert routing.anyone_ready(only_tier_one, {})
+    paused = {1: _agent(1, 1, entry=True), 7: _agent(7, 2, status="paused")}
+    picked = routing.pick_entry(paused, {}, priority="critical")
+    assert picked is not None and picked["id"] == 1, "a paused Tier 2 is nobody"
+    serves_other = {1: _agent(1, 1, entry=True), 7: _agent(7, 2, customers=[9])}
+    picked = routing.pick_entry(serves_other, {}, 1, 3, priority="critical")
+    assert picked is not None and picked["id"] == 1, "a Tier 2 for another customer is nobody"
+    assert routing.pick_entry({2: _agent(2, 1)}, {}, priority="critical") is None, "no entry"
 
 
 def test_the_critical_desk_need_not_be_marked_entry() -> None:
@@ -164,3 +174,38 @@ async def test_the_loop_routes_by_priority_and_climbs_a_case_that_turned_critica
     async with store.reading():
         a = await store.noc_case(minor)
     assert a is not None and a["agent_id"] == tier2 and a["tier"] == 2, "it climbed to Tier 2"
+
+
+async def test_a_case_that_turns_critical_stays_with_tier_one_when_nobody_works_above(
+    store: Store,
+) -> None:
+    """ADR #533: with no Tier 2, the climb for criticality sent the case to the people at once —
+    and the people's cases are never routed to an agent again."""
+    tier1 = await _hire(store, "Vega", 1, entry=True)
+    critical = await _case(store, "critical")
+    minor = await _case(store, "minor")
+    await agent_loop.tick(store)
+    async with store.lock:
+        await store.noc_case_set_fields(minor, {"priority": "critical"}, time.time(), "test")
+        await store.commit()
+    await agent_loop.tick(store)
+    async with store.reading():
+        a = await store.noc_case(critical)
+        b = await store.noc_case(minor)
+    for case in (a, b):
+        assert case is not None and case["agent_id"] == tier1 and not case["with_people"]
+
+
+async def test_the_climb_for_criticality_honours_the_customer(store: Store) -> None:
+    """The loop's own reading of a routed case carries its customer, so a Tier 2 hired for
+    another customer is not counted as someone who would take it."""
+    async with store.reading():
+        routed = await store.noc_cases_routed()
+    assert routed == [] or "customer_id" in routed[0]
+    tier1 = await _hire(store, "Vega", 1, entry=True)
+    sid = await _case(store, "minor")
+    await agent_loop.tick(store)
+    async with store.reading():
+        routed = await store.noc_cases_routed()
+    assert [(r["situation_id"], r["agent_id"]) for r in routed] == [(sid, tier1)]
+    assert "customer_id" in routed[0]

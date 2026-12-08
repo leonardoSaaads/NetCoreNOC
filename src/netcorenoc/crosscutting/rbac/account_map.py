@@ -22,6 +22,8 @@ ACCOUNT_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # v0.25.0 (ADR #401, #402): your own name and photo are yours, like your password. Reading a
     # photo is `self.read`; whose photo is readable is the handler's call (`shaping.sees_people`).
     ("GET", "/api/avatars/{uid}"): "self.read",
+    # A person's profile, read-only: whose is readable is the handler's call, as for a photo.
+    ("GET", "/api/people/{uid}"): "self.read",
     ("POST", "/api/me/avatar"): "self.read",
     ("DELETE", "/api/me/avatar"): "self.read",
     ("POST", "/api/me/profile"): "self.read",
@@ -43,6 +45,8 @@ ACCOUNT_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_
     ("POST", "/api/password"): "unscoped",
     # A person's photo, and the caller's own name and photo: an account, never a network element.
     ("GET", "/api/avatars/{uid}"): "unscoped",
+    # A person's profile: an account's name, photo and summary, never a network element.
+    ("GET", "/api/people/{uid}"): "unscoped",
     # The caller's own photo: bytes about an account, never about a network element.
     ("POST", "/api/me/avatar"): "unscoped",
     # Removing the caller's own photo, for the same reason.

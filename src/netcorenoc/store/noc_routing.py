@@ -49,9 +49,11 @@ class NocRoutingMixin(StoreBase):
     async def noc_cases_routed(self, limit: int = 500) -> list[dict[str, Any]]:
         """Cases with an agent that are still the agents' to conclude (`_ACTIVE`)."""
         cur = await self.conn.execute(
-            "SELECT situation_id, agent_id, assigned_at, priority, status, tier, owner_ref "
-            f"FROM noc_case WHERE agent_id IS NOT NULL AND status IN {_ACTIVE} "  # nosec B608
-            "ORDER BY assigned_at, situation_id LIMIT ?",
+            "SELECT c.situation_id, c.agent_id, c.assigned_at, c.priority, c.status, c.tier, "
+            "c.owner_ref, b.organization_id AS customer_id FROM noc_case c "
+            "JOIN situation s ON s.id = c.situation_id LEFT JOIN broker b ON b.id = s.broker_id "
+            f"WHERE c.agent_id IS NOT NULL AND c.status IN {_ACTIVE} "  # nosec B608
+            "ORDER BY c.assigned_at, c.situation_id LIMIT ?",
             (limit,),
         )
         return [dict(r) for r in await cur.fetchall()]

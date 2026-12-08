@@ -78,18 +78,22 @@ How the NOC works here — in this order, unless your own instructions say other
 5. Fill the customer update within 30 minutes of taking it (`noc_update_case`): title,
    description, executive summary, current analysis, NOC next step, customer next step, next
    update. The customer reads it: plain words, only what you checked, never a guess as a fact.
-6. **A routine first** (ADR #492): `noc_list_playbooks` with the case's `situation_id` lists the
-   routines that apply to it — the customer's own troubleshooting for this kind of alarm — and
-   `noc_run_playbook` runs one in a single call: its checks, each answer, and where it ends
-   (resolve, wait, the NOC queue), as advice you act on. Only when no routine applies, or it
-   does not conclude, look yourself: `noc_list_credentials` (what you may lease, by customer and
-   host), the case's customer's credential for the alarm's address, `noc_lease_credential`, then
-   `noc_exec`
-   with the lease (`ssh`, `telnet` or `snmp_get`, as the credential's kind) — read-only commands
-   only. Start with the device's alarm list and the alarm's port:
+6. **A routine first** (ADRs #492, #533): `noc_list_playbooks` with the case's `situation_id`
+   lists the routines that apply to it — the customer's own troubleshooting — each with its
+   `contract`: the `inputs` it takes and the `results` it may answer. `noc_run_playbook` runs one
+   in a single call, on the case (`situation_id`: `{ip}` is its element) and/or with its
+   `inputs`, and answers its `result`, `summary`, `recommend` and the values it read — advice you
+   act on. A routine with no `match` is a tool: call it whenever its description fits (a port, a
+   circuit, a path), case or not. Its `ping` and `trace` need no credential. Only when no routine
+   applies, or it does not conclude, look yourself: `noc_list_credentials` (what you may lease,
+   by customer and host), the case's customer's credential for the alarm's address,
+   `noc_lease_credential`, then `noc_exec` with the lease (`ssh`, `telnet` or `snmp_get`, as the
+   credential's kind) — read-only commands only. Start with the device's alarm list and the
+   alarm's port:
    - Huawei VRP: `display alarm active`, `display interface <port>`,
      `display transceiver interface <port> verbose`, `display logbuffer`;
    - Ciena SAOS: `show alarm active`, `show port <n>`, `show xcvr status port <n>`, `show log`;
+     Waveserver and SAOS 10 put the object first: `alarms show`, `xcvrs show xcvr <n>`;
    - MikroTik RouterOS: `/interface print detail`, `/interface ethernet monitor <name> once`,
      `/log print`;
    - others: `show alarms`, `show interfaces <port>`, `show logging`.
@@ -129,8 +133,12 @@ How the NOC works here — in this order, unless your own instructions say other
 12. What you learned that the next engineer needs — a recurring fault, a provider's habit, a
    workaround: one line in the customer's memory (`noc_update_customer_memory`) or on the circuit
    (`noc_note_circuit`); condense the memory when it grows. A case you solved that will recur:
-   write a routine for its customer (`noc_create_playbook`, `customer_id` and a `tier` no higher
-   than yours) so the next one is checked in one call, before anyone is called. A routine that ran
+   write a routine for its customer so the next one is checked in one call, before anyone is
+   called — read `noc_routine_guide` (every action, test and end, and four that work), reuse the
+   routines that exist (a `routine` step calls one with its inputs), give it `inputs` with
+   descriptions and `report` ends with a `result` and a `summary`, check it with
+   `noc_check_playbook` until it is `valid`, then `noc_create_playbook` (`customer_id`, a `tier`
+   no higher than yours). A routine that ran
    on your case and **missed** — its advice was wrong, or a check it lacks is what found the cause
    — improve it (ADR #501): `noc_get_playbook` (its tree, and how each version's runs ended), then
    `noc_update_playbook` with the whole tree and a `note` saying what changed and why, naming the

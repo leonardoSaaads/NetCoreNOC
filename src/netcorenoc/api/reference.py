@@ -44,9 +44,12 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("GET", "/api/me"): Entry(ACCOUNT, "Who is calling: role, capabilities and visibility"),
     ("POST", "/api/password"): Entry(ACCOUNT, "Change your own password"),
     ("GET", "/api/avatars/{uid}"): Entry(ACCOUNT, "A person's photo"),
+    ("GET", "/api/people/{uid}"): Entry(ACCOUNT, "A person's profile, read-only"),
     ("POST", "/api/me/avatar"): Entry(ACCOUNT, "Upload your photo (PNG, WebP or JPEG)"),
     ("DELETE", "/api/me/avatar"): Entry(ACCOUNT, "Remove your photo"),
-    ("POST", "/api/me/profile"): Entry(ACCOUNT, "Set your display name and recovery address"),
+    ("POST", "/api/me/profile"): Entry(
+        ACCOUNT, "Set your display name, recovery address and Brief Summary"
+    ),
     ("POST", "/api/me/recovery-codes"): Entry(ACCOUNT, "New recovery codes for your authenticator"),
     ("POST", "/api/me/two-factor/reset"): Entry(ACCOUNT, "Forget your authenticator (new phone)"),
     ("GET", "/api/stats"): Entry(MONITOR, "Counters, health and warnings for the Overview"),
@@ -258,8 +261,10 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/noc/playbooks/{playbook_id}"): Entry(AUTOMATION, "Replace a routine's tree"),
     ("POST", "/api/noc/playbooks/{playbook_id}/enabled"): Entry(AUTOMATION, "Switch it on or off"),
     ("POST", "/api/noc/playbooks/{playbook_id}/run"): Entry(
-        AUTOMATION, "Run a routine on a case and report"
+        AUTOMATION, "Run a routine, on a case or with its inputs, and report"
     ),
+    ("GET", "/api/noc/playbooks/guide"): Entry(AUTOMATION, "How to write a routine, with examples"),
+    ("POST", "/api/noc/playbooks/check"): Entry(AUTOMATION, "Check a routine; nothing stored"),
     # ADRs #465-#467: the NOC's agents, their runs, routing a case, and the MCP endpoint.
     ("GET", "/api/noc/agents"): Entry(ORG, "The NOC's agents and who reports to whom"),
     ("POST", "/api/noc/agents"): Entry(ORG, "Hire an agent (its key is shown once)"),

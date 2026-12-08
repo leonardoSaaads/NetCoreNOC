@@ -23,6 +23,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from netcorenoc.api.agent_tools import (
+    EMPTY_TURN,
     Usage,
     briefing,
     call_tool,
@@ -89,6 +90,7 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
         used = Usage(model, (float(config.get("price_in", 0)), float(config.get("price_out", 0))))
         ended = used.outcome
 
+        nudged = False
         for _turn in range(int(config.get("max_turns", 20))):
             left = deadline - time.monotonic()
             if left <= 0:
@@ -112,12 +114,12 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
             except ProviderCallError as exc:
                 # ADR #478: a local Ollama at 127.0.0.1, called from a container, says why.
                 hint = providers.loopback_hint(urlsplit(keys.base_url).hostname or "")
-                # ADR #520: still busy after its pauses — the run resumes later, from the feed.
-                busy = exc.status in llm_http.TRANSIENT and not exc.exhausted
+                # ADR #520, #533: still busy after its pauses, or not reachable — the run resumes
+                # later, from the feed, rather than leave the case with an agent that never ran.
                 return ended(
                     "failed",
                     error=f"{keys.provider.label}: {exc}{hint}"[:500],
-                    resume_after=max(60.0, exc.retry_after or 0.0) if busy else None,
+                    resume_after=max(60.0, exc.retry_after or 0.0) if exc.transient else None,
                 )
             usage = answer.get("usage") or {}
             used.fresh += int(usage.get("prompt_tokens") or 0)
@@ -130,9 +132,17 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                 return ended("failed", error=f"{keys.provider.label} answered with no message")
             calls = [c for c in message.get("tool_calls") or [] if isinstance(c, dict)]
             text = str(message.get("content") or "").strip()
+            if not calls and not text:
+                # ADR #533: nothing at all — asked once to go on, never a success that did nothing.
+                if nudged:
+                    return ended("failed", error="it answered nothing, twice")
+                nudged = True
+                await step(store, run, "text", "empty", False, "an empty answer; asked to go on")
+                messages.append({"role": "user", "content": EMPTY_TURN})
+                continue
             if not calls:
                 await step(store, run, "text", "summary", True, text[:4000])
-                return ended("succeeded", summary=text[:8000] or "(no summary)")
+                return ended("succeeded", summary=text[:8000])
             messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
             for call in calls:
                 function = call.get("function") or {}

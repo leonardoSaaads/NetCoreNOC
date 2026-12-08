@@ -155,6 +155,21 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   and credentials whose agent access is on. An agent **runs one on a case** in a single call
   (`noc_run_playbook`): the checks run and are audited under it, and the routine's conclusion comes
   back as advice — nothing is applied. *Off* stops it matching new cases and being run.
+* **A routine is also a tool** (ADR #533). It may declare **inputs** (`host`, `text`, `number`) and
+  then runs with them alone — no case needed — from its page (*Run now*) or by an agent
+  (`noc_run_playbook` with `inputs`). Without a `match` it never runs on its own: it is a tool,
+  called on demand. Its page shows its **contract** — what it takes and each result it may answer
+  — the same one the API serves, so an agent reads how to call it as it reads an MCP tool's schema.
+  A step may **ping** or **trace** a host (an mtr-style report: loss and latency per hop, and where
+  the path degrades) with **no credential**; may read **another device** (`host` per step), so two
+  ends of a circuit are compared; may **save** a value it read (`save`, a regex) and test it
+  (`is`, `is_one_of`, `number_above`…); and may **call another routine** (`routine`), whose result
+  is the step's answer — a tree of reusable checks, at most three deep and never one already on
+  the way. A `report` end returns a result code and a summary for whoever asked. *Check* validates
+  a draft as a write would, nothing stored, and lists under the form what is valid but almost
+  surely not meant (a test on an SSH step's status line for what the device answered); agents read the same rules and four worked examples
+  from `noc_routine_guide` before they write one, and `noc_check_playbook` before they store it.
+  A run asked for with no case uses only credentials of the routine's customer, or of none.
 
 ## NOC — Customers
 
@@ -251,7 +266,8 @@ whether agents may use it.
 
 **Your account** opens from your photo and name in the top bar (ADR #482): a header with your photo
 (the camera badge or *Upload photo* changes it), your name, role and whether two-factor is on; then
-three tabs — **Profile** (display name, recovery email), **Security** (two-factor sign-in: when it
+three tabs — **Profile** (display name, recovery email and a **Brief Summary** of up to 600
+characters, ADR #533), **Security** (two-factor sign-in: when it
 was set up and last used, recovery codes left, *New recovery codes* and *Move to a new phone*, each
 asking for your password and a current code; and your password) and **Permissions** (what you can
 do, by category, with each capability one click away).
@@ -321,6 +337,13 @@ A photo is cropped to a square and re-encoded at 192 px in your browser before i
 removes its location data; the appliance checks it again and keeps at most 64 KB. Without one, the
 console shows initials. Viewers see only their own photo; editors and admins see everyone's, as
 they see names in a situation's history.
+
+**A person's profile** (ADR #533) opens from their photo or name wherever the console shows one —
+a case's feed and holder, the NOC overview, a situation's history (`#/people/<id>`): their photo,
+name, username, role, since when, whether the account is disabled, and their Brief Summary. It is
+read-only, and follows the photo's rule: a viewer opens only their own; for anyone else the
+answer is the same *no such person* as for an account that does not exist. It never shows an
+address.
 
 ### Passwords, and the two things the appliance will not let you do
 

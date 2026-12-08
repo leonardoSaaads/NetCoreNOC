@@ -392,3 +392,63 @@ def test_a_webhook_is_never_a_link_local_address() -> None:
             agents.validate_config("webhook", {"url": url})
     for url in ("http://127.0.0.1:9/wake", "https://10.0.0.5/wake", "https://agents.example/wake"):
         assert agents.validate_config("webhook", {"url": url})["url"] == url
+
+
+class _Silent:
+    """A provider that answers nothing — no text, no tool call — ``silences`` times, then words."""
+
+    def __init__(self, silences: int) -> None:
+        self.silences = silences
+        self.calls: list[dict[str, Any]] = []
+
+    async def __call__(
+        self, provider: providers.Provider, base: str, key: str, payload: dict[str, Any], **_: Any
+    ) -> dict[str, Any]:
+        self.calls.append(payload)
+        content = "" if len(self.calls) <= self.silences else "Checked: nothing to do."
+        message = {"role": "assistant", "content": content}
+        usage = {"prompt_tokens": 100, "completion_tokens": 0}
+        return {"choices": [{"message": message, "finish_reason": "stop"}], "usage": usage}
+
+
+@pytest.mark.parametrize("silences", [1, 2])
+async def test_an_empty_answer_is_asked_to_go_on_and_never_a_silent_success(
+    store: Store, silences: int
+) -> None:
+    """ADR #533, seen live on Gemini: a model read the routine guide and answered nothing, and the
+    run was recorded as a success with no summary. It is asked once to go on; twice is a failure."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        made = await admin.post("/api/noc/secrets", json=_key("ai_ollama", "127.0.0.1"))
+        sid = int(made.json()["id"])
+        await admin.post(f"/api/noc/secrets/{sid}/agents", json={"enabled": True, "stepup": STEP})
+        hired = await admin.post(
+            "/api/noc/agents",
+            json={
+                "name": "Quiet",
+                "role": "engineer",
+                "adapter": "openai",
+                "adapter_config": {"provider": "ollama", "model": "llama3.1", "secret_id": sid},
+            },
+        )
+        aid = int(hired.json()["agent"]["id"])
+        assert (await admin.post(f"/api/noc/agents/{aid}/invoke", json={})).status_code == 200
+    finally:
+        await admin.aclose()
+    model = _Silent(silences)
+    runner = agent_openai.openai_runner(app, store, chat=model)
+    running: dict[int, asyncio.Task[None]] = {}
+    assert await agent_loop.start_ready(store, running, None, runner) == 1
+    await asyncio.gather(*running.values())
+    async with store.reading():
+        runs = await store.noc_agent_runs(aid)
+        steps = await store.noc_agent_run_steps(int(runs[0]["id"]))
+    nudge = model.calls[1]["messages"][-1]
+    assert nudge["role"] == "user" and nudge["content"].startswith("Your last answer was empty")
+    assert "empty" in [s["name"] for s in steps]
+    if silences == 1:
+        assert runs[0]["status"] == "succeeded" and runs[0]["summary"] == "Checked: nothing to do."
+    else:
+        assert len(model.calls) == 2, "asked once, not again"
+        assert runs[0]["status"] == "failed" and "nothing, twice" in runs[0]["error"]

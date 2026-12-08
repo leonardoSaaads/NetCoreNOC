@@ -47,6 +47,44 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — routines as tools, in a tree; agents woken at their tier; a person's profile (#533)
+
+- **A routine is also a tool** (#533): it declares the **inputs** it takes (`host`, `text`,
+  `number`) and runs with them alone, with no case — from its page (*Run now*) or by an agent
+  (`noc_run_playbook` with `inputs`). Its **contract** — what it takes and every result it may
+  answer, each with its summary — is on its page and in the API, as an MCP tool's schema is.
+  Without a `match` it never runs on its own.
+- **Ping and an mtr-style trace need no credential** (#533): the appliance probes itself, through
+  the kernel's unprivileged ICMP socket (no capability, no binary), and reports loss and latency
+  per hop and where the path degrades. A trace into a firewall that drops ICMP gives up after five
+  silent hops.
+- **Two devices in one routine, and routines that call routines** (#533): each step may name its
+  `host`, so both ends of a circuit are read and compared; a step may `save` a value it read and
+  test it (`is`, `is_one_of`, `number_above`, …); a `routine` step calls another routine — at most
+  three deep, never one already on the way — and a `report` end answers a result code and a summary.
+- **Agents write routines from a guide and check them first** (#533): `noc_routine_guide` gives the
+  rules and four worked examples (among them a Zayo circuit on a Ciena XCVR), and
+  `noc_check_playbook` validates a draft as a write would, storing nothing, and **warns** of what
+  is valid but almost surely not meant — a test on an SSH step's `detail`, its status line, for
+  what the device answered — and a write's answer carries the same warnings. The console's form
+  has *Check* and *Edit as JSON*.
+- **Replacing a routine keeps its customer and tier unless they are given** (#533, F170): a write
+  of the tree alone made one customer's routine every customer's, and would have lowered a Tier 2
+  routine to Tier 1. `"customer_id": null`, said, still makes it every customer's.
+- **Ciena Waveserver's object-first commands are read-only commands** (#533): `xcvrs show xcvr 32`
+  is accepted, for a fixed list of objects; a write word anywhere is still refused.
+- **A critical case is worked by Tier 1 when nobody works above it** (#533): it stayed in the
+  queue, or went to the people at once if it turned critical. Tier 2 still leads it when there is
+  one for the case's customer. **A provider that cannot be reached** (refused, reset, timed out)
+  no longer ends an agent's run for good: the run resumes, as after a busy provider. **An agent
+  that answers nothing** is asked once to go on; a second empty answer fails the run — it was
+  recorded as a success with nothing done. **An agent named in a post is told what the post
+  asks**, quoted as its task: one told only to read the feed worked the case instead (F171).
+- **A person's profile, and a Brief Summary** (#533): a photo or name in a case's feed, its holder,
+  the NOC overview or a situation's history opens that person's profile, read-only (`#/people/<id>`);
+  *Your account* → Profile takes a Brief Summary of up to 600 characters. Your photo now shows on
+  your posts in a case's feed. Migrations **0053** and **0054**.
+
 ### Changed — PostgreSQL 18, Python 3.14, no critical finding in either image (#532)
 
 ⚠ **With Compose, PostgreSQL moves from 17 to 18: dump before you pull, restore after**
@@ -58,6 +96,10 @@ database refuses to start and says why; it never starts empty over your data.
   and starts as its own user with no added capability. 0 critical findings, from 6.
 - **The appliance runs Python 3.14 on Debian 13** (#532): 0 critical findings, from 9; the image
   carries no `pip`. Python 3.12 or newer is still enough outside Docker.
+- **Dependabot proposes patches only for the PostgreSQL and Python images** (#533): it read the lab
+  and the test database, never the product's own images (their base is an ARG), so its jumps to
+  PostgreSQL 19.0 and Python 3.15.2 would have split them from what ships. A new major or minor is
+  taken for the whole appliance at once. `action-gh-release` is 3.0.5.
 - **Dependencies' minimums are the versions this release is tested with** (#532), and CI fails a
   build whose images hold a critical finding that has a fix.
 

@@ -73,9 +73,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             mails = await store.noc_mails_for_posts(emails)
             people = await store.list_users()
         names = {f"user:{u['id']}": str(u["display_name"]) for u in people if u["display_name"]}
+        faces = {f"user:{u['id']}": str(u["avatar"]) for u in people if u["avatar"]}
         posts = []
         for row in page:
-            view = post_view(row, reader, names)
+            view = post_view(row, reader, names, faces)
             if int(row["id"]) in mails:  # ADR #500: the message the post shows
                 view["mail"] = mail_view(mails[int(row["id"])], works=reader.works)
             posts.append(view)

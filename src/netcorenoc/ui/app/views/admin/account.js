@@ -2,7 +2,8 @@
  *
  * A header with the photo, the name and the role, then three tabs (`?tab=`, so a link can open one):
  *
- *   * **Profile** — the name the console shows, and the address a password-reset link goes to (a
+ *   * **Profile** — the name the console shows, the Brief Summary colleagues read on your profile
+ *     (`#/people/<id>`, up to 600 characters), and the address a password-reset link goes to (a
  *     new address takes the current password: a session alone must not redirect the next reset).
  *   * **Security** — the password (changing it signs out every session, this one included) and
  *     two-factor sign-in (ADR #482): when it was set up and last used, how many recovery codes are
@@ -69,7 +70,7 @@ class Profile extends Component {
   constructor(props) {
     super(props);
     this.state = { name: session().displayName || "", email: session().email || "", password: "",
-      status: null, busy: false };
+      summary: session().summary || "", status: null, busy: false };
   }
 
   async save(event) {
@@ -77,7 +78,8 @@ class Profile extends Component {
     this.setState({ busy: true, status: null });
     try {
       await post("/api/me/profile", { display_name: this.state.name.trim() || null,
-        email: this.state.email.trim() || null, current_password: this.state.password || null });
+        email: this.state.email.trim() || null, current_password: this.state.password || null,
+        summary: this.state.summary.trim() || null });
       await refreshSession();
       this.setState({ busy: false, password: "", status: { ok: true, text: "Saved." } });
     } catch (error) {
@@ -85,10 +87,10 @@ class Profile extends Component {
     }
   }
 
-  render(_props, { name, email, password, status, busy }) {
+  render(_props, { name, email, password, summary, status, busy }) {
     const me = session();
     const emailChanged = email.trim() !== (me.email || "");
-    const dirty = name.trim() !== (me.displayName || "") || emailChanged;
+    const dirty = name.trim() !== (me.displayName || "") || emailChanged || summary.trim() !== (me.summary || "");
     return html`<form class="panel-block acct-card" onSubmit=${(e) => this.save(e)}>
       <h3><${Icon} name="account" /> Profile</h3>
       <div class="acct-fields">
@@ -96,6 +98,11 @@ class Profile extends Component {
           <input value=${name} maxlength="80" placeholder=${me.user}
             onInput=${(e) => this.setState({ name: e.currentTarget.value })} />
           <small class="muted">Shown beside your photo. Your username stays <b>${me.user}</b>.</small></label>
+        <label class="pe-field acct-brief"><span>Brief Summary</span>
+          <textarea rows="4" maxlength="600" value=${summary} placeholder="Your role, your shift, what to ask you about"
+            onInput=${(e) => this.setState({ summary: e.currentTarget.value })}></textarea>
+          <small class="muted">${summary.length}/600 — what colleagues read when they open your profile
+            ${me.userId != null ? html` (<a href=${`#/people/${me.userId}`}>see it</a>)` : null}.</small></label>
         <label class="pe-field"><span>Recovery email</span>
           <input type="email" value=${email} maxlength="254" placeholder="you@example.com"
             autocomplete="email" onInput=${(e) => this.setState({ email: e.currentTarget.value })} />

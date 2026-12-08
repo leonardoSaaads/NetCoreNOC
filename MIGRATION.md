@@ -80,6 +80,27 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — routines as tools, a person's profile (#533)
+
+Nothing to run. **Migrations 0053 and 0054 apply at boot**, both additive: a routine's run may have
+no case (`noc_playbook_run.situation_id` accepts `NULL`), and an account has a sealed Brief Summary
+(`app_user.summary`). Every routine stored before keeps working unchanged.
+
+**Routines' `ping` and `trace` steps need ICMP without privilege.** With Compose nothing is to do:
+the file sets `net.ipv4.ping_group_range` for the appliance's container. **Elsewhere**, the user
+the appliance runs as must be in that range, or those steps answer *ICMP is not permitted here*
+(the other steps are unaffected):
+
+```sh
+sysctl net.ipv4.ping_group_range                      # "1 0" means nobody
+echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-netcorenoc-ping.conf
+sudo sysctl --system
+```
+
+Behaviour you will notice: a critical case is routed to the entry agent when no Tier 2 or above
+works for its customer (it waited in the queue before); a case held by Tier 1 that turns critical
+stays with Tier 1 when nobody works above it (it went to the people before).
+
 ## Unreleased — PostgreSQL 18 and Python 3.14 (#532)
 
 **With Compose this upgrade has a step of its own: PostgreSQL moves from 17 to 18, and a major

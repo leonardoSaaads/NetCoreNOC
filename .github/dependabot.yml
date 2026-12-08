@@ -41,6 +41,15 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    # ADR #532/#533: PostgreSQL 18 and Python 3.14 are chosen, not left behind. The product's own
+    # Dockerfiles name their base through an ARG, which Dependabot does not read, so a jump proposed
+    # here moves the lab or the test database alone (pull requests 75 and 76). Patches only: a new
+    # major or minor is a decision, for the whole appliance at once, with its migration.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: "docker-compose"
     directory: "/"
@@ -51,3 +60,12 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    # ADR #532/#533: PostgreSQL 18 and Python 3.14 are chosen, not left behind. The product's own
+    # Dockerfiles name their base through an ARG, which Dependabot does not read, so a jump proposed
+    # here moves the lab or the test database alone (pull requests 75 and 76). Patches only: a new
+    # major or minor is a decision, for the whole appliance at once, with its migration.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

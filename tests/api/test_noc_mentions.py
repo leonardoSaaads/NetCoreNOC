@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx
 
+from netcorenoc.api import agent_tools
 from netcorenoc.engine.noc import case_loop, feed
 from netcorenoc.store import Store
 
@@ -110,6 +111,37 @@ async def test_a_mention_wakes_the_agent_and_rings_the_persons_bell(store: Store
     finally:
         await admin.aclose()
         await editor.aclose()
+
+
+async def test_the_agent_is_told_what_the_post_that_woke_it_asks(store: Store) -> None:
+    """F171, seen live: a mentioned agent told only to read the feed worked the case instead, and
+    said it had done what the post asked. Its first message now quotes the post, as its task."""
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        sid = await _case(store)
+        agent = await _hire(admin, "Iara")
+        other = await _hire(admin, "Caio")
+        asks = "check routine 2 with noc_check_playbook\nthen run it on xcvr 32"
+        for body in (
+            f"@[Iara](agent:{agent['id']}) {asks}",
+            f"@[Caio](agent:{other['id']}) not for Iara",
+        ):
+            sent = await admin.post(
+                f"/api/noc/cases/{sid}/feed", json={"body": body, "visibility": "internal"}
+            )
+            assert sent.status_code == 200, sent.text
+        async with store.reading():
+            (run,) = await store.noc_agent_runs(int(agent["id"]))
+        brief = await agent_tools.briefing(store, dict(run))
+        assert brief is not None and brief["asked"]["body"].endswith(asks)
+        text = agent_tools.first_message(dict(run), brief)
+        assert "what it asks is this run's task" in text
+        assert "> then run it on xcvr 32" in text and "not for Iara" not in text
+        assigned = agent_tools.first_message({**dict(run), "trigger": "assignment"}, brief)
+        assert "this run's task" not in assigned, "only a mention is told what a post asks"
+    finally:
+        await admin.aclose()
 
 
 async def test_a_paused_agent_is_not_woken_and_the_answer_says_so(store: Store) -> None:

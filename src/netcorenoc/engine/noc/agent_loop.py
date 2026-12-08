@@ -47,6 +47,15 @@ LOOK_EVERY_S = 5.0
 MAX_RESUMES = 3
 #: HTTP statuses an SDK error may carry that mean "busy, try later" (529: Anthropic overloaded).
 _BUSY = frozenset({429, 500, 502, 503, 504, 529})
+#: SDK errors that mean "no answer at all" — the connection refused, reset or timed out (ADR #533).
+_UNREACHABLE = frozenset({"APIConnectionError", "APITimeoutError"})
+
+
+def _transient(exc: BaseException) -> bool:
+    """Busy, or not reachable just now: worth a resume (ADR #520, #533)."""
+    if getattr(exc, "status_code", None) in _BUSY:
+        return True
+    return isinstance(exc, OSError | TimeoutError) or type(exc).__name__ in _UNREACHABLE
 
 
 @dataclass(frozen=True)
@@ -84,8 +93,9 @@ def _climb_reason(
     if agent["status"] == "paused":
         return f"{agent['name']} is paused"
     start, _ceiling = routing.tiers_for(str(case["priority"]))
-    if int(agent.get("tier") or 1) < start:
-        # ADR #523: the case became critical while a lower tier held it.
+    if int(agent.get("tier") or 1) < start and routing.next_up(everyone, case)[0] is not None:
+        # ADR #523: the case became critical while a lower tier held it — and someone above works
+        # it. With nobody there, its holder keeps it (ADR #533): the people only when time is up.
         return f"it is {case['priority']}: Tier {start} and up work it"
     limit = agents.escalate_after(agent, str(case["priority"]))
     if at - float(case["assigned_at"]) > limit:
@@ -198,8 +208,8 @@ async def _run_in_process(
         outcome = await runner(run, agent)
     except Exception as exc:  # a failed run is recorded, never a stuck agent
         log.exception("agent %s run %s failed", agent["id"], run["id"])
-        busy = getattr(exc, "status_code", None) in _BUSY
-        outcome = Outcome("failed", error=type(exc).__name__, resume_after=60.0 if busy else None)
+        again = 60.0 if _transient(exc) else None
+        outcome = Outcome("failed", error=type(exc).__name__, resume_after=again)
     async with store.lock:
         at = time.time()
         usage = (outcome.input_tokens, outcome.output_tokens, outcome.cost_cents)

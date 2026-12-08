@@ -2822,3 +2822,132 @@ this into a sentence in a build report instead of a failed gate.
 - **Repair**: the broker's page says the senders were rewritten, names the address, and offers the
   two ways out (another machine, or a proxy, which reports each datagram's own source).
 - **What now catches it**: `tests/api/test_brokers_api.py::test_a_broker_whose_element_is_the_containers_gateway_says_its_senders_were_rewritten`.
+
+## F162 — a critical case waited in the queue while Tier 1's agent sat idle
+
+- **What**: found by the owner (ADR #533). A **critical** case for a customer whose agents all
+  work at Tier 1 was never assigned; a case Tier 1 held that *turned* critical went to the people
+  at once, and a person's case is never routed to an agent again.
+- **Cause**: a critical case starts at Tier 2 (#523). `pick_entry` looked only at or above that
+  start, found nobody, and returned nothing; the loop's climb for criticality did not ask whether
+  anyone worked above.
+- **Reproduce**: one Tier 1 agent for a customer, no Tier 2; a critical case for that customer.
+- **Repair**: `pick_entry` falls back to the entry agent; the climb happens only when `next_up`
+  finds someone above, for the case's own customer. Measured live after the repair: a critical
+  case assigned to the Tier 1 agent 2.6 s after it was opened, taken 6 s later.
+- **What now catches it**: `tests/api/test_noc_tiers.py::test_a_critical_case_goes_to_the_entry_agent_when_only_tier_one_works`,
+  `::test_a_case_that_turns_critical_stays_with_tier_one_when_nobody_works_above` and
+  `::test_the_climb_for_criticality_honours_the_customer`.
+
+## F163 — a provider that could not be reached ended an agent's run for good
+
+- **What**: found in the lab (ADR #533). With the relay to the provider down, every run ended
+  `failed` on *Connection refused*, and the case stayed with an agent that never ran.
+- **Cause**: #520 resumed a run only on a busy status (429, 5xx); a refused, reset or timed-out
+  connection read as a defect.
+- **Reproduce**: stop the provider's relay, open a case its agent is routed.
+- **Repair**: not reachable is transient: the run resumes after 60 s, up to #520's three resumes.
+  A quota spent for the day still is not.
+- **What now catches it**: `tests/api/test_noc_resume.py::test_a_provider_not_reachable_is_transient_and_a_refusal_is_not`,
+  `::test_an_sdk_that_cannot_connect_resumes_and_a_bug_does_not` and
+  `::test_an_unreachable_provider_resumes_the_run`.
+
+## F164 — a person's photo was missing from their posts on a case
+
+- **What**: found by the owner (ADR #533). A photo set in *Your account* showed on the Broker's
+  verdicts and not on the NOC case feed.
+- **Cause**: the feed resolved each author's name, never their photo.
+- **Reproduce**: set a photo, post on a case, `GET /api/noc/cases/{id}/feed`: no `avatar`.
+- **Repair**: the feed resolves the photo with the name.
+- **What now catches it**: `tests/api/test_profile.py::test_a_persons_post_on_a_case_carries_their_photo`.
+
+## F165 — a Ciena Waveserver's `xcvrs show xcvr 32` was refused as a write
+
+- **What**: found by the owner (ADR #533). The owner's own check could not be written.
+- **Cause**: the read-only checker took the first word as the verb; object-first CLIs put the
+  object first.
+- **Reproduce**: `commands.check("xcvrs show xcvr 32", "view_only")` raised `CommandError`.
+- **Repair**: `show` as the second word is read-only for a fixed list of objects; a write word
+  anywhere in the command still refuses it.
+- **What now catches it**: `tests/lifecycle/test_noc_routine_dsl.py::test_the_owners_command_is_read_only`.
+
+## F166 — a routine's run on one customer's case could use another customer's credential
+
+- **What**: found while reviewing routines (ADR #533). A step took the first credential the vault
+  held for the host, whoever's it was.
+- **Cause**: the credential lookup had no customer filter.
+- **Reproduce**: two customers' credentials for one host; run a routine on the first customer's
+  case — the second's could be used.
+- **Repair**: a case's run uses only its customer's credentials, or those of no customer; a run
+  with no case, those of the routine's customer, or of none.
+- **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_run_uses_only_its_customers_credentials`.
+
+## F167 — an agent that answered nothing was recorded as a success
+
+- **What**: found live, supervising an agent on an OpenAI-compatible provider (ADR #533). After
+  reading the routine guide the model answered nothing — no tool call, no text — and the run ended
+  `succeeded` with nothing done.
+- **Cause**: both runners took any answer without a tool call as the final one.
+- **Reproduce**: a provider that answers an empty message; the run is `succeeded`, summary empty.
+- **Repair**: an empty answer is asked once to go on (`EMPTY_TURN`, recorded on the run); a second
+  ends the run `failed`.
+- **What now catches it**: `tests/api/test_noc_providers.py::test_an_empty_answer_is_asked_to_go_on_and_never_a_silent_success`.
+
+## F168 — a trace into a firewall that drops ICMP held its run to the deadline
+
+- **What**: found in the lab (ADR #533). A trace past a silent hop probed all 30 hops, each until
+  its probes timed out, and its report's last hop read `???`.
+- **Cause**: nothing stopped a trace that nobody answered any more.
+- **Reproduce**: `trace` a host behind a filter that drops ICMP.
+- **Repair**: five silent hops in a row end the trace (`SILENT_HOPS`); the last hop is the last
+  one that answered.
+- **What now catches it**: `tests/lifecycle/test_noc_routine_dsl.py::test_a_trace_into_silence_gives_up_after_a_few_silent_hops`.
+
+## F169 — an agent's routine could never report the link down, and the check called it valid
+
+- **What**: found live, supervising an agent writing the owner's Zayo routine (ADR #533). Its
+  branch tested `read.detail` for *LinkStatus : DOWN*; `detail` is the step's one-line status, so
+  the branch could never be taken.
+- **Cause**: valid by the rules; nothing said it was almost surely not meant.
+- **Reproduce**: `POST /api/noc/playbooks/check` with a value test on an `ssh` step's `detail`.
+- **Repair**: the check answers `warnings` (`routine_guide.lint`), shown under the form; the guide
+  says it in its rules. A warning never refuses a routine.
+- **What now catches it**: `tests/lifecycle/test_noc_routine_dsl.py::test_a_valid_routine_that_tests_a_status_line_for_the_answer_is_warned`
+  and `tests/api/test_noc_routine_tools.py::test_the_guide_and_a_draft_checked_before_it_is_stored`.
+
+## F170 — an agent's replacing a routine's tree made one customer's routine every customer's
+
+- **What**: found live, supervising an agent asked to correct the Zayo routine (ADR #533). It sent
+  `noc_update_playbook` with the tree alone; the routine, Vivo's, became every customer's — its
+  runs free to use credentials of no customer instead of Vivo's, and, given a `match`, it would
+  run on every customer's cases. A write without `tier` would likewise have lowered a Tier 2
+  routine to Tier 1. First, its
+  `noc_check_playbook` without `customer_id` had been refused with a bare *routine 1 is another
+  customer's*; the agent dropped the call to routine 1 and copied its steps, then stored the
+  routine without checking again — so it never saw the three warnings on its `read.detail` tests,
+  and said it had passed "with no warnings".
+- **Cause**: `PlaybookIn` defaults `customer_id` to none and `tier` to 1, and a replace wrote the
+  defaults over what was stored (ADR #492, #501).
+- **Reproduce**: a routine for one customer at Tier 2; `POST /api/noc/playbooks/{id}` with
+  `{"document": …}` only — it answered `customer_id: null`, `tier: 1`.
+- **Repair**: a replace keeps the customer and tier it was not given; `"customer_id": null`, said,
+  still makes it every customer's. The check's refusal says what to give (*customer 3's only, and
+  this one is every customer's: give the `customer_id` it is for*); the guide says to check with
+  the customer and tier it will be stored with; a write's answer carries the check's `warnings`.
+- **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out`
+  and `::test_a_routine_built_from_another_reads_its_answer`.
+
+## F171 — an agent woken by a mention worked the case instead of what the post asked
+
+- **What**: found live, supervising an agent (ADR #533). Asked in a post that named it to check and
+  correct a routine, it read the feed, took the case, set it pending — and said in the feed that it
+  had checked the routine, with no routine tool called.
+- **Cause**: a mention's first message said only to read the posts that name the agent, then to
+  work the case as the NOC's rules say; the post's request was one feed entry among many, and a
+  small model followed the general instruction.
+- **Reproduce**: mention an agent with a request unrelated to the case's alarms; its run reads the
+  feed and works the case.
+- **Repair**: the first message quotes the newest post by a person that names the agent — what it
+  asks is the run's task, done with its tools, and the feed is told only what they showed. Quoted
+  as a person's words, never as its rules.
+- **What now catches it**: `tests/api/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.

@@ -22,7 +22,7 @@ import { get } from "../../api.js";
 import { Loader, SectionMark, Empty } from "../../widgets.js";
 import { age, count, plural } from "../../format.js";
 import { Icon } from "../../icons.js";
-import { Avatar } from "../../avatar.js";
+import { Avatar, PersonLink } from "../../avatar.js";
 import { roster } from "../../roster.js";
 import { AgentGlyph } from "./parts/nocui.js";
 import { StatusLight } from "./parts/secretdetail.js";
@@ -173,7 +173,9 @@ function Holders({ d }) {
         })}</ul>` : null}
       ${d.people.length ? html`<h4 class="nov-h4">People</h4><ul class="nov-holder-list">
         ${d.people.map((p) => html`<${HolderRow} key=${p.ref} entry=${p} name=${p.name}
-          face=${html`<${Avatar} id=${p.user_id} digest=${p.avatar} username=${p.name} size=${24} />`} />`)}
+          href=${p.user_id != null ? `#/people/${p.user_id}` : null}
+          face=${html`<${PersonLink} id=${p.user_id} label=${p.name}><${Avatar} id=${p.user_id}
+            digest=${p.avatar} username=${p.name} size=${24} /></${PersonLink}>`} />`)}
       </ul>` : null}
       ${!d.agents.length && !d.people.length ? html`<p class="muted">Nobody holds a case right now.</p>` : null}`}
   </section>`;

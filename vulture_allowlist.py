@@ -425,3 +425,6 @@ mentionable  # unused function (netcorenoc/api/routes/case_feed.py) — a route,
 get_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
 set_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
 follow_default_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
+routine_guide_view  # unused function (netcorenoc/api/routes/routine_tools.py) — a route, ADR #533
+check_playbook  # unused function (netcorenoc/api/routes/routine_tools.py) — a route, ADR #533
+get_person  # unused function (netcorenoc/api/routes/people.py) — a route, ADR #533

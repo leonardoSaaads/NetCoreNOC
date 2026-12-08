@@ -8,11 +8,14 @@ agent again: the case sat taken and half worked until its escalation clock.
   writes in its body; a quota spent for the day is not waited for at all;
 * a run that still could not finish — the provider still busy, or out of turns — is queued again
   on the same case, not before the pause, and tells the agent to carry on from the feed;
-* at most `MAX_RESUMES` an hour per case: then escalation or a person.
+* at most `MAX_RESUMES` an hour per case: then escalation or a person;
+* ADR #533: a provider not reachable at all (refused, reset, timed out) is as transient as a busy
+  one — before, the case stayed routed to an agent that never ran until its escalation clock.
 """
 
 from __future__ import annotations
 
+import json
 import time
 from typing import Any
 
@@ -78,6 +81,61 @@ async def test_a_rate_limit_is_waited_out_and_a_spent_quota_is_not(
     with pytest.raises(ProviderCallError, match="daily"):
         await llm_http.chat(google, base, "k", {})
     assert waits == [], "a quota spent for the day is not waited for"
+
+
+def test_a_provider_not_reachable_is_transient_and_a_refusal_is_not() -> None:
+    """ADR #533: what the lab saw when the provider's relay was down — `Connection refused`."""
+    assert ProviderCallError("unreachable: refused", unreachable=True).transient
+    assert ProviderCallError("HTTP 503: busy", status=503).transient
+    assert not ProviderCallError("HTTP 401: bad key", status=401).transient
+    assert not ProviderCallError("the answer is not JSON").transient
+    assert not ProviderCallError("HTTP 429: daily", status=429, exhausted=True).transient
+
+
+def test_an_sdk_that_cannot_connect_resumes_and_a_bug_does_not() -> None:
+    class APIConnectionError(Exception):
+        pass
+
+    class OverloadedError(Exception):
+        status_code = 529
+
+    assert agent_loop._transient(APIConnectionError("no route"))
+    assert agent_loop._transient(ConnectionRefusedError())
+    assert agent_loop._transient(TimeoutError())
+    assert agent_loop._transient(OverloadedError())
+    assert not agent_loop._transient(KeyError("model"))
+
+
+async def test_an_unreachable_provider_resumes_the_run(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The OpenAI-compatible runner itself turns `unreachable` into a resumption."""
+    from netcorenoc.api import agent_openai
+    from netcorenoc.api.agent_tools import Keys
+
+    sid, agent = await _case_and_agent(store)
+
+    async def refused(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise ProviderCallError("unreachable: [Errno 111] Connection refused", unreachable=True)
+
+    keys = Keys("t", "k", providers.PROVIDERS["google"], "https://x.invalid/v1beta/openai")
+
+    async def opened(*_args: Any, **_kwargs: Any) -> Any:
+        return keys
+
+    async def no_tools(*_args: Any) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+        return [], {}
+
+    monkeypatch.setattr(agent_openai, "open_keys", opened)
+    monkeypatch.setattr(agent_openai, "toolbox", no_tools)
+    runner = agent_openai.openai_runner(None, store, chat=refused)
+    config = {"model": "models/gemini-3.5-flash-lite", "provider": "google"}
+    outcome = await runner(
+        {"id": 1, "situation_id": sid, "trigger": "assignment"},
+        {**agent, "adapter_config": json.dumps(config), "run_timeout_s": 60},
+    )
+    assert outcome.status == "failed" and outcome.resume_after == 60.0
+    assert "Connection refused" in outcome.error
 
 
 async def _case_and_agent(store: Store) -> tuple[int, dict[str, Any]]:

@@ -1,21 +1,30 @@
-"""What one routine step does: find the credential, run the check, say what it found (ADR #463).
+"""What one routine step does: find the credential, run the check, say what it found (ADRs #463,
+#533).
 
 Split out of `runbook.py` (ADR #492) when on-demand runs joined the automation there: walking the
-tree is that module's; acting on a device is this one's, and both the automation and a run an agent
-asks for act through it. **Each action runs outside the lock** (`executor.py`, #454) with the
-vault's credential — one whose host is the element's address, whose agent access a custodian
-switched on, and whose access level is the least that suffices — opened in this process and never
-written anywhere. Every action is an audit row (`noc.exec`) under whoever acted.
+tree is that module's; acting on a host is this one's, and both the automation and a run an agent
+asks for act through it. **Each action runs outside the lock** (`executor.py`, #454):
+
+* ``ping`` and ``trace`` are the appliance's own probes (`probes.py`) — **no credential**: asking
+  for one to ping was the owner's complaint (ADR #533);
+* ``reach`` is ICMP, or TCP to the port of a credential for the host when there is one;
+* ``ssh`` and ``snmp_get`` use the vault's credential for the host — one whose agent access a
+  custodian switched on, **of the run's customer or of none** (a routine on Claro's case never
+  logs in with Vivo's credential), and whose access level is the least that suffices — opened in
+  this process and never written anywhere.
+
+Every action is an audit row (`noc.exec`) under whoever acted: a credential's act names the
+credential, a probe the host.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting import audit, secretbox
-from netcorenoc.engine.noc import commands, executor, kinds, playbook
+from netcorenoc.engine.noc import commands, executor, kinds, probes
 from netcorenoc.engine.noc.case_ops import Actor
 
 if TYPE_CHECKING:
@@ -27,13 +36,19 @@ __all__ = ["FEED_EXCERPT", "act", "credential", "event_text"]
 FEED_EXCERPT = 3000
 _SSH = ("ssh_password", "ssh_key")
 _SNMP = ("snmp_community", "snmp_v3")
+#: The longest a trace may take inside a routine, whatever time is left.
+TRACE_S = 90.0
 
 
 async def credential(
-    store: Store, host: str, wanted: tuple[str, ...], least: str
+    store: Store,
+    host: str,
+    wanted: tuple[str, ...],
+    least: str,
+    customers: Sequence[int] | None = None,
 ) -> tuple[dict[str, Any], dict[str, str]] | None:
     async with store.reading():
-        row = await store.noc_secret_for(host, wanted, least)
+        row = await store.noc_secret_for(host, wanted, least, customers)
     if row is None:
         return None
     binding = kinds.binding(
@@ -47,30 +62,80 @@ async def credential(
     return row, secretbox.current().open(binding, str(row["sealed"]))
 
 
+async def _audit(
+    store: Store,
+    actor: Actor,
+    sid: int | None,
+    action: str,
+    outcome: executor.Outcome,
+    *,
+    secret: Mapping[str, Any] | None = None,
+    host: str = "",
+) -> None:
+    async with store.lock:
+        if secret is not None and outcome.host_key is not None:
+            await store.noc_set_host_key(int(secret["id"]), outcome.host_key, time.time())
+        await audit.write_event(
+            store,
+            ts=time.time(),
+            actor=actor.ref,
+            role=None,
+            source_ip=None,
+            action="noc.exec",
+            outcome="ok" if outcome.ok else "error",
+            object_type="noc_secret" if secret is not None else "host",
+            object_id=str(secret["id"]) if secret is not None else host,
+            details={
+                "action": action,
+                "situation": sid,
+                "ok": outcome.ok,
+                "ms": outcome.duration_ms,
+                "bytes": len(outcome.output),
+                "detail": outcome.detail[:200],
+            },
+        )
+        await store.commit()
+
+
 async def act(
     store: Store,
-    sid: int,
-    facts: Mapping[str, Any],
+    sid: int | None,
+    host: str,
     actor: Actor,
     do: Mapping[str, Any],
     left: float,
+    *,
+    customers: Sequence[int] | None = None,
 ) -> executor.Outcome:
-    """One step's action against the situation's element, audited as `noc.exec` under `actor`."""
+    """One step's action on ``host``, audited as `noc.exec` under `actor`. ``customers``: whose
+    credentials it may use (None: any — the caller has no customer to keep to)."""
     action, args = next(iter(do.items()))
-    host = str(facts.get("ip") or "")
     if not host:
-        return executor.Outcome(False, action, "", "the situation names no element address", 0.0)
-    if action == "reach":
-        found = await credential(store, host, _SSH + _SNMP, "view_only")
-        port = int(found[0]["port"]) if found and found[0]["kind"] in _SSH else 22
-        return await executor.reach(host, port, timeout=min(left, 3.0))
+        return executor.Outcome(False, action, "", "no host: the case names no element", 0.0)
+    if action in ("ping", "trace", "reach"):
+        if action == "ping":
+            count = int(args.get("count", 3))
+            outcome = await probes.ping(host, count=count, timeout=min(left, 2.0 + count))
+        elif action == "trace":
+            outcome = await probes.trace(
+                host,
+                max_hops=int(args.get("max_hops", 20)),
+                probes=int(args.get("probes", 3)),
+                timeout=min(left, TRACE_S),
+            )
+        else:
+            found = await credential(store, host, _SSH + _SNMP, "view_only", customers)
+            port = int(found[0]["port"]) if found and found[0]["kind"] in _SSH else 22
+            outcome = await executor.reach(host, port, timeout=min(left, 3.0))
+        await _audit(store, actor, sid, action, outcome, host=host)
+        return outcome
     try:
-        line = ""
         least = "view_only"
+        line = ""
         if action == "ssh":
-            line = playbook.substitute(args["command"], {"ip": host, "entity": facts.get("entity")})
+            line = str(args["command"])
             least = commands.READ_VERBS.get(line.split()[0].lower(), "view_only")
-        found = await credential(store, host, _SSH if action == "ssh" else _SNMP, least)
+        found = await credential(store, host, _SSH if action == "ssh" else _SNMP, least, customers)
         if found is None:
             kind = "SSH" if action == "ssh" else "SNMP"
             detail = f"no {kind} credential agents may use for {host} at {least} or above"
@@ -89,29 +154,7 @@ async def act(
             outcome = await executor.snmp_get(row, fields, args["oids"], timeout=min(left, 5.0))
     except commands.CommandError as exc:
         return executor.Outcome(False, action, "", f"refused: {exc}", 0.0)
-    async with store.lock:
-        if outcome.host_key is not None:
-            await store.noc_set_host_key(int(row["id"]), outcome.host_key, time.time())
-        await audit.write_event(
-            store,
-            ts=time.time(),
-            actor=actor.ref,
-            role=None,
-            source_ip=None,
-            action="noc.exec",
-            outcome="ok" if outcome.ok else "error",
-            object_type="noc_secret",
-            object_id=str(row["id"]),
-            details={
-                "action": action,
-                "situation": sid,
-                "ok": outcome.ok,
-                "ms": outcome.duration_ms,
-                "bytes": len(outcome.output),
-                "detail": outcome.detail[:200],
-            },
-        )
-        await store.commit()
+    await _audit(store, actor, sid, action, outcome, secret=row)
     return outcome
 
 
@@ -119,8 +162,11 @@ def event_text(step: str, do: Mapping[str, Any], outcome: executor.Outcome, host
     action, args = next(iter(do.items()))
     what = {
         "reach": "reach",
+        "ping": f"ping (count {args.get('count', 3)})",
+        "trace": "trace the path",
         "ssh": f"`{args.get('command', '')}`",
         "snmp_get": f"SNMP GET {', '.join(args.get('oids', []))}",
+        "routine": f"routine #{args.get('id')}",
     }[action]
     verdict = "ok" if outcome.ok else "not ok"
     head = (
