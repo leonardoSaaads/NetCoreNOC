@@ -80,6 +80,17 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — the console gzipped and preloaded (#538)
+
+Nothing to do. The console's JavaScript and CSS now arrive gzipped when the browser accepts it,
+and `index.html` preloads its modules.
+
+* **Behind a reverse proxy that compresses**, keep `/api` out of it: the appliance compresses no
+  API answer on purpose (BREACH), and a proxy that does undoes that. A proxy leaves an answer the
+  appliance already gzipped as it is.
+* **A cache or CDN in front** must honour `Vary: Accept-Encoding`, which every JS and CSS answer
+  now carries, so a browser that refuses gzip never gets the gzipped bytes.
+
 ## Unreleased — an agent's run kept small; `api/` in its domains (#536, #537)
 
 Nothing to do: **migration 0056 applies at boot** (a run's `cached_tokens`, 0 for the runs before).

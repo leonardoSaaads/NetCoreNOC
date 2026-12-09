@@ -45,7 +45,12 @@ it, and nothing else.
 2. **Terminate TLS**, either built in (the cookie gains `Secure` automatically) or at a reverse
    proxy. If you proxy, **preserve the `Host` header and forward the browser `Origin`**: the cookie
    is `SameSite=Strict` and CSRF also checks origin against host, so a proxy that rewrites either
-   breaks logins in a way that looks like a bug in the appliance.
+   breaks logins in a way that looks like a bug in the appliance. **Do not let the proxy compress
+   `/api` answers** (no `gzip on` for JSON, no Caddy `encode` over `/api`): a compressed answer
+   that holds a secret beside text a person typed is what BREACH reads back from its size. The
+   appliance already sends the console's JavaScript and CSS gzipped, and nothing else (ADR #538);
+   a proxy that speaks **HTTP/2** to browsers loads the console faster, since it fetches all of its
+   preloaded modules at once.
 3. **Complete the bootstrap** — see [`operate.md`](operate.md). You are forced to change the printed
    password.
 4. **Issue service tokens, not shared secrets.** Per-identity, revocable, minimum role, shown once.

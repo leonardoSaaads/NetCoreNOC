@@ -19,6 +19,7 @@ import netcorenoc
 from netcorenoc import __version__
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
+from netcorenoc.api.web.compress import COMPRESSIBLE, VARY, accepts_gzip, gzip_etag, gzipped
 from netcorenoc.api.web.stylesheets import STYLESHEETS
 from netcorenoc.engine.operate.intake import SpoolFeed
 
@@ -372,11 +373,21 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     # after an upgrade (the report that v0.22.0 still showed the old severity glyphs).
     # The ETag is the file's content hash, so a 304 is exact; Starlette's FileResponse here does
     # not answer `If-None-Match`, which would make every revalidation a full download.
+    # ADR #538: a module or a stylesheet goes gzipped to a browser that accepts it — never an API
+    # answer (`compress.py` says why) — each representation with its own ETag.
     def _conditional(request: Request, path: Path, media_type: str) -> Response:
         tag = _content_etag(path)
         headers = {"Cache-Control": "no-cache", "ETag": tag}
-        if request.headers.get("if-none-match") == tag:
+        packed = None
+        if media_type in COMPRESSIBLE:
+            headers |= VARY
+            if accepts_gzip(request.headers.get("accept-encoding", "")):
+                packed = gzipped(path)
+                headers |= {"ETag": gzip_etag(tag), "Content-Encoding": "gzip"}
+        if request.headers.get("if-none-match") == headers["ETag"]:
             return Response(status_code=304, headers=headers)
+        if packed is not None:
+            return Response(packed, media_type=media_type, headers=headers)
         return FileResponse(path, media_type=media_type, headers=headers)
 
     @route.get("/", include_in_schema=False)
