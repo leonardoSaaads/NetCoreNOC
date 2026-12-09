@@ -65,8 +65,10 @@ stored device credential is unreadable (#455).
   `0056`) for Anthropic, OpenAI, Gemini and xAI, shown on the run, and priced at the cached rate
   an OpenAI-compatible agent's admin may now set — never under the input rate when none is set.
 - The prompt is the same from run to run until the agent changes, so a provider's implicit cache
-  can serve it: in the lab, 50 % to 68 % of each run's input came from Gemini's cache, and a short
-  request took 55 530 tokens and 5 tools against 64 018 and 7.
+  can serve it: in the lab, 50 % to 68 % of each run's input came from Gemini's cache, a short
+  request took 55 530 tokens and 5 tools against 64 018 and 7, and a routine written, checked,
+  stored and run took 119 055 against 170 320 on the last try — earlier tries took more, since
+  how often the model checks its routine varies from run to run.
 - **Fixed: a resumed run is told the mention it was woken for** (#537), while its agent has not
   answered it: a mention's run cut short by a busy provider was resumed without the post, and did
   the case's routine work instead.

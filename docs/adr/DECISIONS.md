@@ -8475,9 +8475,12 @@ From this release an entry is about six lines: decision, reason, release.*
   request ("the alarms, in three lines, change nothing") took **55 530** tokens and 5 tools,
   against 64 018 and 7 before, the three reads in one turn and no `noc_me`; **50 % to 68 %** of
   every run's input came from Gemini's cache. A routine written, checked, stored and run took
-  132 786 + 204 659 tokens across two runs split by a 503, against 170 320 in one before: there
-  the model's own turns dominate — it checked the routine six times, each with the whole
-  document — and nothing here shortens them.
+  132 786 + 204 659 tokens across two runs split by a 503, against 170 320 in one before, and
+  then, on the final image, **119 055** in one run (61 % from the cache, the routines group
+  loaded in its first turn, older answers cleared once). The spread is the model's own: it
+  checked the routine six times in the first try and twice in the last, each check with the
+  whole document, and nothing here shortens that. A case assigned to the agent took 56 075
+  tokens (54 % cached).
 - **Not done**: Gemini's explicit cache (`cachedContents`), a stored, billed-by-the-hour resource
   per agent, while the implicit one serves half to two thirds; summarizing the history, which
   masking makes unnecessary at these lengths; and running the opening reads for the model as
