@@ -2951,3 +2951,49 @@ this into a sentence in a build report instead of a failed gate.
   asks is the run's task, done with its tools, and the feed is told only what they showed. Quoted
   as a person's words, never as its rules.
 - **What now catches it**: `tests/api/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.
+
+## F172 — a Gemini agent could not write a routine: its free-form `document` came back garbled
+
+- **What**: found live, asking a Gemini agent (OpenAI-compatible API, a flash-lite model) to write
+  and check a routine (ADR #534). Three runs in a row read the guide and then answered nothing
+  twice; with the provider's finish reason recorded, the answer was
+  `function_call_filter: MALFORMED_FUNCTION`. Reproduced against the provider with the tools'
+  real schemas: asked for the object, the model wrote `{"document": {"b": {"default":
+  ",description:"}, …}}` — keys moved, values cut; asked for the same document as JSON text, it
+  wrote all of it, and the appliance's check answered with the one error it had.
+- **Cause**: `document` is `dict[str, Any]` — an object of any nesting with no property declared
+  (`additionalProperties: true`). The provider decodes a function call against its schema, and an
+  object with no shape is decoded into whatever fits.
+- **Reproduce**: an `openai` agent on Gemini, asked to write and check a routine; or the provider
+  called directly with `noc_check_playbook`'s schema and the guide.
+- **Repair**: the `openai` adapter asks for each free-form object as a string (*a JSON object,
+  written as text*) and reads it back into the object before the route sees it; text that is not
+  JSON reaches the route as it is, and its refusal says what it expected. The MCP server and the
+  route are unchanged. An empty answer's step and error carry the provider's finish reason.
+  Verified live: the agent checked, stored and ran the routine it was asked for, reusing routine 1.
+- **What now catches it**: `tests/api/test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`.
+
+## F173 — an agent's post turned a tool's name into italics
+
+- **What**: found live, the same run as F172: the agent wrote `noc_check_playbook` bare in its post
+  and the feed drew *noc check playbook* with the middle word in italics.
+- **Cause**: `markdown.js` read `_…_` as emphasis anywhere, inside a word too; CommonMark does not.
+- **Repair**: an underscore emphasises only outside a word (a letter, digit or underscore on
+  neither side); `*…*` is unchanged.
+- **What now catches it**: `tests/ui/test_noc_ux_dom.py::test_an_agents_name_with_underscores_is_not_read_as_emphasis`.
+
+## F174 — CI ran the suite twice per job, and a failing DOM test could pass the console job
+
+- **What**: measured on `main`'s last run: the tests job took 59 minutes on Python 3.12 and 37 on
+  3.14, each running the whole suite twice — once to gate coverage, once more (`make coverage`) to
+  print the number — serially, and every commit on a pull request's branch ran the workflow twice,
+  as `push` and as `pull_request`. Reading the steps: `make dom | tee dom.txt` cannot fail, because
+  GitHub's default `bash -e` has no `pipefail` and `tee` exits 0; its check then looks for
+  `N passed`, which a line with `2 failed, 79 passed` also carries.
+- **Repair**: one run, on every CPU (`make test` with pytest-xdist; each worker migrates its own
+  template database, and `tests/evaluation/` shares one replay per mode on one worker), its output
+  the coverage report; the eval harness runs once and its output is hashed; `pipefail` wherever a
+  step pipes into `tee`; `push` on `main` only, pull requests, and a new commit cancels its pull
+  request's older run.
+- **What now catches it**: the console job fails with its tests (`pipefail`);
+  `tests/ops/test_workflows.py` still checks every action's pin and the workflow's permissions.

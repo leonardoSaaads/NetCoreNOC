@@ -37,6 +37,7 @@ development folder explains itself: [`tests/`](../tests/README.md), [`eval/`](..
 | [`plans/releases.md`](plans/releases.md) | What each release is — the source of truth for release claims |
 | [`plans/correlation-kpi-audit.md`](plans/correlation-kpi-audit.md) | Audit of trap → situation classification against the 3 × 20 s KPIs, with a remediation plan |
 | [`plans/noc-phase2.md`](plans/noc-phase2.md) | Phase 2, the NOC plane: what is built (cases, vault, executor, playbooks, agents, MCP server, customers), the API reviewed for AI agents, open questions |
+| [`plans/high-availability.md`](plans/high-availability.md) | High availability: what a 99 % year takes, and an active-passive pair with automatic failover — a proposal, not built |
 | [`analysis/`](analysis/) | Pre-registered analysis plans: written before the data, hash-guarded, never edited |
 | [`record.md`](record.md) | Where removed documents went, and how to read an old citation |
 

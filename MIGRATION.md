@@ -545,7 +545,7 @@ migration seeds nothing and seals nothing; you have to ask.
 ### v0.13.0 — if you reverse-proxy the console
 
 The console is a static ES-module tree with **no build step** — no bundler, no `package.json`, no
-npm, and that is a test rather than an intention (`tests/test_build_step.py`). A proxy that rewrites
+npm, and that is a test rather than an intention (`tests/ui/test_build_step.py`). A proxy that rewrites
 paths, strips `Content-Type: text/javascript`, or serves `/app.js` from a cache keyed on the old
 single-file console will break module loading. Serve the tree as-is.
 

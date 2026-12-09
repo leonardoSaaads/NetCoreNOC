@@ -1,6 +1,6 @@
 # PostgreSQL: the migration, measured
 
-Status: implemented on branch `claude-code/dreamy-albattani-t41a5e` (ADR #452). The assessment that
+Status: implemented and merged into `main` (ADR #452). The assessment that
 asked for it is [`pipeline-and-storage-assessment.md`](pipeline-and-storage-assessment.md) §3.4.
 
 ## 1. What changed

@@ -1,6 +1,6 @@
 # Trap pipeline and storage: assessment against industry practice
 
-Status: implemented on branch `claude-code/dreamy-albattani-t41a5e` (ADRs #450, #451), measured on
+Status: implemented and merged into `main` (ADRs #450, #451), measured on
 a 4 vCPU, 2.1 GHz sandbox. The audit that preceded it is
 [`correlation-kpi-audit.md`](correlation-kpi-audit.md).
 
