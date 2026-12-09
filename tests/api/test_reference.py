@@ -19,11 +19,11 @@ def test_every_route_has_one_entry_and_every_entry_a_route() -> None:
 
 async def test_the_schema_carries_what_the_perimeter_enforces(store: Store) -> None:
     _engine, _queue, app = await authutil.make_env(store)
-    anon = authutil.new_client(app)
+    viewer = await authutil.client_as(app, "viewer")  # ADR #535: the schema asks for an identity
     try:
-        schema = (await anon.get("/openapi.json")).json()
+        schema = (await viewer.get("/api/openapi.json")).json()
     finally:
-        await anon.aclose()
+        await viewer.aclose()
     seen = 0
     for path, operations in schema["paths"].items():
         for method, operation in operations.items():

@@ -80,6 +80,21 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — the API's schema asks for an identity (#535)
+
+**A script or code generator that downloads the OpenAPI schema without a token must send one now**,
+or use the offline copy. The schema is served at `/api/openapi.json` to any signed-in person or
+service token; `/openapi.json` answers `308` to it, so a client that sends its token and follows
+redirects needs no other change:
+
+```sh
+curl -fsSL -H "Authorization: Bearer $NETCORENOC_TOKEN" https://<appliance>/openapi.json -o openapi.json
+python -m netcorenoc openapi --output openapi.json   # no appliance, no token: the same document
+```
+
+**Migration 0055 applies at boot**: a one-line comment on every table and function, no data or
+rule changed. Answers no longer carry a `server` header.
+
 ## Unreleased — routines as tools, a person's profile (#533)
 
 Nothing to run. **Migrations 0053 and 0054 apply at boot**, both additive: a routine's run may have

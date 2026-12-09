@@ -47,6 +47,16 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — the API's schema asks for an identity; the catalog describes itself (#535)
+
+- **The OpenAPI schema is at `/api/openapi.json`, for any signed-in person or token** (#535): it
+  is no longer served to an unknown caller. `/openapi.json` redirects there (308), so a script that
+  sends its token keeps its URL; the API reference's link opens it with the session; and
+  `python -m netcorenoc openapi [--output FILE]` writes it with no appliance and no token.
+- **No `server` header** on any answer (#535).
+- **Every table and function carries a one-line `COMMENT ON`** (#535, migration `0055`), shown by
+  `\d+` and database tools; a test refuses a new one without it.
+
 ### Fixed — a review round: CI's time, a Gemini agent's routine, an agent's Markdown (#534)
 
 - **CI runs the suite once, on every CPU** (#534, F174): `make test` runs pytest-xdist and is the

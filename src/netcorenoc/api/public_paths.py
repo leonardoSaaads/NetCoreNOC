@@ -21,8 +21,8 @@ __all__ = ["UNAUTHENTICATED_PATHS"]
 #                              | {"/" + asset for asset in STATIC_ASSETS}
 #
 # so adding a static asset without listing it here fails, and listing one that is not served fails
-# too. `/openapi.json` is FastAPI's own registration, not one of ours; it is public on this surface
-# and is listed because this set is a statement about what is served, not about who registered it.
+# too. `/openapi.json` serves no schema since ADR #535 — only a 308 to `/api/openapi.json`, which
+# asks for an identity (`routes/apidoc.py`).
 UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
     {
         "/healthz",  # liveness
@@ -38,7 +38,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/proxy/proxy.conf",
         "/proxy/Dockerfile",
         "/",  # the single-page UI
-        "/openapi.json",  # the schema; docs_url and redoc_url are disabled
+        "/openapi.json",  # a redirect to the schema, which asks for an identity (ADR #535)
         "/styles/core/tokens.css",
         "/styles/core/base.css",
         "/styles/core/shell.css",

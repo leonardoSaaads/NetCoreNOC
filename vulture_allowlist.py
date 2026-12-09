@@ -283,6 +283,7 @@ login_options  # netcorenoc/api/routes/recovery.py
 request_reset  # netcorenoc/api/routes/recovery.py
 confirm_reset  # netcorenoc/api/routes/recovery.py
 api_reference  # netcorenoc/api/routes/apidoc.py
+openapi_schema  # netcorenoc/api/routes/apidoc.py
 
 # ADR #448 — `LinkRow` is the `link` table's column order, handed whole to `executemany`; these two
 # fields are positional and nothing reads them by name.

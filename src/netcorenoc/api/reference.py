@@ -96,6 +96,7 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("DELETE", "/api/users/{uid}/avatar"): Entry(ADMIN, "Remove a person's photo"),
     ("GET", "/api/tokens"): Entry(ADMIN, "List service tokens"),
     ("GET", "/api/reference"): Entry(ADMIN, "This reference: the schema, with capabilities"),
+    ("GET", "/api/openapi.json"): Entry(ACCOUNT, "The OpenAPI schema, for code generators"),
     ("POST", "/api/tokens"): Entry(ADMIN, "Create a service token (the value is shown once)"),
     ("DELETE", "/api/tokens/{tid}"): Entry(ADMIN, "Revoke a service token"),
     ("GET", "/api/rbac"): Entry(ACCESS, "The capability policy and what each role holds"),

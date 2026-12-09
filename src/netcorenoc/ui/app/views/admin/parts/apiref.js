@@ -1,7 +1,7 @@
 /* People & access → Service tokens: how to use a token, and every call it can make (v0.30.0).
  *
  * The reference is read from the appliance's own OpenAPI schema (`GET /api/reference`, the document
- * `/openapi.json` serves), where every operation carries a
+ * `/api/openapi.json` serves to any signed-in caller, ADR #535), where every operation carries a
  * one-line summary, a group, and — from the authorization tables, never restated — the capability
  * it needs (`x-capability`) and whether its answer depends on visibility (`x-scope`). So it cannot
  * describe a route this appliance does not serve, and "can this token call it?" is answered from
@@ -134,7 +134,7 @@ export class ApiReference extends Component {
             ${rbac ? ["viewer", "editor", "admin"].map((r) => html`<option key=${r} value=${`role:${r}`}>a ${r} token</option>`) : null}
             ${(tokens || []).filter((t) => !t.revoked).map((t) => html`<option key=${t.id} value=${`token:${t.id}`}>token “${t.name}”</option>`)}
           </select></label>
-        <a href="/openapi.json" target="_blank" rel="noopener">OpenAPI schema (JSON)</a>
+        <a href="/api/openapi.json" target="_blank" rel="noopener">OpenAPI schema (JSON)</a>
       </div>
       ${groups.map((group) => html`<div key=${group} class="apiref-group">
         <h4>${group}</h4>

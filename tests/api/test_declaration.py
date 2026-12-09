@@ -120,6 +120,17 @@ def test_the_gate_is_the_only_registration_path() -> None:
     )
 
 
+def test_add_route_is_confined_to_the_schema_redirect() -> None:
+    """ADR #535: Starlette's `add_route` registers outside `DeclaredRoutes` too, so its one caller
+    is named — `/openapi.json`'s redirect, in the shape FastAPI's own schema route had — and the
+    path it registers is one `UNAUTHENTICATED_PATHS` lists."""
+    sources = {path.name: path.read_text(encoding="utf-8") for path in PKG.rglob("*.py")}
+    users = sorted(name for name, text in sources.items() if ".add_route(" in text)
+    assert users == ["apidoc.py"], f"add_route must have exactly one caller, found {users}"
+    assert 'add_route("/openapi.json"' in sources["apidoc.py"]
+    assert "/openapi.json" in declare.UNAUTHENTICATED_PATHS
+
+
 def test_add_api_route_is_confined_to_the_static_asset_allowlist() -> None:
     """The one registration that is not a decorator, named rather than left to be found.
 
@@ -290,8 +301,8 @@ async def test_f41_the_allowlist_is_exactly_the_live_non_api_surface(store: Stor
 
     `test_f41_the_allowlist_matches_what_is_actually_served` checks the allowlist against the
     module that registers the assets. This checks it against the routes that actually exist —
-    including `/openapi.json`, which FastAPI registers itself and which no source-level derivation
-    would ever see.
+    including `/openapi.json`, which FastAPI registered itself until ADR #535 and which is now a
+    redirect `routes/apidoc.py` registers in the same place and shape.
     """
     _engine, _queue, app = await authutil.make_env(store)
     live = {path for _method, path in _live_routes(app) if not path.startswith("/api")}
@@ -427,10 +438,10 @@ def test_f42_a_head_only_route_is_refused_because_it_was_asked_for_explicitly() 
 def test_f42_a_get_plus_head_pair_is_not_double_checked() -> None:
     """The other direction of the same rule, and the reason it is narrowed rather than removed.
 
-    Starlette's own `Route` synthesises `HEAD` alongside `GET` — `/openapi.json` is the live
-    example, carrying `{'GET', 'HEAD'}`. That `HEAD` is not a separate declaration and never was, so
-    checking it would demand a declaration for a verb nobody wrote. `/healthz` is in
-    `UNAUTHENTICATED_PATHS`, so a refusal here would name it.
+    Starlette's own `Route` synthesises `HEAD` alongside `GET` — `/openapi.json`'s redirect (ADR
+    #535) is the live example, carrying `{'GET', 'HEAD'}`. That `HEAD` is not a separate declaration
+    and never was, so checking it would demand a declaration for a verb nobody wrote. `/healthz` is
+    in `UNAUTHENTICATED_PATHS`, so a refusal here would name it.
     """
     app = FastAPI(docs_url=None, redoc_url=None)
     app.add_api_route("/healthz", _handler, methods=["GET", "HEAD"])
@@ -773,13 +784,16 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
     # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
-    assert len(served) == 454, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
+    # address stays, as a redirect to it
+    assert len(served) == 455, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
-    assert len(api_pairs) == 230, (
+    # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
+    assert len(api_pairs) == 231, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1018,13 +1032,16 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
     # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
-    assert len(served) == 454, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
+    # address stays, as a redirect to it
+    assert len(served) == 455, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
-    assert len(api_pairs) == 230, (
+    # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
+    assert len(api_pairs) == 231, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1140,7 +1157,8 @@ def test_every_unscoped_declaration_carries_a_written_justification() -> None:
     # ADR #533: 61 -> 64 — how to write a routine and a draft's check (a tree names no element; a
     # check reads the routines it calls under the caller's own tier and customers), and a person's
     # profile (an account, read under the photo's rule).
-    assert len(entries) == 64, entries
+    # ADR #535: 64 -> 65 — the OpenAPI schema, the routes' shapes, which name no element.
+    assert len(entries) == 65, entries
     unjustified = [lines[i].strip() for i in entries if not lines[i - 1].strip().startswith("#")]
     assert not unjustified, (
         "every `unscoped` route must be preceded by a comment saying why it is not scoped:\n  "
@@ -1354,7 +1372,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # Unreleased: 67 -> 69, a mailbox signed in with Microsoft — start and poll (ADR #510).
     # ADR #522: 70 -> 61, the nine named at the justification test above, now scoped.
     # ADR #533: 61 -> 64, the three named at the justification test above.
-    assert len(UNSCOPED) == 64, UNSCOPED
+    # ADR #535: 64 -> 65, the schema, named at the justification test above.
+    assert len(UNSCOPED) == 65, UNSCOPED
     # v0.16.0: 12 -> 17. Every one of the five gestures names a network element and every one
     # is below `admin`, so every one is `scoped` — the write perimeter F34 established,
     # widened by exactly the routes this release adds.

@@ -452,8 +452,8 @@ async def test_an_unknown_status_filter_is_refused_by_name(store: Store) -> None
 async def test_the_openapi_schema_carries_the_enums_and_the_instant_format(store: Store) -> None:
     """Part III: *"an MCP tool generated from a vague schema is a vague tool."*"""
     _engine, _q, app = await authutil.make_env(store)
-    client = authutil.new_client(app)
-    schema = (await client.get("/openapi.json")).json()
+    client = await authutil.client_as(app, "viewer")  # ADR #535: the schema asks for an identity
+    schema = (await client.get("/api/openapi.json")).json()
     components = schema["components"]["schemas"]
     window = components["MaintenanceWindowIn"]["properties"]
     assert window["visibility"]["default"] == "editors"

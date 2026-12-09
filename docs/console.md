@@ -310,8 +310,11 @@ Below the tokens, the **API reference** lists every call the appliance serves, g
 the capability it needs, whether its answer depends on visibility, its parameters and a ready
 `curl` using `$NETCORENOC_TOKEN`. **Calls available to** narrows it to what a viewer, editor or
 admin token — or one of your tokens, with its own narrowing — may call. It is read from the
-appliance's own OpenAPI schema, so it is never out of date; the schema itself is at
-`/openapi.json` for code generators.
+appliance's own OpenAPI schema, so it is never out of date. The schema itself is at
+`/api/openapi.json` for code generators, to any signed-in person or token (ADR #535):
+`curl -H "Authorization: Bearer $NETCORENOC_TOKEN" https://<appliance>/api/openapi.json`, or, with
+no token, `python -m netcorenoc openapi --output openapi.json` on any host with the release.
+`/openapi.json` redirects there.
 
 ### SNMP and Email (v0.30.0)
 

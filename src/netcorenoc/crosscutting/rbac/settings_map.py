@@ -3,9 +3,9 @@
 Split from `route_map.py` at the 400-line guard when Microsoft sign-in for a mailbox added two
 routes (ADR #510), on the seam the table already had: everything here configures the appliance
 itself — the SNMP policy (#444), the mailbox it sends from (#445), a Microsoft sign-in for a mailbox
-(#510) and the API reference — and names no network element. `route_map.py` folds both tables into
-`ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which stay the one authority; nothing reads these two names
-but it.
+(#510), the API reference and the schema (ADR #535) — and names no network element. `route_map.py`
+folds both tables into `ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which stay the one authority; nothing
+reads these two names but it.
 
 Every `"unscoped"` scope entry carries its reason on the line above it, because
 `tests/api/test_declaration.py` reads them.
@@ -18,6 +18,8 @@ from typing import Literal
 SETTINGS_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # v0.30.0: the SNMP policy (#444), the SMTP server (#445) and the API reference, settings.
     ("GET", "/api/reference"): "tokens.manage",
+    # ADR #535: the schema itself, for code generators — anyone signed in, person or token.
+    ("GET", "/api/openapi.json"): "self.read",
     ("GET", "/api/snmp"): "config.read",
     ("POST", "/api/snmp"): "config.write",
     ("GET", "/api/email"): "config.read",
@@ -31,6 +33,9 @@ SETTINGS_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
 
 SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
     ("GET", "/api/reference"): "admin_only",
+    # ADR #535: the OpenAPI schema — the routes' shapes, the same for every caller; it names no
+    # network element.
+    ("GET", "/api/openapi.json"): "unscoped",
     ("GET", "/api/snmp"): "admin_only",
     ("POST", "/api/snmp"): "admin_only",
     ("GET", "/api/email"): "admin_only",

@@ -32,12 +32,14 @@ Subcommands:
   and apply pending migrations (``make migrate``) (v0.31.0, ADR #452).
 - ``db import-sqlite <file>`` — copy a v0.30.x SQLite database into an empty PostgreSQL schema
   once, verified row for row and link for link of the audit chain (v0.31.0, ADR #452).
+- ``openapi [--output FILE]`` — the OpenAPI schema `/api/openapi.json` serves, written with no
+  database, no network and no token, for a code generator (ADR #535).
 
-Every command reads the appliance's ``NETCORENOC_DATABASE_URL`` (and ``_DB_SCHEMA``,
-``_DATABASE_PASSWORD_FILE``) and refuses when the schema is not there (v0.28.0): connecting to an
-empty one would *create* it, and ``audit verify`` would then report a chain that was not the
-appliance's as OK. Only ``db migrate`` and ``db import-sqlite`` create it. None takes the instance
-lock, so each runs beside the appliance.
+Every command but ``openapi`` and ``proxy`` reads the appliance's ``NETCORENOC_DATABASE_URL`` (and
+``_DB_SCHEMA``, ``_DATABASE_PASSWORD_FILE``) and refuses when the schema is not there (v0.28.0):
+connecting to an empty one would *create* it, and ``audit verify`` would then report a chain that
+was not the appliance's as OK. Only ``db migrate`` and ``db import-sqlite`` create it. None takes
+the instance lock, so each runs beside the appliance.
 
 The trap correlator itself still runs via ``python -m netcorenoc.main`` (unchanged).
 """
@@ -46,8 +48,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 import time
+from pathlib import Path
 
 from netcorenoc.crosscutting import audit
 from netcorenoc.crosscutting.settings import Settings
@@ -243,6 +247,18 @@ async def _export(settings: Settings) -> int:
     return 0
 
 
+def _openapi(output: str | None) -> int:
+    """The schema, as `/api/openapi.json` serves it — built from the routes alone (ADR #535)."""
+    from netcorenoc.api.app import openapi_document
+
+    text = json.dumps(openapi_document(), indent=2) + "\n"
+    if output is None:
+        sys.stdout.write(text)
+    else:
+        Path(output).write_text(text, encoding="utf-8")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="netcorenoc", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -291,6 +307,8 @@ def main(argv: list[str] | None = None) -> int:
         "reset-two-factor", help="forget an account's authenticator; it enrols again (audited)"
     )
     forget.add_argument("username")
+    schema = sub.add_parser("openapi", help="write the OpenAPI schema; no database, no token")
+    schema.add_argument("--output", help="the file to write (default: standard output)")
     sub.add_parser(
         "proxy",
         help="a broker's remote proxy: receive here, forward to the server (see netcorenoc-proxy)",
@@ -304,6 +322,8 @@ def main(argv: list[str] | None = None) -> int:
 
         return proxy_cli.main(given[1:])
     args = parser.parse_args(argv)
+    if args.command == "openapi":
+        return _openapi(args.output)
 
     settings = _settings(importing=args.command == "db" and args.db_command == "import-sqlite")
     if args.command == "audit":

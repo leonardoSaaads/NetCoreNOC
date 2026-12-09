@@ -20,7 +20,7 @@ Two things in this file are load-bearing rather than cosmetic:
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -87,7 +87,11 @@ def create_app(
     preview_rate_capacity: float = PREVIEW_RATE_CAPACITY,
     preview_rate_refill: float = PREVIEW_RATE_REFILL,
 ) -> FastAPI:
-    app = FastAPI(title="NetCoreNOC", version=__version__, docs_url=None, redoc_url=None)
+    # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
+    # for an identity, and `/openapi.json` redirects there (`routes/apidoc.py`).
+    app = FastAPI(
+        title="NetCoreNOC", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
+    )
     # v0.24.0 (ADR #400): read the built-in trap pack now, so the first screen that resolves a
     # class does not pay for decompressing it. Cached: every later call is free.
     trappack.pack()
@@ -130,6 +134,7 @@ def create_app(
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
     # docstring. Do not sort these.
+    routes.apidoc.redirect_schema(app)  # where FastAPI registered its schema route: first
     routes.static.register(app, ctx)
     routes.auth.register(app, ctx)
     routes.two_factor.register(app, ctx)  # ADR #482: the sign-in's second step, beside the first
@@ -223,3 +228,16 @@ def create_app(
     # startup, not fail only under test.
     declare.assert_every_route_is_declared(app)
     return app
+
+
+class _RoutesOnly:
+    """What `create_app` is given when only its routes are wanted: building the application reads
+    neither the engine nor its store — only a request would, and none is served."""
+
+    store = None
+
+
+def openapi_document() -> dict[str, Any]:
+    """The schema `/api/openapi.json` serves, built with no database and no network: what
+    `netcorenoc openapi` writes for a code generator that holds no token (ADR #535)."""
+    return create_app(cast("Engine", _RoutesOnly())).openapi()

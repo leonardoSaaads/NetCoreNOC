@@ -755,6 +755,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/password-reset"),
     ("POST", "/api/password-reset/confirm"),
     ("GET", "/api/reference"),
+    # ADR #535: the schema, beside the reference — a literal no other route can shadow.
+    ("GET", "/api/openapi.json"),
     # The NOC plane (ADRs #454-#458), appended: the vault, then who may hold it and the leases.
     ("GET", "/api/noc/secrets"),
     ("POST", "/api/noc/secrets"),
@@ -1015,7 +1017,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #533: +2 (`GET …/playbooks/guide`, `POST …/playbooks/check`, literal segments registered
     # before `…/{playbook_id}`, which the baseline pins) and a person's read-only profile
     # (`GET /api/people/{uid}`, a new segment) — 230.
-    assert len(live) == 230, (
+    # ADR #535: the schema at `GET /api/openapi.json`, a literal no template can capture — 231.
+    assert len(live) == 231, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1666,8 +1669,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "b18ff41d234630fc7762cbce2e03eab9575e6631e1adfa3e7f705dd194dbe482"
-SRC_FILE_COUNT = 660
+SRC_TREE_DIGEST = "e7d02c2681dec9c365dfadf0bc607eea1ae9b985204b65187d731bc764970d46"
+SRC_FILE_COUNT = 661
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

@@ -267,6 +267,7 @@ Elsewhere, `pg_restore --dbname=<database URL> <file>` into a database where the
 docker compose exec netcorenoc python -m netcorenoc db status       # server, schema version, size
 docker compose exec netcorenoc python -m netcorenoc audit verify    # intact, and sealed by our key?
 docker compose exec netcorenoc python -m netcorenoc --help          # every maintenance command
+docker compose exec netcorenoc python -m netcorenoc openapi > openapi.json  # the API's schema
 ```
 
 `db status` names the server, the database, the role and the schema it reached, then the schema's

@@ -410,7 +410,7 @@ UI_HASHES: dict[str, str] = {
     ),
     "app/views/admin/audit.js": "87c2a3ea6436c0887fdf0737c1ed238a4dccd58a89cc1ed46846b217497a0888",
     "app/views/admin/parts/apiref.js": (
-        "79c46ab409d402f6389fc803c05594b6ffd9347f0160f309fd8dfac45ba1fc9e"
+        "c8c1f7b4c3638407ee2f7c68b7cd8ca7d765de3a95698309db0e67f3b31736c7"
     ),
     "app/views/admin/parts/autonomy.js": (
         "49d8495b92b02156f990d98c91ad6188b414411deb2cb7294c327007a382dc38"
@@ -902,7 +902,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/access.js": 4_992,
     "app/views/admin/account.js": 15_263,
     "app/views/admin/audit.js": 12_551,
-    "app/views/admin/parts/apiref.js": 8_853,
+    "app/views/admin/parts/apiref.js": 8_895,
     "app/views/admin/parts/autonomy.js": 12_119,
     "app/views/admin/parts/capgrid.js": 6_769,
     "app/views/admin/parts/custscope.js": 5_835,
