@@ -1,8 +1,17 @@
 name: CI
 
+# ADR #534: a branch's commits are tested once, by its pull request, and `main` by its push. Every
+# push used to run the whole workflow twice (once as `push`, once as `pull_request`), and a new
+# commit on a pull request now cancels the run it replaces. `workflow_dispatch` runs it by hand.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: CI only needs to read the repository.
 permissions:
@@ -39,6 +48,12 @@ permissions:
 # (Ubuntu runners carry them; the step below installs them if an image ever does not). The
 # appliance job runs the runner's PostgreSQL service, as a host would; the `compose` job runs the
 # product's own `docker compose` stack, images pulled from Docker Hub.
+#
+# **One run of the suite, on every CPU** (ADR #534). The tests job ran the whole suite twice — once
+# to gate coverage, once more to print the number (59 minutes on 3.12, 28 of them the repeat) — and
+# serially. `make test` now runs pytest-xdist (each worker migrates its own template database), and
+# its output is the coverage report. A step that pipes into `tee` sets `pipefail`: GitHub's default
+# shell does not, and `make dom | tee` passed with failing DOM tests in it.
 
 jobs:
   # 1. Everything that reads files and nothing else. Fast, and first to tell you you typed a name
@@ -90,20 +105,17 @@ jobs:
             sudo apt-get update && sudo apt-get install --yes --no-install-recommends postgresql
           }
           ls /usr/lib/postgresql/*/bin/pg_ctl
-      - name: Vendor checksum (d3 supply-chain pin)
+      - name: Vendor checksums (supply-chain pins)
         run: make checksums PYTHON=python
-      - name: Suite with coverage
-        run: make test PYTHON=python
-      - name: Coverage, reported rather than only gated
-        # `make test` already fails under 85 %. This prints coverage.py's own `Total coverage:`
-        # line into the job summary so a slide from 95 % to 86 % is visible instead of merely legal.
+      - name: Suite with coverage, reported rather than only gated
+        # `make test` fails under 85 %, and its own `Total coverage:` line goes into the job summary
+        # so a slide from 95 % to 86 % is visible instead of merely legal. One run (ADR #534).
         run: |
-          make coverage PYTHON=python | tee coverage.txt
+          set -o pipefail
+          make test PYTHON=python | tee coverage.txt
           echo "### Coverage" >> "$GITHUB_STEP_SUMMARY"
           grep 'Total coverage:' coverage.txt >> "$GITHUB_STEP_SUMMARY"
-      - name: Evaluation gate (pairwise_f1, ari, entity_accuracy)
-        run: make eval PYTHON=python
-      - name: The eval hash, recorded
+      - name: Evaluation gate (pairwise_f1, ari, entity_accuracy), and its hash recorded
         # `c80b818b…` today (v0.29.0's focused round: two DWDM scenarios, logistic regression
         # decides); `31ea7583…` in its first round (the decision tree decided; v0.26.0
         # printed the same digest); `43328080…` in v0.27.0-v0.28.1 (the league's champion
@@ -111,8 +123,13 @@ jobs:
         # from v0.7.0 until the corpus was re-cut, which
         # `CHANGELOG.md` records. Printed so a release note never has to be taken on trust,
         # and so a baseline re-cut (`make eval-baseline REASON=…`) is visible in the log that ran it.
+        #
+        # `make eval` is `python eval/harness.py`: it runs once, gates, and its output is hashed
+        # (it ran twice before ADR #534, once to gate and once to hash).
         run: |
-          python eval/harness.py | sha256sum | tee eval-hash.txt
+          set -o pipefail
+          python eval/harness.py | tee eval.txt
+          sha256sum < eval.txt | tee eval-hash.txt
           echo "### make eval" >> "$GITHUB_STEP_SUMMARY"
           cat eval-hash.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Behaviour-identity record
@@ -163,6 +180,7 @@ jobs:
         # no:cacheprovider` and `--strict-markers` keep the selection honest, and the grep below
         # fails the job if the line says "skipped" or if no test ran at all.
         run: |
+          set -o pipefail
           make dom PYTHON=python | tee dom.txt
           if grep -q 'skipped' dom.txt; then
             echo "::error::DOM tests SKIPPED on a runner with Node — the harness did not run."

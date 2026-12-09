@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -39,15 +40,31 @@ V020 = json.loads((EVAL / "baselines" / "v0.2.0.json").read_text())
 # tests of what `make eval` measures ask for it (`packaged_league`); every other test in the suite
 # runs on the fail-safe formula (`conftest._no_packaged_league`). Parity mode stays the formula.
 
+# ADR #534: a replay of the corpus is the suite's slowest call, and four tests read the same
+# packaged document and two the same parity one. Each is replayed once per process and shared;
+# the determinism test still compares two replays, the shared one and a fresh one. The module stays
+# on one xdist worker (`make test` distributes by group) so the sharing holds under `-n`.
+pytestmark = pytest.mark.xdist_group("eval_replay")
+
+_REPLAYS: dict[bool, dict[str, Any]] = {}
+
+
+async def _replay(*, promote: bool) -> dict[str, Any]:
+    """The corpus replayed in this mode, once per process. A packaged replay is only asked for
+    under `packaged_league` and a parity one never under `test_model`, so the mode is the key."""
+    if promote not in _REPLAYS:
+        _REPLAYS[promote] = await harness.run_all(promote=promote)
+    return _REPLAYS[promote]
+
 
 async def test_harness_is_deterministic(packaged_league: object) -> None:
-    first = await harness.run_all()
+    first = await _replay(promote=True)
     second = await harness.run_all()
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
 
 
 async def test_no_regression_against_frozen_baseline(packaged_league: object) -> None:
-    current = await harness.run_all()
+    current = await _replay(promote=True)
     # The aggregate and every scenario (ADR #429), exactly as `make eval` gates.
     assert harness._regressions(current, BASELINE) == []
 
@@ -93,7 +110,7 @@ async def test_cold_mode_reproduces_the_v020_baseline() -> None:
     the release that caused it, so a grouping change nobody intended still fails here; that is
     the whole value of a parity gate against a nine-release-old measurement.
     """
-    cold = await harness.run_all(promote=False)
+    cold = await _replay(promote=False)
     for name, expected in V020["scenarios"].items():
         if name in DECLARED_DIVERGENCES:
             continue
@@ -122,7 +139,7 @@ async def test_every_declared_divergence_is_a_real_one() -> None:
     quietly shrinks to nothing — the shape `test_no_module_may_join_the_allowlist` guards against
     for the size gate, for the same reason.
     """
-    cold = await harness.run_all(promote=False)
+    cold = await _replay(promote=False)
     for name in DECLARED_DIVERGENCES:
         assert name in V020["scenarios"], f"{name} is declared divergent and is not in v0.2.0"
         assert cold["scenarios"][name] != V020["scenarios"][name], (
@@ -134,7 +151,7 @@ async def test_every_declared_divergence_is_a_real_one() -> None:
 async def test_learning_mode_lifts_entity_accuracy(packaged_league: object) -> None:
     """The headline: with promotion on, entity attribution improves dramatically over the
     proxied storms while grouping (pairwise_f1) never regresses."""
-    learned = await harness.run_all(promote=True)
+    learned = await _replay(promote=True)
     agg = learned["aggregate"]
     assert agg["entity_accuracy"] > 0.3  # up from v0.2.0's 0.032
     assert agg["pairwise_f1"] >= BASELINE["aggregate"]["pairwise_f1"] - harness.GATE_TOLERANCE

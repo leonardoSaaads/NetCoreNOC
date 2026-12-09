@@ -1,6 +1,11 @@
 # NetCoreNOC build targets. Override PYTHON to use another interpreter, e.g. in CI:
 #   make qa PYTHON=python
 PYTHON ?= .venv/bin/python
+# The suite's workers (pytest-xdist, ADR #534): `auto` is one per CPU, `PYTEST_WORKERS=0` one
+# process. `loadgroup` keeps a module that shares an expensive replay (`tests/evaluation/`) on one
+# worker, so the replay is made once.
+PYTEST_WORKERS ?= auto
+PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadgroup
 
 .PHONY: qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
 	fmt migrate pg-test-up pg-test-down db-bench audit-verify dist dist-image release-check eval eval-baseline corpus sim train train-validate train-verify \
@@ -50,7 +55,7 @@ typecheck:
 	$(PYTHON) -m mypy
 
 test:
-	$(PYTHON) -m pytest --cov=netcorenoc --cov-report=term-missing
+	$(PYTHON) -m pytest $(PYTEST_PARALLEL) --cov=netcorenoc --cov-report=term-missing
 
 # The DOM harness (v0.12.0), reported on its own. `make qa` already runs these — they are ordinary
 # pytest tests — and this target exists for ONE reason: so a gate can quote the number of DOM tests
@@ -73,7 +78,7 @@ dom:
 # missing branch ARCS (143 here) — a statement with two unexercised exits is 1 and 2 respectively.
 # Recomputing a number the tool already printed is how the two come to disagree with nobody noticing.
 coverage:
-	$(PYTHON) -m pytest -q --cov=netcorenoc --cov-report=term
+	$(PYTHON) -m pytest -q $(PYTEST_PARALLEL) --cov=netcorenoc --cov-report=term
 
 fmt:
 	$(PYTHON) -m ruff format .
