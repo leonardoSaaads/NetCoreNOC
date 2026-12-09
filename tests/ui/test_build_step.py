@@ -691,7 +691,7 @@ UI_HASHES: dict[str, str] = {
         "635422910c1df0f2e65411f45cf5838378ac823e7fb080fd4941ca8464e244bb"
     ),
     "app/views/noc/parts/agentruns.js": (
-        "1fd1d4cc79572292fd7586e6888b9cf1bb5f0858723dce02674329b76421ced4"
+        "0ff68b585e95630ca12550a84af4dd28179b359512c98268231838e91c20fdfa"
     ),
     "app/views/noc/parts/aiproviders.js": (
         "1a6ae59777aea63cdf100173d8e2ed7b8fca35ee3cc5d8bc194aeea455c54ce1"
@@ -999,7 +999,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/agentform.js": 14_116,
     "app/views/noc/parts/agentkey.js": 4_342,
     "app/views/noc/parts/agentrun.js": 12_334,
-    "app/views/noc/parts/agentruns.js": 4_236,
+    "app/views/noc/parts/agentruns.js": 4_433,
     "app/views/noc/parts/aiproviders.js": 16_323,
     "app/views/noc/parts/caseacts.js": 6_412,
     "app/views/noc/parts/caseassign.js": 5_945,
