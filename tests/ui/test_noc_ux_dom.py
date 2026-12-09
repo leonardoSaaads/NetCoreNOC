@@ -11,7 +11,8 @@ does with what the appliance really sends:
   with the version it was read at, and says it went to the case feed — email not connected yet;
   an incomplete update is refused with what it lacks;
 * the vault offers a card per AI provider, each opening its own short form; a new device
-  credential starts from the kinds' cards.
+  credential starts from the kinds' cards;
+* an agent's post keeps a name with underscores whole (ADR #534).
 """
 
 from __future__ import annotations
@@ -263,3 +264,27 @@ async def test_a_customer_has_its_routines_beside_its_book(store: Store) -> None
         assert f'"{words}"' in seen["dump"], words
     assert "New routine for" in seen["dump"], "a lead writes one for this customer from here"
     assert '"Running now"' in seen["dump"], "the newest version is the one that runs"
+
+
+@dom_test
+async def test_an_agents_name_with_underscores_is_not_read_as_emphasis(store: Store) -> None:
+    """ADR #534, seen live: an agent wrote `noc_check_playbook` bare, and its post read "noc
+    *check* playbook". An underscore emphasises only outside a word, as in CommonMark."""
+    tables, sid = await _tables(store)
+    editor = await authutil.client_as(tables["app"], "editor")
+    said = "Checked with noc_check_playbook and saved it: the routine is _valid_."
+    try:
+        body = {"body": said, "visibility": "internal"}
+        posted = await editor.post(f"/api/noc/cases/{sid}/feed", json=body)
+        assert posted.status_code == 200, posted.text
+        feed = (await editor.get(f"/api/noc/cases/{sid}/feed")).json()
+    finally:
+        await editor.aclose()
+    post = next(p for p in feed["posts"] if p["body"] == said)
+    post["author"] = {"kind": "agent", "name": "Gemini", "agent_id": 1}  # drawn as an agent's
+    routes = dict(tables["editor"])
+    routes[f"/api/noc/cases/{sid}/feed"] = {"status": 200, "json": feed}
+    dump = _render(routes, f"#/cases/{sid}")["dump"]
+    assert '"Checked with noc_check_playbook and saved it: the routine is"' in dump
+    body = dump[dump.index("Checked with") :]
+    assert body.split("<em>", 1)[1].split('"')[1] == "valid", "emphasis outside a word still is"
