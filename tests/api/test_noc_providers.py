@@ -22,7 +22,7 @@ from typing import Any, ClassVar
 import pytest
 
 from netcorenoc.api import agent_openai
-from netcorenoc.engine.noc import agent_loop, agents, kinds, llm_http, providers
+from netcorenoc.engine.noc import agent_loop, agents, kinds, llm_http, providers, routine_guide
 from netcorenoc.engine.noc.llm_http import ProviderCallError
 from netcorenoc.store import Store
 
@@ -452,3 +452,64 @@ async def test_an_empty_answer_is_asked_to_go_on_and_never_a_silent_success(
     else:
         assert len(model.calls) == 2, "asked once, not again"
         assert runs[0]["status"] == "failed" and "nothing, twice" in runs[0]["error"]
+
+
+class _Writer:
+    """A provider that writes a routine as Gemini does once asked for JSON text, then words."""
+
+    def __init__(self, document: str) -> None:
+        self.document = document
+        self.calls: list[dict[str, Any]] = []
+
+    async def __call__(
+        self, provider: providers.Provider, base: str, key: str, payload: dict[str, Any], **_: Any
+    ) -> dict[str, Any]:
+        self.calls.append(payload)
+        usage = {"prompt_tokens": 100, "completion_tokens": 10}
+        if len(self.calls) > 1:
+            message: dict[str, Any] = {"role": "assistant", "content": "Checked the routine."}
+        else:
+            arguments = json.dumps({"document": self.document})
+            function = {"name": "noc_check_playbook", "arguments": arguments}
+            call = {"id": "c1", "type": "function", "function": function}
+            message = {"role": "assistant", "content": None, "tool_calls": [call]}
+        return {"choices": [{"message": message, "finish_reason": "stop"}], "usage": usage}
+
+
+async def test_a_free_form_object_is_asked_for_as_json_text_and_read_back(store: Store) -> None:
+    """ADR #534, seen live on Gemini: a routine's `document` (an object of any shape) came back
+    garbled or as `MALFORMED_FUNCTION`. The model is asked for its JSON text; the route reads the
+    object, and text that is not JSON reaches the route as it is, to be refused there."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        made = await admin.post("/api/noc/secrets", json=_key("ai_ollama", "127.0.0.1"))
+        sid = int(made.json()["id"])
+        await admin.post(f"/api/noc/secrets/{sid}/agents", json={"enabled": True, "stepup": STEP})
+        hired = await admin.post(
+            "/api/noc/agents",
+            json={
+                "name": "Writer",
+                "role": "engineer",
+                "adapter": "openai",
+                "adapter_config": {"provider": "ollama", "model": "llama3.1", "secret_id": sid},
+            },
+        )
+        assert hired.status_code == 200, hired.text
+        aid = int(hired.json()["agent"]["id"])
+        assert (await admin.post(f"/api/noc/agents/{aid}/invoke", json={})).status_code == 200
+    finally:
+        await admin.aclose()
+    model = _Writer(json.dumps(routine_guide.ZAYO_PORT))
+    runner = agent_openai.openai_runner(app, store, chat=model)
+    running: dict[int, asyncio.Task[None]] = {}
+    assert await agent_loop.start_ready(store, running, None, runner) == 1
+    await asyncio.gather(*running.values())
+    tools = {t["function"]["name"]: t["function"]["parameters"] for t in model.calls[0]["tools"]}
+    assert tools["noc_check_playbook"]["properties"]["document"]["type"] == "string"
+    assert tools["noc_check_playbook"]["required"] == ["document"]
+    answer = model.calls[1]["messages"][-1]
+    assert answer["role"] == "tool" and json.loads(answer["content"])["valid"], answer["content"]
+
+    garbled = agent_openai._objects(None, {"document": "{not json"})
+    assert garbled == {"document": "{not json"}, "no tool, nothing read back"

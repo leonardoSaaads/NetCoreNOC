@@ -16,6 +16,7 @@ agent's does; with no price set its tokens are counted and its spend is not.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -45,6 +46,42 @@ __all__ = ["openai_runner"]
 Chat = Callable[..., Awaitable[dict[str, Any]]]
 
 
+#: ADR #534, seen live on Gemini: a free-form object (`dict[str, Any]` — any nesting, no property
+#: declared, a routine's `document`) is decoded against no shape and comes back garbled — keys
+#: moved, values cut, or a `MALFORMED_FUNCTION` and an empty answer. Asked for as JSON text, the
+#: model writes the whole document, and it is read back into the object its route takes.
+AS_TEXT = "a JSON object, written as text"
+
+
+def _free(schema: Any) -> bool:
+    return (
+        isinstance(schema, dict)
+        and schema.get("type") == "object"
+        and schema.get("additionalProperties") is True
+        and not schema.get("properties")
+    )
+
+
+def _parameters(schema: Mapping[str, Any]) -> dict[str, Any]:
+    """A tool's input schema as a function's: each free-form object asked for as JSON text."""
+    properties = {
+        name: {"type": "string", "description": AS_TEXT} if _free(s) else s
+        for name, s in schema.get("properties", {}).items()
+    }
+    return {**schema, "properties": properties}
+
+
+def _objects(tool: Any, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Each free-form object's JSON text read back into the object; text that is not JSON is left
+    as it is, and the route says what it expected."""
+    properties = tool.schema.get("properties", {}) if tool is not None else {}
+    for name, value in list(arguments.items()):
+        if isinstance(value, str) and _free(properties.get(name)):
+            with contextlib.suppress(ValueError):
+                arguments[name] = json.loads(value)
+    return arguments
+
+
 def _functions(tools: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [
         {
@@ -52,7 +89,7 @@ def _functions(tools: Mapping[str, Any]) -> list[dict[str, Any]]:
             "function": {
                 "name": t.name,
                 "description": (t.description or t.title)[:1024],
-                "parameters": t.schema,
+                "parameters": _parameters(t.schema),
             },
         }
         for t in tools.values()
@@ -62,6 +99,12 @@ def _functions(tools: Mapping[str, Any]) -> list[dict[str, Any]]:
 def _limit(provider: Provider, max_tokens: int) -> dict[str, int]:
     """OpenAI's newer models take `max_completion_tokens`; every other provider `max_tokens`."""
     return {"max_completion_tokens" if provider.id == "openai" else "max_tokens": max_tokens}
+
+
+def _finish(choice: Any) -> str:
+    """` (finish_reason X)` for a step or an error, or nothing when the provider gave none."""
+    reason = choice.get("finish_reason") if isinstance(choice, dict) else None
+    return f" (finish_reason {str(reason)[:40]})" if reason else ""
 
 
 def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runner:
@@ -134,10 +177,14 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
             text = str(message.get("content") or "").strip()
             if not calls and not text:
                 # ADR #533: nothing at all — asked once to go on, never a success that did nothing.
+                # The provider's finish reason is kept: an empty answer is a symptom, and the
+                # reason (`length`, `content_filter`, a malformed tool call) is its diagnosis.
+                why = _finish(choices[0])
                 if nudged:
-                    return ended("failed", error="it answered nothing, twice")
+                    return ended("failed", error=f"it answered nothing, twice{why}")
                 nudged = True
-                await step(store, run, "text", "empty", False, "an empty answer; asked to go on")
+                said = f"an empty answer{why}; asked to go on"
+                await step(store, run, "text", "empty", False, said)
                 messages.append({"role": "user", "content": EMPTY_TURN})
                 continue
             if not calls:
@@ -154,6 +201,7 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                 if not isinstance(arguments, dict):
                     result, _failed = f"the arguments to {name!r} are not a JSON object", True
                 else:
+                    arguments = _objects(tools.get(name), arguments)
                     result, _failed = await call_tool(
                         app, store, run, tools, name, arguments, headers
                     )
