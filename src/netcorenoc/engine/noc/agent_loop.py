@@ -70,6 +70,8 @@ class Outcome:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_cents: float = 0.0
+    #: ADR #537: how many of ``input_tokens`` the provider served from its prompt cache.
+    cached_tokens: int = 0
 
 
 #: Runs one appliance-run agent's run to its end (`api/agents/agent_runtime.py`,
@@ -221,6 +223,7 @@ async def _run_in_process(
             summary=outcome.summary,
             error=outcome.error,
             usage=usage,
+            cached=outcome.cached_tokens,
         )
         spent = await store.noc_agent_spend(
             int(agent["id"]), outcome.cost_cents, time.strftime("%Y-%m", time.gmtime(at))

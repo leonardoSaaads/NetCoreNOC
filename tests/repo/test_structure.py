@@ -548,8 +548,8 @@ def test_a_package_init_is_named_by_its_package_rather_than_dropped() -> None:
     The hand-written list omitted `api/routes/__init__.py` when that was the one package. A package
     whose `__init__` raises is the F12 failure in its purest form — every module inside it becomes
     unreachable — so the package names belong in the set that gets imported, not only the leaf
-    modules. S4 split `api/` into its domains, and the request models' package holds code of its
-    own in `__init__.py`, so all of them are walked from disk rather than listed.
+    modules. ADR #536 split `api/` into its domains, and the request models' package holds code of
+    its own in `__init__.py`, so all of them are walked from disk rather than listed.
     """
     found = _source_modules()
     api = REPO_ROOT / "src" / "netcorenoc" / "api"

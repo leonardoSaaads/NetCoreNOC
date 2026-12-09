@@ -106,7 +106,7 @@ domain uses.
 | `noc/` | the vault and its custody, access grants, providers, overview, the executor |
 | `cases/` | the case, its feed and email, its agents, routines, playbooks, mentions, the bell |
 | `customers/` | the customers' books |
-| `agents/` | hiring and settings, the in-process runtime and adapters, the tool catalogue, MCP |
+| `agents/` | hiring and settings, the in-process runtime and adapters, what keeps a run small (`agent_context`), the tool catalogue, MCP |
 
 `app.py` registers every route module in the order v0.7.1 fixed (FastAPI matches in registration
 order), each as `<domain>.<module>.register(app, ctx)`. `tests/api/` mirrors the same folders.

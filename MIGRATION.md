@@ -80,6 +80,24 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — an agent's run kept small; `api/` in its domains (#536, #537)
+
+Nothing to do: **migration 0056 applies at boot** (a run's `cached_tokens`, 0 for the runs before).
+
+* **An agent the appliance runs has a budget per run** (`max_run_tokens`, tokens in and out,
+  default 300 000): told to finish at 80 %, stopped at the limit and not resumed. An agent
+  already hired gets the default; set it on the agent's **Run** settings ("Most tokens per run").
+* **Price per 1M cached input tokens** may be set on an OpenAI-compatible agent. Left blank — and
+  for every agent already hired — a token its provider served from its cache is priced as any
+  input token, as before, so a budget never stops later than it did.
+* **An appliance-run agent no longer sees every tool on its first turn**: writing routines, the
+  organization, the NOC at large and maintenance windows are groups it loads with
+  `noc_load_tools`. An MCP client (a `webhook` or `external` agent) still lists every tool, now
+  with leaner schemas and one-paragraph descriptions; the tools, their names and their arguments
+  are unchanged.
+* **Code that imports `netcorenoc.api.routes.<module>`** imports
+  `netcorenoc.api.<domain>.<module>` (#536 lists where each went); nothing served changes.
+
 ## Unreleased — the API's schema asks for an identity (#535)
 
 **A script or code generator that downloads the OpenAPI schema without a token must send one now**,

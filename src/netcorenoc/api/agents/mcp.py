@@ -33,6 +33,7 @@ __all__ = [
     "DEFAULT_INSTRUCTIONS",
     "GUIDE",
     "GUIDE_END",
+    "GUIDE_START",
     "INVALID_PARAMS",
     "INVALID_REQUEST",
     "LATEST",
@@ -64,7 +65,8 @@ How the NOC works here — in this order, unless your own instructions say other
 2. Read the case before you touch it: `noc_get_case` (its customer update, status, owner),
    `get_situation` with the case's id (its alarms: which device — address and vendor — which port,
    which fault, since when) and its feed (`noc_case_feed`: what people and agents already found or
-   asked).
+   asked). Ask for all three in one turn: calls that do not wait on each other's answer go
+   together.
 3. The NOC serves several customers, each its own way. A case names the customers whose equipment
    it touches (its organizations): read each one's book (`noc_get_customer`) before you act — its
    instructions (how it wants the NOC to act and to name its cases: follow them), the NOC's memory
@@ -164,6 +166,14 @@ work — know them to judge it, never to do it."""
 
 #: The last step as an agent the appliance runs reads it: its run ends with its turn.
 GUIDE_END = ("14. End your run with `noc_finish_run`", "14. End your turn")
+#: ADR #537: the first step as an agent the appliance runs reads it — who it is is in its prompt
+#: and why it was woken is its first message, so a turn spent asking would be spent twice.
+GUIDE_START = (
+    "1. Call `noc_me` first: your instructions, your chain of command, the cases routed to you, "
+    "and\n   your current run.",
+    "1. Who you are is above and why you were woken is your first message: call `noc_me` only\n"
+    "   for your chain of command or the cases routed to you.",
+)
 
 #: What a new agent is told until its admin says otherwise (ADR #478): prefilled in the hiring
 #: form, so an agent hired with nothing typed still knows its job. The NOC's rules (`GUIDE`) come

@@ -343,7 +343,7 @@ def test_the_noc_domain_imports_no_other_engine_domain() -> None:
     assert not offenders, "engine/noc/ reaches into a phase 1 domain:\n  " + "\n  ".join(offenders)
 
 
-#: S4 (ADR #536): what `api/core/` and `api/models/` may import from inside `api/`. The domains
+#: ADR #536: what `api/core/` and `api/models/` may import from inside `api/`. The domains
 #: import these two; if either imported a domain back, a domain could no longer be read, tested or
 #: moved without the others, which is the knot the layer rule above exists to prevent.
 API_FOUNDATIONS = {"core": ("core", "models"), "models": ("models",)}

@@ -6,7 +6,8 @@ may call — each one called **in process, with the agent's own key** (`api/agen
 authorized, scoped, audited and recorded as a step of the run exactly as over MCP. The loop is the
 API's manual tool-use loop: ask, run the tools it asked for, answer with their results, until it
 ends its turn, refuses, or runs out of turns, time or budget. What it shares with the `openai`
-adapter — the keys, the tools, the prompt, the steps — is `api/agents/agent_tools.py`.
+adapter — the keys, the tools, the prompt, the steps — is `api/agents/agent_tools.py`, and what
+keeps each turn small — the toolset, old answers cleared, a run's budget — `agent_context.py`.
 
 **Two keys, both from the vault, neither ever leaving this process**: the agent's own token,
 sealed when it was hired (`api/agents/agent_hire.py`), and the Anthropic API key — a vault
@@ -27,9 +28,9 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.api.agents import agent_openai
+from netcorenoc.api.agents.agent_context import WARN_AT, Answers, Toolset, Usage, budget_note
 from netcorenoc.api.agents.agent_tools import (
     EMPTY_TURN,
-    Usage,
     briefing,
     call_tool,
     first_message,
@@ -79,28 +80,37 @@ def claude_runner(
         except PermissionError as exc:
             return Outcome("failed", error=str(exc))
         headers, tools = await toolbox(app, keys.token, agent)
+        toolset = Toolset(tools, preload=("organization",) if agent.get("advises") else ())
+        answers = Answers()
         case = await briefing(store, run)
-        system = system_prompt(agent)
+        system = system_prompt(agent, toolset)
         messages: list[dict[str, Any]] = [
             {
                 "role": "user",
                 "content": first_message(run, case, advises=bool(agent.get("advises"))),
             }
         ]
-        definitions = [
-            {"name": t.name, "description": t.description or t.title, "input_schema": t.schema}
-            for t in tools.values()
-        ]
         api = client(keys.api_key)
         model = str(config.get("model", next(iter(agents.MODELS))))
         deadline = time.monotonic() + int(agent["run_timeout_s"])
         used = Usage(model)
-        nudged = False
+        limit = int(config.get("max_run_tokens") or agents.MAX_RUN_TOKENS)
+        warned = nudged = False
         for _turn in range(int(config.get("max_turns", 20))):
             if time.monotonic() > deadline:
                 return used.outcome("timed_out", error="past the agent's time limit")
             if used.over_budget(agent):
                 return used.outcome("failed", error="its monthly budget is spent")
+            if used.total >= limit:  # ADR #537: a hard stop, never resumed
+                error = f"past its budget for one run: {used.total} tokens"
+                return used.outcome("failed", error=error)
+            if cleared := answers.clear():
+                said = f"{cleared} characters of old tool answers cleared"
+                await step(store, run, "text", "cleared", True, said)
+            definitions = [
+                {"name": t.name, "description": t.description or t.title, "input_schema": t.schema}
+                for t in toolset.shown()
+            ]
             response = await api.beta.messages.create(
                 model=model,
                 max_tokens=int(config.get("max_tokens", 16000)),
@@ -136,20 +146,21 @@ def claude_runner(
                     continue
                 await step(store, run, "text", "summary", True, text[:4000])
                 return used.outcome("succeeded", summary=text[:8000])
-            results = []
+            results: list[dict[str, Any]] = []
             for block in calls:
                 arguments = block.input if isinstance(block.input, dict) else {}
                 text, failed = await call_tool(
-                    app, store, run, tools, block.name, arguments, headers
+                    app, store, run, toolset, block.name, arguments, headers
                 )
-                results.append(
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": block.id,
-                        "content": text,
-                        "is_error": failed,
-                    }
-                )
+                held = {"type": "tool_result", "tool_use_id": block.id, "is_error": failed}
+                held["content"] = text
+                results.append(held)
+                answers.add(held, block.name)
+            if not warned and used.total >= WARN_AT * limit:
+                warned = True
+                note = budget_note(used.total, limit)
+                await step(store, run, "text", "budget", True, note)
+                results.append({"type": "text", "text": note})
             messages.append({"role": "user", "content": results})
         return used.outcome("failed", error="out of turns before it finished")
 

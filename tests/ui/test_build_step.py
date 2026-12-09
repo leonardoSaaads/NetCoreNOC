@@ -670,7 +670,7 @@ UI_HASHES: dict[str, str] = {
     ),
     "app/views/noc/org.js": "354575b3db7731ee73cce920365a5c676abe28cb3dced81da7fa6e1d27b7cb4d",
     "app/views/noc/parts/agentadmin.js": (
-        "adcef1220a5ee504931c08f4edbd45140fd0c65cf96c0eb345d18159c85aad73"
+        "c3c6cdc286d2144b4a4736372cc5dd5f20a00708a0c992f6b37d0034d66ac0f3"
     ),
     "app/views/noc/parts/agentcustomers.js": (
         "6dadf7c04d88f121c94d73513b61dea5fe1fd716ecb782d3f0f88ed642d8bd42"
@@ -682,16 +682,16 @@ UI_HASHES: dict[str, str] = {
         "90be08289efdc5c5640014d8282fd35e771e8366f6e76ccf3718395665745ac6"
     ),
     "app/views/noc/parts/agentform.js": (
-        "703857b350d4181318075e3ca4eaba9dc07f5d78111138681b0f676871d536b3"
+        "174d81a08979e35a5ce7356e3242a565e22f34b01ac7ef1af3e64547e0ff0e16"
     ),
     "app/views/noc/parts/agentkey.js": (
         "787004559acfc1ca5d27e04b55344f19155bb1fa2ded984eb0bd0323ee8512ba"
     ),
     "app/views/noc/parts/agentrun.js": (
-        "76d5c0bf3997fe5ef19961a33dc09c2376e8256df6906cf4472dbe90c95dc259"
+        "635422910c1df0f2e65411f45cf5838378ac823e7fb080fd4941ca8464e244bb"
     ),
     "app/views/noc/parts/agentruns.js": (
-        "6eec75d8cf677cb4a2f351cf303475ff35e9dc3adc0b91bf887acfc4591a1b88"
+        "1fd1d4cc79572292fd7586e6888b9cf1bb5f0858723dce02674329b76421ced4"
     ),
     "app/views/noc/parts/aiproviders.js": (
         "1a6ae59777aea63cdf100173d8e2ed7b8fca35ee3cc5d8bc194aeea455c54ce1"
@@ -992,14 +992,14 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/nockpis.js": 4_785,
     "app/views/noc/nocoverview.js": 13_985,
     "app/views/noc/org.js": 12_147,
-    "app/views/noc/parts/agentadmin.js": 8_066,
+    "app/views/noc/parts/agentadmin.js": 8_400,
     "app/views/noc/parts/agentcustomers.js": 4_557,
     "app/views/noc/parts/agentdash.js": 15_464,
     "app/views/noc/parts/agentdetail.js": 9_669,
-    "app/views/noc/parts/agentform.js": 13_680,
+    "app/views/noc/parts/agentform.js": 14_116,
     "app/views/noc/parts/agentkey.js": 4_342,
-    "app/views/noc/parts/agentrun.js": 11_660,
-    "app/views/noc/parts/agentruns.js": 4_149,
+    "app/views/noc/parts/agentrun.js": 12_334,
+    "app/views/noc/parts/agentruns.js": 4_236,
     "app/views/noc/parts/aiproviders.js": 16_323,
     "app/views/noc/parts/caseacts.js": 6_412,
     "app/views/noc/parts/caseassign.js": 5_945,

@@ -12,7 +12,7 @@
 import { html, Component } from "../../../dom.js";
 import { post } from "../../../api.js";
 import { can } from "../../../session.js";
-import { absolute } from "../../../format.js";
+import { absolute, count } from "../../../format.js";
 import { Destructive } from "../../../destructive.js";
 import { AgentForm } from "./agentform.js";
 import { KeyOnce } from "./agentkey.js";
@@ -72,17 +72,23 @@ export class Instructions extends Component {
   }
 }
 
+/** ADR #537: a run's token budget, as configured (the appliance's default before it was set). */
+function tokens(n) {
+  return count(n || 300000);
+}
+
 function facts(a) {
   const c = a.adapter_config || {};
   const rows = [["How it runs", a.adapter_label]];
   if (a.adapter === "claude") {
     rows.push(["Model", c.model], ["Effort", c.effort], ["Most steps per run", c.max_turns],
-      ["API key", `vault credential #${c.secret_id}`]);
+      ["Most tokens per run", tokens(c.max_run_tokens)], ["API key", `vault credential #${c.secret_id}`]);
   }
   if (a.adapter === "openai") {
     rows.push(["Provider", c.provider], ["Model", c.model], ["Most steps per run", c.max_turns],
-      ["API key", `vault credential #${c.secret_id}`],
+      ["Most tokens per run", tokens(c.max_run_tokens)], ["API key", `vault credential #${c.secret_id}`],
       ["Price per 1M tokens", c.price_in || c.price_out ? `$${c.price_in} in · $${c.price_out} out`
+        + (c.price_cached == null ? "" : ` · $${c.price_cached} cached`)
         : "not set — tokens counted, spend not"]);
   }
   if (a.adapter === "webhook") rows.push(["Wake-up URL", c.url], ["Waits for", `${c.timeout_s} s`]);

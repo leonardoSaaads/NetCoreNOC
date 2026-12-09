@@ -160,7 +160,12 @@ class _Model:
 
     async def create(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
-        usage = SimpleNamespace(input_tokens=1000, output_tokens=200, cache_creation_input_tokens=0)
+        usage = SimpleNamespace(
+            input_tokens=1000,
+            output_tokens=200,
+            cache_creation_input_tokens=0,
+            cache_read_input_tokens=600,  # ADR #537: recorded apart
+        )
         if len(self.calls) == 1:
             use = SimpleNamespace(
                 type="tool_use", id="t1", name="noc_take_case", input={"sid": self.sid}
@@ -228,5 +233,6 @@ async def test_the_appliance_runs_a_claude_agent(store: Store) -> None:
     assert case is not None and case["status"] == "working" and case["owner_name"] == "Lyra"
     assert runs[0]["status"] == "succeeded" and "provider engaged" in runs[0]["summary"]
     assert float(runs[0]["cost_cents"]) > 0 and runs[0]["output_tokens"] == 400
+    assert runs[0]["input_tokens"] == 3200 and runs[0]["cached_tokens"] == 1200
     assert [s["name"] for s in steps] == ["assignment", "noc_take_case", "summary"]
     assert agent is not None and agent["status"] == "idle"

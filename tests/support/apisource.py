@@ -85,12 +85,14 @@ MODULE_ORDER: tuple[str, ...] = (
     "agents/asgi_call.py",
     "agents/mcp_tools.py",
     "agents/mcp.py",
-    # ADR #471: what both in-process adapters share, and the OpenAI-compatible one.
+    # ADR #471: what both in-process adapters share, and the OpenAI-compatible one; ADR #537: what
+    # keeps each turn of their runs small.
+    "agents/agent_context.py",
     "agents/agent_tools.py",
     "agents/agent_openai.py",
     "agents/agent_runtime.py",
     "app.py",
-    # S4: the domain packages, each importing its own route modules for `app.py`.
+    # ADR #536: the domain packages, each importing its own route modules for `app.py`.
     "core/__init__.py",
     "web/__init__.py",
     "access/__init__.py",

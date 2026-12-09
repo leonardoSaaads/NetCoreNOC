@@ -63,6 +63,7 @@ def run_view(run: Mapping[str, Any]) -> dict[str, Any]:
         "error": run["error"],
         "input_tokens": run["input_tokens"],
         "output_tokens": run["output_tokens"],
+        "cached_tokens": run["cached_tokens"],  # ADR #537: of input_tokens, from a prompt cache
         "cost_cents": float(run["cost_cents"]),
         "tool_calls": run["tool_calls"],
     }

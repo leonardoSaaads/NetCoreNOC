@@ -140,8 +140,29 @@ async def test_the_agent_is_told_what_the_post_that_woke_it_asks(store: Store) -
         assert "> then run it on xcvr 32" in text and "not for Iara" not in text
         assigned = agent_tools.first_message({**dict(run), "trigger": "assignment"}, brief)
         assert "this run's task" not in assigned, "only a mention is told what a post asks"
+        # ADR #537, seen live: a mention's run cut short by a busy provider was resumed without
+        # the post, and did the case's routine work instead. A resumed run is told it too.
+        resumed = {**dict(run), "trigger": "resume"}
+        again = await agent_tools.briefing(store, resumed)
+        assert again is not None and again["asked"]["body"].endswith(asks)
+        assert "> then run it on xcvr 32" in agent_tools.first_message(resumed, again)
     finally:
         await admin.aclose()
+
+
+def test_a_mention_the_agent_answered_since_asks_nothing_more() -> None:
+    """ADR #537: the post a run is told to do is one its agent has not answered on the feed."""
+    asks = {
+        "author_kind": "person",
+        "author_ref": "user:1",
+        "author_name": "Ana",
+        "body": "@[Iara](agent:5) run routine 2",
+    }
+    answer = {"author_kind": "agent", "author_ref": "token:9", "author_name": "Iara", "body": "ok"}
+    asked = agent_tools._asked([asks], 5, "token:9")
+    assert asked == {"author": "Ana", "body": "@[Iara](agent:5) run routine 2"}
+    assert agent_tools._asked([answer, asks], 5, "token:9") is None, "newest first: answered"
+    assert agent_tools._asked([asks, answer], 5, "token:9") is not None, "asked again after"
 
 
 async def test_a_paused_agent_is_not_woken_and_the_answer_says_so(store: Store) -> None:

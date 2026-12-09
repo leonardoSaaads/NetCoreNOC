@@ -28,7 +28,7 @@ _AGENT = (
 _RUN = (
     "r.id, r.agent_id, a.name AS agent_name, r.trigger, r.situation_id, r.status, r.queued_at, "
     "r.started_at, r.ended_at, r.requested_by, r.summary, r.error, r.input_tokens, "
-    "r.output_tokens, r.cost_cents, r.tool_calls"
+    "r.output_tokens, r.cached_tokens, r.cost_cents, r.tool_calls"
 )
 #: Fields an admin edits directly; the status, identity and spend move only through the methods.
 EDITABLE = (
@@ -275,15 +275,17 @@ class NocAgentMixin(StoreBase):
         summary: str = "",
         error: str = "",
         usage: tuple[int, int, float] = (0, 0, 0.0),
+        cached: int = 0,
     ) -> bool:
         """End a queued or running run; the agent is idle again unless a person paused it.
-        False when it had already ended."""
+        ``usage`` is its tokens in and out and its cost; ``cached``, how many of the tokens in its
+        provider served from a prompt cache (ADR #537). False when it had already ended."""
         cur = await self.conn.execute(
             "UPDATE noc_agent_run SET status = ?, ended_at = ?, summary = ?, error = ?, "
             "input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, "
-            "cost_cents = cost_cents + ? WHERE id = ? AND status IN ('queued', 'running') "
-            "RETURNING agent_id",
-            (status, now, summary[:8000], error[:2000], *usage, run_id),
+            "cost_cents = cost_cents + ?, cached_tokens = cached_tokens + ? "
+            "WHERE id = ? AND status IN ('queued', 'running') RETURNING agent_id",
+            (status, now, summary[:8000], error[:2000], *usage, cached, run_id),
         )
         row = await cur.fetchone()
         if row is None:

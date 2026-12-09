@@ -5,7 +5,8 @@ the Chat Completions API with function calling, each at its own base path (`prov
 loop drives them: the system prompt and the first message as the `claude` adapter's
 (`api/agents/agent_tools.py`), the MCP tools its key may call as functions, and the tool-calling
 loop — ask, run each call **in process with the agent's own key**, answer with the results, until
-the model answers in words, or the run runs out of turns or time.
+the model answers in words, or the run runs out of turns, time or its token budget. What it is sent
+each turn is kept small and the same from turn to turn (`api/agents/agent_context.py`, ADR #537).
 
 The provider's key is a vault credential of its provider's kind, opened here and sent only to the
 host it is bound to (`engine/noc/llm_http.py`: no redirects, TLS verified); every opening is an
@@ -19,13 +20,13 @@ from __future__ import annotations
 import contextlib
 import json
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
+from netcorenoc.api.agents.agent_context import WARN_AT, Answers, Toolset, Usage, budget_note
 from netcorenoc.api.agents.agent_tools import (
     EMPTY_TURN,
-    Usage,
     briefing,
     call_tool,
     first_message,
@@ -34,7 +35,7 @@ from netcorenoc.api.agents.agent_tools import (
     system_prompt,
     toolbox,
 )
-from netcorenoc.engine.noc import llm_http, ollama_chat, providers
+from netcorenoc.engine.noc import agents, llm_http, ollama_chat, providers
 from netcorenoc.engine.noc.agent_loop import Outcome, Runner
 from netcorenoc.engine.noc.llm_http import ProviderCallError
 from netcorenoc.engine.noc.providers import Provider
@@ -82,7 +83,7 @@ def _objects(tool: Any, arguments: dict[str, Any]) -> dict[str, Any]:
     return arguments
 
 
-def _functions(tools: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _functions(tools: Iterable[Any]) -> list[dict[str, Any]]:
     return [
         {
             "type": "function",
@@ -92,13 +93,20 @@ def _functions(tools: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "parameters": _parameters(t.schema),
             },
         }
-        for t in tools.values()
+        for t in tools
     ]
 
 
 def _limit(provider: Provider, max_tokens: int) -> dict[str, int]:
     """OpenAI's newer models take `max_completion_tokens`; every other provider `max_tokens`."""
     return {"max_completion_tokens" if provider.id == "openai" else "max_tokens": max_tokens}
+
+
+def _cached(usage: Mapping[str, Any]) -> int:
+    """ADR #537: the prompt tokens a provider served from its cache — OpenAI's field, which Gemini's
+    and xAI's compatible APIs fill too; 0 where none is reported (Ollama)."""
+    details = usage.get("prompt_tokens_details")
+    return int(details.get("cached_tokens") or 0) if isinstance(details, dict) else 0
 
 
 def _finish(choice: Any) -> str:
@@ -117,21 +125,28 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
         except PermissionError as exc:
             return Outcome("failed", error=str(exc))
         headers, tools = await toolbox(app, keys.token, agent)
+        toolset = Toolset(tools, preload=("organization",) if agent.get("advises") else ())
+        answers = Answers()
         case = await briefing(store, run)
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system_prompt(agent)},
+            {"role": "system", "content": system_prompt(agent, toolset)},
             {
                 "role": "user",
                 "content": first_message(run, case, advises=bool(agent.get("advises"))),
             },
         ]
-        functions = _functions(tools)
         model = str(config["model"])
         deadline = time.monotonic() + int(agent["run_timeout_s"])
         # ADR #472: priced at what its admin set per million tokens; unset, its tokens are counted
         # and it costs nothing. Cached prompt tokens are priced as any other: never under.
-        used = Usage(model, (float(config.get("price_in", 0)), float(config.get("price_out", 0))))
+        used = Usage(
+            model,
+            (float(config.get("price_in", 0)), float(config.get("price_out", 0))),
+            price_cached=config.get("price_cached"),
+        )
         ended = used.outcome
+        limit = int(config.get("max_run_tokens") or agents.MAX_RUN_TOKENS)
+        warned = False
 
         nudged = False
         for _turn in range(int(config.get("max_turns", 20))):
@@ -140,6 +155,12 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                 return ended("timed_out", error="past the agent's time limit")
             if used.over_budget(agent):
                 return ended("failed", error="its monthly budget is spent")
+            if used.total >= limit:  # ADR #537: a hard stop, never resumed
+                return ended("failed", error=f"past its budget for one run: {used.total} tokens")
+            if cleared := answers.clear():
+                said = f"{cleared} characters of old tool answers cleared"
+                await step(store, run, "text", "cleared", True, said)
+            functions = _functions(toolset.shown())
             payload: dict[str, Any] = {
                 "model": model,
                 "messages": messages,
@@ -165,7 +186,9 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                     resume_after=max(60.0, exc.retry_after or 0.0) if exc.transient else None,
                 )
             usage = answer.get("usage") or {}
-            used.fresh += int(usage.get("prompt_tokens") or 0)
+            cached = _cached(usage)
+            used.fresh += max(int(usage.get("prompt_tokens") or 0) - cached, 0)
+            used.cache_read += cached
             used.output += int(usage.get("completion_tokens") or 0)
             choices = answer.get("choices") or []
             message = (
@@ -201,13 +224,19 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                 if not isinstance(arguments, dict):
                     result, _failed = f"the arguments to {name!r} are not a JSON object", True
                 else:
-                    arguments = _objects(tools.get(name), arguments)
+                    arguments = _objects(toolset.allowed.get(name), arguments)
                     result, _failed = await call_tool(
-                        app, store, run, tools, name, arguments, headers
+                        app, store, run, toolset, name, arguments, headers
                     )
-                messages.append(
-                    {"role": "tool", "tool_call_id": str(call.get("id") or ""), "content": result}
-                )
+                held = {"role": "tool", "tool_call_id": str(call.get("id") or "")}
+                held["content"] = result
+                messages.append(held)
+                answers.add(held, name)
+            if not warned and used.total >= WARN_AT * limit:
+                warned = True
+                note = budget_note(used.total, limit)
+                await step(store, run, "text", "budget", True, note)
+                messages.append({"role": "user", "content": note})
         return ended("failed", error="out of turns before it finished", resume_after=5.0)
 
     return run_one

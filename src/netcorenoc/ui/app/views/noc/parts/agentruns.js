@@ -74,7 +74,8 @@ export class AgentRuns extends Component {
         ${shown ? html`<div class="run-body">
           ${r.summary ? html`<${Markdown} text=${r.summary} className="run-summary" />` : null}
           ${r.error ? html`<p class="err">${r.error}</p>` : null}
-          ${r.input_tokens || r.output_tokens ? html`<p class="muted">${r.input_tokens} tokens in ·
+          ${r.input_tokens || r.output_tokens ? html`<p class="muted">${r.input_tokens} tokens in
+            ${r.cached_tokens ? `(${r.cached_tokens} from the provider's cache) ` : ""}·
             ${r.output_tokens} out${r.requested_by ? ` · asked by ${r.requested_by}` : ""}</p>`
             : r.requested_by ? html`<p class="muted">Asked by ${r.requested_by}</p>` : null}
           <${Steps} id=${r.id} />

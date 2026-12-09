@@ -277,9 +277,14 @@ def test_the_agents_are_told_what_to_do_with_nothing_typed() -> None:
     ):
         assert step in mcp.GUIDE, step
     assert mcp.GUIDE_END[0] in mcp.GUIDE
+    assert mcp.GUIDE_START[0] in mcp.GUIDE, "ADR #537: the step an in-process agent reads anew"
     assert "Pending connectivity" in mcp.DEFAULT_INSTRUCTIONS
-    prompt = agent_tools.system_prompt({"instructions": ""})
+    agent = {"id": 7, "name": "Ana", "role": "engineer", "tier": 1, "instructions": ""}
+    prompt = agent_tools.system_prompt(agent)
+    assert prompt.startswith("You are Ana (agent 7), NOC engineer at Tier 1.\n\n")
+    assert mcp.GUIDE_START[1] in prompt and mcp.GUIDE_START[0] not in prompt
     assert prompt.endswith("14. End your turn: what you did and whether it worked.\n")
+    assert agent_tools.system_prompt(agent) == prompt, "the same every run: a cacheable prefix"
 
 
 def test_the_overview_says_what_the_noc_still_lacks() -> None:

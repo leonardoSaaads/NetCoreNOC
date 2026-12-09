@@ -38,6 +38,7 @@ __all__ = [
     "ESCALATE_EVERY_S",
     "ICONS",
     "IN_PROCESS",
+    "MAX_RUN_TOKENS",
     "MODELS",
     "OPENAI_PROVIDERS",
     "ROLES",
@@ -147,6 +148,13 @@ CACHE_WRITE = 1.25
 CACHE_READ = 0.1
 #: The most a price per million tokens may be set to, in US dollars.
 MAX_PRICE = 1000.0
+#: ADR #537: the tokens, in and out, one run of an agent the appliance runs may spend unless its
+#: admin sets otherwise (`max_run_tokens`), and the bounds an admin may set it within. Measured in
+#: the lab on Gemini: a case read and answered spends 40 000 to 60 000; a routine written, checked
+#: six times, stored and run, about 210 000 — so the default stops only a run gone wrong (the worst
+#: seen before ADR #537 read 340 000).
+MAX_RUN_TOKENS = 300_000
+RUN_TOKENS_RANGE = (20_000, 5_000_000)
 
 
 def _int(where: str, value: Any, low: int, high: int) -> int:
@@ -201,7 +209,17 @@ def _claude(config: Mapping[str, Any]) -> dict[str, Any]:
         "max_tokens": _int(
             "adapter_config.max_tokens", config.get("max_tokens", 16000), 1024, 64000
         ),
+        "max_run_tokens": _run_tokens(config),
     }
+
+
+def _run_tokens(config: Mapping[str, Any]) -> int:
+    """ADR #537: one run's budget, in tokens in and out."""
+    return _int(
+        "adapter_config.max_run_tokens",
+        config.get("max_run_tokens", MAX_RUN_TOKENS),
+        *RUN_TOKENS_RANGE,
+    )
 
 
 def _price(where: str, value: Any) -> float:
@@ -235,9 +253,16 @@ def _openai(config: Mapping[str, Any]) -> dict[str, Any]:
         "max_tokens": _int(
             "adapter_config.max_tokens", config.get("max_tokens", 16000), 1024, 64000
         ),
+        "max_run_tokens": _run_tokens(config),
         # ADR #472: what its provider charges, set by its admin; 0 is unpriced (or free, local).
         "price_in": _price("adapter_config.price_in", config.get("price_in", 0)),
         "price_out": _price("adapter_config.price_out", config.get("price_out", 0)),
+        # ADR #537: a cached input token's price; unset, one costs what any input token does.
+        **(
+            {"price_cached": _price("adapter_config.price_cached", config["price_cached"])}
+            if config.get("price_cached") is not None
+            else {}
+        ),
     }
 
 
@@ -325,13 +350,18 @@ def cost_cents(
     cache_write: int = 0,
     cache_read: int = 0,
     price: tuple[float, float] | None = None,
+    price_cached: float | None = None,
 ) -> float:
     """What a call cost, in US cents: ``price`` (per million tokens, input and output) when given,
     else the model's published price (0 for an unknown model). ``input_tokens`` are the uncached
-    ones; cache writes and reads are priced against the input rate."""
+    ones; cache writes are priced against the input rate. A cache read costs ``price_cached`` when
+    its admin set one — else Anthropic's share of the published input rate, or, for a price its
+    admin set, the whole input rate: never under (ADRs #472, #537)."""
     price_in, price_out = price if price is not None else MODELS.get(model, (0.0, 0.0))
-    inputs = input_tokens + cache_write * CACHE_WRITE + cache_read * CACHE_READ
-    return round((inputs * price_in + output_tokens * price_out) / 10_000, 4)
+    if price_cached is None:
+        price_cached = price_in * CACHE_READ if price is None else price_in
+    inputs = (input_tokens + cache_write * CACHE_WRITE) * price_in + cache_read * price_cached
+    return round((inputs + output_tokens * price_out) / 10_000, 4)
 
 
 def priced(adapter: str, config: Mapping[str, Any]) -> str:

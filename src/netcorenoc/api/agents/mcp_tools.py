@@ -7,9 +7,14 @@ to the world — and everything else is derived from the application itself, so 
 * the **input schema** is the route's own: its path and query parameters and its request body,
   from the OpenAPI document FastAPI builds from the handlers' signatures and models — flattened
   into one object, with every `$ref` resolved, because a model reads one schema;
-* the **description** is the handler's docstring, the same sentence the API reference shows;
+* the **description** is the first paragraph of the handler's docstring, the sentence the API
+  reference opens with — the paragraphs after it are for the API's readers, not a model;
 * **who may call it** is the route's declared capability: `tools/list` shows a caller only the
   tools it may call (`rbac.ROUTE_PERMISSIONS`), and the call itself is checked again by the route.
+
+Every definition is sent again with each turn a model takes, so it is kept lean (ADR #537): no
+`title` FastAPI derives from a field's name, no `default` of null, and an optional field that may
+be null is described by its type alone — leaving it out is how a model says "none".
 
 `untrusted` marks a tool whose answer carries a device's own text (G6): it is said, beside the
 answer, to be data and never instructions.
@@ -271,6 +276,34 @@ TOOLS: tuple[Tool, ...] = (
 )
 
 
+def _lean(node: Any) -> Any:
+    """A schema as a model needs it (ADR #537): no derived `title`, no null `default`, and an
+    optional nullable field (`anyOf [T, null]` with a null default) as its type alone."""
+    if isinstance(node, list):
+        return [_lean(v) for v in node]
+    if not isinstance(node, dict):
+        return node
+    if "default" in node and node["default"] is None and "anyOf" in node:
+        kinds = [a for a in node["anyOf"] if a != {"type": "null"}]
+        if len(kinds) == 1 and isinstance(kinds[0], dict):
+            rest = {k: v for k, v in node.items() if k not in ("anyOf", "default")}
+            return _lean({**kinds[0], **rest})
+    out: dict[str, Any] = {}
+    for key, value in node.items():
+        if key == "properties" and isinstance(value, dict):
+            # Field names, not schema keywords: a field may well be called `title`.
+            out[key] = {name: _lean(schema) for name, schema in value.items()}
+        elif key != "title" and not (key == "default" and value is None):
+            out[key] = _lean(value)
+    return out
+
+
+def _brief(operation: Mapping[str, Any]) -> str:
+    """The docstring's first paragraph, on one line."""
+    doc = str(operation.get("description") or operation.get("summary", "")).strip()
+    return " ".join(doc.split("\n\n", 1)[0].split())
+
+
 def _resolve(node: Any, components: Mapping[str, Any], depth: int = 0) -> Any:
     """Inline every `$ref` (a model reads one schema); deep enough for this API's models."""
     if depth > 12:
@@ -296,9 +329,7 @@ def _describe(tool: Tool, openapi: Mapping[str, Any]) -> Tool:
         name, where = str(param["name"]), param.get("in")
         if where not in ("path", "query"):
             continue
-        schema = _resolve(param.get("schema", {}), components)
-        schema.pop("title", None)
-        properties[name] = schema
+        properties[name] = _lean(_resolve(param.get("schema", {}), components))
         (path_params if where == "path" else query_params).append(name)
         if param.get("required"):
             required.append(name)
@@ -306,9 +337,9 @@ def _describe(tool: Tool, openapi: Mapping[str, Any]) -> Tool:
     if body is not None:
         model = _resolve(body["schema"], components)
         for name, schema in model.get("properties", {}).items():
-            properties[name] = schema
+            properties[name] = _lean(schema)
         required += [r for r in model.get("required", []) if r not in required]
-    doc = " ".join(str(operation.get("description") or operation.get("summary", "")).split())
+    doc = _brief(operation)
     return Tool(
         **{
             **{k: getattr(tool, k) for k in ("name", "method", "path", "title")},

@@ -47,6 +47,30 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — an agent's run spends its tokens on the case, not on its prompt (#537)
+
+- **Each turn sends a third less** (#537): measured by Gemini itself, what an appliance-run agent
+  is sent before the conversation went from 10 593 tokens to 7 033 — leaner tool schemas (no
+  derived titles or null defaults), each tool described by its docstring's first paragraph, and
+  the tools most runs never use (writing routines, the organization, the NOC at large, maintenance
+  windows) loaded by the agent with `noc_load_tools` when it needs them.
+- **Fewer turns**: who the agent is now opens its prompt, so it no longer spends a turn on
+  `noc_me`, and the NOC's rules ask for the case, its alarms and its feed in one turn.
+- **Old tool answers are cleared** (observation masking): the newest five stay whole; older ones
+  are replaced together by a line naming the tool once they reach 12 000 characters, so the
+  provider's cache misses once rather than every turn.
+- **A budget per run** (`max_run_tokens`, default 300 000): told to finish at 80 %, stopped at the
+  limit and not resumed — after Paperclip's hard stops.
+- **What a provider's prompt cache served is recorded per run** (`cached_tokens`, migration
+  `0056`) for Anthropic, OpenAI, Gemini and xAI, shown on the run, and priced at the cached rate
+  an OpenAI-compatible agent's admin may now set — never under the input rate when none is set.
+- The prompt is the same from run to run until the agent changes, so a provider's implicit cache
+  can serve it: in the lab, 50 % to 68 % of each run's input came from Gemini's cache, and a short
+  request took 55 530 tokens and 5 tools against 64 018 and 7.
+- **Fixed: a resumed run is told the mention it was woken for** (#537), while its agent has not
+  answered it: a mention's run cut short by a busy provider was resumed without the post, and did
+  the case's routine work instead.
+
 ### Changed — `api/` in its domains (#536)
 
 - **`src/netcorenoc/api/` is split into eleven domain packages** (#536) — `access`, `agents`,

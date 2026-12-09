@@ -505,7 +505,10 @@ async def test_a_free_form_object_is_asked_for_as_json_text_and_read_back(store:
     running: dict[int, asyncio.Task[None]] = {}
     assert await agent_loop.start_ready(store, running, None, runner) == 1
     await asyncio.gather(*running.values())
-    tools = {t["function"]["name"]: t["function"]["parameters"] for t in model.calls[0]["tools"]}
+    first = {t["function"]["name"] for t in model.calls[0]["tools"]}
+    assert "noc_check_playbook" not in first and "noc_load_tools" in first, "ADR #537: deferred"
+    # Called by name all the same, it ran — its key may call it — and its group is shown after.
+    tools = {t["function"]["name"]: t["function"]["parameters"] for t in model.calls[1]["tools"]}
     assert tools["noc_check_playbook"]["properties"]["document"]["type"] == "string"
     assert tools["noc_check_playbook"]["required"] == ["document"]
     answer = model.calls[1]["messages"][-1]
