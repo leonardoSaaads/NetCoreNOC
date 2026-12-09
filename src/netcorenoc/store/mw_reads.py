@@ -367,7 +367,7 @@ def _row(row: Any) -> dict[str, Any]:
     """One stored window as the API's full shape. **The projection, not the redaction.**
 
     Every field a window has. What a caller is *allowed* to see is decided one layer up, in
-    `api/routes/maintenance.py`, against `visibility` and the caller's role — and a caller who may
+    `api/network/maintenance.py`, against `visibility` and the caller's role — and a caller who may
     not see the details is never handed this dict to have fields removed from it. They are served
     from `window_markers`, which is a different query returning different columns.
     """

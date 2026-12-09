@@ -97,7 +97,7 @@ DOCS_TAXONOMY = ["adr", "analysis", "plans"]
 def _source_modules() -> dict[str, Path]:
     """`{dotted submodule name: its file}` for every `.py` under `src/netcorenoc`.
 
-    A package's `__init__.py` maps to the package's own dotted name (`api.routes`), because that
+    A package's `__init__.py` maps to the package's own dotted name (`api.cases`), because that
     name is importable and an unimportable package is exactly the F12 failure. Keyed by file so the
     two package-shape tests below can tell a module from a package without re-walking the tree.
     """
@@ -543,19 +543,25 @@ def test_the_derivation_covers_every_layer_directory() -> None:
 
 
 def test_a_package_init_is_named_by_its_package_rather_than_dropped() -> None:
-    """`api/routes/__init__.py` imports as `netcorenoc.api.routes`, so it is checked.
+    """Each of `api/`'s packages imports by its own name (`netcorenoc.api.cases`), so it is checked.
 
-    The hand-written list omitted it. A package whose `__init__` raises is the F12 failure in its
-    purest form — every module inside it becomes unreachable — so the package names belong in the
-    set that gets imported, not only the leaf modules.
+    The hand-written list omitted `api/routes/__init__.py` when that was the one package. A package
+    whose `__init__` raises is the F12 failure in its purest form — every module inside it becomes
+    unreachable — so the package names belong in the set that gets imported, not only the leaf
+    modules. ADR #536 split `api/` into its domains, and the request models' package holds code of
+    its own in `__init__.py`, so all of them are walked from disk rather than listed.
     """
     found = _source_modules()
-    assert "api.routes" in found, "the routes package must be imported by name"
-    assert found["api.routes"].name == "__init__.py"
-    assert "api.routes" not in _package_modules("api"), (
-        "a package name must not be counted as one of its own modules; the shape tests compare "
-        "against files, and `rglob(*.py) if p.stem != '__init__'` excludes it on the other side"
-    )
+    api = REPO_ROOT / "src" / "netcorenoc" / "api"
+    packages = sorted(f"api.{d.name}" for d in api.iterdir() if (d / "__init__.py").is_file())
+    assert len(packages) >= 13, f"api/ should hold twelve domains and the models: {packages}"
+    for name in packages:
+        assert name in found, f"{name} must be imported by name"
+        assert found[name].name == "__init__.py"
+        assert name not in _package_modules("api"), (
+            "a package name must not be counted as one of its own modules; the shape tests compare "
+            "against files, and `rglob(*.py) if p.stem != '__init__'` excludes it on the other side"
+        )
 
 
 def test_the_module_and_package_views_agree_with_the_filesystem() -> None:

@@ -22,7 +22,8 @@ from typing import Any
 from netcorenoc.store.base import StoreBase
 
 #: The longest an organization name may be. The API validator enforces it too; this is the
-#: storage-side bound, and the two are asserted equal by `tests/api/test_maintenance_api.py`.
+#: storage-side bound, and the two are asserted equal by
+#: `tests/api/network/test_maintenance_api.py`.
 MAX_ORGANIZATION_NAME = 120
 
 

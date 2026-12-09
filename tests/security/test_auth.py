@@ -146,7 +146,7 @@ def test_a_username_flood_does_not_reset_a_lockout() -> None:
 
 
 def test_the_rate_limiter_keeps_the_busy_client_when_many_others_appear() -> None:
-    from netcorenoc.api.perimeter import RateLimiter
+    from netcorenoc.api.core.perimeter import RateLimiter
 
     limiter = RateLimiter(capacity=3.0, refill=0.1)
     for _ in range(3):

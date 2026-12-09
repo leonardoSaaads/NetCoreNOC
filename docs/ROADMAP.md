@@ -192,8 +192,6 @@ rest is at `3ecf237` ([`record.md`](record.md)).
 
 ## Smaller, still open
 
-- **`/openapi.json` is served unauthenticated** — the full API surface is readable without an
-  identity. Whether to authenticate or disable it is a public-contract question.
 - **`ROUTE_SCOPE` is descriptive, not enforcing** (#80) — every entry is a human judgement checked
   against observed behaviour rather than a check the perimeter injects.
 - **One layer-rule violation remains** — `runtime.py` imports the allowlist parser from the ingest

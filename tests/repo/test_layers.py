@@ -341,3 +341,31 @@ def test_the_noc_domain_imports_no_other_engine_domain() -> None:
                 if parts[:2] == ["netcorenoc", "engine"] and parts[2:3] != ["noc"]:
                     offenders.append(f"{path.name} imports {node.module}")
     assert not offenders, "engine/noc/ reaches into a phase 1 domain:\n  " + "\n  ".join(offenders)
+
+
+#: ADR #536: what `api/core/` and `api/models/` may import from inside `api/`. The domains
+#: import these two; if either imported a domain back, a domain could no longer be read, tested or
+#: moved without the others, which is the knot the layer rule above exists to prevent.
+API_FOUNDATIONS = {"core": ("core", "models"), "models": ("models",)}
+
+
+@pytest.mark.parametrize("package", sorted(API_FOUNDATIONS))
+def test_the_api_core_imports_no_domain(package: str) -> None:
+    """`api/core/` imports only itself and the request models; `api/models/` only itself.
+
+    Read from the AST, type-only imports included: a domain type named in core's signatures would
+    be the same dependency arriving by the back door.
+    """
+    allowed = API_FOUNDATIONS[package]
+    files = sorted((PKG / "api" / package).glob("*.py"))
+    assert len(files) >= 5, f"only {len(files)} module(s) in api/{package}/; the walk broke"
+    offenders = []
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                parts = node.module.split(".")
+                if parts[:2] == ["netcorenoc", "api"] and parts[2:3] and parts[2] not in allowed:
+                    offenders.append(f"{path.name} imports {node.module}")
+                if parts == ["netcorenoc", "api"]:
+                    offenders.append(f"{path.name} imports from the package root")
+    assert not offenders, f"api/{package}/ reaches into a domain:\n  " + "\n  ".join(offenders)

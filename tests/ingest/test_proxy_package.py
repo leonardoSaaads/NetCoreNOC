@@ -25,7 +25,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from netcorenoc.api.routes import proxy_download
+from netcorenoc.api.web import proxy_download
 from netcorenoc.proxy import config, diagnose, package
 from netcorenoc.store import Store
 

@@ -33,7 +33,7 @@ switch v1/v2c off and accept only **SNMPv3** traps from configured users, authen
 optionally encrypted, with RFC 3414 replay protection (Settings → SNMP, decision #444). **The HTTP
 side is the security perimeter** and is where the controls live.
 
-If you are auditing that perimeter, the file to read is `src/netcorenoc/api/perimeter.py` — all of
+If you are auditing that perimeter, the file to read is `src/netcorenoc/api/core/perimeter.py` — all of
 it, and nothing else.
 
 ## Deploy it like this
@@ -345,7 +345,7 @@ SFTP, SNMP communities and SNMPv3 users, Telnet, API tokens, and each customer's
 equipment it reaches and is kept in that customer's book; the customer is not part of the seal's
 binding (moving a credential changes who reads it in a list, not which machine it opens) and is
 changed only by a custodian, stepped up and audited. The rules, each a test in
-`tests/api/test_noc_vault.py`, `tests/api/test_noc_customer_mail.py` or
+`tests/api/noc/test_noc_vault.py`, `tests/api/customers/test_noc_customer_mail.py` or
 `tests/security/test_secretbox.py`:
 
 * **Sealed twice, under two keys.** A credential's fields are encrypted with a fresh data key
@@ -535,7 +535,7 @@ tenant isolation: correlation learns per broker.
 ## A new route declares itself, or the process does not start
 
 Adding an HTTP route means adding its capability to `rbac.ROUTE_PERMISSIONS` **and** its visibility
-posture to `rbac.ROUTE_SCOPE`, then registering it through `DeclaredRoutes`. `api/declare.py`
+posture to `rbac.ROUTE_SCOPE`, then registering it through `DeclaredRoutes`. `api/core/declare.py`
 refuses anything `rbac/` has not been told about, **while the application is being built** — so an
 undeclared route is a startup failure, not a runtime hole.
 

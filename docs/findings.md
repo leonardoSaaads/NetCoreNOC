@@ -913,7 +913,7 @@ Run every command below from the repository root with the virtualenv active.
   is the case this second test exists for: a truth field copy-pasted into a promotion-path module
   that imports nothing.
 - **Disposition**: **FIXED in v0.16.1**, by deriving rather than by adding a filename.
-  `promotion_path_modules()` walks out from `api/routes/promotion.py` — the module that computes
+  `promotion_path_modules()` walks out from `api/learning/promotion.py` — the module that computes
   the derived inputs and returns the verdict — and keeps every `engine/evaluation/` module the
   import graph reaches. Four became **seven**: `promotion_metrics.py`, `shadow_assertions.py` and
   `shadow_eval.py` join the original four, and a module added to the path afterwards joins without
@@ -1725,7 +1725,7 @@ Run every command below from the repository root with the virtualenv active.
 
 - **What**: two route modules each built the live statistics object for themselves — the same
   counters, the same scoping, the same engine numbers — and nothing in this repository compared
-  them. They agreed until v0.16.7 added the severity census to `routes/read.py`, which is **not**
+  them. They agreed until v0.16.7 added the severity census to `situations/read.py`, which is **not**
   the surface the console reads: `store.js` fills `state.stats` from the `/api/events` update
   stream, so the Overview's new band rendered *"— critical of an unread count"* on an appliance
   whose census was correct one route along.
@@ -1738,12 +1738,12 @@ Run every command below from the repository root with the virtualenv active.
 - **Reproduce**, on the tree before the repair:
   ```sh
   # Both blocks exist, and only one of them has the census.
-  grep -n "await store.stats()" src/netcorenoc/api/routes/read.py src/netcorenoc/api/routes/events.py
+  grep -n "await store.stats()" src/netcorenoc/api/situations/read.py src/netcorenoc/api/situations/events.py
   ```
 - **Measured**: the two assemblies were **14 lines each**, differing only in that `/api/stats` adds
   `ingest_gaps` and `open_ingest_gaps`. The console's live figures come from the stream on every
   screen: `store.js` sets `state.stats = update.stats` and nothing else writes it.
-- **Fix**: `src/netcorenoc/api/livestats.py` — one `live_stats()` both routes call, with the two
+- **Fix**: `src/netcorenoc/api/situations/livestats.py` — one `live_stats()` both routes call, with the two
   members that genuinely differ kept at the call site so the difference is visible where it is
   made. `tests/apisource.py::MODULE_ORDER` and `tests/test_structure.py::SUBMODULES` gain the
   module, so the source-scanning guards keep covering the package.
@@ -2777,7 +2777,7 @@ this into a sentence in a build report instead of a failed gate.
   kills the container. The validation run (40 minutes, the same load) stopped in 16 s, and showed
   one more thing: a request still waiting at the stop kept uvicorn's shutdown past its 5 s window,
   so it was destroyed pending at exit (an `ERROR` line). uvicorn now cancels such a request after
-  3 s (`api/models.py::HTTP_STOP_S`); the proxy sends that batch again.
+  3 s (`api/models/__init__.py::HTTP_STOP_S`); the proxy sends that batch again.
 - **What now catches it**: `tests/store/test_store_concurrency.py::test_a_batch_cancelled_mid_flight_finishes_and_the_writer_stays_usable`
   (fails in 30 s without the repair, where the appliance hung) and
   `tests/ops/test_main.py::test_a_stop_is_bounded_and_a_second_signal_ends_it_at_once`.
@@ -2807,8 +2807,8 @@ this into a sentence in a build report instead of a failed gate.
   `{"situation_id": <another customer's case>}` — *200*, a run on that case.
 - **Repair**: the caller's scope first (*400 no such case*, as for a missing one), then the agent's
   customers (*409*), as `assign` does (#515).
-- **What now catches it**: `tests/api/test_agent_privacy.py::test_waking_an_agent_on_a_case_respects_both_the_callers_and_the_agents_customers`,
-  and `tests/api/test_scope_guard.py`, which fails on any route taking a case in its body whose
+- **What now catches it**: `tests/api/access/test_agent_privacy.py::test_waking_an_agent_on_a_case_respects_both_the_callers_and_the_agents_customers`,
+  and `tests/api/access/test_scope_guard.py`, which fails on any route taking a case in its body whose
   handler checks no scope.
 
 ## F161 — every trap sent from the Docker host arrived from one address
@@ -2821,7 +2821,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Reproduce**: `docker compose up`, then send traps from the host to the published port.
 - **Repair**: the broker's page says the senders were rewritten, names the address, and offers the
   two ways out (another machine, or a proxy, which reports each datagram's own source).
-- **What now catches it**: `tests/api/test_brokers_api.py::test_a_broker_whose_element_is_the_containers_gateway_says_its_senders_were_rewritten`.
+- **What now catches it**: `tests/api/brokers/test_brokers_api.py::test_a_broker_whose_element_is_the_containers_gateway_says_its_senders_were_rewritten`.
 
 ## F162 — a critical case waited in the queue while Tier 1's agent sat idle
 
@@ -2835,7 +2835,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Repair**: `pick_entry` falls back to the entry agent; the climb happens only when `next_up`
   finds someone above, for the case's own customer. Measured live after the repair: a critical
   case assigned to the Tier 1 agent 2.6 s after it was opened, taken 6 s later.
-- **What now catches it**: `tests/api/test_noc_tiers.py::test_a_critical_case_goes_to_the_entry_agent_when_only_tier_one_works`,
+- **What now catches it**: `tests/api/cases/test_noc_tiers.py::test_a_critical_case_goes_to_the_entry_agent_when_only_tier_one_works`,
   `::test_a_case_that_turns_critical_stays_with_tier_one_when_nobody_works_above` and
   `::test_the_climb_for_criticality_honours_the_customer`.
 
@@ -2848,7 +2848,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Reproduce**: stop the provider's relay, open a case its agent is routed.
 - **Repair**: not reachable is transient: the run resumes after 60 s, up to #520's three resumes.
   A quota spent for the day still is not.
-- **What now catches it**: `tests/api/test_noc_resume.py::test_a_provider_not_reachable_is_transient_and_a_refusal_is_not`,
+- **What now catches it**: `tests/api/agents/test_noc_resume.py::test_a_provider_not_reachable_is_transient_and_a_refusal_is_not`,
   `::test_an_sdk_that_cannot_connect_resumes_and_a_bug_does_not` and
   `::test_an_unreachable_provider_resumes_the_run`.
 
@@ -2859,7 +2859,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Cause**: the feed resolved each author's name, never their photo.
 - **Reproduce**: set a photo, post on a case, `GET /api/noc/cases/{id}/feed`: no `avatar`.
 - **Repair**: the feed resolves the photo with the name.
-- **What now catches it**: `tests/api/test_profile.py::test_a_persons_post_on_a_case_carries_their_photo`.
+- **What now catches it**: `tests/api/access/test_profile.py::test_a_persons_post_on_a_case_carries_their_photo`.
 
 ## F165 — a Ciena Waveserver's `xcvrs show xcvr 32` was refused as a write
 
@@ -2880,7 +2880,7 @@ this into a sentence in a build report instead of a failed gate.
   case — the second's could be used.
 - **Repair**: a case's run uses only its customer's credentials, or those of no customer; a run
   with no case, those of the routine's customer, or of none.
-- **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_run_uses_only_its_customers_credentials`.
+- **What now catches it**: `tests/api/cases/test_noc_routine_tools.py::test_a_run_uses_only_its_customers_credentials`.
 
 ## F167 — an agent that answered nothing was recorded as a success
 
@@ -2891,7 +2891,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Reproduce**: a provider that answers an empty message; the run is `succeeded`, summary empty.
 - **Repair**: an empty answer is asked once to go on (`EMPTY_TURN`, recorded on the run); a second
   ends the run `failed`.
-- **What now catches it**: `tests/api/test_noc_providers.py::test_an_empty_answer_is_asked_to_go_on_and_never_a_silent_success`.
+- **What now catches it**: `tests/api/noc/test_noc_providers.py::test_an_empty_answer_is_asked_to_go_on_and_never_a_silent_success`.
 
 ## F168 — a trace into a firewall that drops ICMP held its run to the deadline
 
@@ -2913,7 +2913,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Repair**: the check answers `warnings` (`routine_guide.lint`), shown under the form; the guide
   says it in its rules. A warning never refuses a routine.
 - **What now catches it**: `tests/lifecycle/test_noc_routine_dsl.py::test_a_valid_routine_that_tests_a_status_line_for_the_answer_is_warned`
-  and `tests/api/test_noc_routine_tools.py::test_the_guide_and_a_draft_checked_before_it_is_stored`.
+  and `tests/api/cases/test_noc_routine_tools.py::test_the_guide_and_a_draft_checked_before_it_is_stored`.
 
 ## F170 — an agent's replacing a routine's tree made one customer's routine every customer's
 
@@ -2934,7 +2934,7 @@ this into a sentence in a build report instead of a failed gate.
   still makes it every customer's. The check's refusal says what to give (*customer 3's only, and
   this one is every customer's: give the `customer_id` it is for*); the guide says to check with
   the customer and tier it will be stored with; a write's answer carries the check's `warnings`.
-- **What now catches it**: `tests/api/test_noc_routine_tools.py::test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out`
+- **What now catches it**: `tests/api/cases/test_noc_routine_tools.py::test_a_replaced_routine_keeps_the_customer_and_tier_its_writer_left_out`
   and `::test_a_routine_built_from_another_reads_its_answer`.
 
 ## F171 — an agent woken by a mention worked the case instead of what the post asked
@@ -2950,7 +2950,7 @@ this into a sentence in a build report instead of a failed gate.
 - **Repair**: the first message quotes the newest post by a person that names the agent — what it
   asks is the run's task, done with its tools, and the feed is told only what they showed. Quoted
   as a person's words, never as its rules.
-- **What now catches it**: `tests/api/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.
+- **What now catches it**: `tests/api/cases/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.
 
 ## F172 — a Gemini agent could not write a routine: its free-form `document` came back garbled
 
@@ -2971,7 +2971,7 @@ this into a sentence in a build report instead of a failed gate.
   JSON reaches the route as it is, and its refusal says what it expected. The MCP server and the
   route are unchanged. An empty answer's step and error carry the provider's finish reason.
   Verified live: the agent checked, stored and ran the routine it was asked for, reusing routine 1.
-- **What now catches it**: `tests/api/test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`.
+- **What now catches it**: `tests/api/noc/test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`.
 
 ## F173 — an agent's post turned a tool's name into italics
 

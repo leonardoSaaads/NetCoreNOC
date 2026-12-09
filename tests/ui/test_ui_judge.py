@@ -431,7 +431,7 @@ async def test_the_overview_reads_the_brief_judge_and_draws_three_model_charts(
 ) -> None:
     """v0.29.0: the Overview's models card. It reads `?brief=true` — who decides, each member's
     ROC thinned, the live shadow — not the Judge screen's whole body, and draws three charts."""
-    from netcorenoc.api.league_view import BRIEF_ROC_POINTS
+    from netcorenoc.api.learning.league_view import BRIEF_ROC_POINTS
 
     routes = await _routes(store)
     full, brief = routes["/api/judge"]["json"], routes["/api/judge?brief=true"]["json"]

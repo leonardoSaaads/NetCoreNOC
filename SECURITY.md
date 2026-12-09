@@ -46,7 +46,7 @@ Please include, as far as you can:
 
 - the trap receiver and packet parsing (`src/netcorenoc/receiver.py`);
 - the HTTP API, authentication, sessions, RBAC, and response shaping (`src/netcorenoc/api/` —
-  **start at `api/perimeter.py`, which is the whole security boundary in one file** — plus
+  **start at `api/core/perimeter.py`, which is the whole security boundary in one file** — plus
   `auth.py`, `rbac.py`, `shaping.py`);
 - the audit log and its integrity guarantees (`src/netcorenoc/audit.py`);
 - the PostgreSQL storage layer, its migrations and the SQLite import (`src/netcorenoc/store/`,

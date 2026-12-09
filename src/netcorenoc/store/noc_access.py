@@ -1,6 +1,6 @@
 """Who may hold the vault, and the leases agents hold instead (ADRs #456, #458).
 
-Storage only: `api/routes/noc_access.py` decides who may grant and who may lease, and
+Storage only: `api/noc/noc_access.py` decides who may grant and who may lease, and
 `engine/noc/lease.py` what a lease is. A lease row keeps a SHA-256 of the lease's id and never the
 lease, so a copy of this table cannot be replayed.
 """

@@ -389,7 +389,7 @@ async def test_the_streamed_export_is_the_chain_byte_for_byte(
 ) -> None:
     """ADR #453: paged from readers instead of read whole under the write lock — same bytes, the
     same final hash, and the export's own record is not part of what it exported."""
-    from netcorenoc.api.routes import audit as audit_routes
+    from netcorenoc.api.access import audit as audit_routes
 
     monkeypatch.setattr(audit_routes, "EXPORT_PAGE", 2)  # several pages from a short chain
     await _sealed_chain(store)

@@ -43,7 +43,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from netcorenoc.api.perimeter import Perimeter
+from netcorenoc.api.core.perimeter import Perimeter
 from netcorenoc.crosscutting import audit
 from netcorenoc.store import Store
 from netcorenoc.store.db import Connection

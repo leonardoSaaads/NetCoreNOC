@@ -5,12 +5,12 @@
 # shim, and methods exercised only from the test suite. Regenerate with:
 #   python -m vulture netcorenoc --make-whitelist > vulture_allowlist.py
 
-_.capture_signals  # unused method (netcorenoc/api/models.py)
+_.capture_signals  # unused method (netcorenoc/api/models/__init__.py)
 # A pydantic `@field_validator`: pydantic calls it by decorator registration, never by
 # name, so a static scan cannot see the call site. v0.15.2, F75.
-_._parses  # unused method (netcorenoc/api/models.py)
+_._parses  # unused method (netcorenoc/api/models/__init__.py)
 _._kpi  # pydantic `model_validator`: called by pydantic, never by name (ADR #451)
-security_headers  # unused function (netcorenoc/api/perimeter.py)
+security_headers  # unused function (netcorenoc/api/core/perimeter.py)
 healthz  # unused function (netcorenoc/api/routes_static.py)
 readyz  # unused function (netcorenoc/api/routes_static.py)
 _.status_code  # unused attribute (netcorenoc/api/routes_static.py)
@@ -66,11 +66,11 @@ _.best_promotable  # unused method (netcorenoc/varbind_profile.py:345)
 get_scorer  # unused function (netcorenoc/api/routes_scorer.py)
 # v0.18.0 — how the RUNNING scorer is behaving. Same shape as `get_scorer` above: a
 # FastAPI handler registered by decorator and never called by name.
-get_correlation  # unused function (netcorenoc/api/routes/scorer.py)
+get_correlation  # unused function (netcorenoc/api/learning/scorer.py)
 # v0.19.0 — the model card's two routes. Same shape again: FastAPI handlers registered by
 # decorator and never called by name.
-get_models  # unused function (netcorenoc/api/routes/models.py)
-register_fit  # unused function (netcorenoc/api/routes/models.py)
+get_models  # unused function (netcorenoc/api/learning/models.py)
+register_fit  # unused function (netcorenoc/api/learning/models.py)
 preview_scorer  # unused function (netcorenoc/api/routes_scorer.py)
 set_scorer  # unused function (netcorenoc/api/routes_scorer.py)
 rollback_scorer  # unused function (netcorenoc/api/routes_scorer.py)
@@ -177,7 +177,7 @@ propose_promotion  # unused function (netcorenoc/api/routes_promotion.py)
 # `Store` method the routes call, and vulture matches by name — so listing them would silence the
 # store method too, which is the failure mode the v0.9.1 block at line 110 records.
 clear_alarm  # unused function (netcorenoc/api/routes_annotate.py)
-clear_alarms  # the bulk form, v0.16.5 (netcorenoc/api/routes/annotate.py)
+clear_alarms  # the bulk form, v0.16.5 (netcorenoc/api/situations/annotate.py)
 name_situation  # unused function (netcorenoc/api/routes_annotate.py)
 split_situation  # unused function (netcorenoc/api/routes_lifecycle.py)
 # `Store.event_members` is the ordered-snapshot accessor, the exact counterpart of
@@ -211,14 +211,14 @@ BUNDLED_SOURCES  # every bundled table's citation (netcorenoc/ingest/known_oids.
 # than suppressed by a pattern, because a pattern would also hide a handler that had genuinely
 # stopped being registered — which is the failure `tests/api/test_declaration.py` exists to catch and
 # this file must not undo.
-list_windows  # GET /api/maintenance-windows (netcorenoc/api/routes/maintenance.py)
+list_windows  # GET /api/maintenance-windows (netcorenoc/api/network/maintenance.py)
 create_window  # POST /api/maintenance-windows
 read_window  # GET /api/maintenance-windows/{wid}
 update_window  # POST /api/maintenance-windows/{wid}
-preview_window  # POST /api/maintenance-windows/preview (routes/maintenance_ops.py)
+preview_window  # POST /api/maintenance-windows/preview (network/maintenance_ops.py)
 end_window  # POST /api/maintenance-windows/{wid}/end
 extend_window  # POST /api/maintenance-windows/{wid}/extend
-list_timezones  # GET /api/timezones (netcorenoc/api/routes/inventory.py)
+list_timezones  # GET /api/timezones (netcorenoc/api/network/inventory.py)
 # **Pydantic validators**, held by the model's own schema rather than by a caller. Same shape as
 # the handlers above: the decorator is the reference. Each one is the single semantic authority
 # for the field it names, so the refusal an agent reads comes from exactly one place.
@@ -235,34 +235,34 @@ TRAILING_GRACE_S  # netcorenoc/engine/mw/index.py
 LEADING_HORIZON_S  # netcorenoc/engine/mw/index.py
 
 # v0.22.0: route handlers registered by decorator; FastAPI calls them, vulture cannot see it.
-notices  # netcorenoc/api/routes/attention.py
-unsnooze  # netcorenoc/api/routes/attention.py
-put_rule  # netcorenoc/api/routes/catalogue.py
-delete_rule  # netcorenoc/api/routes/catalogue.py
-import_file  # netcorenoc/api/routes/catalogue.py
-clear_imported  # netcorenoc/api/routes/catalogue.py
-element  # netcorenoc/api/routes/elements.py
+notices  # netcorenoc/api/cases/attention.py
+unsnooze  # netcorenoc/api/cases/attention.py
+put_rule  # netcorenoc/api/network/catalogue.py
+delete_rule  # netcorenoc/api/network/catalogue.py
+import_file  # netcorenoc/api/network/catalogue.py
+clear_imported  # netcorenoc/api/network/catalogue.py
+element  # netcorenoc/api/network/elements.py
 grade  # netcorenoc/ingest/trappack.py — called by tools/trappack_build.py, which builds the pack
-set_subject_access  # netcorenoc/api/routes/governance.py
-set_my_avatar  # netcorenoc/api/routes/people.py
-drop_my_avatar  # netcorenoc/api/routes/people.py
-set_my_profile  # netcorenoc/api/routes/people.py
-set_user_avatar  # netcorenoc/api/routes/people.py
-drop_user_avatar  # netcorenoc/api/routes/people.py
-set_user_profile  # netcorenoc/api/routes/people.py
-reset_user_password  # netcorenoc/api/routes/people.py (ADR #453)
+set_subject_access  # netcorenoc/api/access/governance.py
+set_my_avatar  # netcorenoc/api/access/people.py
+drop_my_avatar  # netcorenoc/api/access/people.py
+set_my_profile  # netcorenoc/api/access/people.py
+set_user_avatar  # netcorenoc/api/access/people.py
+drop_user_avatar  # netcorenoc/api/access/people.py
+set_user_profile  # netcorenoc/api/access/people.py
+reset_user_password  # netcorenoc/api/access/people.py (ADR #453)
 
 # v0.26.0: route handlers registered by decorator (ADRs #405, #412, #413).
-get_decider  # netcorenoc/api/routes/decider.py
-set_decider  # netcorenoc/api/routes/decider.py
-get_autonomy  # netcorenoc/api/routes/decider.py
-stop_autonomy  # netcorenoc/api/routes/decider.py
-get_search  # netcorenoc/api/routes/decider.py
-start_search  # netcorenoc/api/routes/decider.py
-stop_search  # netcorenoc/api/routes/decider.py
-get_judge  # netcorenoc/api/routes/decider.py
+get_decider  # netcorenoc/api/learning/decider.py
+set_decider  # netcorenoc/api/learning/decider.py
+get_autonomy  # netcorenoc/api/learning/decider.py
+stop_autonomy  # netcorenoc/api/learning/decider.py
+get_search  # netcorenoc/api/learning/decider.py
+start_search  # netcorenoc/api/learning/decider.py
+stop_search  # netcorenoc/api/learning/decider.py
+get_judge  # netcorenoc/api/learning/decider.py
 # v0.27.0: route handler registered by decorator (ADR #428).
-answer_proposal  # netcorenoc/api/routes/proposals.py
+answer_proposal  # netcorenoc/api/situations/proposals.py
 # Dataclass fields serialised by `asdict` into the manifest, the search record and the settings row.
 trace_every  # netcorenoc/engine/model/gam_fit.py — FitResult, charted as the train/validation trace
 train_loss  # netcorenoc/engine/model/search.py — Trial, charted beside the validation loss
@@ -271,18 +271,19 @@ set_at  # netcorenoc/engine/operate/autonomy.py — Settings, shown in the auton
 # by the model's schema like the validators above; and the store's read of a move's set, which
 # `tests/lifecycle/test_lifecycle.py` asserts against what the route wrote (the history route
 # reads the count in SQL, so nothing in `src/` calls it by name).
-_one_form  # netcorenoc/api/models_restructure.py
+_one_form  # netcorenoc/api/models/restructure.py
 event_moved  # netcorenoc/store/situation_events.py
 # v0.30.0: route handlers registered by decorator (ADRs #444-#446)
-get_snmp  # netcorenoc/api/routes/snmp.py
-set_snmp  # netcorenoc/api/routes/snmp.py
-get_email  # netcorenoc/api/routes/email.py
-set_email  # netcorenoc/api/routes/email.py
-test_email  # netcorenoc/api/routes/email.py
-login_options  # netcorenoc/api/routes/recovery.py
-request_reset  # netcorenoc/api/routes/recovery.py
-confirm_reset  # netcorenoc/api/routes/recovery.py
-api_reference  # netcorenoc/api/routes/apidoc.py
+get_snmp  # netcorenoc/api/settings/snmp.py
+set_snmp  # netcorenoc/api/settings/snmp.py
+get_email  # netcorenoc/api/settings/email.py
+set_email  # netcorenoc/api/settings/email.py
+test_email  # netcorenoc/api/settings/email.py
+login_options  # netcorenoc/api/access/recovery.py
+request_reset  # netcorenoc/api/access/recovery.py
+confirm_reset  # netcorenoc/api/access/recovery.py
+api_reference  # netcorenoc/api/web/apidoc.py
+openapi_schema  # netcorenoc/api/web/apidoc.py
 
 # ADR #448 — `LinkRow` is the `link` table's column order, handed whole to `executemany`; these two
 # fields are positional and nothing reads them by name.
@@ -294,137 +295,137 @@ _.class_lead_prob  # unused method (netcorenoc/engine/correlate/rootcause.py)
 _.device_lead_prob  # unused method (netcorenoc/engine/correlate/rootcause.py)
 # The NOC plane (ADRs #454-#458): route handlers registered by decorator, pydantic's per-model
 # configuration (read by pydantic, never by name), and a lease claim read by whoever checks it.
-list_secrets  # unused function (netcorenoc/api/routes/secrets.py)
-create_secret  # unused function (netcorenoc/api/routes/secrets.py)
-executive_summary  # unused variable (netcorenoc/api/models_cases.py)
-current_analysis  # unused variable (netcorenoc/api/models_cases.py)
-noc_next_step  # unused variable (netcorenoc/api/models_cases.py)
-customer_next_step  # unused variable (netcorenoc/api/models_cases.py)
-list_cases  # unused function (netcorenoc/api/routes/cases.py)
-case_kpis  # unused function (netcorenoc/api/routes/cases.py)
-get_case  # unused function (netcorenoc/api/routes/cases.py)
-take_case  # unused function (netcorenoc/api/routes/cases.py)
-release_case  # unused function (netcorenoc/api/routes/cases.py)
-update_case  # unused function (netcorenoc/api/routes/cases.py)
-set_status  # unused function (netcorenoc/api/routes/cases.py)
-resolve_case  # unused function (netcorenoc/api/routes/cases.py)
-case_feed  # unused function (netcorenoc/api/routes/case_feed.py)
-post_to_case  # unused function (netcorenoc/api/routes/case_feed.py)
-people  # unused function (netcorenoc/api/routes/case_feed.py)
-secret_detail  # unused function (netcorenoc/api/routes/secrets.py)
-update_secret  # unused function (netcorenoc/api/routes/secrets.py)
-delete_secret  # unused function (netcorenoc/api/routes/secrets.py)
-reveal_secret  # unused function (netcorenoc/api/routes/secrets.py)
-agent_access  # unused function (netcorenoc/api/routes/secrets.py)
-check_now  # unused function (netcorenoc/api/routes/secrets.py)
-list_grants  # unused function (netcorenoc/api/routes/noc_access.py)
-set_grant  # unused function (netcorenoc/api/routes/noc_access.py)
-agent_view  # unused function (netcorenoc/api/routes/noc_access.py)
-issue_lease  # unused function (netcorenoc/api/routes/noc_access.py)
-introspect  # unused function (netcorenoc/api/routes/noc_access.py)
-revoke_lease  # unused function (netcorenoc/api/routes/noc_access.py)
-_.model_config  # unused variable (netcorenoc/api/models_noc.py)
+list_secrets  # unused function (netcorenoc/api/noc/secrets.py)
+create_secret  # unused function (netcorenoc/api/noc/secrets.py)
+executive_summary  # unused variable (netcorenoc/api/models/cases.py)
+current_analysis  # unused variable (netcorenoc/api/models/cases.py)
+noc_next_step  # unused variable (netcorenoc/api/models/cases.py)
+customer_next_step  # unused variable (netcorenoc/api/models/cases.py)
+list_cases  # unused function (netcorenoc/api/cases/cases.py)
+case_kpis  # unused function (netcorenoc/api/cases/cases.py)
+get_case  # unused function (netcorenoc/api/cases/cases.py)
+take_case  # unused function (netcorenoc/api/cases/cases.py)
+release_case  # unused function (netcorenoc/api/cases/cases.py)
+update_case  # unused function (netcorenoc/api/cases/cases.py)
+set_status  # unused function (netcorenoc/api/cases/cases.py)
+resolve_case  # unused function (netcorenoc/api/cases/cases.py)
+case_feed  # unused function (netcorenoc/api/cases/case_feed.py)
+post_to_case  # unused function (netcorenoc/api/cases/case_feed.py)
+people  # unused function (netcorenoc/api/cases/case_feed.py)
+secret_detail  # unused function (netcorenoc/api/noc/secrets.py)
+update_secret  # unused function (netcorenoc/api/noc/secrets.py)
+delete_secret  # unused function (netcorenoc/api/noc/secrets.py)
+reveal_secret  # unused function (netcorenoc/api/noc/secrets.py)
+agent_access  # unused function (netcorenoc/api/noc/secrets.py)
+check_now  # unused function (netcorenoc/api/noc/secrets.py)
+list_grants  # unused function (netcorenoc/api/noc/noc_access.py)
+set_grant  # unused function (netcorenoc/api/noc/noc_access.py)
+agent_view  # unused function (netcorenoc/api/noc/noc_access.py)
+issue_lease  # unused function (netcorenoc/api/noc/noc_access.py)
+introspect  # unused function (netcorenoc/api/noc/noc_access.py)
+revoke_lease  # unused function (netcorenoc/api/noc/noc_access.py)
+_.model_config  # unused variable (netcorenoc/api/models/noc.py)
 _.iat  # unused variable (netcorenoc/engine/noc/lease.py)
-run  # unused function (netcorenoc/api/routes/noc_exec.py)
-forget_host_key  # unused function (netcorenoc/api/routes/noc_exec.py)
-list_playbooks  # unused function (netcorenoc/api/routes/playbooks.py)
-create_playbook  # unused function (netcorenoc/api/routes/playbooks.py)
-get_playbook  # unused function (netcorenoc/api/routes/playbooks.py)
-update_playbook  # unused function (netcorenoc/api/routes/playbooks.py)
-enable_playbook  # unused function (netcorenoc/api/routes/playbooks.py)
-run_playbook  # unused function (netcorenoc/api/routes/playbooks.py)
-hire_agent  # unused function (netcorenoc/api/routes/agents.py)
-get_agent  # unused function (netcorenoc/api/routes/agents.py)
-update_agent  # unused function (netcorenoc/api/routes/agents.py)
-invoke_agent  # unused function (netcorenoc/api/routes/agents.py)
-pause_agent  # unused function (netcorenoc/api/routes/agents.py)
-resume_agent  # unused function (netcorenoc/api/routes/agents.py)
-terminate_agent  # unused function (netcorenoc/api/routes/agents.py)
-rotate_key  # unused function (netcorenoc/api/routes/agents.py)
-get_run  # unused function (netcorenoc/api/routes/agents.py)
-finish_run  # unused function (netcorenoc/api/routes/agents.py)
-assign_case  # unused function (netcorenoc/api/routes/case_agents.py)
-escalate_case  # unused function (netcorenoc/api/routes/case_agents.py)
-mcp_endpoint  # unused function (netcorenoc/api/routes/mcp.py)
+run  # unused function (netcorenoc/api/noc/noc_exec.py)
+forget_host_key  # unused function (netcorenoc/api/noc/noc_exec.py)
+list_playbooks  # unused function (netcorenoc/api/cases/playbooks.py)
+create_playbook  # unused function (netcorenoc/api/cases/playbooks.py)
+get_playbook  # unused function (netcorenoc/api/cases/playbooks.py)
+update_playbook  # unused function (netcorenoc/api/cases/playbooks.py)
+enable_playbook  # unused function (netcorenoc/api/cases/playbooks.py)
+run_playbook  # unused function (netcorenoc/api/cases/playbooks.py)
+hire_agent  # unused function (netcorenoc/api/agents/agents.py)
+get_agent  # unused function (netcorenoc/api/agents/agents.py)
+update_agent  # unused function (netcorenoc/api/agents/agents.py)
+invoke_agent  # unused function (netcorenoc/api/agents/agents.py)
+pause_agent  # unused function (netcorenoc/api/agents/agents.py)
+resume_agent  # unused function (netcorenoc/api/agents/agents.py)
+terminate_agent  # unused function (netcorenoc/api/agents/agents.py)
+rotate_key  # unused function (netcorenoc/api/agents/agents.py)
+get_run  # unused function (netcorenoc/api/agents/agents.py)
+finish_run  # unused function (netcorenoc/api/agents/agents.py)
+assign_case  # unused function (netcorenoc/api/cases/case_agents.py)
+escalate_case  # unused function (netcorenoc/api/cases/case_agents.py)
+mcp_endpoint  # unused function (netcorenoc/api/agents/mcp_endpoint.py)
 _.redirect_request  # unused method (netcorenoc/engine/noc/webhook.py): urllib calls it
-list_agents  # unused function (netcorenoc/api/routes/agents.py)
-_.icon  # unused variable (netcorenoc/api/models_agents.py): read by model_dump
-_.adapter_config  # unused variable (netcorenoc/api/models_agents.py)
-_.wake_on_assignment  # unused variable (netcorenoc/api/models_agents.py)
-_.heartbeat_s  # unused variable (netcorenoc/api/models_agents.py)
-_.escalate_after_s  # unused variable (netcorenoc/api/models_agents.py)
-_.run_timeout_s  # unused variable (netcorenoc/api/models_agents.py)
-_.budget_month_cents  # unused variable (netcorenoc/api/models_agents.py)
-my_access  # unused function (netcorenoc/api/routes/noc_access.py)
-provider_models  # unused function (netcorenoc/api/routes/providers.py)
+list_agents  # unused function (netcorenoc/api/agents/agents.py)
+_.icon  # unused variable (netcorenoc/api/models/agents.py): read by model_dump
+_.adapter_config  # unused variable (netcorenoc/api/models/agents.py)
+_.wake_on_assignment  # unused variable (netcorenoc/api/models/agents.py)
+_.heartbeat_s  # unused variable (netcorenoc/api/models/agents.py)
+_.escalate_after_s  # unused variable (netcorenoc/api/models/agents.py)
+_.run_timeout_s  # unused variable (netcorenoc/api/models/agents.py)
+_.budget_month_cents  # unused variable (netcorenoc/api/models/agents.py)
+my_access  # unused function (netcorenoc/api/noc/noc_access.py)
+provider_models  # unused function (netcorenoc/api/noc/providers.py)
 # ADR #473: the customers' routes, registered by their decorators.
-list_customers  # unused function (netcorenoc/api/routes/customers.py)
-get_customer  # unused function (netcorenoc/api/routes/customers.py)
-set_instructions  # unused function (netcorenoc/api/routes/customers.py)
-set_memory  # unused function (netcorenoc/api/routes/customers.py)
-create_contact  # unused function (netcorenoc/api/routes/customers.py)
-update_contact  # unused function (netcorenoc/api/routes/customers.py)
-delete_contact  # unused function (netcorenoc/api/routes/customers.py)
-upload_doc  # unused function (netcorenoc/api/routes/customer_docs.py)
-read_doc  # unused function (netcorenoc/api/routes/customer_docs.py)
-download_doc  # unused function (netcorenoc/api/routes/customer_docs.py)
-delete_doc  # unused function (netcorenoc/api/routes/customer_docs.py)
-find_circuits  # unused function (netcorenoc/api/routes/circuits.py)
-list_circuits  # unused function (netcorenoc/api/routes/circuits.py)
-import_circuits  # unused function (netcorenoc/api/routes/circuits.py)
-create_circuit  # unused function (netcorenoc/api/routes/circuits.py)
-get_circuit  # unused function (netcorenoc/api/routes/circuits.py)
-update_circuit  # unused function (netcorenoc/api/routes/circuits.py)
-note_circuit  # unused function (netcorenoc/api/routes/circuits.py)
-delete_circuit  # unused function (netcorenoc/api/routes/circuits.py)
-_.party_kind  # unused variable (netcorenoc/api/models_customers.py): read by model_dump
-_.escalation_level  # unused variable (netcorenoc/api/models_customers.py)
-_.phone  # unused variable (netcorenoc/api/models_customers.py)
-_.hours  # unused variable (netcorenoc/api/models_customers.py)
-_.a_end  # unused variable (netcorenoc/api/models_customers.py)
-_.z_end  # unused variable (netcorenoc/api/models_customers.py)
-_.bandwidth  # unused variable (netcorenoc/api/models_customers.py)
-_.service  # unused variable (netcorenoc/api/models_customers.py)
-_.rfs_date  # unused variable (netcorenoc/api/models_customers.py)
-_.cease_date  # unused variable (netcorenoc/api/models_customers.py)
-open_case  # unused function (netcorenoc/api/routes/cases.py) — ADR #480
-get_mail  # unused function (netcorenoc/api/routes/customer_mail.py) — ADR #481
-set_mail  # unused function (netcorenoc/api/routes/customer_mail.py)
-test_mail  # unused function (netcorenoc/api/routes/customer_mail.py)
-login_code  # unused function (netcorenoc/api/routes/two_factor.py) — ADR #482
-new_recovery_codes  # unused function (netcorenoc/api/routes/two_factor.py)
-reset_my_two_factor  # unused function (netcorenoc/api/routes/two_factor.py)
-reset_user_two_factor  # unused function (netcorenoc/api/routes/two_factor.py)
-audit_facets  # unused function (netcorenoc/api/routes/audit.py) — ADR #486
-detect_ollama  # unused function (netcorenoc/api/routes/providers.py) — ADR #487
-try_model  # unused function (netcorenoc/api/routes/providers.py)
-related_situations  # unused function (netcorenoc/api/routes/related.py) — ADR #489
+list_customers  # unused function (netcorenoc/api/customers/customers.py)
+get_customer  # unused function (netcorenoc/api/customers/customers.py)
+set_instructions  # unused function (netcorenoc/api/customers/customers.py)
+set_memory  # unused function (netcorenoc/api/customers/customers.py)
+create_contact  # unused function (netcorenoc/api/customers/customers.py)
+update_contact  # unused function (netcorenoc/api/customers/customers.py)
+delete_contact  # unused function (netcorenoc/api/customers/customers.py)
+upload_doc  # unused function (netcorenoc/api/customers/customer_docs.py)
+read_doc  # unused function (netcorenoc/api/customers/customer_docs.py)
+download_doc  # unused function (netcorenoc/api/customers/customer_docs.py)
+delete_doc  # unused function (netcorenoc/api/customers/customer_docs.py)
+find_circuits  # unused function (netcorenoc/api/customers/circuits.py)
+list_circuits  # unused function (netcorenoc/api/customers/circuits.py)
+import_circuits  # unused function (netcorenoc/api/customers/circuits.py)
+create_circuit  # unused function (netcorenoc/api/customers/circuits.py)
+get_circuit  # unused function (netcorenoc/api/customers/circuits.py)
+update_circuit  # unused function (netcorenoc/api/customers/circuits.py)
+note_circuit  # unused function (netcorenoc/api/customers/circuits.py)
+delete_circuit  # unused function (netcorenoc/api/customers/circuits.py)
+_.party_kind  # unused variable (netcorenoc/api/models/customers.py): read by model_dump
+_.escalation_level  # unused variable (netcorenoc/api/models/customers.py)
+_.phone  # unused variable (netcorenoc/api/models/customers.py)
+_.hours  # unused variable (netcorenoc/api/models/customers.py)
+_.a_end  # unused variable (netcorenoc/api/models/customers.py)
+_.z_end  # unused variable (netcorenoc/api/models/customers.py)
+_.bandwidth  # unused variable (netcorenoc/api/models/customers.py)
+_.service  # unused variable (netcorenoc/api/models/customers.py)
+_.rfs_date  # unused variable (netcorenoc/api/models/customers.py)
+_.cease_date  # unused variable (netcorenoc/api/models/customers.py)
+open_case  # unused function (netcorenoc/api/cases/cases.py) — ADR #480
+get_mail  # unused function (netcorenoc/api/customers/customer_mail.py) — ADR #481
+set_mail  # unused function (netcorenoc/api/customers/customer_mail.py)
+test_mail  # unused function (netcorenoc/api/customers/customer_mail.py)
+login_code  # unused function (netcorenoc/api/access/two_factor.py) — ADR #482
+new_recovery_codes  # unused function (netcorenoc/api/access/two_factor.py)
+reset_my_two_factor  # unused function (netcorenoc/api/access/two_factor.py)
+reset_user_two_factor  # unused function (netcorenoc/api/access/two_factor.py)
+audit_facets  # unused function (netcorenoc/api/access/audit.py) — ADR #486
+detect_ollama  # unused function (netcorenoc/api/noc/providers.py) — ADR #487
+try_model  # unused function (netcorenoc/api/noc/providers.py)
+related_situations  # unused function (netcorenoc/api/situations/related.py) — ADR #489
 # ADR #494: the brokers' request validators (pydantic calls them) and routes (their decorators
 # register them).
 _trimmed  # _BrokerBody: names and descriptions without surrounding blanks
 _by_intake  # BrokerIn: what each intake requires, said in words
 _numbered  # ProxyBatchIn: a batch numbers exactly first..last
-list_brokers  # unused function (netcorenoc/api/routes/brokers.py)
-read_broker  # unused function (netcorenoc/api/routes/brokers.py)
-rotate_token  # unused function (netcorenoc/api/routes/brokers.py)
-set_subject_scope  # unused function (netcorenoc/api/routes/governance.py) — ADR #499
-send_email  # unused function (netcorenoc/api/routes/case_email.py) — ADR #500
-email_draft  # unused function (netcorenoc/api/routes/case_email.py)
-get_playbook_version  # unused function (netcorenoc/api/routes/playbooks.py) — ADR #501
-try_mailbox  # unused function (netcorenoc/api/routes/customer_mailbox.py) — ADR #510
-save_mailbox  # unused function (netcorenoc/api/routes/customer_mailbox.py) — ADR #510
-start_signin  # unused function (netcorenoc/api/routes/mail_signin.py) — ADR #510
-poll_signin  # unused function (netcorenoc/api/routes/mail_signin.py) — ADR #510
+list_brokers  # unused function (netcorenoc/api/brokers/brokers.py)
+read_broker  # unused function (netcorenoc/api/brokers/brokers.py)
+rotate_token  # unused function (netcorenoc/api/brokers/brokers.py)
+set_subject_scope  # unused function (netcorenoc/api/access/governance.py) — ADR #499
+send_email  # unused function (netcorenoc/api/cases/case_email.py) — ADR #500
+email_draft  # unused function (netcorenoc/api/cases/case_email.py)
+get_playbook_version  # unused function (netcorenoc/api/cases/playbooks.py) — ADR #501
+try_mailbox  # unused function (netcorenoc/api/customers/customer_mailbox.py) — ADR #510
+save_mailbox  # unused function (netcorenoc/api/customers/customer_mailbox.py) — ADR #510
+start_signin  # unused function (netcorenoc/api/settings/mail_signin.py) — ADR #510
+poll_signin  # unused function (netcorenoc/api/settings/mail_signin.py) — ADR #510
 compress_type  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipInfo reads it, ADR #512
 external_attr  # unused attribute (netcorenoc/proxy/package.py) — zipfile.ZipInfo reads it, ADR #512
-delete_broker  # unused function (netcorenoc/api/routes/broker_admin.py) — a route, ADR #511
-quarantine_summary  # unused function (netcorenoc/api/routes/audit.py) — a route, ADR #516
-my_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
-read_mentions  # unused function (netcorenoc/api/routes/attention.py) — a route, ADR #518
-mentionable  # unused function (netcorenoc/api/routes/case_feed.py) — a route, ADR #518
-get_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
-set_broker_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
-follow_default_snmp  # unused function (netcorenoc/api/routes/broker_snmp.py) — a route, ADR #525
-routine_guide_view  # unused function (netcorenoc/api/routes/routine_tools.py) — a route, ADR #533
-check_playbook  # unused function (netcorenoc/api/routes/routine_tools.py) — a route, ADR #533
-get_person  # unused function (netcorenoc/api/routes/people.py) — a route, ADR #533
+delete_broker  # unused function (netcorenoc/api/brokers/broker_admin.py) — a route, ADR #511
+quarantine_summary  # unused function (netcorenoc/api/access/audit.py) — a route, ADR #516
+my_mentions  # unused function (netcorenoc/api/cases/attention.py) — a route, ADR #518
+read_mentions  # unused function (netcorenoc/api/cases/attention.py) — a route, ADR #518
+mentionable  # unused function (netcorenoc/api/cases/case_feed.py) — a route, ADR #518
+get_broker_snmp  # unused function (netcorenoc/api/brokers/broker_snmp.py) — a route, ADR #525
+set_broker_snmp  # unused function (netcorenoc/api/brokers/broker_snmp.py) — a route, ADR #525
+follow_default_snmp  # unused function (netcorenoc/api/brokers/broker_snmp.py) — a route, ADR #525
+routine_guide_view  # unused function (netcorenoc/api/cases/routine_tools.py) — a route, ADR #533
+check_playbook  # unused function (netcorenoc/api/cases/routine_tools.py) — a route, ADR #533
+get_person  # unused function (netcorenoc/api/access/people.py) — a route, ADR #533

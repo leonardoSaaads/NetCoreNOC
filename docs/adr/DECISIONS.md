@@ -8349,3 +8349,146 @@ From this release an entry is about six lines: decision, reason, release.*
   the helper (`test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`);
   the storm check (`test_storm_check.py::test_the_kernel_drops_counted_are_the_storms_socket_alone`);
   the CI's are its own jobs. No migration, no route, no new module; `markdown.js`'s pin moves.
+
+## 535. The schema asks for an identity, the server names nothing, and the catalog describes itself (unreleased)
+
+- **Context**: two items ADR #534 offered, which the owner chose for this round. `/openapi.json`
+  served the whole API's map to a caller the appliance does not know (the ROADMAP's F41 item),
+  while `/api/reference` asked for `tokens.manage`; every answer carried `server: uvicorn`. And the
+  catalog carried no `COMMENT ON` for its 86 tables. The owner asked that nobody who used the
+  schema lose it: a script or generator that downloaded it, the console's link on Service tokens,
+  and the agents.
+- **Decision**:
+  1. **The schema is served at `GET /api/openapi.json`** to any signed-in person or token
+     (`self.read`, `unscoped`: the routes' shapes are the same for every caller and name no
+     element). The appliance knows every caller of the map it serves; it gains nothing by hiding
+     it from a viewer, whose console already calls those routes. Following the FastAPI and OWASP
+     guidance, the protection is not the hiding: every route still enforces its own capability.
+  2. **Nobody loses it**: `/openapi.json` answers **308** to the new address and serves nothing
+     else, so a script that sends its token keeps its URL (a client keeps `Authorization` on a
+     same-origin redirect); the console's link opens the new address with the session;
+     **`netcorenoc openapi [--output FILE]`** writes the same document with no database, no network
+     and no token (`api.app.openapi_document` builds the application from its routes alone), for a
+     generator in a customer's build; agents and the MCP endpoint read `app.openapi()` in the
+     process and never went through HTTP. The redirect is registered first, as a Starlette `Route`
+     with GET and HEAD — where and how FastAPI registered its own — so the route order and the
+     route shapes the declaration gate knows do not move; `add_route` is confined to it by a test.
+  3. **No `server` header**: uvicorn's `server_header=False`. It told a caller nothing it needs and a
+     scanner what to try; `date` stays.
+  4. **The catalog describes itself** (migration `0055`): a one-line `COMMENT ON` for every table
+     and every function — what a row is and, where it holds, the rule a reader must not miss
+     (append-only, one row, sealed at rest). No comment names a secret or a key: every role that
+     connects can read them. A test refuses a table or a function without one, or with one longer
+     than 120 characters or on several lines; the reasons stay in the migrations.
+- **Examined, and left as it is** — the database, read on the lab's data: no duplicate or
+  prefix-redundant index; the two tables rewritten most (`varbind_profile`, `meta`) are updated
+  100 % in place (HOT), on the fillfactors already set; types are `timestamptz`, identities,
+  `jsonb`, no `serial`; of the twenty foreign keys without an index of their own, the only parent
+  ever deleted is a vault credential, whose children are one mailbox row per customer, and the
+  joins that use the others start from one-row tables. Seventy-eight indexes are unused in the
+  lab, which proves nothing about a production year: dropping one needs `pg_stat_user_indexes`
+  from a real deployment.
+- **Consequences**: `tests/api/test_schema_access.py` (anonymous, each role, a token through the
+  redirect, the offline document equal to the served one, the agents' tools, and over a real socket
+  no `server` header) and `tests/store/test_catalog_comments.py`, each failing without its change.
+  One route and one migration; the served surface, the route baseline, the unscoped count and the
+  src and console pins move by those.
+
+## 536. `api/` is split into its domains, and `tests/api/` mirrors them (unreleased)
+
+- **Context**: the owner deferred this split from the round of ADR #535 and asked for it now.
+  `api/` held 51 modules at its root and 57 route modules in `api/routes/`. DECISIONS #278 kept one
+  flat `routes/` because, at 15 route modules, no route module imported another and a functional
+  grouping averaged 2.4 files. At 108 modules both premises had gone: two route modules import
+  another (`brokers/broker_snmp` → `settings/snmp`, `cases/case_feed` → `cases/case_email`), and
+  the helpers each route group imports already formed clusters in the import graph.
+- **Decision**:
+  1. **One package per domain, derived from the import graph and each route's URL prefix**: `core/`
+     (the machinery every route module imports), `models/` (the request models, `models_x.py`
+     becoming `models/x.py`), and eleven domains: `web`, `access`, `settings`, `situations`,
+     `learning`, `network`, `brokers`, `noc`, `cases`, `customers`, `agents`. A view or gate lives
+     in the domain that uses it; `core/` holds what several domains share. This is package by
+     feature, the layout FastAPI's larger code bases converge on, and it spends the second nesting
+     level the way `engine/` already does (DECISIONS #210): `api/<domain>/<module>.py`.
+  2. **A move, not a rewrite.** Module names are kept except where two would collide in one
+     package (`routes/mcp.py` → `agents/mcp_endpoint.py`, beside `agents/mcp.py`). `app.py`
+     registers each route module in the same order, as `<domain>.<module>.register(app, ctx)`, so
+     the route baseline is unchanged; each domain's `__init__.py` imports its route modules for it,
+     as `routes/__init__.py` did.
+  3. **`core/` and `models/` import no domain**, which
+     `tests/repo/test_layers.py::test_the_api_core_imports_no_domain` asserts from the AST. The
+     domains may import each other where the graph says they do (`cases` → `noc` for its gate,
+     `agents` → `cases` to close a case).
+  4. **`tests/api/` gets the same folders.** Five test modules imported a helper from another test
+     module, which only worked while they shared a folder: three moved beside what they import
+     (`test_active` beside `test_activity`, `test_noc_automation` beside the routine tests, the
+     customer-access tests together under `access/`), and the scope helper two folders use moved to
+     `tests/support/scopeutil.py`, since a test module is not a helper library.
+- **Consequences**: no behaviour change. The OpenAPI document grows by the few characters handler
+  docstrings gained naming their new paths, which moves the behaviour record's schema lines and
+  nothing else; the src pin moves with the tree.
+
+## 537. An agent's run spends its tokens on the case, not on its prompt (unreleased)
+
+- **Context**: the owner asked for fewer tokens per agent run (130 000 to 165 000 at the time),
+  the provider's cache used well and the spend managed, after Paperclip and the practice of the
+  day. Measured on the lab's Gemini agent (Gemini 3.5 Flash-Lite through AI Studio's
+  OpenAI-compatible API): before the conversation, every turn sent **10 593 tokens** — the NOC's
+  rules (~2 000) and fifty tool definitions (34 107 characters, ~8 500) — and a run took 8 to 14
+  turns, so it read 60 000 to 340 000 tokens, three in four of them that prefix again. Each run
+  opened with `noc_me`, then the case, its alarms and its feed, one turn each. Gemini's implicit
+  cache served the prefix, unreliably (one of three identical calls in a probe), and the `openai`
+  adapter counted every cached token as a fresh one.
+- **Decision** (`api/agents/agent_context.py`, for both in-process adapters):
+  1. **Lean definitions** (`mcp_tools`): no `title` FastAPI derives from a field's name, no null
+     `default`, an optional nullable field as its type alone, and each tool described by its
+     docstring's first paragraph — the rest of a docstring is for the API's readers. MCP clients
+     get the same listing; the tools, names and arguments are unchanged.
+  2. **A toolset, not every tool** — tool search, after Anthropic's tool search tool and OpenAI's
+     deferred tools, done in the loop so it works on any Chat Completions provider: four groups
+     most runs never use (`DEFERRED`: routines, the organization, the NOC at large, maintenance
+     windows) are loaded with `noc_load_tools`, and shown after the core so no definition sent
+     before moves: a load changes the tool list once, so the cache misses once after it and then
+     holds, rather than at every turn. A deferred tool called by name runs — its key may
+     call it — and its group is shown from then on. An advisor starts with the organization. The
+     system prompt names the groups: seen live, a model shown only the loader did not load the
+     group a person asked it to use (run 35), and did with the line (runs 38, 39).
+  3. **Fewer turns**: who the agent is opens its prompt (`GUIDE_START` replaces "call `noc_me`
+     first" for an agent the appliance runs), and the rules ask for the case, its alarms and its
+     feed in one turn. The prompt changes only with the agent, so it is cacheable across runs.
+  4. **Old answers cleared** (observation masking): the newest five tool results stay whole;
+     older ones are replaced by a line naming the tool once together they reach 12 000
+     characters — one cut, so the cache misses once and not every turn. Masking matched LLM
+     summarization at half the cost in "The Complexity Trap" (2025), and the last five tool calls
+     were the best window in "Less Context, Better Agents" (2026).
+  5. **A budget per run**, after Paperclip's hard stops: `max_run_tokens` (default 300 000, 20 000
+     to 5 000 000), the model told to finish at 80 % and the run ended, failed and not resumed, at
+     the limit. 200 000 was tried first and stopped a routine run live right after its last post.
+  6. **What the cache served is recorded** (`noc_agent_run.cached_tokens`, migration `0056`): the
+     OpenAI-compatible `usage.prompt_tokens_details.cached_tokens` (OpenAI, Gemini, xAI) and
+     Anthropic's cache reads, shown on the run. An OpenAI-compatible agent's admin may set a cached
+     price; unset, a cached token costs what any input token does — a budget never stops later.
+  7. **A resumed run is told the mention it was woken for** while the agent has not answered it on
+     the feed — found live: a mention's run cut short by a busy provider (HTTP 503) was resumed
+     without the post, and did the case's routine work instead (run 37).
+- **Measured after** (same lab, same model): the prefix is **7 033 tokens** (−34 %); a short
+  request ("the alarms, in three lines, change nothing") took **55 530** tokens and 5 tools,
+  against 64 018 and 7 before, the three reads in one turn and no `noc_me`; **50 % to 68 %** of
+  every run's input came from Gemini's cache. A routine written, checked, stored and run took
+  132 786 + 204 659 tokens across two runs split by a 503, against 170 320 in one before, and
+  then, on the final image, **119 055** in one run (61 % from the cache, the routines group
+  loaded in its first turn, older answers cleared once). The spread is the model's own: it
+  checked the routine six times in the first try and twice in the last, each check with the
+  whole document, and nothing here shortens that. A case assigned to the agent took 56 075
+  tokens (54 % cached).
+- **Not done**: Gemini's explicit cache (`cachedContents`), a stored, billed-by-the-hour resource
+  per agent, while the implicit one serves half to two thirds; summarizing the history, which
+  masking makes unnecessary at these lengths; and running the opening reads for the model as
+  synthetic tool calls, since Gemini 3 refuses a function call in the current turn without its
+  thought signature, and putting them in the first message would raise a device's and a
+  customer's text to the user's role (G6).
+- **Consequences**: `tests/api/agents/test_agent_context.py` (definitions, toolset, masking,
+  pricing, the budget, and two scripted runs), the resumed mention in
+  `tests/api/cases/test_noc_mentions.py`, and the Claude adapter's cache reads in
+  `tests/api/agents/test_noc_agent_loop.py`. One migration; the agent's Run settings gain "Most
+  tokens per run" and a cached price; the src and console pins move.

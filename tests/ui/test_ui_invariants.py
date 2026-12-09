@@ -559,7 +559,7 @@ async def test_a_hardening_only_value_cannot_be_lowered_through_this_surface(
     and rendered the 400 would teach the operator that the console does not know its own rules.
 
     What this does NOT cover: the server's refusal, which is `scoring.validate_params` and is
-    proven in `tests/api/test_scorer_api.py`. The console's refusal is an affordance; the
+    proven in `tests/api/learning/test_scorer_api.py`. The console's refusal is an affordance; the
     appliance's is the control; neither may be the only one.
     """
     result = domdriver.run_scenario(
@@ -876,8 +876,9 @@ async def _routes_with_an_applied_promotion(store: Store) -> dict[str, Any]:
     The `promotion` row is written directly, and that is deliberate rather than a shortcut: this
     test is about **rendering a decision**, and the row is the contract between the gate and the
     screen. Forcing the real gate to return `BETTER` needs the floors, the power calculation and
-    the seal all moved, which `tests/api/test_promotion_api.py` does — there, where the subject is
-    the gate. Doing it again here would be testing the gate twice and the screen not at all.
+    the seal all moved, which `tests/api/learning/test_promotion_api.py` does — there, where the
+    subject is the gate. Doing it again here would be testing the gate twice and the screen not at
+    all.
 
     The metrics document is `promotion.Metrics.as_document()`'s own shape, built from real
     `Interval`s, so a change to that shape breaks this fixture rather than leaving it green against
@@ -1073,7 +1074,7 @@ async def test_the_health_tiles_render_what_api_stats_already_served(
     # v0.22.0 (F154, ADR #380): the queue-depth chart is drawn from `/api/resources` — readings the
     # appliance persisted — and no longer from a ring the browser kept, which a reload emptied and
     # which could not hold the ranges the picker offered. The chart is still there; what it plots
-    # is the server's, which `tests/api/test_host_series.py` asserts reaches SQL.
+    # is the server's, which `tests/api/network/test_host_series.py` asserts reaches SQL.
     # ADRs #450, #451: it is the trap pipeline's "Backlog" — the peak per interval of what waits
     # on disk and in memory — beside throughput, decision latency and the KPI's misses.
     # ADR #490: the latency and KPI-miss charts are gone — the p95, target and limit tiles say it.

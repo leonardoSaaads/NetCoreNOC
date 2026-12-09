@@ -49,8 +49,8 @@ shape of answers and errors, safety, and size.
 | Fact | Value |
 |---|---|
 | `/api` routes | 128 — 54 GET, 66 POST, 8 DELETE; 14 of them the NOC's |
-| Routes declaring capability **and** scope posture, in code and in the OpenAPI schema (`x-capability`, `x-scope`) | 128 of 128, enforced at start-up (`api/declare.py`) |
-| Routes with a one-line summary for programs (`api/reference.py`) | 132 of 132 (public ones included) |
+| Routes declaring capability **and** scope posture, in code and in the OpenAPI schema (`x-capability`, `x-scope`) | 128 of 128, enforced at start-up (`api/core/declare.py`) |
+| Routes with a one-line summary for programs (`api/core/reference.py`) | 132 of 132 (public ones included) |
 | Routes with a typed **response** model | 0 — every handler returns `dict[str, Any]` |
 | Routes with an explicit `operationId` | 0 — FastAPI derives e.g. `list_secrets_api_noc_secrets_get` |
 | Route modules taking `limit`/`offset` | 6 of 31 |
@@ -65,7 +65,7 @@ shape of answers and errors, safety, and size.
   an agent?" (#370), and already marks agent-created maintenance windows and refuses an agent
   confirming its own long one.
 * **Deny by default, declared at start-up.** A route that has not declared its capability and scope
-  cannot exist (`api/declare.py`) — so a generated tool list can be filtered by what a token may
+  cannot exist (`api/core/declare.py`) — so a generated tool list can be filtered by what a token may
   actually call, from the schema alone.
 * **Every act is attributed** in a hash-chained, sealed audit log, under the actor's name.
 * **Inputs are bounded** (1 MiB bodies, `max_length` everywhere) and a 422 never repeats a value.

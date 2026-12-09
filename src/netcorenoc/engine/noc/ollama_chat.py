@@ -1,12 +1,12 @@
 """An agent's turn on Ollama, in Ollama's own words: `POST /api/chat` (ADR #487).
 
-The agent loop (`api/agent_openai.py`) speaks the OpenAI Chat Completions shape to every provider.
-Ollama serves that shape too (`/v1/chat/completions`), and until ADR #487 the loop used it — which
-is why an agent on a local model answered but did not act: **the OpenAI-compatible endpoint has no
-way to set the context window**, so Ollama used its default (2 048 or 4 096 tokens, by version) and
-silently dropped the start of the prompt. An agent's prompt — its instructions, the case and the
-NOC's tool definitions — is several times that; what was cut was the instructions and the tools.
-AnythingLLM works on the same model because it sets the window and its prompts are short.
+The agent loop (`api/agents/agent_openai.py`) speaks the OpenAI Chat Completions shape to every
+provider. Ollama serves that shape too (`/v1/chat/completions`), and until ADR #487 the loop used it
+— which is why an agent on a local model answered but did not act: **the OpenAI-compatible endpoint
+has no way to set the context window**, so Ollama used its default (2 048 or 4 096 tokens, by
+version) and silently dropped the start of the prompt. An agent's prompt — its instructions, the
+case and the NOC's tool definitions — is several times that; what was cut was the instructions and
+the tools. AnythingLLM works on the same model because it sets the window and its prompts are short.
 
 So for Ollama the turn goes to the native API, with:
 

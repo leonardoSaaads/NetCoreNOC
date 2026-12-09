@@ -1,7 +1,7 @@
 """NOC cases: the case row, its queue cycles and its per-organization summaries (ADRs #459, #460).
 
 Storage only. What a case may do is `engine/noc/cases.py`; what its clocks say is
-`engine/noc/kpi.py`; who may do it is `api/routes/cases.py`. A case is created on request —
+`engine/noc/kpi.py`; who may do it is `api/cases/cases.py`. A case is created on request —
 *Start working this* on an `open` situation (:meth:`NocCaseMixin.noc_case_open`, ADR #480); until
 0043 the database created one for every situation that opened.
 """

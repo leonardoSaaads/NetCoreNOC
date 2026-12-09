@@ -23,7 +23,7 @@ makes 99.9 % (8.8 hours) reachable later. Both are below, in that order.
 | A writer that reconnects and finds the lock taken **stops** rather than write beside the other | `store/lifecycle.py` (`rollback`) | self-fencing, already written |
 | Sessions, cases, feeds, runs, routines, mail cursors and the audit chain live in PostgreSQL | `migrations/` | a standby needs nothing from the old node but its spool and its keys |
 | The broker proxies keep traps on disk (1 GiB by default) while the appliance cannot be reached | `proxy/forwarder.py` | a short outage loses nothing proxied |
-| `/healthz` (the process) and `/readyz` (database, migrations, spool writable) | `api/routes/static.py` | what a VIP or a load balancer checks |
+| `/healthz` (the process) and `/readyz` (database, migrations, spool writable) | `api/web/static.py` | what a VIP or a load balancer checks |
 | An agent's run left `running` by a crash ends `timed_out` after its time limit | `engine/noc/agent_loop.py` | the agent is not stuck for ever |
 | `netcorenoc backup` (`pg_dump`); `docker-compose.supabase.yml` runs on a managed PostgreSQL | `__main__.py`, compose files | the database half can be bought rather than built |
 
@@ -34,7 +34,7 @@ makes 99.9 % (8.8 hours) reachable later. Both are below, in that order.
 3. **UDP 162 on one address.** A device that sends to the appliance directly, not through a proxy,
    loses every trap of the outage: UDP has no retry.
 4. **The appliance's own spool.** A proxy's batch is acknowledged once it is fsynced to the
-   appliance's spool, **before** it is classified (`api/routes/broker_ingest.py`). If that node
+   appliance's spool, **before** it is classified (`api/brokers/broker_ingest.py`). If that node
    dies, what its spool held is on its disk, not the standby's — seconds of traps normally,
    minutes in a storm.
 5. **`secret.key` and `secrets.key`**, on the node's volume. A standby without the same two keys

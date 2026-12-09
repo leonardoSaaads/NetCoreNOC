@@ -683,7 +683,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/models"),
     ("POST", "/api/models/register"),
     # v0.26.0 (ADRs #405, #412, #413): the decider, autonomy, a situation's severity, the search
-    # and the judge — registered by `routes/decider.py`, after `routes/models.py`.
+    # and the judge — registered by `learning/decider.py`, after `learning/models.py`.
     ("GET", "/api/decider"),
     ("POST", "/api/decider"),
     ("GET", "/api/autonomy"),
@@ -755,6 +755,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/password-reset"),
     ("POST", "/api/password-reset/confirm"),
     ("GET", "/api/reference"),
+    # ADR #535: the schema, beside the reference — a literal no other route can shadow.
+    ("GET", "/api/openapi.json"),
     # The NOC plane (ADRs #454-#458), appended: the vault, then who may hold it and the leases.
     ("GET", "/api/noc/secrets"),
     ("POST", "/api/noc/secrets"),
@@ -1015,7 +1017,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #533: +2 (`GET …/playbooks/guide`, `POST …/playbooks/check`, literal segments registered
     # before `…/{playbook_id}`, which the baseline pins) and a person's read-only profile
     # (`GET /api/people/{uid}`, a new segment) — 230.
-    assert len(live) == 230, (
+    # ADR #535: the schema at `GET /api/openapi.json`, a literal no template can capture — 231.
+    assert len(live) == 231, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1624,7 +1627,7 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: build ships none (ADR #422).
 #:
 #: **v0.28.0: 354 -> 357.** Three added, none removed: `engine/operate/occurrence.py` and
-#: `store/occurrences.py` (ADRs #431, #433) and `api/body_limit.py` (#434).
+#: `store/occurrences.py` (ADRs #431, #433) and `api/core/body_limit.py` (#434).
 #: **v0.28.1: 357 -> 357.** No file added, removed or moved, and no behaviour changed: the tests
 #: moved into area folders, so every docstring and comment that cites one names its new path.
 #: **v0.30.0: 368 -> 387.** Nineteen added, none removed: migration `0029`; `ingest/snmpconf.py`,
@@ -1646,28 +1649,28 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: plumbing) added.
 #: **Then 375 -> 380.** Five added, none removed (ADR #453): `crosscutting/vault.py` (the secret
 #: key: sealing, blind indexes, the password pepper), `store/sealing.py` (what is sealed, where),
-#: `store/privileges.py` (the runtime role's grants), `api/routes/users.py` (the account routes,
+#: `store/privileges.py` (the runtime role's grants), `api/access/users.py` (the account routes,
 #: split from `admin.py` with the ceiling check) and migration `0032_hardening.sql`.
 #: **Then 380 -> 401.** Twenty-one added, none removed — the NOC plane (ADRs #454-#458):
 #: `crosscutting/secretbox.py` (the vault's second key and seal), `crosscutting/stepup.py`,
 #: `crosscutting/rbac/noc_map.py`, the `engine/noc/` domain (`__init__`, `kinds`, `health`,
 #: `probe`, `lease`), `store/noc_vault.py` and `store/noc_access.py`, migration
-#: `0033_noc_vault.sql`, `api/models_noc.py`, `api/noc_gate.py`, the `secrets` and `noc_access`
+#: `0033_noc_vault.sql`, `api/models/noc.py`, `api/noc/noc_gate.py`, the `secrets` and `noc_access`
 #: routes, and six console modules (`plane`, `views/secrets`, `parts/secretform`, `stepup`,
 #: `secretdetail`, `nocgrants`).
 #: **Then 401 -> 422.** Twenty-one added, none removed — NOC cases (ADRs #459-#461):
 #: `crosscutting/audit_noc.py` (the NOC's audit actions, split at the guard), `engine/noc/`
 #: `cases`, `kpi`, `feed`, `case_ops` and `case_loop`, `store/noc_cases.py` and
-#: `store/noc_feed.py`, migration `0034_noc_cases.sql`, `api/models_cases.py`,
-#: `api/case_view.py`, `api/case_close.py`, the `cases` and `case_feed` routes, and seven console
-#: modules (`views/cases`, `views/nockpis`, `parts/caseclock`, `caseform`, `caseacts`,
+#: `store/noc_feed.py`, migration `0034_noc_cases.sql`, `api/models/cases.py`,
+#: `api/cases/case_view.py`, `api/cases/case_close.py`, the `cases` and `case_feed` routes, and
+#: seven console modules (`views/cases`, `views/nockpis`, `parts/caseclock`, `caseform`, `caseacts`,
 #: `casefeed`, `casedetail`).
 #: **Then 422 -> 431.** Nine added, none removed — the executor and playbooks (ADRs #462, #463):
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "b18ff41d234630fc7762cbce2e03eab9575e6631e1adfa3e7f705dd194dbe482"
-SRC_FILE_COUNT = 660
+SRC_TREE_DIGEST = "898133d0d2e04622e55fbd830242bc814d717d90438cd91c821fdaf8cc97be94"
+SRC_FILE_COUNT = 674
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 
@@ -1768,7 +1771,7 @@ def test_no_runtime_path_is_derived_by_counting_parents() -> None:
         "runtime module(s) deriving a path by counting `.parent`s from `__file__`:\n  "
         + "\n  ".join(offenders)
         + "\n\nResolve from `netcorenoc.__file__` instead: a count is wrong the moment the module "
-        "moves, which is what happened to `routes/static.py` in v0.16.2 (F102)."
+        "moves, which is what happened to `web/static.py` in v0.16.2 (F102)."
     )
 
 

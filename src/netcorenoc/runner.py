@@ -25,7 +25,8 @@ from typing import Any
 
 import uvicorn
 
-from netcorenoc.api import QuietServer, agent_runtime, create_app
+from netcorenoc.api import QuietServer, create_app
+from netcorenoc.api.agents import agent_runtime
 from netcorenoc.crosscutting import administration, posture, secretbox, shaping, vault
 from netcorenoc.crosscutting.runtime import RuntimeConfig
 from netcorenoc.crosscutting.settings import (
@@ -348,15 +349,16 @@ async def _serve(settings: Settings, store: Store) -> None:
             log_level="warning",
             ssl_certfile=settings.tls_cert or None,
             ssl_keyfile=settings.tls_key or None,
+            server_header=False,  # ADR #535: no `server: uvicorn` — it helps a scanner, no caller
         )
     )
     url = f"{scheme}://{settings.http_host}:{settings.http_port}/"
     # **What an operator needs to know a boot did what they meant** (DECISIONS #227). The database
-    # because it is the whole of the state (its password redacted); the
-    # allowlist because an empty one accepts everything and a wrong one accepts nothing, and
-    # neither is visible from the outside; the retention because it decides what is deleted. The
-    # allowlist's entries are not printed — F9 records that the allowlist reveals security posture,
-    # and a count answers "did it load what I set" without publishing the estate's addressing.
+    # because it is the whole of the state (its password redacted); the allowlist because an empty
+    # one accepts everything and a wrong one accepts nothing, and neither is visible from the
+    # outside; the retention because it decides what is deleted. The allowlist's entries are not
+    # printed — F9 records that the allowlist reveals security posture, and a count answers "did it
+    # load what I set" without publishing the estate's addressing.
     log.info(
         "database %s, schema %s (version %d)",
         redact_url(settings.database_url),
@@ -433,9 +435,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         # here: suppressing only `CancelledError` let it skip the bounded drain, the final
         # maintenance pass and the store close below. It still reaches the caller, from the `try`.
         await asyncio.gather(*tasks, return_exceptions=True)
-        # Graceful shutdown (§A.5): drain the traps still queued, then a final maintenance pass
-        # (flushes the profiler and learned state). The audit chain only advances on commit, so
-        # an interrupted drain leaves it consistent.
+        # Graceful shutdown (§A.5): drain the queued traps, then a last maintenance pass (profiler,
+        # learned state). The audit chain advances only on commit, so a cut drain leaves it whole.
         await engine.drain(deadline_s=SHUTDOWN_DRAIN_S)
         await engine.maintenance(time.time(), runtime.retention_days)
         log.info("receiver stats: %s", receiver.stats)

@@ -156,6 +156,9 @@ export class RunSettings extends Component {
           "How hard it thinks before acting: higher is slower and costs more.") : null}
         ${field(`${p}-turns`, "Most steps per run", html`<input id=${`${p}-turns`} type="number"
           min="1" max="60" value=${st.max_turns} onInput=${set("max_turns")} />`)}
+        ${field(`${p}-run-tokens`, "Most tokens per run", html`<input id=${`${p}-run-tokens`} type="number"
+          min="20000" max="5000000" step="10000" value=${st.max_run_tokens} onInput=${set("max_run_tokens")} />`,
+          "In and out. At 80% it is told to finish; at the limit the run stops and is not resumed.")}
         ${provider.id === "ollama" ? field(`${p}-ctx`, "Context window", html`<select id=${`${p}-ctx`}
           value=${String(st.num_ctx || 16384)} onChange=${set("num_ctx")}>
             ${[8192, 16384, 32768, 65536].map((n) => html`<option key=${n} value=${String(n)}>${n / 1024}k tokens</option>`)}
@@ -170,6 +173,9 @@ export class RunSettings extends Component {
           type="number" min="0" max="1000" step="0.01" value=${st.price_in} onInput=${set("price_in")} />`)}
         ${field(`${p}-price-out`, "Price per 1M output tokens (US$)", html`<input id=${`${p}-price-out`}
           type="number" min="0" max="1000" step="0.01" value=${st.price_out} onInput=${set("price_out")} />`)}
+        ${field(`${p}-price-cached`, "Price per 1M cached input tokens (US$)", html`<input id=${`${p}-price-cached`}
+          type="number" min="0" max="1000" step="0.001" placeholder="as input" value=${st.price_cached}
+          onInput=${set("price_cached")} />`, "Blank: a token its provider served from cache costs what any input token does.")}
         <p class="hint run-price-hint">${provider.own_host
           ? "Local models cost no tokens: leave 0, or set what your hardware costs you per million."
           : `From ${provider.label}'s price page for this model. With 0, its tokens are counted but its spend is not, so its budget cannot stop it.`}</p>

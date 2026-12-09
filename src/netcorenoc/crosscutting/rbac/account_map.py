@@ -8,7 +8,7 @@ network element. `route_map.py` folds both tables into `ROUTE_PERMISSIONS` and `
 stay the one authority; nothing reads these two names but it.
 
 Every entry is `self.read`; every scope entry carries its reason on the line above it, because
-`tests/api/test_declaration.py` reads them.
+`tests/api/core/test_declaration.py` reads them.
 """
 
 from __future__ import annotations

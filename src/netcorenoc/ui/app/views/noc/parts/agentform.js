@@ -39,7 +39,9 @@ function initial(agent) {
     model: config.model || (a.adapter && a.adapter !== "claude" ? "" : "claude-opus-5-5"),
     effort: config.effort || "high",
     secret_id: config.secret_id || "", max_turns: config.max_turns || 20,
+    max_run_tokens: config.max_run_tokens || 300000,
     price_in: config.price_in || 0, price_out: config.price_out || 0,
+    price_cached: config.price_cached == null ? "" : config.price_cached,
     num_ctx: config.num_ctx || 16384,
     url: config.url || "", timeout_s: config.timeout_s || 10,
     customers: Array.isArray(a.customers) ? a.customers : null,
@@ -49,12 +51,14 @@ function initial(agent) {
 function adapterConfig(st) {
   if (st.adapter === "claude") {
     return { model: st.model, effort: st.effort, secret_id: Number(st.secret_id) || null,
-      max_turns: Number(st.max_turns) || 20 };
+      max_turns: Number(st.max_turns) || 20, max_run_tokens: Number(st.max_run_tokens) || 300000 };
   }
   if (st.adapter === "openai") {
     return { provider: st.provider, model: st.model.trim(), secret_id: Number(st.secret_id) || null,
-      max_turns: Number(st.max_turns) || 20, price_in: Number(st.price_in) || 0,
-      price_out: Number(st.price_out) || 0,
+      max_turns: Number(st.max_turns) || 20, max_run_tokens: Number(st.max_run_tokens) || 300000,
+      price_in: Number(st.price_in) || 0, price_out: Number(st.price_out) || 0,
+      // ADR #537: blank is "as any input token" — never priced under what the admin set.
+      ...(st.price_cached === "" || st.price_cached == null ? {} : { price_cached: Number(st.price_cached) }),
       // ADR #487: a local Ollama's context window; the server ignores it for any other provider.
       ...(st.provider === "ollama" ? { num_ctx: Number(st.num_ctx) || 16384 } : {}) };
   }

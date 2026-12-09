@@ -7,7 +7,7 @@ computes, the perimeter enforces, and a route absent from :data:`ROUTE_PERMISSIO
 :data:`PUBLIC_ROUTES`) fails closed at runtime and fails CI.
 
 Every ``"unscoped"`` entry carries its justification as a comment, and
-`tests/api/test_declaration.py::test_every_unscoped_declaration_carries_a_written_justification`
+`tests/api/core/test_declaration.py::test_every_unscoped_declaration_carries_a_written_justification`
 reads this file to assert it. The two module-level ``assert`` statements constrain these tables and
 live with them, so they run the moment the tables are defined.
 """
@@ -195,7 +195,7 @@ PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
 )
 
 # Route (METHOD, templated path) -> its **visibility-scope posture** (v0.7.2, F34: until then a
-# route's posture was expressed nowhere). `tests/api/test_declaration.py` asserts every entry
+# route's posture was expressed nowhere). `tests/api/core/test_declaration.py` asserts every entry
 # against the route's observed behaviour.
 #
 #   "scoped"      the response depends on the caller's resolved visibility scope: the route
@@ -303,7 +303,7 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     # here resolves the caller's visibility and narrows what it reads, what it writes and what it
     # counts. A window naming an element outside the caller's scope is created over the elements
     # they can see, with no error and no differing count — indistinguishable from naming one that
-    # does not exist (the no-existence-oracle rule, `api/routes/maintenance.py`).
+    # does not exist (the no-existence-oracle rule, `api/network/maintenance.py`).
     ("GET", "/api/maintenance-windows"): "scoped",
     ("POST", "/api/maintenance-windows/preview"): "scoped",
     ("POST", "/api/maintenance-windows"): "scoped",

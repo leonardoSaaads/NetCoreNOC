@@ -283,7 +283,7 @@ collide with the zero-runtime-dependency rule; resolving that collision is §6, 
 
 - **Evidence.**
   - `runner.py:56`: `QUEUE_SIZE = 100_000`.
-  - `/readyz` flips at 90 % (`api/routes/static.py:36,260`).
+  - `/readyz` flips at 90 % (`api/web/static.py:36,260`).
   - At about 100 activations/s, that is about 15 min of backlog before readiness fails, and about
     1 000 s before the first drop.
 - **Impact.** A KPI 1 breach is invisible for 45× the KPI.

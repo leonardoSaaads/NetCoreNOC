@@ -2,8 +2,8 @@
 
 Storage only. What a message says and how a reply finds its case is `engine/noc/custmail.py`; when
 the mailbox is read is `engine/noc/mail_loop.py`; who may change the settings is
-`api/routes/customer_mail.py`. The settings name two credentials of the customer's in the vault by
-id; nothing here reads a sealed column.
+`api/customers/customer_mail.py`. The settings name two credentials of the customer's in the vault
+by id; nothing here reads a sealed column.
 """
 
 from __future__ import annotations

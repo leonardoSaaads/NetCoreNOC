@@ -1419,7 +1419,7 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
     # The NOC plane's vault (ADRs #454-#458) is custodian-gated, not scope-gated: a credential
     # names a management address rather than an inventoried element, and its gate is the custodian
     # list (people an admin named), a step-up for every read or change of a secret, and — for a
-    # lease — the agent grant and the credential's own switch. `tests/api/test_noc_vault.py`
+    # lease — the agent grant and the credential's own switch. `tests/api/noc/test_noc_vault.py`
     # drives each of those refusals; `noc_map.py` states the posture beside every route.
     # Cases (ADRs #459-#461) are the exception inside the NOC plane: a case is its situation,
     # worked, and is scoped exactly as the situation is — so they are checked like every other.
@@ -1551,7 +1551,7 @@ def test_every_indirect_scope_call_really_resolves_the_scope() -> None:
     """
     import inspect
 
-    from netcorenoc.api.mw_shape import WindowAccess
+    from netcorenoc.api.network.mw_shape import WindowAccess
 
     #: Methods that must resolve a scope directly. Anything they may delegate to is a key below.
     resolvers = {"scope_ne_ids", "permitted_targets", "in_scope"}

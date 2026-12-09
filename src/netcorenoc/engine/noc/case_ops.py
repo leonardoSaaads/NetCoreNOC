@@ -7,7 +7,7 @@ nothing here commits or audits, so an act and its audit row land together or not
 
 **What is not here**: closing the situation and clearing its alarms when a case is resolved. Those
 are the broker's gestures (`engine/dataset/gestures.py`), which the NOC domain may not import
-(`tests/repo/test_layers.py`), so the API does that half (`api/case_close.py`) in one transaction.
+(`tests/repo/test_layers.py`), so `api/cases/case_close.py` does that half in one transaction.
 """
 
 from __future__ import annotations

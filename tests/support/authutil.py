@@ -71,7 +71,7 @@ async def set_scope(store: Store, document: dict[str, object]) -> None:
     """Install a visibility-scope policy, through the same rows the API writes.
 
     Written here rather than in each test for the reason `make_users` is: the two-step insert and
-    activate is the shape `routes/governance.py` uses, and a test that wrote the rows differently
+    activate is the shape `access/governance.py` uses, and a test that wrote the rows differently
     would be exercising a path the product does not have.
     """
     import json
