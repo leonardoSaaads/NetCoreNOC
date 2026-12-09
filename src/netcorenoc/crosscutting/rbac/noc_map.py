@@ -8,7 +8,7 @@ routes there, the NOC's here. `route_map.py` folds both tables into `ROUTE_PERMI
 the custodian list, not visibility scoping. A credential names a management address that need not
 be an inventoried element, an admin who names a custodian is trusting them with the vault, and a
 person who is not a custodian is answered the same — empty, or refused — whatever their scope.
-Each entry still carries its own line, because `tests/api/test_declaration.py` reads them.
+Each entry still carries its own line, because `tests/api/core/test_declaration.py` reads them.
 
 **Every case route is `scoped`**: a case is its situation, worked, and is visible exactly when the
 situation is — the same predicate (`perimeter.situation_in_scope`), the same 404. **So is every
@@ -98,7 +98,8 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/cases/{sid}/assign"): "cases.work",
     ("POST", "/api/noc/cases/{sid}/escalate"): "cases.work",
     # -- the customers' books (ADR #473): read by whoever reads cases, kept by who works them;
-    # the handlers decide what is a person's and what an agent's (`api/customer_view.py`). --
+    # the handlers decide what is a person's and what an agent's
+    # (`api/customers/customer_view.py`). --
     ("GET", "/api/noc/customers"): "cases.read",
     ("GET", "/api/noc/customers/{customer_id}"): "cases.read",
     ("POST", "/api/noc/customers/{customer_id}"): "cases.work",

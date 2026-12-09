@@ -1,0 +1,19 @@
+"""The brokers, and a remote proxy's door into one.
+
+Its route modules are imported here, so `app.py` registers each as `<package>.<module>`, and
+the line that registers a route module also says which domain it belongs to.
+"""
+
+from netcorenoc.api.brokers import (
+    broker_admin,
+    broker_ingest,
+    broker_snmp,
+    brokers,
+)
+
+__all__ = [
+    "broker_admin",
+    "broker_ingest",
+    "broker_snmp",
+    "brokers",
+]

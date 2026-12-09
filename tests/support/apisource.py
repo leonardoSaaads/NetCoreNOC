@@ -33,132 +33,148 @@ PKG_DIR = Path(netcorenoc.api.__file__).resolve().parent
 # modules moved to `api/routes/`, and the walk below moved with them — see `modules()`.
 MODULE_ORDER: tuple[str, ...] = (
     "__init__.py",
-    "context.py",
-    "models.py",
-    "models_maintenance.py",
-    "models_decider.py",  # v0.26.0: the decider, autonomy and search request models
-    "models_restructure.py",  # v0.29.0: move, merge, split and the answer to a proposal
-    "models_settings.py",  # v0.30.0: the SNMP receiver, outgoing email, recovery by email
-    "models_noc.py",  # the NOC plane: the vault, custodians and agents, leases (ADR #454)
-    "models_cases.py",  # NOC cases and their feed (ADRs #459-#461)
-    "models_agents.py",  # the NOC's agents and case routing (ADRs #465-#467)
-    "models_customers.py",  # the customers' books (ADR #473)
-    "models_brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
-    "models_people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
-    "public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
-    "reference.py",  # v0.30.0: one sentence per route, for the API reference
-    "shipped_view.py",  # v0.26.0: the shipped model as the console sees it, off `routes/decider.py`
-    "league_view.py",  # v0.27.0: the league as the console sees it (ADRs #423, #427)
-    "mw_shape.py",
+    "core/context.py",
+    "models/__init__.py",
+    "models/maintenance.py",
+    "models/decider.py",  # v0.26.0: the decider, autonomy and search request models
+    "models/restructure.py",  # v0.29.0: move, merge, split and the answer to a proposal
+    "models/settings.py",  # v0.30.0: the SNMP receiver, outgoing email, recovery by email
+    "models/noc.py",  # the NOC plane: the vault, custodians and agents, leases (ADR #454)
+    "models/cases.py",  # NOC cases and their feed (ADRs #459-#461)
+    "models/agents.py",  # the NOC's agents and case routing (ADRs #465-#467)
+    "models/customers.py",  # the customers' books (ADR #473)
+    "models/brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
+    "models/people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
+    "core/public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
+    "core/reference.py",  # v0.30.0: one sentence per route, for the API reference
+    # v0.26.0: the shipped model as the console sees it, off `learning/decider.py`
+    "learning/shipped_view.py",
+    "learning/league_view.py",  # v0.27.0: the league as the console sees it (ADRs #423, #427)
+    "network/mw_shape.py",
     # v0.22.0: the trap-list parser the catalogue's import route calls.
-    "catalogue_import.py",
-    "governance_cache.py",
-    "advisor_gate.py",  # ADR #519: an advising agent's refusals, which the perimeter imports
-    "perimeter.py",
-    "ratelimit.py",  # ADR #508: the perimeter's token bucket, split at the size guard
-    "body_limit.py",  # v0.28.0: the request-body ceiling, wrapped by the perimeter
-    "declare.py",
-    # v0.16.7 (F115): the live statistics payload, which `routes/read.py` and
-    # `routes/events.py` both publish and both used to assemble for themselves. It sits
+    "network/catalogue_import.py",
+    "core/governance_cache.py",
+    "core/advisor_gate.py",  # ADR #519: an advising agent's refusals, which the perimeter imports
+    "core/perimeter.py",
+    "core/ratelimit.py",  # ADR #508: the perimeter's token bucket, split at the size guard
+    "core/body_limit.py",  # v0.28.0: the request-body ceiling, wrapped by the perimeter
+    "core/declare.py",
+    # v0.16.7 (F115): the live statistics payload, which `situations/read.py` and
+    # `situations/events.py` both publish and both used to assemble for themselves. It sits
     # before `app.py` because it is a helper the route modules import, not a registration.
-    "quarantine_view.py",  # ADR #516: the refused datagrams, grouped and explained
-    "livestats.py",
-    "broker_token.py",  # ADR #511: a proxy token, made by two route modules
-    "broker_view.py",  # ADR #496: a read narrowed to one broker's network, for the read routes
-    "stepup_gate.py",  # ADR #511: the step-up, for the vault and for a broker's irreversible acts
-    "noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
-    "case_view.py",  # how a case and its feed read, shared by both case route modules
-    "case_mentions.py",  # ADR #518: what a mention on a case's feed does
-    "people_view.py",  # ADR #522: the people a reader limited to some customers may be shown
-    "routine_access.py",  # ADR #501: who may read which routine, and how one reads
-    "case_close.py",  # the broker's half of resolving a case
-    "customer_view.py",  # ADR #473: how a customer's book reads, shared by its three route modules
+    "access/quarantine_view.py",  # ADR #516: the refused datagrams, grouped and explained
+    "situations/livestats.py",
+    "brokers/broker_token.py",  # ADR #511: a proxy token, made by two route modules
+    "core/broker_view.py",  # ADR #496: a read narrowed to one broker's network, for the read routes
+    # ADR #511: the step-up, for the vault and for a broker's irreversible acts
+    "core/stepup_gate.py",
+    "noc/noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
+    "cases/case_view.py",  # how a case and its feed read, shared by both case route modules
+    "cases/case_mentions.py",  # ADR #518: what a mention on a case's feed does
+    "cases/people_view.py",  # ADR #522: the people a reader limited to some customers may be shown
+    "cases/routine_access.py",  # ADR #501: who may read which routine, and how one reads
+    "cases/case_close.py",  # the broker's half of resolving a case
+    # ADR #473: how a customer's book reads, shared by its three route modules
+    "customers/customer_view.py",
     # ADRs #465-#467: an agent's identity and views, the in-process call, the MCP protocol and
     # tools, and the `claude` adapter — helpers the route modules and the runner import.
-    "agent_hire.py",
-    "agent_scope.py",  # ADR #515: the customers an agent serves, in its row and its scope
-    "agent_settings.py",  # ADR #531: what an admin sets on an agent, checked
-    "agent_view.py",
-    "asgi_call.py",
-    "mcp_tools.py",
-    "mcp.py",
+    "agents/agent_hire.py",
+    "agents/agent_scope.py",  # ADR #515: the customers an agent serves, in its row and its scope
+    "agents/agent_settings.py",  # ADR #531: what an admin sets on an agent, checked
+    "agents/agent_view.py",
+    "agents/asgi_call.py",
+    "agents/mcp_tools.py",
+    "agents/mcp.py",
     # ADR #471: what both in-process adapters share, and the OpenAI-compatible one.
-    "agent_tools.py",
-    "agent_openai.py",
-    "agent_runtime.py",
+    "agents/agent_tools.py",
+    "agents/agent_openai.py",
+    "agents/agent_runtime.py",
     "app.py",
-    "routes/__init__.py",
-    "stylesheets.py",  # ADR #504: the console's stylesheets, in cascade order
-    "routes/static.py",
-    "routes/auth.py",
+    # S4: the domain packages, each importing its own route modules for `app.py`.
+    "core/__init__.py",
+    "web/__init__.py",
+    "access/__init__.py",
+    "situations/__init__.py",
+    "learning/__init__.py",
+    "network/__init__.py",
+    "settings/__init__.py",
+    "noc/__init__.py",
+    "cases/__init__.py",
+    "agents/__init__.py",
+    "customers/__init__.py",
+    "brokers/__init__.py",
+    "web/stylesheets.py",  # ADR #504: the console's stylesheets, in cascade order
+    "web/static.py",
+    "access/auth.py",
     # ADR #482: the sign-in's second step, registered right after the first.
-    "routes/two_factor.py",
-    "routes/read.py",
+    "access/two_factor.py",
+    "situations/read.py",
     # v0.16.0: the five operator gestures, in the order `create_app` registers them — the three
     # that assert something about a grouping, then the two that assert nothing about one.
-    "routes/lifecycle.py",
+    "situations/lifecycle.py",
     # v0.27.0: an operator's answer to a pending proposal, registered right after the gestures.
-    "routes/proposals.py",
-    "routes/related.py",  # ADR #489: the merge picker's candidates
-    "routes/annotate.py",
-    "routes/operate.py",
-    "scope_subject.py",  # ADR #499: one person's customers, written by `users` and `governance`
-    "signin_flows.py",  # ADR #510: Microsoft sign-ins in progress, held by the server
-    "routes/users.py",  # ADR #453: the account routes, split from `admin` in the same order
-    "routes/admin.py",
-    "routes/people.py",
-    "routes/scorer.py",
-    "routes/promotion.py",
-    "routes/models.py",
+    "situations/proposals.py",
+    "situations/related.py",  # ADR #489: the merge picker's candidates
+    "situations/annotate.py",
+    "situations/operate.py",
+    # ADR #499: one person's customers, written by `users` and `governance`
+    "access/scope_subject.py",
+    "settings/signin_flows.py",  # ADR #510: Microsoft sign-ins in progress, held by the server
+    "access/users.py",  # ADR #453: the account routes, split from `admin` in the same order
+    "access/admin.py",
+    "access/people.py",
+    "learning/scorer.py",
+    "learning/promotion.py",
+    "learning/models.py",
     # v0.26.0: what decides links, autonomy, the search, the judge — registered after the models.
-    "routes/decider.py",
-    "routes/governance.py",
-    "routes/audit.py",
+    "learning/decider.py",
+    "access/governance.py",
+    "access/audit.py",
     # v0.21.0: the maintenance-window resource and the two readable resources it is
     # written against, in the order `create_app` registers them.
-    "routes/maintenance_ops.py",
-    "routes/maintenance.py",
-    "routes/inventory.py",
+    "network/maintenance_ops.py",
+    "network/maintenance.py",
+    "network/inventory.py",
     # v0.22.0, in the order `create_app` registers them.
-    "routes/host.py",
-    "routes/activity.py",
-    "routes/elements.py",
-    "routes/attention.py",
-    "routes/catalogue.py",
-    "routes/events.py",
+    "network/host.py",
+    "network/activity.py",
+    "network/elements.py",
+    "cases/attention.py",
+    "network/catalogue.py",
+    "situations/events.py",
     # v0.30.0, in the order `create_app` registers them.
-    "routes/snmp.py",
-    "routes/email.py",
-    "routes/mail_signin.py",  # ADR #510
-    "routes/recovery.py",
-    "routes/apidoc.py",
+    "settings/snmp.py",
+    "settings/email.py",
+    "settings/mail_signin.py",  # ADR #510
+    "access/recovery.py",
+    "web/apidoc.py",
     # The NOC plane (ADRs #454-#458), in the order `create_app` registers them.
-    "routes/secrets.py",
-    "routes/noc_access.py",
-    "routes/providers.py",
-    "routes/cases.py",
-    "routes/noc_overview.py",
-    "routes/case_feed.py",
-    "routes/case_email.py",  # ADR #500
-    "routes/noc_exec.py",
-    "routes/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for
-    "routes/playbooks.py",
-    "routes/agents.py",
-    "routes/case_agents.py",
+    "noc/secrets.py",
+    "noc/noc_access.py",
+    "noc/providers.py",
+    "cases/cases.py",
+    "noc/noc_overview.py",
+    "cases/case_feed.py",
+    "cases/case_email.py",  # ADR #500
+    "noc/noc_exec.py",
+    "cases/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for
+    "cases/playbooks.py",
+    "agents/agents.py",
+    "cases/case_agents.py",
     # ADR #473: the customers' books.
-    "routes/customers.py",
-    "routes/customer_docs.py",
-    "routes/agent_release.py",  # ADR #515
-    "routes/circuits.py",
-    "routes/customer_mail.py",
-    "routes/customer_mailbox.py",  # ADR #510
+    "customers/customers.py",
+    "customers/customer_docs.py",
+    "customers/agent_release.py",  # ADR #515
+    "customers/circuits.py",
+    "customers/customer_mail.py",
+    "customers/customer_mailbox.py",  # ADR #510
     # ADR #494: the proxy's door before `POST /api/brokers/{broker_id}`, which would read it.
-    "routes/broker_ingest.py",
-    "routes/brokers.py",
-    "routes/broker_admin.py",  # ADR #511
-    "routes/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
-    "routes/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
-    "routes/mcp.py",
+    "brokers/broker_ingest.py",
+    "brokers/brokers.py",
+    "brokers/broker_admin.py",  # ADR #511
+    "brokers/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
+    "web/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
+    "agents/mcp_endpoint.py",
 )
 
 #: **The floor a subset must not be able to clear** (F98).

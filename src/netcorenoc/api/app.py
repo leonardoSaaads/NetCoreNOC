@@ -28,10 +28,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from netcorenoc import __version__
-from netcorenoc.api import broker_view, declare, routes
-from netcorenoc.api.body_limit import BodyLimit
-from netcorenoc.api.context import AppContext
-from netcorenoc.api.perimeter import (
+from netcorenoc.api import (
+    access,
+    agents,
+    brokers,
+    cases,
+    customers,
+    learning,
+    network,
+    noc,
+    settings,
+    situations,
+    web,
+)
+from netcorenoc.api.core import broker_view, declare
+from netcorenoc.api.core.body_limit import BodyLimit
+from netcorenoc.api.core.context import AppContext
+from netcorenoc.api.core.perimeter import (
     PREVIEW_RATE_CAPACITY,
     PREVIEW_RATE_REFILL,
     RATE_CAPACITY,
@@ -88,7 +101,7 @@ def create_app(
     preview_rate_refill: float = PREVIEW_RATE_REFILL,
 ) -> FastAPI:
     # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
-    # for an identity, and `/openapi.json` redirects there (`routes/apidoc.py`).
+    # for an identity, and `/openapi.json` redirects there (`web/apidoc.py`).
     app = FastAPI(
         title="NetCoreNOC", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
     )
@@ -134,35 +147,35 @@ def create_app(
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
     # docstring. Do not sort these.
-    routes.apidoc.redirect_schema(app)  # where FastAPI registered its schema route: first
-    routes.static.register(app, ctx)
-    routes.auth.register(app, ctx)
-    routes.two_factor.register(app, ctx)  # ADR #482: the sign-in's second step, beside the first
-    routes.read.register(app, ctx)
+    web.apidoc.redirect_schema(app)  # where FastAPI registered its schema route: first
+    web.static.register(app, ctx)
+    access.auth.register(app, ctx)
+    access.two_factor.register(app, ctx)  # ADR #482: the sign-in's second step, beside the first
+    situations.read.register(app, ctx)
     # v0.16.0: the five operator gestures, split across two modules on whether they assert
     # anything about a grouping — the distinction `PREREGISTRATION-0.16.0.md` §1 turns into a
     # prohibition, expressed in the module tree rather than only in a docstring.
     #
-    # **Registered before `routes/operate.py`**, and the reason is the behaviour record rather than
-    # the router: `tests/support/behaviour_identity.py` drives every route in registration order
-    # against one database, so a `close` driven first leaves every gesture after it answering 409 on
-    # a resolved situation. That is a true response and a weak pin — it would not catch a regression
-    # in any of the three handlers. Ordering is free here (every path is a distinct literal and
-    # none can shadow another), so it is chosen to make the record say more.
-    routes.lifecycle.register(app, ctx)
-    routes.proposals.register(app, ctx)  # v0.27.0: an operator's answer to a pending proposal
-    routes.related.register(app, ctx)  # ADR #489: the merge picker's ranked candidates
-    routes.annotate.register(app, ctx)
-    routes.operate.register(app, ctx)
-    routes.users.register(app, ctx)  # ADR #453: the accounts, split from `admin`, same order
-    routes.admin.register(app, ctx)
-    routes.people.register(app, ctx)  # v0.25.0: names and photos, after the accounts they belong to
-    routes.scorer.register(app, ctx)
-    routes.promotion.register(app, ctx)
-    routes.models.register(app, ctx)
-    routes.decider.register(app, ctx)  # v0.26.0: what decides, autonomy, the search, the judge
-    routes.governance.register(app, ctx)
-    routes.audit.register(app, ctx)
+    # **Registered before `situations/operate.py`**, and the reason is the behaviour record rather
+    # than the router: `tests/support/behaviour_identity.py` drives every route in registration
+    # order against one database, so a `close` driven first leaves every gesture after it answering
+    # 409 on a resolved situation. That is a true response and a weak pin — it would not catch a
+    # regression in any of the three handlers. Ordering is free here (every path is a distinct
+    # literal and none can shadow another), so it is chosen to make the record say more.
+    situations.lifecycle.register(app, ctx)
+    situations.proposals.register(app, ctx)  # v0.27.0: an operator's answer to a pending proposal
+    situations.related.register(app, ctx)  # ADR #489: the merge picker's ranked candidates
+    situations.annotate.register(app, ctx)
+    situations.operate.register(app, ctx)
+    access.users.register(app, ctx)  # ADR #453: the accounts, split from `admin`, same order
+    access.admin.register(app, ctx)
+    access.people.register(app, ctx)  # v0.25.0: names and photos, after the accounts they belong to
+    learning.scorer.register(app, ctx)
+    learning.promotion.register(app, ctx)
+    learning.models.register(app, ctx)
+    learning.decider.register(app, ctx)  # v0.26.0: what decides, autonomy, the search, the judge
+    access.governance.register(app, ctx)
+    access.audit.register(app, ctx)
     # v0.21.0. **`maintenance` before `inventory`**, and it is behaviour rather than taste:
     # `tests/support/behaviour_identity.py` drives every route in registration order against one
     # database, and a window created before the organizations are listed makes the listing's
@@ -172,54 +185,54 @@ def create_app(
     # first matching route, so `POST /api/maintenance-windows/preview` has to be declared
     # before `POST /api/maintenance-windows/{wid}` or it is read as a window whose id is
     # the literal string `preview`.
-    routes.maintenance_ops.register(app, ctx)
-    routes.maintenance.register(app, ctx)
-    routes.inventory.register(app, ctx)
-    routes.host.register(app, ctx)
-    routes.activity.register(app, ctx)
-    routes.elements.register(app, ctx)
-    routes.attention.register(app, ctx)
-    routes.catalogue.register(app, ctx)
-    routes.events.register(app, ctx)
+    network.maintenance_ops.register(app, ctx)
+    network.maintenance.register(app, ctx)
+    network.inventory.register(app, ctx)
+    network.host.register(app, ctx)
+    network.activity.register(app, ctx)
+    network.elements.register(app, ctx)
+    cases.attention.register(app, ctx)
+    network.catalogue.register(app, ctx)
+    situations.events.register(app, ctx)
     # v0.30.0: the receiver's SNMP policy (#444), outgoing email and recovery by email (#445).
     # Appended, so every earlier route keeps its place in the table.
-    routes.snmp.register(app, ctx)
-    routes.email.register(app, ctx)
-    routes.mail_signin.register(app, ctx)  # ADR #510: a mailbox signed in with Microsoft
-    routes.recovery.register(app, ctx)
-    routes.apidoc.register(app, ctx)
+    settings.snmp.register(app, ctx)
+    settings.email.register(app, ctx)
+    settings.mail_signin.register(app, ctx)  # ADR #510: a mailbox signed in with Microsoft
+    access.recovery.register(app, ctx)
+    web.apidoc.register(app, ctx)
     # The NOC plane (ADRs #454-#461), appended for the same reason: the vault, then who may hold
     # it, then cases (`/kpis` before `/{sid}`, which would read it as a case id) and their feed.
-    routes.secrets.register(app, ctx)
-    routes.noc_access.register(app, ctx)
-    routes.providers.register(app, ctx)  # ADR #471
-    routes.cases.register(app, ctx)
-    routes.noc_overview.register(app, ctx)  # ADR #470
-    routes.case_feed.register(app, ctx)
-    routes.case_email.register(app, ctx)  # ADR #500: email from the case's feed
-    routes.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
-    routes.noc_exec.register(app, ctx)  # ADR #462: the executor
+    noc.secrets.register(app, ctx)
+    noc.noc_access.register(app, ctx)
+    noc.providers.register(app, ctx)  # ADR #471
+    cases.cases.register(app, ctx)
+    noc.noc_overview.register(app, ctx)  # ADR #470
+    cases.case_feed.register(app, ctx)
+    cases.case_email.register(app, ctx)  # ADR #500: email from the case's feed
+    customers.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
+    noc.noc_exec.register(app, ctx)  # ADR #462: the executor
     # ADR #533: `…/playbooks/guide` and `…/check` before `…/{playbook_id}`, which would read them
     # as ids; a run asked for is with them.
-    routes.routine_tools.register(app, ctx)
-    routes.playbooks.register(app, ctx)  # ADR #463
+    cases.routine_tools.register(app, ctx)
+    cases.playbooks.register(app, ctx)  # ADR #463
     # ADRs #465-#467: the agents (`/me` before `/{agent_id}`, in the module), case routing.
-    routes.agents.register(app, ctx)
-    routes.case_agents.register(app, ctx)
+    agents.agents.register(app, ctx)
+    cases.case_agents.register(app, ctx)
     # ADR #473: the customers' books — instructions, memory, workbook, documents, circuits.
-    routes.customers.register(app, ctx)
-    routes.customer_docs.register(app, ctx)
-    routes.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
-    routes.circuits.register(app, ctx)
-    routes.customer_mail.register(app, ctx)  # ADR #481: each customer's email
+    customers.customers.register(app, ctx)
+    customers.customer_docs.register(app, ctx)
+    customers.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
+    customers.circuits.register(app, ctx)
+    customers.customer_mail.register(app, ctx)  # ADR #481: each customer's email
     # ADR #494: the brokers. The proxy's door first: `POST /api/brokers/{broker_id}` would read
     # `ingest` as a broker id.
-    routes.broker_ingest.register(app, ctx)
-    routes.brokers.register(app, ctx)
-    routes.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
-    routes.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
-    routes.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
-    routes.mcp.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
+    brokers.broker_ingest.register(app, ctx)
+    brokers.brokers.register(app, ctx)
+    brokers.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
+    brokers.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
+    web.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
+    agents.mcp_endpoint.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
 
     # F40: the gate's completeness half. `DeclaredRoutes` refuses at registration and gives the
     # better error; this re-checks the *result*, so a route registered by any other path — an

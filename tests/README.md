@@ -15,7 +15,7 @@ without a line in the table below.
 | `model/` | The learned models: league, decider, autonomy, judge, shadow, promotion gate, bias, metrics. | `engine/model/`, `engine/evaluation/` |
 | `dataset/` | What operator feedback is captured, and the boundary that keeps ground truth out of it. | `engine/dataset/`, `engine/report/` |
 | `store/` | PostgreSQL: queries, concurrency, the schema migration, the SQLite import, the throwaway-database and benchmark tools. | `store/`, `migrations/`, `tools/pgtemp.py`, `tools/db_bench.py` |
-| `api/` | The HTTP API: every route, its payloads, limits and errors. | `api/` |
+| `api/` | The HTTP API: every route, its payloads, limits and errors, in one folder per `api/` domain (`core/`, `access/`, `cases/`…). | `api/` |
 | `security/` | Authentication, roles, audit, rate limiting, governance, supply chain. | `crosscutting/` |
 | `ui/` | The console: DOM tests in Node, the build pins, icons, stylesheet, UI invariants. | `ui/` |
 | `ops/` | Running the appliance: CLI, startup, Docker/compose, CI workflows, backup, operations. | `__main__.py`, `main.py`, `runner.py`, deploy files |
@@ -46,7 +46,7 @@ gets a copy of a template migrated once per run. Linux and macOS:
 ```sh
 make test                                   # the whole suite, with coverage
 .venv/bin/pytest tests/api                  # one area
-.venv/bin/pytest tests/api/test_events.py   # one module
+.venv/bin/pytest tests/api/situations/test_events.py   # one module
 .venv/bin/pytest -k "flapping"              # by name, across areas
 make dom                                    # only the DOM tests (needs Node >= 22)
 ```

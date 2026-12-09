@@ -1,7 +1,7 @@
 """NOC agents and their runs (ADRs #465, #467). Storage only.
 
 Who an agent is and what a run may be is `engine/noc/agents.py`; who may hire, change or wake one
-is `api/routes/agents.py`; what wakes them and routes cases to them is `engine/noc/agent_loop.py`.
+is `api/agents/agents.py`; what wakes them and routes cases to them is `engine/noc/agent_loop.py`.
 The sealed columns (`token_sealed`, `webhook_key_sealed`) are read by one method,
 `noc_agent_sealed`, and never by a listing.
 """

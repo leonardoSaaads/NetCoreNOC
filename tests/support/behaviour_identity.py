@@ -160,7 +160,7 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # default (the full body); the brief shape is driven by `tests/ui/test_ui_judge.py`.
     ("GET", "/api/judge"): ("brief", "broker_id"),
     # v0.22.0 adds `ne_id` (the element panel's situations), driven by
-    # `tests/api/test_elements.py` rather than here.
+    # `tests/api/network/test_elements.py` rather than here.
     ("GET", "/api/situations"): (
         "broker_id",
         "limit",
@@ -168,7 +168,8 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
         "q",
         "status",
     ),
-    # ADR #489: recorded at its default (`new`); `open` is driven by `tests/api/test_related.py`.
+    # ADR #489: recorded at its default (`new`); `open` is driven by
+    # `tests/api/situations/test_related.py`.
     ("GET", "/api/situations/{sid}/related"): ("status",),
     # v0.20.0 adds `buckets` and `range_s`, which switch this route from marks to per-bucket
     # counts (F144). Undriven like the other four: this record builds every URL from the
@@ -200,8 +201,8 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # record builds each URL from the path template alone, so the route is recorded at its
     # defaults — an empty estate's first page. **`offset` and `limit` are the two worth naming**:
     # a paging regression leaves this record byte-identical, and the list is the screen D7 is
-    # about. They are driven instead by `tests/api/test_maintenance_api.py`, over a real estate with
-    # more windows than one page holds, which is the shape this harness cannot build.
+    # about. They are driven instead by `tests/api/network/test_maintenance_api.py`, over a real
+    # estate with more windows than one page holds, which is the shape this harness cannot build.
     ("GET", "/api/maintenance-windows"): (
         "broker_id",
         "limit",
@@ -216,13 +217,14 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # `q` is the city search and `at` is the instant the offsets are computed for — the second is
     # the one that matters, because a window across a DST transition has two offsets and `at` is
     # how the console asks for the right one. Recorded at its default (now, frozen by this
-    # harness), and driven against a real transition by `tests/api/test_timezones.py`.
+    # harness), and driven against a real transition by `tests/api/network/test_timezones.py`.
     ("GET", "/api/timezones"): ("at", "limit", "q"),
     # v0.22.0. Every one of these is a window, a page or a filter, recorded here at its default
     # for the reason every entry above is. They are driven instead where the shape can be built:
-    # `range_s`/`buckets` reach SQL in `tests/api/test_host_series.py` and
-    # `tests/api/test_activity.py`; the catalogue's `q`/`under`/`node`/`source` and paging in
-    # `tests/api/test_catalogue.py`; the import's `dry_run` in `tests/api/test_catalogue_import.py`.
+    # `range_s`/`buckets` reach SQL in `tests/api/network/test_host_series.py` and
+    # `tests/api/network/test_activity.py`; the catalogue's `q`/`under`/`node`/`source` and paging
+    # in `tests/api/network/test_catalogue.py`; the import's `dry_run` in
+    # `tests/api/network/test_catalogue_import.py`.
     ("GET", "/api/resources"): ("buckets", "range_s"),
     ("GET", "/api/activity/severity"): ("broker_id", "buckets", "range_s"),
     ("GET", "/api/activity/lanes"): (
@@ -249,7 +251,7 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     ),
     # v0.23.0, for the same reason: windows, a band list and the narrow filters, recorded at their
     # defaults. The sweep, the ranking by band, the filters' arc boundaries and their scope are
-    # driven in `tests/api/test_active.py`.
+    # driven in `tests/api/network/test_active.py`.
     ("GET", "/api/activity/active"): (
         "broker_id",
         "buckets",
@@ -272,8 +274,8 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     ("POST", "/api/catalogue/import"): ("dry_run",),
     # ADRs #459-#461: the queue's views, the KPI window and the feed's paging, recorded at their
     # defaults; every view, `mine`, the windows and `before` are driven in
-    # `tests/api/test_noc_cases.py` and `tests/api/test_declaration.py`.
-    # ADR #470: the severity and tier filters, driven in `tests/api/test_noc_overview.py`.
+    # `tests/api/cases/test_noc_cases.py` and `tests/api/core/test_declaration.py`.
+    # ADR #470: the severity and tier filters, driven in `tests/api/noc/test_noc_overview.py`.
     ("GET", "/api/noc/cases"): ("limit", "mine", "priority", "tier", "view"),
     # ADR #481: one customer's credentials, or those of none.
     ("GET", "/api/noc/secrets"): ("customer_id", "unassigned"),
@@ -281,24 +283,26 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/noc/cases/{sid}/feed"): ("before", "limit"),
     # ADR #500: an email's draft — a reply's, a reply all's, the customer update's — recorded at
     # its defaults (the record's cases have no customer); driven in
-    # `tests/api/test_noc_customer_mail.py`.
+    # `tests/api/customers/test_noc_customer_mail.py`.
     ("GET", "/api/noc/cases/{sid}/email/draft"): ("all_", "reply_to", "update"),
     # ADR #465: an agent's activity window, recorded at its default; driven in
-    # `tests/api/test_noc_agents.py`.
+    # `tests/api/agents/test_noc_agents.py`.
     ("GET", "/api/noc/agents/{agent_id}"): ("days",),
     # ADR #473: the circuits' search and paging, a document's text page, and an upload's name and
     # labels — recorded at their defaults (the record holds no customer); driven over real books in
-    # `tests/api/test_noc_customers.py` and `tests/api/test_declaration.py`.
+    # `tests/api/customers/test_noc_customers.py` and `tests/api/core/test_declaration.py`.
     ("GET", "/api/noc/circuits"): ("limit", "q"),
     ("GET", "/api/noc/customers/{customer_id}/circuits"): ("limit", "offset", "q", "status"),
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}"): ("limit", "offset"),
     ("POST", "/api/noc/customers/{customer_id}/docs"): ("category", "name", "title"),
     # ADR #492: a customer's routines and those that apply to a case, recorded unfiltered; both
-    # filters, and the tier ceiling beneath them, are driven in `tests/api/test_noc_routines.py`.
+    # filters, and the tier ceiling beneath them, are driven in
+    # `tests/api/cases/test_noc_routines.py`.
     ("GET", "/api/noc/playbooks"): ("customer_id", "situation_id"),
     # ADR #496: `broker_id` narrows each of these to one broker's network. Recorded unfiltered —
     # the record holds the Default broker alone, so the narrowed answer is the same bytes; the
-    # filter is driven over two brokers sharing addresses in `tests/api/test_brokers_api.py`.
+    # filter is driven over two brokers sharing addresses in
+    # `tests/api/brokers/test_brokers_api.py`.
     ("GET", "/api/stats"): ("broker_id",),
     ("GET", "/api/graph"): ("broker_id",),
     ("GET", "/api/entities"): ("broker_id",),

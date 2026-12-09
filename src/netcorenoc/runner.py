@@ -25,7 +25,8 @@ from typing import Any
 
 import uvicorn
 
-from netcorenoc.api import QuietServer, agent_runtime, create_app
+from netcorenoc.api import QuietServer, create_app
+from netcorenoc.api.agents import agent_runtime
 from netcorenoc.crosscutting import administration, posture, secretbox, shaping, vault
 from netcorenoc.crosscutting.runtime import RuntimeConfig
 from netcorenoc.crosscutting.settings import (

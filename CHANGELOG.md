@@ -47,6 +47,15 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — `api/` in its domains (#536)
+
+- **`src/netcorenoc/api/` is split into eleven domain packages** (#536) — `access`, `agents`,
+  `brokers`, `cases`, `customers`, `learning`, `network`, `noc`, `settings`, `situations`, `web` —
+  beside `core/` (perimeter, context, the route declaration) and `models/` (the request bodies),
+  which import no domain; `api/routes/` is gone. `tests/api/` mirrors the domains. No route, path,
+  schema or behaviour changes: the routes register in the same order, and a module's dotted name
+  is `netcorenoc.api.<domain>.<module>`.
+
 ### Changed — the API's schema asks for an identity; the catalog describes itself (#535)
 
 - **The OpenAPI schema is at `/api/openapi.json`, for any signed-in person or token** (#535): it

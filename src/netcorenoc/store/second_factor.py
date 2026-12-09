@@ -2,7 +2,7 @@
 (ADR #482).
 
 Storage only. The codes, the secret's format and every decision about who may do what are
-`crosscutting/totp.py` and `api/routes/two_factor.py`; this module keeps the rows, and the rules
+`crosscutting/totp.py` and `api/access/two_factor.py`; this module keeps the rows, and the rules
 only SQL keeps cheaply:
 
 * **A code's step is accepted once**: :meth:`second_factor_use` advances ``last_step`` only

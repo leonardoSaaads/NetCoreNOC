@@ -40,7 +40,7 @@ remember (decision #207).
 
 | Layer | Directory | Owns |
 |---|---|---|
-| **http** | `api/` — app, perimeter, context, models, and `api/routes/` | HTTP semantics, the security boundary, request and response shape. **No domain rule** |
+| **http** | `api/` — `app`, `core/` (perimeter, context, declaration), `models/`, and eleven domains | HTTP semantics, the security boundary, request and response shape. **No domain rule** |
 | **engine** | `engine/` — seven subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is — and, since #454, what a device credential is and what an agent may hold |
 | **data** | `store/`, with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
 | **ingest** | `ingest/` — `receiver`, `worker`, `process`, `spool`, `records`, `decoder`, `snmpconf`, `usm`, `ber`, `events`, `known_oids` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in (#449, #450) |
@@ -86,6 +86,33 @@ imports none of them (#454):
 | `operate/` | the running appliance — `engine`, `engine_base`, `maintenance`, `gaps`, `scorer_lifecycle`, `league_loop`, `proposals`, `intake` (the spool's reader, #450), `deadline` and `pipeline` (the KPI and its record, #451) | the four above; nothing imports it but the entry points |
 | `noc/` | **phase 2, the NOC plane** (#454) — `kinds` (what a device credential is), `health` (its status light), `probe` (reachability checks), `lease` (what an agent holds instead of a secret) | **no other domain**: the broker does not know it exists, and it cannot reach the trap path |
 
+### The domains inside `api/` (ADR #536)
+
+`api/` held 51 modules at its root and 57 route modules in `api/routes/`. It is now split by the
+import graph into packages, each a domain: its route modules, plus the views and gates only that
+domain uses.
+
+| Package | Holds |
+|---|---|
+| `core/` | the context, route declaration, perimeter, rate limit, body ceiling, step-up gate. **Imports no domain** |
+| `models/` | every pydantic request model, one module per domain; imports nothing else in `api/` |
+| `web/` | the console's files, health probes, the API schema, the proxy's downloads |
+| `access/` | sign-in and its second step, recovery, accounts, profiles, tokens, roles and scope, audit |
+| `settings/` | the SNMP receiver, outgoing email, a mailbox signed in with Microsoft |
+| `situations/` | the broker's situations and alarms, the gestures, proposals, the live stream |
+| `learning/` | the scorer, models, decider and autonomy, promotion, the league |
+| `network/` | inventory, hosts, elements, activity, the trap catalogue, maintenance windows |
+| `brokers/` | the brokers and a remote proxy's door |
+| `noc/` | the vault and its custody, access grants, providers, overview, the executor |
+| `cases/` | the case, its feed and email, its agents, routines, playbooks, mentions, the bell |
+| `customers/` | the customers' books |
+| `agents/` | hiring and settings, the in-process runtime and adapters, the tool catalogue, MCP |
+
+`app.py` registers every route module in the order v0.7.1 fixed (FastAPI matches in registration
+order), each as `<domain>.<module>.register(app, ctx)`. `tests/api/` mirrors the same folders.
+`tests/repo/test_layers.py::test_the_api_core_imports_no_domain` keeps `core/` and `models/` from
+importing a domain back.
+
 ## Where code goes
 
 > **A module owns one noun or one decision. Over ~250 lines is a smell; over 400 it is debt with a
@@ -105,7 +132,8 @@ imports none of them (#454):
   an owner and a date, a cohesion exemption carries neither, because there is no fix.
   `engine.py` is `COHESION_EXEMPT`'s only entry, permanently.
 * Two levels of package nesting where they have been earned, and never three: level one is the
-  **layer**, level two is the **domain** inside `engine/` (or the package inside `crosscutting/`).
+  **layer**, level two is the **domain** inside `engine/` or `api/` (or the package inside
+  `crosscutting/`).
   A path says what layer a module is in and what part of the domain it belongs to, and there is no
   third thing it is allowed to say. No frameworks, no plugin systems, no dynamic loading.
 
@@ -222,7 +250,7 @@ How a trap reaches its lane is decided twice, and never with I/O on the trap pat
   proxy's broker, else the port's, else the longest matching range, else the Default broker.
 
 An element is **(broker, address)**. Reads take `broker_id`, which narrows the caller's visibility
-scope to that broker's elements (`api/broker_view.py`) — a view, never a grant.
+scope to that broker's elements (`api/core/broker_view.py`) — a view, never a grant.
 
 ## Determinism where it is load-bearing
 

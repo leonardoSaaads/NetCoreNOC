@@ -46,8 +46,8 @@ STATUSES = (
 LIVE_STATUSES = ("pending_confirmation", "scheduled", "active")
 
 #: D6: **up to six hours, no human confirmation; over six hours, an editor or an admin confirms.**
-#: The maintainer's decision, unchanged; II.7's two edges are settled in `api/routes/maintenance.py`
-#: where the actor is known.
+#: The maintainer's decision, unchanged; II.7's two edges are settled in
+#: `api/network/maintenance.py` where the actor is known.
 CONFIRMATION_THRESHOLD_S = 6 * 3600.0
 
 
@@ -163,7 +163,7 @@ class MaintenanceWindowMixin(StoreBase):
     ) -> None:
         """Replace the window's collection rules. Same replace-not-merge reasoning as the targets.
 
-        Every value is already validated by `api/models_maintenance.py` — the kind's own columns
+        Every value is already validated by `api/models/maintenance.py` — the kind's own columns
         present, the others absent, the OID digits-and-dots, the rank inside the scale. This writes
         what it is given.
         """

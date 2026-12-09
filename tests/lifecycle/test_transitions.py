@@ -110,18 +110,18 @@ def test_every_promotion_in_the_api_names_an_attention_act() -> None:
     """Structural: a route that promotes says which act it is, and the act has the edge."""
     import netcorenoc
 
-    root = pathlib.Path(netcorenoc.__file__).resolve().parent / "api" / "routes"
+    root = pathlib.Path(netcorenoc.__file__).resolve().parent / "api"
     found: list[tuple[str, str]] = []
-    for path in sorted(root.glob("*.py")):
+    for path in sorted(root.rglob("*.py")):
         for act in re.findall(r"promote_situation\(.*\"([a-z_]+)\"\)", path.read_text("utf-8")):
             found.append((path.name, act))
     # ADR #489: the bare promote and a confirm verdict; nothing that restructures opens one.
     assert len(found) >= 2, found
     assert {act for _name, act in found} <= {"promote", "feedback"}, found
-    assert "promote_situation" not in (root / "lifecycle.py").read_text("utf-8")
+    assert "promote_situation" not in (root / "situations" / "lifecycle.py").read_text("utf-8")
     assert all(act in ATTENTION for _name, act in found), found
     names = {name for name, _act in found}
-    source = (root / "annotate.py").read_text("utf-8")
+    source = (root / "situations" / "annotate.py").read_text("utf-8")
     rename = source[source.index('"/api/situations/{sid}/name"') :]
     rename = rename[: rename.index("@route.")] if "@route." in rename else rename
     assert "promote_situation" not in rename, "the rename route promotes again"

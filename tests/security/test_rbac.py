@@ -83,7 +83,7 @@ LEAD_GATED = {
 
 
 async def test_authorization_matrix(store: Store) -> None:
-    from netcorenoc.api.noc_gate import NOT_LEAD
+    from netcorenoc.api.noc.noc_gate import NOT_LEAD
 
     _engine, _queue, app = await authutil.make_env(store)
     failures: list[str] = []
@@ -260,7 +260,7 @@ async def test_a_policy_never_makes_a_route_reachable_that_the_ceiling_forbids(
 #
 # Re-exporting any of them by **copy** rather than by reference would leave every test above green
 # and create exactly the second source of truth this package exists to prevent — the two objects
-# diverge the first time anything mutates or shadows one, and `tests/api/test_declaration.py`
+# diverge the first time anything mutates or shadows one, and `tests/api/core/test_declaration.py`
 # already mutates `rbac.ROUTE_PERMISSIONS` in a fixture.
 #
 # v0.7.4 had one owner and this was a flat tuple. v0.21.0 split `tables.py` at the 400-line guard —

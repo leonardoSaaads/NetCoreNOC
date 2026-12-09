@@ -11,7 +11,7 @@ import re
 import time
 from typing import Any
 
-from netcorenoc.api.routes import recovery
+from netcorenoc.api.access import recovery
 from netcorenoc.crosscutting import auth
 from netcorenoc.store import Store
 

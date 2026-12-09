@@ -18,7 +18,7 @@ Every few seconds, off the ingest path (#454): read what is due on a reader, the
   came back or grew is back in the queue.
 
 A person posting on a pending case requeues it too, but that is the post's own request
-(`api/routes/case_feed.py`), not a sweep: it should not wait five seconds to be seen.
+(`api/cases/case_feed.py`), not a sweep: it should not wait five seconds to be seen.
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ field is the API key, so a person adds a key by picking a logo and pasting it, n
 * **Anthropic** (Claude) is the `claude` adapter, the Anthropic SDK (ADR #467).
 * **OpenAI, Google AI Studio (Gemini), xAI (Grok), Meta (Llama API) and Ollama** are the `openai`
   adapter: each serves the OpenAI Chat Completions API at its own base path, so one loop
-  (`api/agent_openai.py`) drives them all.
+  (`api/agents/agent_openai.py`) drives them all.
 * **A cloud provider's endpoint is fixed**: its key works at one host, so the vault refuses to bind
   it anywhere else (:func:`check_endpoint`) — a key pasted for OpenAI cannot be pointed at another
   machine. **Ollama runs where its owner runs it** (this host, a GPU box on the LAN), so its host

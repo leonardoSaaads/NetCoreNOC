@@ -22,7 +22,7 @@ import test_structure
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from netcorenoc.api.perimeter import Perimeter
+from netcorenoc.api.core.perimeter import Perimeter
 from netcorenoc.crosscutting import administration, auth, rbac
 from netcorenoc.store import Store
 

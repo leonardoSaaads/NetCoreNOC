@@ -16,7 +16,7 @@ import json
 import asyncpg
 import pytest
 
-from netcorenoc.api.livestats import live_stats
+from netcorenoc.api.situations.livestats import live_stats
 from netcorenoc.crosscutting.shaping import UNRESTRICTED
 from netcorenoc.engine.dataset import gestures
 from netcorenoc.engine.operate import autonomy, autonomy_view

@@ -1,7 +1,7 @@
 """Recovery by email: a person's address and the single-use reset links (v0.30.0, ADR #445).
 
 Storage only. What a valid address is, how long a link lives and who may ask for one are decided by
-the routes (`api/routes/recovery.py`); this module keeps the rows and the one rule only SQL can
+the routes (`api/access/recovery.py`); this module keeps the rows and the one rule only SQL can
 keep cheaply — a link is consumed by the same statement that checks it, so it cannot be used twice.
 """
 

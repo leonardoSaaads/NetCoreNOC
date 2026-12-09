@@ -72,7 +72,8 @@ class Outcome:
     cost_cents: float = 0.0
 
 
-#: Runs one appliance-run agent's run to its end (`api/agent_runtime.py`, `api/agent_openai.py`).
+#: Runs one appliance-run agent's run to its end (`api/agents/agent_runtime.py`,
+#: `api/agents/agent_openai.py`).
 Runner = Callable[[Mapping[str, Any], Mapping[str, Any]], Awaitable[Outcome]]
 #: The adapters the appliance runs itself, and what a run says when its runner is missing.
 IN_PROCESS: dict[str, str] = {

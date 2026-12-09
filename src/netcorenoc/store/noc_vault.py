@@ -1,7 +1,7 @@
 """The credential vault's rows: credentials and their reachability checks (ADRs #455, #457).
 
 Storage only. What a credential is lives in `engine/noc/kinds.py`, how it is sealed in
-`crosscutting/secretbox.py`, and who may touch it in `api/routes/secrets.py`. The sealed column is
+`crosscutting/secretbox.py`, and who may touch it in `api/noc/secrets.py`. The sealed column is
 read by exactly one method, :meth:`NocVaultMixin.noc_get_secret` with ``sealed=True``; every list
 leaves it out, so no list a route returns can carry it by accident.
 """

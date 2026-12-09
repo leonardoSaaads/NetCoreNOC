@@ -1,6 +1,6 @@
 """The NOC's customers: their instructions, their memory and their workbook (ADR #473).
 
-Storage only; what may be written is `api/routes/customers.py`'s, what a circuit or a document is
+Storage only; what may be written is `api/customers/customers.py`'s, what a circuit or a document is
 `engine/noc/circuits.py` and `engine/noc/doctext.py`'s. A customer is an organization — the
 default one too, the **Default** customer (ADR #507) — and **who may see it is decided by the
 caller's scope**: the organizations it

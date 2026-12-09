@@ -137,7 +137,7 @@ is correct rather than metric-gaming.
 - **A new route declares itself, or the process does not start.** Add its capability to
   `rbac.ROUTE_PERMISSIONS` **and** its visibility posture to `rbac.ROUTE_SCOPE`, then register it
   through `DeclaredRoutes`. If you are changing the HTTP security boundary, read
-  `src/netcorenoc/api/perimeter.py` — all of it, and nothing else.
+  `src/netcorenoc/api/core/perimeter.py` — all of it, and nothing else.
 - **If you change the console, open a browser.** The DOM harness executes the real module graph, and
   it still cannot see whitespace and cannot see emptiness: v0.13.0 shipped six visual defects with
   1428 tests green. A green suite is not evidence that the browser does what you intended.

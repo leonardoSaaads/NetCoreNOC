@@ -8,7 +8,7 @@ folds both tables into `ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which stay the one
 reads these two names but it.
 
 Every `"unscoped"` scope entry carries its reason on the line above it, because
-`tests/api/test_declaration.py` reads them.
+`tests/api/core/test_declaration.py` reads them.
 """
 
 from __future__ import annotations

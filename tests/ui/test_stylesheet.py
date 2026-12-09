@@ -100,6 +100,6 @@ def test_the_sheets_are_cut_whole_and_linked_in_cascade_order() -> None:
 def test_the_served_stylesheets_are_the_linked_ones_in_the_same_order() -> None:
     """ADR #504: `STYLESHEETS` (what is served) and `index.html` (what is linked) name the same
     sheets in the same order, so a sheet cannot be linked and 404, or served and never applied."""
-    from netcorenoc.api.stylesheets import STYLESHEETS
+    from netcorenoc.api.web.stylesheets import STYLESHEETS
 
     assert [str(p.relative_to(uicss.UI)) for p in uicss.sheets()] == list(STYLESHEETS)

@@ -14,7 +14,7 @@ module does not trust that: it re-checks what arrived, with no image library and
   enough that 300 photos are a few megabytes in the database and nothing in the server's memory.
 
 The bytes are then served back only as the type decided here, with `nosniff`, a closed CSP and a
-digest-versioned URL (`api/routes/people.py`), so a file crafted to be something else as well is
+digest-versioned URL (`api/access/people.py`), so a file crafted to be something else as well is
 never interpreted as anything but an image.
 """
 
