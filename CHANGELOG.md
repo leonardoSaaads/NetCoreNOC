@@ -47,6 +47,21 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — a review round: CI's time, a Gemini agent's routine, an agent's Markdown (#534)
+
+- **CI runs the suite once, on every CPU** (#534, F174): `make test` runs pytest-xdist and is the
+  coverage report too — the second full run that printed the number is gone, and so is the second
+  eval replay. A failing DOM test can no longer pass the console job (`pipefail`), and a pull
+  request's commits run once, its newer commit cancelling the older run.
+- **A Gemini agent writes routines** (#534, F172): an OpenAI-compatible model is asked for a
+  routine's document as JSON text, which it writes whole, and the appliance reads it back; an empty
+  answer says the provider's finish reason.
+- **A name with underscores stays a name** in an agent's post (#534, F173).
+- **A test that drives the engine waits for its last batch to commit** (#534, F175) instead of
+  50 ms, which a loaded machine — the suite's first parallel run — did not give it.
+- **The storm check counts its own socket's kernel drops** (#534, F176), from `/proc/net/udp`,
+  not the host's `RcvbufErrors`, which another worker's socket had added to.
+
 ### Added — routines as tools, in a tree; agents woken at their tier; a person's profile (#533)
 
 - **A routine is also a tool** (#533): it declares the **inputs** it takes (`host`, `text`,

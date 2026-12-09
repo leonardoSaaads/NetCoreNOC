@@ -15,12 +15,6 @@ rest is at `3ecf237` ([`record.md`](record.md)).
 
 ## Product
 
-- **Two-factor authentication, required for admin accounts.** Not scheduled into a release, and
-  **the console says so on the account screen** rather than implying it exists (v0.15.3, #238; off
-  the sign-in card since v0.30.0, #446). Today a password is the only factor this appliance has, and
-  since v0.30.0 a recovery mailbox is one more way in (#445). Whatever ships must not
-  reintroduce F79's shape: a second factor an admin can lose is a second way to lock the appliance
-  out of itself, so enrolment and recovery are the same design question, not two.
 - **Basic SNMP polling, read-only** (#373). Planned for v0.21.0 and **deliberately slipped**, not
   dropped: II.6 describes a credential-handling subsystem, not a feature flag — credentials never
   in the database in the clear, SNMPv3 where the element offers it, a bounded target set, a rate
@@ -143,11 +137,6 @@ rest is at `3ecf237` ([`record.md`](record.md)).
 
 - **The panel loaders have no capability check of their own** — the observed outcome is right and the
   mechanism is a `TypeError` from a removed container.
-- **The graph and timeline render paths are uncharacterised** — d3 is a recording double, so two of
-  the largest render paths execute against a stub. **Narrowed by v0.16.6, not closed**: the estate
-  map beside the force drawing and the column chart beside the scatter are hand-written and are
-  asserted, so each screen now has one drawing a test executes and one it does not. The d3 halves
-  are still executed by nothing, and `views/broker/graph.js` says so where a reader will find it.
 - **F112's open half: F110's element-to-element exemption is justified by a container property it
   never reads.** It should either resolve the container's `display`/`gap` for each candidate pair or
   stop claiming that the container separates them. A stylesheet-parsing problem, which is why
@@ -160,8 +149,6 @@ rest is at `3ecf237` ([`record.md`](record.md)).
   no panel and, the part that matters, issues no further requests.
 - **No shape assertion on the captured fixtures** — a route that dropped a field would render
   `undefined` and every invariant would still pass.
-- **`make dom` reports executed DOM tests; nothing reports them in CI** — a step failing when the
-  executed count drops to zero is one line of workflow and closes the last anti-skip gap.
 - **A situation's links are fetched for a disclosure that is closed by default** (F145's open
   half). Measured after v0.20.0 removed the duplicated term list: one 1 051-member situation is
   **1 028.3 KiB**, of which **719 KiB** is 5 240 link rows the operator usually never opens, held
@@ -181,12 +168,6 @@ rest is at `3ecf237` ([`record.md`](record.md)).
   choice was between adding a route for a number **nobody named a question for** and leaving it
   (#271, Part VII rule 4). The question a release should answer first is which class is noisy
   *right now* versus which has been noisy *this week*, because those are different routes.
-- **`d3.v7.min.js` is 279 706 bytes for two views**, and v0.16.1 reconsidered it rather than
-  re-deferring it silently. It stays, and the reason changed: the graph's two questions are now
-  answered in **ordinary DOM tables** the harness executes, so the drawing is the ornament and the
-  text is the instrument. That makes removing d3 cheaper than it has ever been — the screen would
-  lose a picture and keep every fact — and it is still a release's worth of force-layout work
-  nobody has asked for. Reconsider again the first time the graph needs a feature d3 must provide.
 - **The hidden members of a scoped label are a count, not a set** (F93). The observable-pair count
   is exact; the pair *selection* is arbitrary on any bag captured under a restriction. Repairing it
   means recording which ids were withheld, which is a change to `0011`'s evidence boundary and an

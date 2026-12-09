@@ -18,9 +18,9 @@ process does — while the ingest process keeps receiving. Nothing may be lost o
 It exits 1 when any trap was not kept — dropped by the kernel, refused by the spool, or unaccounted
 for — or, with ``--require-kpi``, classified past the KPI limit. A trap past the limit is still
 classified (the KPI measures; it never discards), so without the flag the run reports it and passes.
-The numbers are the host's: run it where the appliance runs. Kernel drops (`RcvbufErrors` in
-``/proc/net/snmp``) are counted on Linux; a burst larger than the socket buffer produces them until
-``net.core.rmem_max`` is raised (`docs/configure.md`).
+The numbers are the host's: run it where the appliance runs. Kernel drops are counted on Linux,
+for the storm's own socket (the `drops` column of ``/proc/net/udp``); a burst larger than the
+socket buffer produces them until ``net.core.rmem_max`` is raised (`docs/configure.md`).
 
 It needs a PostgreSQL to make a throwaway database on (`tools/pgtemp.py`: the server
 ``NETCORENOC_TEST_DATABASE_URL`` names, or a private local cluster), a temporary spool, the
@@ -56,16 +56,24 @@ import pgtemp
 import trap_replay
 
 
-def kernel_udp_drops() -> int | None:
-    """`RcvbufErrors` from ``/proc/net/snmp``: datagrams the kernel dropped for a full buffer."""
-    try:
-        lines = [line.split() for line in Path("/proc/net/snmp").read_text().splitlines()]
-    except OSError:
-        return None
-    udp = [line for line in lines if line and line[0] == "Udp:"]
-    if len(udp) < 2 or "RcvbufErrors" not in udp[0]:
-        return None
-    return int(udp[1][udp[0].index("RcvbufErrors")])
+def kernel_udp_drops(port: int) -> int | None:
+    """Datagrams the kernel dropped for a full buffer **on the socket bound to** ``port``: the
+    `drops` column of ``/proc/net/udp`` and ``udp6``; None where there is no such table or row.
+
+    ADR #534: this read the host's `RcvbufErrors` (``/proc/net/snmp``), which counts every socket's
+    drops — in the suite's first parallel run another test's socket put 28 into a storm whose 300
+    traps were all classified, and the report said 28 were lost."""
+    total, seen = 0, False
+    for table in ("/proc/net/udp", "/proc/net/udp6"):
+        try:
+            rows = Path(table).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for row in rows:
+            fields = row.split()
+            if len(fields) >= 13 and int(fields[1].rsplit(":", 1)[1], 16) == port:
+                total, seen = total + int(fields[-1]), True
+    return total if seen else None
 
 
 def storm(traps: int, devices: int, classes: int, seed: int = 1) -> list[tuple[str, bytes]]:
@@ -179,7 +187,7 @@ async def check(args: argparse.Namespace) -> dict[str, Any]:
             await pipelines[0].start()
             transport, receiver = await start_receiver(pipelines[0].queue, "127.0.0.1", 0)
             port = transport.get_extra_info("sockname")[1]
-        drops_before = kernel_udp_drops()
+        drops_before = kernel_udp_drops(port)
         started = time.monotonic()
         sender = await asyncio.create_subprocess_exec(  # nosec B603 - this script, no shell
             sys.executable,
@@ -225,18 +233,18 @@ async def check(args: argparse.Namespace) -> dict[str, Any]:
                 await pipelines[-1].start()
                 continue
             stats = receiver.stats
-            in_kernel = (kernel_udp_drops() or 0) - (drops_before or 0)
+            in_kernel = (kernel_udp_drops(port) or 0) - (drops_before or 0)
             accounted = classified + stats.dropped + stats.quarantined + stats.denied + in_kernel
             idle = backlog == 0 if feed is not None else current.queue.empty()
             if idle and accounted >= sent["sent"]:
                 break
         elapsed = time.monotonic() - (first if first is not None else started)
+        drops_after = kernel_udp_drops(port)  # the socket's own row goes with the socket
         for pipeline in pipelines:
             await pipeline.stop()
         transport.close()
         if directory is not None:
             await receiver.wait_closed()
-        drops_after = kernel_udp_drops()
         async with store.lock:
             cur = await store.conn.execute("SELECT COUNT(*) FROM alarm")
             row = await cur.fetchone()

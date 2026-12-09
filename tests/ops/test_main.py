@@ -152,6 +152,29 @@ def test_flap_detector_treats_simultaneous_burst_as_storm() -> None:
     assert not any(detector.observe(fingerprint, ts=5.0) for _ in range(10))
 
 
+async def test_driving_the_engine_returns_once_its_last_batch_has_committed(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #534, seen under pytest-xdist: `run_engine_until` stopped the engine 50 ms after the last
+    event was counted — counted inside the batch, before the situations' names were written and the
+    batch committed — so on a loaded machine the batch was cancelled and the test read a history
+    with its last batch missing. It now waits for the batch's lock, however long the commit
+    takes."""
+    queue: asyncio.Queue[QueueItem] = asyncio.Queue()
+    engine = Engine(store, queue)
+    flush = engine.upkeep.flush
+
+    async def slow(target: Store) -> None:
+        await asyncio.sleep(0.3)  # a commit slower than the old 50 ms of grace
+        await flush(target)
+
+    monkeypatch.setattr(engine.upkeep, "flush", slow)
+    queue.put_nowait(util.event(device="10.0.0.1", ts=100.0))
+    await run_engine_until(engine, queue, count=1)
+    async with store.reading():  # another connection: only what was committed
+        assert (await store.stats())["active_alarms"] == 1, "the batch was cut off, uncommitted"
+
+
 async def test_engine_persists_dedups_and_quarantines(store: Store) -> None:
     queue: asyncio.Queue[QueueItem] = asyncio.Queue()
     engine = Engine(store, queue)

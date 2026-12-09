@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import socket
 
 import pytest
 
@@ -23,6 +24,26 @@ def test_the_storm_is_almost_all_distinct_alarms() -> None:
     assert len(traps) == 500
     assert len({payload for _source, payload in traps}) == 500
     assert len({source for source, _payload in traps}) > 100
+
+
+def test_the_kernel_drops_counted_are_the_storms_socket_alone() -> None:
+    """ADR #534, F176: the drops were the host's (`/proc/net/snmp`), so another test's full socket
+    was reported as the storm's loss. A socket nobody reads overflows; its neighbour counts none."""
+    with (
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as full,
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as quiet,
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender,
+    ):
+        full.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        full.bind(("127.0.0.1", 0))
+        quiet.bind(("127.0.0.1", 0))
+        port, neighbour = full.getsockname()[1], quiet.getsockname()[1]
+        assert storm_check.kernel_udp_drops(port) == 0
+        for _ in range(200):
+            sender.sendto(b"x" * 1000, ("127.0.0.1", port))
+        assert (storm_check.kernel_udp_drops(port) or 0) > 0
+        assert storm_check.kernel_udp_drops(neighbour) == 0
+    assert storm_check.kernel_udp_drops(port) is None, "no socket, no row"
 
 
 def _args(**overrides: object) -> argparse.Namespace:

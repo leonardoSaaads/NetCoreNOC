@@ -2951,3 +2951,83 @@ this into a sentence in a build report instead of a failed gate.
   asks is the run's task, done with its tools, and the feed is told only what they showed. Quoted
   as a person's words, never as its rules.
 - **What now catches it**: `tests/api/test_noc_mentions.py::test_the_agent_is_told_what_the_post_that_woke_it_asks`.
+
+## F172 — a Gemini agent could not write a routine: its free-form `document` came back garbled
+
+- **What**: found live, asking a Gemini agent (OpenAI-compatible API, a flash-lite model) to write
+  and check a routine (ADR #534). Three runs in a row read the guide and then answered nothing
+  twice; with the provider's finish reason recorded, the answer was
+  `function_call_filter: MALFORMED_FUNCTION`. Reproduced against the provider with the tools'
+  real schemas: asked for the object, the model wrote `{"document": {"b": {"default":
+  ",description:"}, …}}` — keys moved, values cut; asked for the same document as JSON text, it
+  wrote all of it, and the appliance's check answered with the one error it had.
+- **Cause**: `document` is `dict[str, Any]` — an object of any nesting with no property declared
+  (`additionalProperties: true`). The provider decodes a function call against its schema, and an
+  object with no shape is decoded into whatever fits.
+- **Reproduce**: an `openai` agent on Gemini, asked to write and check a routine; or the provider
+  called directly with `noc_check_playbook`'s schema and the guide.
+- **Repair**: the `openai` adapter asks for each free-form object as a string (*a JSON object,
+  written as text*) and reads it back into the object before the route sees it; text that is not
+  JSON reaches the route as it is, and its refusal says what it expected. The MCP server and the
+  route are unchanged. An empty answer's step and error carry the provider's finish reason.
+  Verified live: the agent checked, stored and ran the routine it was asked for, reusing routine 1.
+- **What now catches it**: `tests/api/test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`.
+
+## F173 — an agent's post turned a tool's name into italics
+
+- **What**: found live, the same run as F172: the agent wrote `noc_check_playbook` bare in its post
+  and the feed drew *noc check playbook* with the middle word in italics.
+- **Cause**: `markdown.js` read `_…_` as emphasis anywhere, inside a word too; CommonMark does not.
+- **Repair**: an underscore emphasises only outside a word (a letter, digit or underscore on
+  neither side); `*…*` is unchanged.
+- **What now catches it**: `tests/ui/test_noc_ux_dom.py::test_an_agents_name_with_underscores_is_not_read_as_emphasis`.
+
+## F174 — CI ran the suite twice per job, and a failing DOM test could pass the console job
+
+- **What**: measured on `main`'s last run: the tests job took 59 minutes on Python 3.12 and 37 on
+  3.14, each running the whole suite twice — once to gate coverage, once more (`make coverage`) to
+  print the number — serially, and every commit on a pull request's branch ran the workflow twice,
+  as `push` and as `pull_request`. Reading the steps: `make dom | tee dom.txt` cannot fail, because
+  GitHub's default `bash -e` has no `pipefail` and `tee` exits 0; its check then looks for
+  `N passed`, which a line with `2 failed, 79 passed` also carries.
+- **Repair**: one run, on every CPU (`make test` with pytest-xdist; each worker migrates its own
+  template database, and `tests/evaluation/` shares one replay per mode on one worker), its output
+  the coverage report; the eval harness runs once and its output is hashed; `pipefail` wherever a
+  step pipes into `tee`; `push` on `main` only, pull requests, and a new commit cancels its pull
+  request's older run.
+- **What now catches it**: the console job fails with its tests (`pipefail`);
+  `tests/ops/test_workflows.py` still checks every action's pin and the workflow's permissions.
+
+## F175 — a test that drove the engine could read a history without its last batch
+
+- **What**: found by the first parallel run of the suite (ADR #534): the behaviour record built in
+  a worker differed from the committed one in `/api/situations`, `/api/situations/{sid}` and
+  `/api/stats`, while the same build in a fresh process matched. Not reproduced by CPU load alone,
+  nor by any order of the suite's folders; reproduced at once by a batch whose commit is slow.
+- **Cause**: `tests/support/util.py::run_engine_until` stopped the engine 50 ms after the last
+  event was **counted** — and the engine counts an event inside its batch, before the batch writes
+  its situations' names and commits (`engine.py`, under the store's lock). On a loaded machine the
+  50 ms ran out first and the batch was cancelled, neither committed nor rolled back. The product
+  is not affected: the appliance never cancels its engine mid-batch, and a crash replays the
+  spool from the committed cursor.
+- **Reproduce**: `Engine.upkeep.flush` slowed by 300 ms; `run_engine_until(…, count=1)`; a reader
+  sees no alarm.
+- **Repair**: after the count, the helper takes the store's lock — it is granted once the batch
+  holding it has committed or rolled back — instead of sleeping.
+- **What now catches it**: `tests/ops/test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`.
+
+## F176 — the storm check reported another socket's kernel drops as its own
+
+- **What**: found by the suite's second parallel run (ADR #534):
+  `tests/ingest/test_storm_check.py::test_every_trap_of_a_storm_is_kept_and_classified_once`
+  failed with all 300 traps classified and 28 reported as dropped by the kernel
+  (`300 + 28 == 300`).
+- **Cause**: `tools/storm_check.py::kernel_udp_drops` read `RcvbufErrors` from `/proc/net/snmp`,
+  which counts every UDP socket of the host's network namespace. A test in another worker filled
+  its own socket's buffer during the storm, and the storm took those drops for its own. The
+  product is not affected: the appliance's receiver counts its own losses; only the instrument
+  misread the kernel.
+- **Repair**: the tool reads the `drops` column of the storm socket's own row in `/proc/net/udp`
+  and `/proc/net/udp6`, and reads it before the socket closes, since the row goes with it.
+- **What now catches it**:
+  `tests/ingest/test_storm_check.py::test_the_kernel_drops_counted_are_the_storms_socket_alone`.

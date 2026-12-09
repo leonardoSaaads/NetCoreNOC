@@ -15,10 +15,12 @@ import { chip } from "./mentions.js";
 
 const SAFE_URL = /^(https?:\/\/|mailto:)[^\s<>"']+$/i;
 
-/** Inline spans: `code`, **bold**, *italic* / _italic_, [text](url), and a mention (ADR #518). */
+/** Inline spans: `code`, **bold**, *italic* / _italic_, [text](url), and a mention (ADR #518).
+ * An underscore emphasises only outside a word, as in CommonMark: `noc_check_playbook`, written
+ * bare by an agent, is a name and not "noc *check* playbook" (ADR #534, seen live). */
 export function inline(text, key = "i") {
   const out = [];
-  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|__[^_\n]+__)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(@\[[^\]\n]{1,80}\]\((?:user|agent):\d{1,9}\))|(\[[^\]\n]+\]\([^)\s]+\))/g;
+  const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|(?<![\p{L}\p{N}_])__[^_\n]+__(?![\p{L}\p{N}_]))|(\*[^*\s][^*\n]*\*|(?<![\p{L}\p{N}_])_[^_\s][^_\n]*_(?![\p{L}\p{N}_]))|(@\[[^\]\n]{1,80}\]\((?:user|agent):\d{1,9}\))|(\[[^\]\n]+\]\([^)\s]+\))/gu;
   let last = 0;
   let n = 0;
   for (const m of text.matchAll(pattern)) {

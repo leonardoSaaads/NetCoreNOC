@@ -40,6 +40,9 @@ dev = [
     "pytest>=9.2",
     "pytest-asyncio>=1.5",
     "pytest-cov>=7.1",
+    # ADR #534: the suite on every CPU. Each worker migrates its own template database
+    # (`tools/pgtemp.py` names it by process), so no test shares state with another worker's.
+    "pytest-xdist>=3.8",
     "httpx>=0.29",
     "hypothesis>=6.170",
     "ruff>=0.17",
