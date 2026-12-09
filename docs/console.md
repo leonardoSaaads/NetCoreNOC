@@ -166,9 +166,10 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   (`is`, `is_one_of`, `number_above`…); and may **call another routine** (`routine`), whose result
   is the step's answer — a tree of reusable checks, at most three deep and never one already on
   the way. A `report` end returns a result code and a summary for whoever asked. *Check* validates
-  a draft as a write would, nothing stored, and lists under the form what is valid but almost
+  a draft as a write would, nothing stored as a routine, and lists under the form what is valid but almost
   surely not meant (a test on an SSH step's status line for what the device answered); agents read the same rules and four worked examples
-  from `noc_routine_guide` before they write one, and `noc_check_playbook` before they store it.
+  from `noc_routine_guide` before they write one, and `noc_check_playbook` before they store it —
+  the tree once, then only what changes, on the draft the check keeps (#539).
   A run asked for with no case uses only credentials of the routine's customer, or of none.
 
 ## NOC — Customers

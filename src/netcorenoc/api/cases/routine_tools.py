@@ -6,7 +6,9 @@ keeps the routines (list, read, write, switch); this one is what an agent does *
 * `GET …/playbooks/guide` — everything a routine may say, built from the validator's own tables,
   and four examples that pass it (`engine/noc/routine_guide.py`): read before writing one.
 * `POST …/playbooks/check` — a draft validated as a write would be, the routines it calls
-  included, and its contract (inputs, results) — nothing stored.
+  included, and its contract (inputs, results). Nothing is stored as a routine; ADR #539: the
+  tree checked is kept as the caller's draft (`routine_drafts.py`), so the next check sends only
+  what changes and the write names the draft.
 * `POST …/playbooks/{id}/run` — run one now and read back its result, summary and values: on a
   case (its element is ``{ip}``, its customer's credentials) or with its inputs alone (no case:
   only credentials that are no customer's, or the routine's own customer's). **Nothing is
@@ -26,9 +28,10 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.cases.routine_access import RoutineAccess
+from netcorenoc.api.cases.routine_drafts import RoutineDrafts
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.api.models.cases import PlaybookIn, RoutineRunIn
+from netcorenoc.api.models.cases import RoutineCheckIn, RoutineRunIn
 from netcorenoc.api.noc.noc_gate import require_lead
 from netcorenoc.crosscutting import auth
 from netcorenoc.engine.noc import playbook, routine_eval, routine_guide, runbook
@@ -48,6 +51,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     audit_row, write_txn = ctx.perimeter.audit_row, ctx.write_txn
     route = DeclaredRoutes(app)
     access = RoutineAccess(ctx)
+    drafts = RoutineDrafts(ctx, access)
 
     @route.get("/api/noc/playbooks/guide", operation_id="noc_routine_guide")
     async def routine_guide_view(
@@ -63,24 +67,36 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     @route.post("/api/noc/playbooks/check", operation_id="noc_check_playbook")
     async def check_playbook(
-        body: PlaybookIn, request: Request, principal: auth.Principal = Depends(security)
+        body: RoutineCheckIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """Check a routine before storing it — the same checks `noc_create_playbook` makes,
-        nothing stored. Answers `valid` and, when it is not, `error`: the path to the first thing
-        wrong (`steps.read.do.ssh.command: …`); when it is, its `contract` — the inputs a caller
-        gives and the results it may answer — the routines it calls, and `warnings`: what is valid
-        but almost surely not meant (a test on an SSH step's `detail`, its status line)."""
+        """Check a routine before storing it — the same checks `noc_create_playbook` makes —
+        and keep it as your draft (`draft_id`, yours alone, kept a day). Send the tree once as
+        `document`; fix it with `draft_id` and a `patch` — a JSON merge patch, only what changes:
+        `null` removes a member, an array is replaced whole (`{"steps": {"read": {"next": […]}}}`);
+        store it with `noc_create_playbook` and `draft_id`, the tree not sent again. To change a
+        routine: `playbook_id` and a `patch`, then `noc_update_playbook` with `draft_id`. Answers
+        `valid` and, when it is not, `error`: the path to the first thing wrong
+        (`steps.read.do.ssh.command: …`); when it is, its `contract` — the inputs a caller gives
+        and the results it may answer — the routines it calls, and `warnings`: what is valid but
+        almost surely not meant (a test on an SSH step's `detail`, its status line)."""
         await require_lead(ctx, request, principal)
+        draft = await drafts.checked(body, principal)
+        kept: dict[str, Any] = {"draft_id": draft.draft_id} if draft.draft_id else {}
+        if draft.playbook_id is not None:
+            kept["playbook_id"] = draft.playbook_id
         try:
-            document = playbook.validate(body.document)
+            document = playbook.validate(draft.tree)
         except PlaybookError as exc:
-            return {"valid": False, "error": str(exc)}
+            return {"valid": False, "error": str(exc), **kept}
+        if draft.playbook_id is not None and draft.playbook_id in playbook.callees(document):
+            return {"valid": False, "error": "a routine may not call itself", **kept}
         try:
-            await access.callees_or_400(document, body.tier, body.customer_id, principal)
+            await access.callees_or_400(document, draft.tier, draft.customer_id, principal)
         except HTTPException as exc:
-            return {"valid": False, "error": str(exc.detail)}
+            return {"valid": False, "error": str(exc.detail), **kept}
         return {
             "valid": True,
+            **kept,
             "contract": playbook.contract(document),
             "calls": playbook.callees(document),
             # ADR #533: valid, and almost surely not meant — said before it is stored.

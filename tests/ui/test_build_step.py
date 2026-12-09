@@ -769,7 +769,7 @@ UI_HASHES: dict[str, str] = {
         "c9956e956d52eef626b81022a42a529f66f800250d52c3da4fc20d638ca4cab0"
     ),
     "app/views/noc/parts/routineform.js": (
-        "359e62ed3d6b2f4a97c404a132d7c502c74e276a87028aa61d1f9bcc68c28192"
+        "880cb5a39adc6b072ba15ed7e948951ee95d48f9a4e8c0bb178a69d44d8b9651"
     ),
     "app/views/noc/parts/routinerun.js": (
         "ad04b0d28f77b1eb64eb578484411cd804d843c3d4bcd6dd29dc054ea1d3c7fb"
@@ -1025,7 +1025,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/ollamamodels.js": 5_556,
     "app/views/noc/parts/orgmove.js": 4_157,
     "app/views/noc/parts/routinedoc.js": 7_468,
-    "app/views/noc/parts/routineform.js": 13_043,
+    "app/views/noc/parts/routineform.js": 13_508,
     "app/views/noc/parts/routinerun.js": 4_649,
     "app/views/noc/parts/secretdetail.js": 15_124,
     "app/views/noc/parts/secretform.js": 12_500,

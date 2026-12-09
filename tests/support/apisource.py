@@ -73,6 +73,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "cases/case_mentions.py",  # ADR #518: what a mention on a case's feed does
     "cases/people_view.py",  # ADR #522: the people a reader limited to some customers may be shown
     "cases/routine_access.py",  # ADR #501: who may read which routine, and how one reads
+    "cases/routine_drafts.py",  # ADR #539: a routine's draft, kept while its author checks it
     "cases/case_close.py",  # the broker's half of resolving a case
     # ADR #473: how a customer's book reads, shared by its three route modules
     "customers/customer_view.py",

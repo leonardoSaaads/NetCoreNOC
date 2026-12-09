@@ -509,8 +509,12 @@ async def test_a_free_form_object_is_asked_for_as_json_text_and_read_back(store:
     assert "noc_check_playbook" not in first and "noc_load_tools" in first, "ADR #537: deferred"
     # Called by name all the same, it ran — its key may call it — and its group is shown after.
     tools = {t["function"]["name"]: t["function"]["parameters"] for t in model.calls[1]["tools"]}
-    assert tools["noc_check_playbook"]["properties"]["document"]["type"] == "string"
-    assert tools["noc_check_playbook"]["required"] == ["document"]
+    check = tools["noc_check_playbook"]
+    assert check["properties"]["document"]["type"] == "string"
+    # ADR #539: the patch to a kept draft is a free-form object too, asked for as JSON text; the
+    # tree comes from `document`, `draft_id` or `playbook_id`, so none of them is required.
+    assert check["properties"]["patch"]["type"] == "string"
+    assert check["required"] == []
     answer = model.calls[1]["messages"][-1]
     assert answer["role"] == "tool" and json.loads(answer["content"])["valid"], answer["content"]
 

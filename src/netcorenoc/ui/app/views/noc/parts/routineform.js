@@ -25,7 +25,7 @@ export class RoutineForm extends Component {
     const blank = { ...BLANK, customer: props.customerId ? String(props.customerId) : "" };
     const form = r ? fromRoutine(r) : blank;
     this.state = { st: form || { ...BLANK, name: r.name, customer: r.customer_id == null ? "" : String(r.customer_id), tier: r.tier },
-      json: form ? null : JSON.stringify(r.document, null, 2), busy: false, error: null, checked: null,
+      json: form ? null : JSON.stringify(r.document, null, 2), busy: false, error: null, checked: null, draftId: null,
       note: r && r.restoring ? `Back to v${r.restoring}` : "" };
   }
 
@@ -33,16 +33,23 @@ export class RoutineForm extends Component {
 
   setTask(i, patch) { this.set({ tasks: this.state.st.tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)) }); }
 
-  /** ADR #533: the draft checked as a write would be, nothing stored — and, when valid, its contract. */
+  /** ADR #533: the draft checked as a write would be, nothing stored — and, when valid, its contract.
+   * ADR #539: the server keeps the draft it checked; the form's next check replaces that one draft. */
   async check() {
-    const { st, json } = this.state;
+    const { st, json, draftId } = this.state;
     let document;
     try { document = json != null ? JSON.parse(json) : compile(st); }
     catch { this.setState({ error: "The JSON is not valid.", checked: null }); return; }
+    const body = { document, customer_id: st.customer ? Number(st.customer) : null, tier: Number(st.tier) };
     try {
-      const got = await post("/api/noc/playbooks/check", { document, customer_id: st.customer ? Number(st.customer) : null,
-        tier: Number(st.tier) });
-      this.setState(got.valid ? { checked: got, error: null } : { checked: null, error: got.error });
+      let got;
+      try { got = await post("/api/noc/playbooks/check", draftId ? { ...body, draft_id: draftId } : body); }
+      catch (error) {  // the draft is past its day: check afresh
+        if (!draftId || error.status !== 404) throw error;
+        got = await post("/api/noc/playbooks/check", body);
+      }
+      const kept = { draftId: got.draft_id || null };
+      this.setState(got.valid ? { ...kept, checked: got, error: null } : { ...kept, checked: null, error: got.error });
     } catch (error) { this.setState({ checked: null, error: failureText(error) }); }
   }
 

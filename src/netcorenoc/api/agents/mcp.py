@@ -140,12 +140,14 @@ How the NOC works here — in this order, unless your own instructions say other
    called — read `noc_routine_guide` (every action, test and end, and four that work), reuse the
    routines that exist (a `routine` step calls one with its inputs), give it `inputs` with
    descriptions and `report` ends with a `result` and a `summary`, check it with
-   `noc_check_playbook` until it is `valid`, then `noc_create_playbook` (`customer_id`, a `tier`
-   no higher than yours). A routine that ran
+   `noc_check_playbook` until it is `valid` — the tree once, then only what changes (its
+   `draft_id` and a `patch`) — then `noc_create_playbook` with that `draft_id` (`customer_id`, a
+   `tier` no higher than yours). A routine that ran
    on your case and **missed** — its advice was wrong, or a check it lacks is what found the cause
    — improve it (ADR #501): `noc_get_playbook` (its tree, and how each version's runs ended), then
-   `noc_update_playbook` with the whole tree and a `note` saying what changed and why, naming the
-   case. Every version is kept; an earlier one is `noc_get_playbook_version`.
+   `noc_check_playbook` with its `playbook_id` and a `patch`, then `noc_update_playbook` with the
+   `draft_id` and a `note` saying what changed and why, naming the case. Every version is kept;
+   an earlier one is `noc_get_playbook_version`.
 13. Mentions (ADR #518): a post names someone as `@[Name](agent:ID)` or `@[Name](user:ID)` —
    `noc_case_mentionable` lists who you may name on a case. A mention of you wakes you: read the
    post, check what it claims on the devices before you repeat it, and answer on the feed. A

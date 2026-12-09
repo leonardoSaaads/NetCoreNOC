@@ -47,6 +47,15 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — a routine is checked from a draft the server keeps, not sent whole each time (#539)
+
+- **`noc_check_playbook` keeps what it checked as your draft** (#539) and answers its
+  `draft_id`; the next check sends only what changes — a JSON merge patch (RFC 7396) — and
+  `noc_create_playbook` / `noc_update_playbook` take `draft_id` instead of the tree. A change to a
+  routine starts from it (`playbook_id` and a `patch`); an update from a draft refuses (409) a
+  routine that changed since. A draft is its author's alone, kept a day, at most 20 an author.
+  The check is no longer marked read-only: it writes the caller's own scratch.
+
 ### Changed — the console's JavaScript and CSS travel gzipped and its modules are preloaded (#538)
 
 - **gzip for the console's modules and stylesheets, and nothing else** (#538): a browser that

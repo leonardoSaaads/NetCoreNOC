@@ -191,15 +191,14 @@ TOOLS: tuple[Tool, ...] = (
         "Get an earlier version of a routine",
         **_READ,
     ),
-    # ADR #533: how to write one, and a draft checked before it is stored.
+    # ADR #533: how to write one, and a draft checked before it is stored. ADR #539: the check
+    # keeps the draft — the caller's own scratch, so it writes, though it changes nothing shared.
     _t("noc_routine_guide", "GET", "/api/noc/playbooks/guide", "How to write a routine", **_READ),
     _t(
         "noc_check_playbook",
         "POST",
         "/api/noc/playbooks/check",
-        "Check a routine before storing it",
-        read_only=True,
-        idempotent=True,
+        "Check a routine and keep it as a draft",
     ),
     _t("noc_create_playbook", "POST", "/api/noc/playbooks", "Write a routine"),
     _t(

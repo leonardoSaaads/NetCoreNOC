@@ -29,6 +29,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.cases.routine_access import NO_SUCH, RoutineAccess, routine_view
+from netcorenoc.api.cases.routine_drafts import RoutineDrafts
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.cases import PlaybookEnabledIn, PlaybookIn
@@ -49,6 +50,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     audit_row, write_txn = ctx.perimeter.audit_row, ctx.write_txn
     route = DeclaredRoutes(app)
     access = RoutineAccess(ctx)
+    drafts = RoutineDrafts(ctx, access)
     ceiling, visible, case_facts = access.ceiling, access.visible, access.case_facts
     reaches, readable = RoutineAccess.reaches, RoutineAccess.readable
 
@@ -124,9 +126,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         body: PlaybookIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
         """Store a playbook — active at once. Read-only commands only; refused with the path to
-        the first thing wrong. The answer carries `warnings`, as `noc_check_playbook`'s does."""
+        the first thing wrong. Give the tree as `draft_id` — the draft `noc_check_playbook` kept,
+        not sent again (ADR #539) — or whole as `document`. The answer carries `warnings`, as
+        `noc_check_playbook`'s does."""
         await require_author(request, principal)
-        document = checked(body.document)
+        tree, draft = await drafts.tree(body, principal)
+        document = checked(tree)
         await owner_or_400(body, principal)
         await access.callees_or_400(document, body.tier, body.customer_id, principal)
         text = playbook.canonical(document)
@@ -155,8 +160,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     "source_case": body.source_case,
                     "customer": body.customer_id,
                     "tier": body.tier,
+                    **drafts.audited(body),
                 },
             )
+            await drafts.done(draft, principal)
             row = await store.noc_playbook(playbook_id)
             versions = await store.noc_playbook_versions(playbook_id)
         assert row is not None
@@ -235,13 +242,17 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         request: Request,
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
-        """Replace a routine's tree — the whole tree — as a new version, validated as a new one
-        is. Say in `note` what changed and why, naming the case that taught it: every version is
-        kept with its note and how its runs end (ADR #501). `customer_id` and `tier` left out are
-        kept; `"customer_id": null` makes it every customer's. The answer carries `warnings`."""
+        """Replace a routine's tree as a new version, validated as a new one is. Give the tree
+        as `draft_id` — the draft `noc_check_playbook` kept from `playbook_id` and a `patch`
+        (ADR #539); a routine changed since that draft was taken is refused (409) — or whole as
+        `document`. Say in `note` what changed and why, naming the case that taught it: every
+        version is kept with its note and how its runs end (ADR #501). `customer_id` and `tier`
+        left out are kept; `"customer_id": null` makes it every customer's. The answer carries
+        `warnings`."""
         await require_author(request, principal)
-        document = checked(body.document)
         stored = await visible(playbook_id, principal)
+        tree, draft = await drafts.tree(body, principal, playbook_id)
+        document = checked(tree)
         # ADR #533 (F170): what a write leaves out it keeps. An agent that replaced the tree alone
         # made one customer's routine every customer's — its credentials and its cases — and one
         # without `tier` would have lowered a Tier 2 routine to Tier 1.
@@ -254,8 +265,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=400, detail="a routine may not call itself")
         await access.callees_or_400(document, body.tier, body.customer_id, principal)
         async with write_txn():
-            if await store.noc_playbook(playbook_id) is None:
+            current = await store.noc_playbook(playbook_id)
+            if current is None:
                 raise HTTPException(status_code=404, detail=NO_SUCH)
+            drafts.current_or_409(draft, current)
             now = time.time()
             await store.noc_update_playbook(
                 playbook_id,
@@ -276,8 +289,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "ok",
                 object_type="noc_playbook",
                 object_id=str(playbook_id),
-                details={"version": row["version"], "note": body.note},
+                details={"version": row["version"], "note": body.note, **drafts.audited(body)},
             )
+            await drafts.done(draft, principal)
             versions = await store.noc_playbook_versions(playbook_id)
         # ADR #533 (F170): the warnings a check gives, in the write's answer too — the agent that
         # met a refusal at the check stored its routine without checking again.

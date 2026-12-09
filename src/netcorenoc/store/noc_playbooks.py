@@ -131,6 +131,62 @@ class NocPlaybookMixin(StoreBase):
         row = await cur.fetchone()
         return dict(row) if row else None
 
+    # ADR #539: a routine's draft, kept while its author checks it — its author's alone.
+
+    async def noc_draft(
+        self, draft_id: int, owner_ref: str, fresh_after: float
+    ) -> dict[str, Any] | None:
+        """The author's draft, if it is theirs and was touched after `fresh_after`."""
+        cur = await self.conn.execute(
+            "SELECT id, playbook_id, base_version, document, updated_at FROM noc_playbook_draft "
+            "WHERE id = ? AND owner_ref = ? AND updated_at > ?",
+            (draft_id, owner_ref, fresh_after),
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+    async def noc_draft_save(
+        self,
+        draft_id: int | None,
+        owner_ref: str,
+        document: str,
+        now: float,
+        *,
+        playbook_id: int | None = None,
+        base_version: int | None = None,
+        keep: int,
+        fresh_after: float,
+    ) -> int | None:
+        """Write a new draft (`draft_id` None) or replace the author's own; its id, or None when
+        there is no such draft of theirs. Then the stale drafts go — every author's untouched since
+        `fresh_after`, and this author's beyond the newest `keep`."""
+        if draft_id is None:
+            cur = await self.conn.execute(
+                "INSERT INTO noc_playbook_draft (owner_ref, playbook_id, base_version, document, "
+                "updated_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                (owner_ref, playbook_id, base_version, document, now),
+            )
+        else:
+            cur = await self.conn.execute(
+                "UPDATE noc_playbook_draft SET document = ?, updated_at = ? "
+                "WHERE id = ? AND owner_ref = ? AND updated_at > ? RETURNING id",
+                (document, now, draft_id, owner_ref, fresh_after),
+            )
+        row = await cur.fetchone()
+        await self.conn.execute(
+            "DELETE FROM noc_playbook_draft WHERE updated_at <= ? OR (owner_ref = ? AND id NOT IN "
+            "(SELECT id FROM noc_playbook_draft WHERE owner_ref = ? "
+            "ORDER BY updated_at DESC, id DESC LIMIT ?))",
+            (fresh_after, owner_ref, owner_ref, keep),
+        )
+        return int(row[0]) if row else None
+
+    async def noc_draft_drop(self, draft_id: int, owner_ref: str) -> None:
+        """The draft is stored as a routine: it is done with."""
+        await self.conn.execute(
+            "DELETE FROM noc_playbook_draft WHERE id = ? AND owner_ref = ?", (draft_id, owner_ref)
+        )
+
     async def noc_runs(
         self, *, playbook_id: int | None = None, situation_id: int | None = None, limit: int = 20
     ) -> list[dict[str, Any]]:
