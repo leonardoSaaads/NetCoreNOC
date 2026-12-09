@@ -8304,11 +8304,14 @@ From this release an entry is about six lines: decision, reason, release.*
   2. **Free-form objects are asked of an OpenAI-compatible model as JSON text** (F172), in the
      `openai` adapter only; an empty answer says the provider's finish reason;
   3. **Underscore emphasis only outside a word** in an agent's Markdown (F173);
-  4. **Documents**: four closed roadmap items removed (two-factor, shipped in #482; d3, gone in
+  4. **A test that drives the engine waits for its last batch to commit** (F175): the suite's first
+     parallel run read a history without it, because the helper slept 50 ms after the last event
+     was counted, and an event is counted before its batch commits;
+  5. **Documents**: four closed roadmap items removed (two-factor, shipped in #482; d3, gone in
      #383, twice; DOM tests in CI, since #335); two plans no longer say they live on a branch;
      MIGRATION.md names `tests/ui/test_build_step.py`; the CI step that named d3 names the vendor
      checksums;
-  5. **High availability is a plan, not code** ([`../plans/high-availability.md`](../plans/high-availability.md)):
+  6. **High availability is a plan, not code** ([`../plans/high-availability.md`](../plans/high-availability.md)):
      99 % needs no second node — a watched appliance whose restore is rehearsed under four hours
      keeps inside 87.6 hours — and an active-passive pair makes it robust. The appliance already
      elects its one writer through PostgreSQL (the instance lock) and stops when it loses it; what
@@ -8340,5 +8343,6 @@ From this release an entry is about six lines: decision, reason, release.*
     tokens.
 - **Consequences**: a test fails without each change — the adapter
   (`test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`), the
-  Markdown (`test_noc_ux_dom.py::test_an_agents_name_with_underscores_is_not_read_as_emphasis`);
+  Markdown (`test_noc_ux_dom.py::test_an_agents_name_with_underscores_is_not_read_as_emphasis`),
+  the helper (`test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`);
   the CI's are its own jobs. No migration, no route, no new module; `markdown.js`'s pin moves.

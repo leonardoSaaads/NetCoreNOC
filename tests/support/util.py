@@ -110,7 +110,12 @@ async def run_engine_until(
 
     try:
         await eventually(done, timeout=timeout)
-        await asyncio.sleep(0.05)  # let the final batch commit
+        # ADR #534: an event is counted inside its batch, before the situations' names are written
+        # and the batch commits — all under the store's lock. Taking the lock is waiting for that
+        # batch to end; the 50 ms this used to sleep cut it off on a loaded machine (seen under
+        # pytest-xdist), and the test read a history without its last batch.
+        async with engine.store.lock:
+            pass
     finally:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

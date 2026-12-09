@@ -2997,3 +2997,21 @@ this into a sentence in a build report instead of a failed gate.
   request's older run.
 - **What now catches it**: the console job fails with its tests (`pipefail`);
   `tests/ops/test_workflows.py` still checks every action's pin and the workflow's permissions.
+
+## F175 — a test that drove the engine could read a history without its last batch
+
+- **What**: found by the first parallel run of the suite (ADR #534): the behaviour record built in
+  a worker differed from the committed one in `/api/situations`, `/api/situations/{sid}` and
+  `/api/stats`, while the same build in a fresh process matched. Not reproduced by CPU load alone,
+  nor by any order of the suite's folders; reproduced at once by a batch whose commit is slow.
+- **Cause**: `tests/support/util.py::run_engine_until` stopped the engine 50 ms after the last
+  event was **counted** — and the engine counts an event inside its batch, before the batch writes
+  its situations' names and commits (`engine.py`, under the store's lock). On a loaded machine the
+  50 ms ran out first and the batch was cancelled, neither committed nor rolled back. The product
+  is not affected: the appliance never cancels its engine mid-batch, and a crash replays the
+  spool from the committed cursor.
+- **Reproduce**: `Engine.upkeep.flush` slowed by 300 ms; `run_engine_until(…, count=1)`; a reader
+  sees no alarm.
+- **Repair**: after the count, the helper takes the store's lock — it is granted once the batch
+  holding it has committed or rolled back — instead of sleeping.
+- **What now catches it**: `tests/ops/test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`.
