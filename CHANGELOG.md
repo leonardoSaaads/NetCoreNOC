@@ -59,6 +59,8 @@ stored device credential is unreadable (#455).
 - **A name with underscores stays a name** in an agent's post (#534, F173).
 - **A test that drives the engine waits for its last batch to commit** (#534, F175) instead of
   50 ms, which a loaded machine — the suite's first parallel run — did not give it.
+- **The storm check counts its own socket's kernel drops** (#534, F176), from `/proc/net/udp`,
+  not the host's `RcvbufErrors`, which another worker's socket had added to.
 
 ### Added — routines as tools, in a tree; agents woken at their tier; a person's profile (#533)
 

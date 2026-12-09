@@ -8307,6 +8307,8 @@ From this release an entry is about six lines: decision, reason, release.*
   4. **A test that drives the engine waits for its last batch to commit** (F175): the suite's first
      parallel run read a history without it, because the helper slept 50 ms after the last event
      was counted, and an event is counted before its batch commits;
+     and the storm check counts the kernel's drops on its own socket (F176), not the host's, which
+     a neighbouring worker's socket had added to;
   5. **Documents**: four closed roadmap items removed (two-factor, shipped in #482; d3, gone in
      #383, twice; DOM tests in CI, since #335); two plans no longer say they live on a branch;
      MIGRATION.md names `tests/ui/test_build_step.py`; the CI step that named d3 names the vendor
@@ -8345,4 +8347,5 @@ From this release an entry is about six lines: decision, reason, release.*
   (`test_noc_providers.py::test_a_free_form_object_is_asked_for_as_json_text_and_read_back`), the
   Markdown (`test_noc_ux_dom.py::test_an_agents_name_with_underscores_is_not_read_as_emphasis`),
   the helper (`test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`);
+  the storm check (`test_storm_check.py::test_the_kernel_drops_counted_are_the_storms_socket_alone`);
   the CI's are its own jobs. No migration, no route, no new module; `markdown.js`'s pin moves.

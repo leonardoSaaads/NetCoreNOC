@@ -3015,3 +3015,19 @@ this into a sentence in a build report instead of a failed gate.
 - **Repair**: after the count, the helper takes the store's lock — it is granted once the batch
   holding it has committed or rolled back — instead of sleeping.
 - **What now catches it**: `tests/ops/test_main.py::test_driving_the_engine_returns_once_its_last_batch_has_committed`.
+
+## F176 — the storm check reported another socket's kernel drops as its own
+
+- **What**: found by the suite's second parallel run (ADR #534):
+  `tests/ingest/test_storm_check.py::test_every_trap_of_a_storm_is_kept_and_classified_once`
+  failed with all 300 traps classified and 28 reported as dropped by the kernel
+  (`300 + 28 == 300`).
+- **Cause**: `tools/storm_check.py::kernel_udp_drops` read `RcvbufErrors` from `/proc/net/snmp`,
+  which counts every UDP socket of the host's network namespace. A test in another worker filled
+  its own socket's buffer during the storm, and the storm took those drops for its own. The
+  product is not affected: the appliance's receiver counts its own losses; only the instrument
+  misread the kernel.
+- **Repair**: the tool reads the `drops` column of the storm socket's own row in `/proc/net/udp`
+  and `/proc/net/udp6`, and reads it before the socket closes, since the row goes with it.
+- **What now catches it**:
+  `tests/ingest/test_storm_check.py::test_the_kernel_drops_counted_are_the_storms_socket_alone`.
