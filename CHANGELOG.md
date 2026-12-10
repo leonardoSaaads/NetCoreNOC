@@ -47,6 +47,27 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — a routine is checked from a draft the server keeps, not sent whole each time (#539)
+
+- **`noc_check_playbook` keeps what it checked as your draft** (#539) and answers its
+  `draft_id`; the next check sends only what changes — a JSON merge patch (RFC 7396) — and
+  `noc_create_playbook` / `noc_update_playbook` take `draft_id` instead of the tree. A change to a
+  routine starts from it (`playbook_id` and a `patch`); an update from a draft refuses (409) a
+  routine that changed since. A draft is its author's alone, kept a day, at most 20 an author.
+  The check is no longer marked read-only: it writes the caller's own scratch.
+
+### Changed — the console's JavaScript and CSS travel gzipped and its modules are preloaded (#538)
+
+- **gzip for the console's modules and stylesheets, and nothing else** (#538): a browser that
+  accepts it gets each JavaScript and CSS file gzipped — compressed once per process and kept in
+  memory, one `ETag` per representation, `Vary: Accept-Encoding` — and a cold load carries 870 KiB
+  instead of 2 040. `index.html`, images, the font and **every API answer** go as they are: no
+  compression middleware, so a JSON answer never gives BREACH a size to read.
+- **`modulepreload` for the whole module graph** (#538): `index.html` names the 175 modules
+  `app.js` imports, so a browser asks for them all at once instead of seven levels in turn — a
+  cold load behind an HTTP/2 proxy went from ~805 ms to ~575 ms over a 40 ms link. A test holds
+  the list to the graph, in order.
+
 ### Changed — an agent's run spends its tokens on the case, not on its prompt (#537)
 
 - **Each turn sends a third less** (#537): measured by Gemini itself, what an appliance-run agent

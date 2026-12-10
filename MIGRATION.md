@@ -80,6 +80,29 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — a routine's draft kept on the server (#539)
+
+Nothing to do: **migration 0057 applies at boot** (the `noc_playbook_draft` table, empty).
+
+* **A client of `POST /api/noc/playbooks/check`** keeps working: a `document` is checked as
+  before; the answer now also carries `draft_id`. The body is `RoutineCheckIn` — `document`,
+  `draft_id`, `playbook_id`, `patch`, `customer_id`, `tier` — and **`tier` left out now means the
+  routine's** (from `playbook_id` or the draft's routine), else 1, as before.
+* **`noc_check_playbook` is no longer annotated read-only or idempotent** (it keeps a draft). An
+  MCP client that lets an agent call only read-only tools without asking will now ask for it.
+* **A write's body takes `document` or `draft_id`, exactly one**; both, or neither, is a 422.
+
+## Unreleased — the console gzipped and preloaded (#538)
+
+Nothing to do. The console's JavaScript and CSS now arrive gzipped when the browser accepts it,
+and `index.html` preloads its modules.
+
+* **Behind a reverse proxy that compresses**, keep `/api` out of it: the appliance compresses no
+  API answer on purpose (BREACH), and a proxy that does undoes that. A proxy leaves an answer the
+  appliance already gzipped as it is.
+* **A cache or CDN in front** must honour `Vary: Accept-Encoding`, which every JS and CSS answer
+  now carries, so a browser that refuses gzip never gets the gzipped bytes.
+
 ## Unreleased — an agent's run kept small; `api/` in its domains (#536, #537)
 
 Nothing to do: **migration 0056 applies at boot** (a run's `cached_tokens`, 0 for the runs before).

@@ -315,6 +315,10 @@ def guide() -> dict[str, Any]:
             "Check a draft with noc_check_playbook before storing it, with the `customer_id` and "
             "`tier` it will be stored with: a routine for every customer may not call one that is "
             "a single customer's. Replacing a routine keeps its customer and tier unless given.",
+            "Send the tree once: the check keeps it as your draft (`draft_id`). Fix it with "
+            "`draft_id` and a `patch` (JSON merge patch: only what changes, null removes a member, "
+            "an array is replaced whole) and store it with `draft_id`. Change a routine from its "
+            "`playbook_id` and a `patch`.",
             "A step's `detail` is its one-line status (`exit 0`, `3/3 answered`), never the "
             "device's answer: test the answer with `contains`, or `save` a value from it and test "
             "that value.",

@@ -55,6 +55,11 @@ AS_TEXT = "a JSON object, written as text"
 
 
 def _free(schema: Any) -> bool:
+    if isinstance(schema, dict) and "anyOf" in schema:
+        # ADR #539: an optional one (`dict[str, Any] | None`), which FastAPI writes as `anyOf`
+        # with no `default` — a routine's `document` once a draft may stand in for it, a `patch`.
+        kinds = [k for k in schema["anyOf"] if k != {"type": "null"}]
+        return len(kinds) == 1 and _free(kinds[0])
     return (
         isinstance(schema, dict)
         and schema.get("type") == "object"

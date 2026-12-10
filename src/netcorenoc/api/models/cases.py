@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 __all__ = [
     "CaseFieldsIn",
@@ -19,6 +19,7 @@ __all__ = [
     "PostIn",
     "ReleaseIn",
     "ResolveIn",
+    "RoutineCheckIn",
     "RoutineRunIn",
     "StatusIn",
 ]
@@ -137,12 +138,15 @@ class SendUpdateIn(BaseModel):
 
 class PlaybookIn(BaseModel):
     """A routine to store or replace: the tree as a JSON object (`engine/noc/playbook.py` is the
-    authority on its shape), the case it was learned from, and (ADR #492) the customer it is for —
-    none for every customer — and the least tier of agent that may see and run it."""
+    authority on its shape) or (ADR #539) the draft `noc_check_playbook` kept of it, the case it was
+    learned from, and (ADR #492) the customer it is for — none for every customer — and the least
+    tier of agent that may see and run it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    document: dict[str, Any]
+    document: dict[str, Any] | None = None
+    #: ADR #539: the draft a check answered — the tree is the one checked, not sent again.
+    draft_id: int | None = Field(default=None, ge=1)
     source_case: int | None = Field(default=None, ge=1)
     customer_id: int | None = Field(default=None, ge=1)
     tier: int = Field(default=1, ge=1, le=4)
@@ -150,6 +154,50 @@ class PlaybookIn(BaseModel):
     #: case 41 was a dead path, not a dead port"). A routine improves case after case; the note is
     #: how the next reader knows what each version learned.
     note: str = Field(default="", max_length=300)
+
+    @model_validator(mode="after")
+    def _one_tree(self) -> PlaybookIn:
+        if (self.document is None) == (self.draft_id is None):
+            raise ValueError("give the routine as `document` or as `draft_id`, one of them")
+        return self
+
+
+class RoutineCheckIn(BaseModel):
+    """ADR #539: what `noc_check_playbook` checks, and the draft it keeps of it.
+
+    The tree comes from one place: `document` (a new draft, or with `draft_id` that draft's tree
+    replaced), `draft_id` (the draft as it is), or `playbook_id` (a new draft of that routine as it
+    stands, for a change to it). A `patch` — a JSON merge patch, RFC 7396 — is applied to the draft
+    or the routine before it is checked; it is not for a `document`, which is sent as meant. The
+    customer and tier left out are the routine's (from `playbook_id`, or the draft's routine);
+    without one, every customer's and tier 1."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    document: dict[str, Any] | None = None
+    draft_id: int | None = Field(
+        default=None, ge=1, description="Only one an earlier check answered; none for a new tree."
+    )
+    playbook_id: int | None = Field(
+        default=None, ge=1, description="A stored routine to change: the draft starts from it."
+    )
+    patch: dict[str, Any] | None = Field(
+        default=None, description="Only what changes (RFC 7396); null removes a member."
+    )
+    customer_id: int | None = Field(default=None, ge=1)
+    tier: int | None = Field(default=None, ge=1, le=4)
+
+    @model_validator(mode="after")
+    def _one_source(self) -> RoutineCheckIn:
+        if self.document is None and self.draft_id is None and self.playbook_id is None:
+            raise ValueError("give the routine: `document`, `draft_id` or `playbook_id`")
+        if self.playbook_id is not None and (
+            self.draft_id is not None or self.document is not None
+        ):
+            raise ValueError("`playbook_id` starts a new draft: not with `draft_id` or `document`")
+        if self.patch is not None and self.document is not None:
+            raise ValueError("`patch` changes a draft or a routine: send a `document` whole")
+        return self
 
 
 class RoutineRunIn(BaseModel):

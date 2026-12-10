@@ -429,3 +429,8 @@ follow_default_snmp  # unused function (netcorenoc/api/brokers/broker_snmp.py) �
 routine_guide_view  # unused function (netcorenoc/api/cases/routine_tools.py) — a route, ADR #533
 check_playbook  # unused function (netcorenoc/api/cases/routine_tools.py) — a route, ADR #533
 get_person  # unused function (netcorenoc/api/access/people.py) — a route, ADR #533
+
+# ADR #539: `PlaybookIn` takes the tree as `document` or `draft_id`, exactly one; `RoutineCheckIn`
+# takes it from one place — model validators held by the model's schema, as `_one_form` above.
+_one_tree  # netcorenoc/api/models/cases.py
+_one_source  # netcorenoc/api/models/cases.py

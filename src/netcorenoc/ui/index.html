@@ -37,6 +37,186 @@
 <link rel="stylesheet" href="/styles/admin/audit.css">
 <link rel="stylesheet" href="/styles/noc/ollama.css">
 <link rel="stylesheet" href="/styles/broker/brokers.css">
+<!--
+  ADR #538: every module app.js imports, named here so the browser asks for all of them at once
+  instead of learning the graph one level at a time (seven levels deep). Breadth first, so the
+  shell comes before the screens; tests/ui/test_modulepreload.py holds this list to the graph.
+-->
+<link rel="modulepreload" href="/app/dom.js">
+<link rel="modulepreload" href="/app/api.js">
+<link rel="modulepreload" href="/app/session.js">
+<link rel="modulepreload" href="/app/login.js">
+<link rel="modulepreload" href="/app/shell.js">
+<link rel="modulepreload" href="/app/store.js">
+<link rel="modulepreload" href="/app/theme.js">
+<link rel="modulepreload" href="/app/router.js">
+<link rel="modulepreload" href="/vendor/preact-10.29.8.module.js">
+<link rel="modulepreload" href="/vendor/htm-3.1.1.module.js">
+<link rel="modulepreload" href="/app/password.js">
+<link rel="modulepreload" href="/app/recover.js">
+<link rel="modulepreload" href="/app/icons.js">
+<link rel="modulepreload" href="/app/logo.js">
+<link rel="modulepreload" href="/app/twofactor.js">
+<link rel="modulepreload" href="/app/sidebar.js">
+<link rel="modulepreload" href="/app/heading.js">
+<link rel="modulepreload" href="/app/widgets.js">
+<link rel="modulepreload" href="/app/registry.js">
+<link rel="modulepreload" href="/app/plane.js">
+<link rel="modulepreload" href="/app/avatar.js">
+<link rel="modulepreload" href="/app/notices.js">
+<link rel="modulepreload" href="/app/health.js">
+<link rel="modulepreload" href="/app/views/admin/parts/autonomy.js">
+<link rel="modulepreload" href="/app/roster.js">
+<link rel="modulepreload" href="/app/views/noc/parts/nocui.js">
+<link rel="modulepreload" href="/app/brokers.js">
+<link rel="modulepreload" href="/app/format.js">
+<link rel="modulepreload" href="/app/info.js">
+<link rel="modulepreload" href="/app/views/broker/overview.js">
+<link rel="modulepreload" href="/app/views/broker/situations.js">
+<link rel="modulepreload" href="/app/views/broker/classes.js">
+<link rel="modulepreload" href="/app/views/broker/maintenance.js">
+<link rel="modulepreload" href="/app/views/admin/access.js">
+<link rel="modulepreload" href="/app/views/admin/settings.js">
+<link rel="modulepreload" href="/app/views/broker/quarantine.js">
+<link rel="modulepreload" href="/app/views/admin/audit.js">
+<link rel="modulepreload" href="/app/views/admin/account.js">
+<link rel="modulepreload" href="/app/views/admin/profile.js">
+<link rel="modulepreload" href="/app/views/noc/secrets.js">
+<link rel="modulepreload" href="/app/views/noc/cases.js">
+<link rel="modulepreload" href="/app/views/noc/nocoverview.js">
+<link rel="modulepreload" href="/app/views/noc/nockpis.js">
+<link rel="modulepreload" href="/app/views/noc/routines.js">
+<link rel="modulepreload" href="/app/views/noc/agents.js">
+<link rel="modulepreload" href="/app/views/noc/org.js">
+<link rel="modulepreload" href="/app/views/noc/customers.js">
+<link rel="modulepreload" href="/app/views/broker/graph.js">
+<link rel="modulepreload" href="/app/views/broker/timeline.js">
+<link rel="modulepreload" href="/app/views/broker/entities.js">
+<link rel="modulepreload" href="/app/views/broker/learning.js">
+<link rel="modulepreload" href="/app/views/broker/promotion.js">
+<link rel="modulepreload" href="/app/views/broker/brokers.js">
+<link rel="modulepreload" href="/app/views/broker/parts/brokerpick.js">
+<link rel="modulepreload" href="/app/parameters.js">
+<link rel="modulepreload" href="/app/mentions.js">
+<link rel="modulepreload" href="/app/chartdata.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwsummary.js">
+<link rel="modulepreload" href="/app/views/broker/parts/firstrun.js">
+<link rel="modulepreload" href="/app/views/broker/parts/pulse.js">
+<link rel="modulepreload" href="/app/views/broker/parts/keeping.js">
+<link rel="modulepreload" href="/app/views/broker/parts/pipeline.js">
+<link rel="modulepreload" href="/app/views/broker/parts/models.js">
+<link rel="modulepreload" href="/app/views/broker/parts/severity.js">
+<link rel="modulepreload" href="/app/views/broker/parts/sitsummary.js">
+<link rel="modulepreload" href="/app/views/broker/parts/topassets.js">
+<link rel="modulepreload" href="/app/views/broker/parts/card.js">
+<link rel="modulepreload" href="/app/views/broker/parts/finder.js">
+<link rel="modulepreload" href="/app/views/broker/parts/oidtree.js">
+<link rel="modulepreload" href="/app/views/broker/parts/importbox.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwform.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwdraft.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwdetail.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwboard.js">
+<link rel="modulepreload" href="/app/views/admin/parts/people.js">
+<link rel="modulepreload" href="/app/views/admin/parts/peoplelist.js">
+<link rel="modulepreload" href="/app/views/admin/parts/roles.js">
+<link rel="modulepreload" href="/app/views/admin/parts/tokenspanel.js">
+<link rel="modulepreload" href="/app/views/admin/parts/visibility.js">
+<link rel="modulepreload" href="/app/views/admin/parts/email.js">
+<link rel="modulepreload" href="/app/views/admin/parts/system.js">
+<link rel="modulepreload" href="/app/destructive.js">
+<link rel="modulepreload" href="/app/views/admin/parts/capgrid.js">
+<link rel="modulepreload" href="/app/views/noc/parts/secretdetail.js">
+<link rel="modulepreload" href="/app/views/noc/parts/nocgrants.js">
+<link rel="modulepreload" href="/app/views/noc/parts/credlist.js">
+<link rel="modulepreload" href="/app/views/noc/parts/caseclock.js">
+<link rel="modulepreload" href="/app/views/noc/parts/casedetail.js">
+<link rel="modulepreload" href="/app/views/noc/parts/nocstart.js">
+<link rel="modulepreload" href="/app/compare.js">
+<link rel="modulepreload" href="/app/views/noc/parts/routineform.js">
+<link rel="modulepreload" href="/app/views/noc/parts/routinerun.js">
+<link rel="modulepreload" href="/app/views/noc/parts/vaultui.js">
+<link rel="modulepreload" href="/app/brands.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentdetail.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentform.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentkey.js">
+<link rel="modulepreload" href="/app/views/noc/parts/aiproviders.js">
+<link rel="modulepreload" href="/app/views/noc/parts/orgmove.js">
+<link rel="modulepreload" href="/app/stepup.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custbook.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custcontacts.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custdocs.js">
+<link rel="modulepreload" href="/app/views/noc/parts/circuits.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custaccess.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custmail.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custroutines.js">
+<link rel="modulepreload" href="/app/views/noc/parts/custhead.js">
+<link rel="modulepreload" href="/app/netgraph.js">
+<link rel="modulepreload" href="/app/views/broker/parts/element.js">
+<link rel="modulepreload" href="/app/views/broker/parts/marks.js">
+<link rel="modulepreload" href="/app/views/broker/parts/tlfilters.js">
+<link rel="modulepreload" href="/app/views/broker/parts/sequence.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwmarker.js">
+<link rel="modulepreload" href="/app/views/broker/parts/nedetail.js">
+<link rel="modulepreload" href="/app/views/broker/parts/learnuml.js">
+<link rel="modulepreload" href="/app/views/broker/parts/verdict.js">
+<link rel="modulepreload" href="/app/views/broker/parts/evidence.js">
+<link rel="modulepreload" href="/app/views/broker/parts/correlation.js">
+<link rel="modulepreload" href="/app/views/broker/parts/league.js">
+<link rel="modulepreload" href="/app/views/broker/parts/sitejudge.js">
+<link rel="modulepreload" href="/app/views/broker/parts/brokerwizard.js">
+<link rel="modulepreload" href="/app/views/broker/parts/brokerhome.js">
+<link rel="modulepreload" href="/app/views/broker/parts/brokerlearn.js">
+<link rel="modulepreload" href="/app/views/admin/parts/snmp.js">
+<link rel="modulepreload" href="/app/stack.js">
+<link rel="modulepreload" href="/app/charts.js">
+<link rel="modulepreload" href="/app/modelcharts.js">
+<link rel="modulepreload" href="/app/views/broker/parts/leaguecompare.js">
+<link rel="modulepreload" href="/app/views/broker/parts/lifecycle.js">
+<link rel="modulepreload" href="/app/views/broker/parts/judge.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwreview.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwrules.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwtime.js">
+<link rel="modulepreload" href="/app/views/broker/parts/mwwhen.js">
+<link rel="modulepreload" href="/app/views/admin/parts/personsecurity.js">
+<link rel="modulepreload" href="/app/views/admin/parts/custscope.js">
+<link rel="modulepreload" href="/app/views/admin/parts/apiref.js">
+<link rel="modulepreload" href="/app/views/admin/parts/scopeexamples.js">
+<link rel="modulepreload" href="/app/mailwizard.js">
+<link rel="modulepreload" href="/app/views/admin/parts/retention.js">
+<link rel="modulepreload" href="/app/views/admin/parts/facts.js">
+<link rel="modulepreload" href="/app/views/admin/parts/setrows.js">
+<link rel="modulepreload" href="/app/views/noc/parts/secretform.js">
+<link rel="modulepreload" href="/app/views/noc/parts/ollamamodels.js">
+<link rel="modulepreload" href="/app/views/noc/parts/caseform.js">
+<link rel="modulepreload" href="/app/views/noc/parts/caseacts.js">
+<link rel="modulepreload" href="/app/views/noc/parts/casefeed.js">
+<link rel="modulepreload" href="/app/views/noc/parts/casemilestones.js">
+<link rel="modulepreload" href="/app/views/noc/parts/caseassign.js">
+<link rel="modulepreload" href="/app/views/noc/parts/routinedoc.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentdash.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentruns.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentadmin.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentrun.js">
+<link rel="modulepreload" href="/app/views/noc/parts/agentcustomers.js">
+<link rel="modulepreload" href="/app/markdown.js">
+<link rel="modulepreload" href="/app/views/noc/parts/circuitedit.js">
+<link rel="modulepreload" href="/app/layout.js">
+<link rel="modulepreload" href="/app/views/broker/parts/leaguecharts.js">
+<link rel="modulepreload" href="/app/views/broker/parts/proxysetup.js">
+<link rel="modulepreload" href="/app/views/broker/parts/brokeradmin.js">
+<link rel="modulepreload" href="/app/views/broker/parts/decider.js">
+<link rel="modulepreload" href="/app/views/broker/parts/searchpanel.js">
+<link rel="modulepreload" href="/app/views/admin/parts/snmpuser.js">
+<link rel="modulepreload" href="/app/views/broker/parts/why.js">
+<link rel="modulepreload" href="/app/views/broker/parts/restructure.js">
+<link rel="modulepreload" href="/app/views/broker/parts/members.js">
+<link rel="modulepreload" href="/app/views/broker/parts/decide.js">
+<link rel="modulepreload" href="/app/mssignin.js">
+<link rel="modulepreload" href="/app/views/noc/parts/caseemail.js">
+<link rel="modulepreload" href="/app/views/broker/scorer.js">
+<link rel="modulepreload" href="/app/views/broker/parts/declare.js">
+<link rel="modulepreload" href="/app/views/broker/parts/bulkclear.js">
+<link rel="modulepreload" href="/app/views/broker/parts/model.js">
 </head>
 <body>
 
@@ -52,9 +232,10 @@
   resolved its capability and decided to render it, so absence is the default and presence is the
   decision — which is the shape a deny-by-default authorisation surface has to have.
 
-  No inline script, no inline style, no import map. A script tag and the stylesheets — in
-  cascade order, `styles/` cut from one file at its section marks (ADR #504) — all
-  same-origin, all files that exist on disk byte-for-byte as served.
+  No inline script, no inline style, no import map. A script tag, the stylesheets — in
+  cascade order, `styles/` cut from one file at its section marks (ADR #504) — and the module
+  graph's preload list (ADR #538), all same-origin, all files that exist on disk byte-for-byte
+  as served.
 -->
 <div id="root"></div>
 

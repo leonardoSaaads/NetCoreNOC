@@ -8492,3 +8492,117 @@ From this release an entry is about six lines: decision, reason, release.*
   `tests/api/cases/test_noc_mentions.py`, and the Claude adapter's cache reads in
   `tests/api/agents/test_noc_agent_loop.py`. One migration; the agent's Run settings gain "Most
   tokens per run" and a cached price; the src and console pins move.
+
+## 538. The console's JavaScript and CSS travel gzipped, its modules are preloaded, and no API answer is compressed (unreleased)
+
+- **Context**: the owner deferred gzip and `modulepreload` from #537's round to this one: compress
+  the static JavaScript and CSS only, never the API's JSON. The console is 176 ES modules and 32
+  stylesheets with no build step (principle 6), every one `no-cache` with a content ETag (v0.23.0).
+  Measured in Chromium against the compose lab: a load is 224 requests and **2 040 KiB**; every
+  module is imported statically from `app.js`, **seven levels deep**, so the browser learns the
+  graph one level per round trip; and over 40 ms and 20 Mbit/s a cold load took **~1 940 ms** and a
+  reload — 209 revalidations, each a 304 — ~1 700 ms.
+- **Decision**:
+  1. **gzip for `application/javascript` and `text/css` only** (`api/web/compress.py`), chosen in
+     the static route by the request's `Accept-Encoding` (weights read as RFC 9110 §12.5.3 says;
+     `gzip;q=0` refuses). Each file is compressed once per process at level 9 with `mtime=0` and
+     kept in memory (~660 KiB) — a precompressed sibling's cost without a build step or a second
+     file on disk; what the browser decodes is the file, byte for byte.
+  2. **One validator per representation**: the gzip body's ETag is the file's with `-gzip`, and
+     both carry `Vary: Accept-Encoding`, so a 304 is only ever for the bytes the browser holds and
+     a cache in between keeps the two apart.
+  3. **Nothing else is compressed.** `index.html`, the SVGs and the WOFF2 font (compressed already)
+     go as they are; there is **no compression middleware**, so no `/api` answer, signed in or
+     not, is ever compressed: a secret beside a person's text in one compressed body is what BREACH
+     reads back from its size. `docs/security.md` asks the same of a reverse proxy in front.
+  4. **`<link rel="modulepreload">` for the whole graph** in `index.html`, breadth first after the
+     stylesheets: all 175 modules are asked for while the head is read, not one level at a time.
+     A hand-written list goes stale, so `tests/ui/test_modulepreload.py` reads the graph from the
+     sources and holds the list to it exactly and in order, and fails if a module ever imports
+     with `import()`, which the walk could not see. No `Link` header: 175 entries would pass the
+     8 KiB header limit of common proxies.
+- **Measured after** (same lab, same link, mean of three):
+
+  | | before | after |
+  |---|---|---|
+  | Bytes per cold load | 2 040 KiB | **870 KiB** (−57 %) |
+  | Cold load, HTTP/1.1, local | ~580 ms | ~375 ms |
+  | Cold load, HTTP/1.1, 40 ms | ~1 940 ms | ~1 745 ms (gzip alone ~1 765) |
+  | Reload, HTTP/1.1, 40 ms | ~1 700 ms | ~1 665 ms |
+  | Cold load, HTTP/2 proxy, 40 ms, without / with the preload list | ~805 ms | **~575 ms** (−29 %) |
+
+  Over HTTP/1.1 (uvicorn, built-in TLS included) the six connections a browser opens per origin
+  bound the gain: 224 requests take ~37 rounds whatever their order, so gzip gives most of it and
+  the preload list little. Behind a proxy that speaks HTTP/2 the requests share one connection and
+  the list removes the seven-level waterfall.
+- **Not done**: Brotli, which would need a runtime dependency; zstd, in the standard library only
+  from Python 3.14 (the image's, not the oldest supported) and not decoded by every browser; and
+  versioned, `immutable` module URLs, which would end the 209 revalidations of a reload but need
+  `index.html` rewritten per release — a transformation principle 6 rules out, and the owner's to
+  weigh.
+- **Consequences**: `tests/api/web/test_static_compression.py` (gzip for JS and CSS, identity on
+  refusal, validators, `Vary`, nothing else compressed, no API answer compressed, the header's
+  weights, stable bytes) and `tests/ui/test_modulepreload.py`; `index.html` grows from 3 414 to
+  14 909 bytes; the src and console pins move.
+
+## 539. A routine's draft is kept on the server: a check sends what changes, a write names the draft (unreleased)
+
+- **Context**: the owner's request for this round: make `noc_check_playbook` validate a draft
+  already stored instead of receiving the whole document at every check — today the largest cost
+  of the routine scenario. In the lab (#537) an agent writing the `ask10` routine sent the whole
+  tree to every check and once more to store it: **12 whole-tree sends** in runs 38 and 39 (11
+  checks), 3 in run 41. Each send is output the model writes — the slowest and dearest tokens —
+  and, because a tool call stays in the conversation, input that every later turn reads again;
+  #537's clearing of old tool *answers* cannot reach a tool call's *arguments*. A change to an
+  existing routine was the same: read the tree, send it back whole.
+- **Decision**:
+  1. **The check keeps what it checked** (`noc_playbook_draft`, migration `0057`) and answers its
+     `draft_id`, valid or not — an invalid draft is kept so the next check can fix it.
+  2. **A fix is a JSON merge patch** (RFC 7396) on the draft: `{"draft_id", "patch"}`. A routine's
+     steps are an object keyed by name, so one step's command, one branch list or one step removed
+     (`null`) is a few dozen bytes; an array is replaced whole, which is how a step's `next` is
+     meant to be read. Chosen over JSON Patch (RFC 6902): no paths or array indexes for a model to
+     get wrong, and the patch has the routine's own shape. `engine/noc/routine_draft.py` merges it
+     (the RFC's Appendix A is the test), refuses a patch nested deeper than 32 and a draft that is
+     not one object of at most the routine's 64 KiB (400, nothing kept).
+  3. **A write names the draft**: `noc_create_playbook` and `noc_update_playbook` take `draft_id`
+     in place of `document` (exactly one of the two), validate it as a tree sent whole is, and
+     drop it in the write's own transaction. The tool count does not change.
+  4. **A change starts from the routine**: `{"playbook_id", "patch"}` takes the routine's tree,
+     customer and tier as it stands. The draft records the version it was taken from, and **an
+     update from it refuses a routine that changed under it** (409, *check again from the routine
+     as it is now*) — a write never silently undoes somebody else's (the lost update conditional
+     requests exist for, RFC 9110 §13).
+  5. **A draft is its author's alone** (`user:<id>` or `token:<id>`): another caller's, or one
+     past its day, answers as one that does not exist (404); a draft of a routine is read under
+     that routine's tier and customer gates every time it is used. It is scratch, not a record:
+     at most 20 an author, gone after a day untouched, pruned when a draft is written. The check's
+     tool loses `readOnlyHint` and `idempotentHint`, since it now writes the caller's own scratch.
+  6. **The console** keeps one draft per open form (its next check replaces it, a 404 after a day
+     starts afresh) and still saves the tree it holds.
+  7. **A free-form object stays text for Gemini when it is optional** (`agent_openai._free`):
+     FastAPI 0.165 writes `dict[str, Any] | None` as `anyOf [object, null]` with no `default`, so
+     once `document` became optional the adapter stopped asking for it as JSON text (#534) and the
+     lab's first two runs ended in `MALFORMED_FUNCTION` right after the guide. The check sees
+     through the nullable wrapper; `document` and `patch` are both asked for as text.
+- **Measured** in the compose lab with the same agent (Gemini, Tier 1), asked in a case's feed in
+  Chromium — one run each, so a direction rather than a mean:
+
+  | | before (#537) | after |
+  |---|---|---|
+  | Whole-tree sends to write the `ask10` routine | run 41: **3**; runs 38–39: **12** | run 47: **1** |
+  | The write's arguments | the tree (~1.4 KB) | `draft_id` and a note (~150 chars) |
+  | Run 41 → run 47: tokens in / out, tool calls | 119 055 / 2 715, 11 | 95 165 / 1 415, 10 |
+  | A change to a routine (one summary) | the whole tree, read and sent back | run 48: **0** — a 90-character `patch`, then `draft_id` (469 tokens out) |
+
+  A harder routine (run 49, `save` and a trace) was again one send and a write by `draft_id`;
+  every check in these runs was valid at the first try, so the fix-by-patch path is held by the
+  tests, not yet seen live. The console's *Check* keeps one draft (Chromium: the second check
+  sends the `draft_id` the first answered).
+- **Consequences**: `api/cases/routine_drafts.py` (the rules, for the check and both writes);
+  `RoutineCheckIn` and `PlaybookIn.draft_id` (`api/models/cases.py`); the store's
+  `noc_draft*`; the tool's description, the MCP guide's step 12 and the routine guide's rules say
+  *send the tree once*. Tests: `tests/lifecycle/test_noc_routine_draft.py` (the merge, the limits)
+  and `tests/api/cases/test_noc_routine_drafts.py` (patched and stored by its draft, a change from
+  the routine and the 409, a draft its author's alone, what is refused, twenty for a day). Schema
+  57; the src, console and behaviour pins move.

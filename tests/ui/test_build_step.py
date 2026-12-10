@@ -769,7 +769,7 @@ UI_HASHES: dict[str, str] = {
         "c9956e956d52eef626b81022a42a529f66f800250d52c3da4fc20d638ca4cab0"
     ),
     "app/views/noc/parts/routineform.js": (
-        "359e62ed3d6b2f4a97c404a132d7c502c74e276a87028aa61d1f9bcc68c28192"
+        "880cb5a39adc6b072ba15ed7e948951ee95d48f9a4e8c0bb178a69d44d8b9651"
     ),
     "app/views/noc/parts/routinerun.js": (
         "ad04b0d28f77b1eb64eb578484411cd804d843c3d4bcd6dd29dc054ea1d3c7fb"
@@ -787,7 +787,7 @@ UI_HASHES: dict[str, str] = {
     "app/views/noc/secrets.js": "b7870e6f144defb03f29668bf4bcd39574dc9472286d23f182df274f9e2378d9",
     "app/widgets.js": "b9fa2b6c962da8fbe529b5ce56a78c0f3cc2c6782ba95fcd9d5d460963c4c966",
     "favicon.svg": "67be772b54d99f4978143983b4d5313c8aab40e1498a1fa748680e00f7735bf2",
-    "index.html": "4d35d7908118371e87e47c19047354ce0b2cec589032216a8a303114b70eb4c4",
+    "index.html": "72862279fecbad80d7fa489597dbca045c09fdafb57b1d8c8c82909cea36fc00",
     "login-bg.svg": "5f677f3371a2828c8d21668cd83381c105ccdc1780a66dc09fc6f6bc19d211d6",
     "styles/admin/audit.css": "12f67e7c62ce398fdcf5b0721fd8aa5eee999d5bfac740ccb3d8beb624f6f5a3",
     "styles/admin/people.css": "bbc26020d5d100c8f0cf046840c5bd2885a8915c2e1248bac139572855b17b24",
@@ -1025,7 +1025,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/ollamamodels.js": 5_556,
     "app/views/noc/parts/orgmove.js": 4_157,
     "app/views/noc/parts/routinedoc.js": 7_468,
-    "app/views/noc/parts/routineform.js": 13_043,
+    "app/views/noc/parts/routineform.js": 13_508,
     "app/views/noc/parts/routinerun.js": 4_649,
     "app/views/noc/parts/secretdetail.js": 15_124,
     "app/views/noc/parts/secretform.js": 12_500,
@@ -1034,7 +1034,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/secrets.js": 5_095,
     "app/widgets.js": 14_295,
     "favicon.svg": 1_136,
-    "index.html": 3_414,
+    "index.html": 14_909,
     "login-bg.svg": 18_884,
     "styles/admin/audit.css": 5_339,
     "styles/admin/people.css": 17_701,
