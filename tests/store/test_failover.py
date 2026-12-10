@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import socket
 import time
 from collections.abc import AsyncIterator
 from typing import Any
-from urllib.parse import parse_qs, urlsplit, urlunsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
 import pytest
@@ -222,21 +223,45 @@ def test_the_time_limits_are_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 # -- against the real server -----------------------------------------------------------------------
 
 
-def _with_hosts(url: str, *hosts: str, query: str | None = None) -> str:
+def _own(url: str) -> tuple[str, str]:
+    """The test database's host and port: in the URL's netloc, or in its query — CI's database is
+    a Unix socket, `postgresql://user@/db?host=/tmp/…` — with libpq's default port when unnamed."""
+    parts = urlsplit(url)
+    hostport = parts.netloc.rpartition("@")[2]
+    if not hostport:
+        query = dict(parse_qsl(parts.query))
+        return query.get("host", "localhost"), query.get("port", "")
+    host, sep, port = hostport.rpartition(":")
+    return (host, port) if sep and not hostport.endswith("]") else (hostport, "")
+
+
+def _with_hosts(url: str, *hosts: tuple[str, str], query: str = "") -> str:
+    """``url`` naming ``hosts`` in libpq's query form (``host=a,b&port=1,2``), which takes a Unix
+    socket as well as an address; its other parameters (CI's ``options``) are kept."""
     parts = urlsplit(url)
     userinfo = parts.netloc.rpartition("@")[0]
-    netloc = (f"{userinfo}@" if userinfo else "") + ",".join(hosts)
-    return urlunsplit(
-        (parts.scheme, netloc, parts.path, parts.query if query is None else query, "")
-    )
+    default = os.environ.get("PGPORT", "5432")
+    rest = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if k not in ("host", "port")
+    ]
+    rest += [
+        ("host", ",".join(h for h, _ in hosts)),
+        ("port", ",".join(p or default for _, p in hosts)),
+    ]
+    rest += parse_qsl(query)
+    netloc = f"{userinfo}@" if userinfo else ""
+    return urlunsplit((parts.scheme, netloc, parts.path, urlencode(rest), ""))
 
 
-def _host(url: str) -> str:
-    return urlsplit(url).netloc.rpartition("@")[2]
+def _name(url: str) -> str:
+    """How the store names the test database's one host (``host:port``, or a socket's directory)."""
+    return targets(url)[0].label
 
 
 @contextlib.asynccontextmanager
-async def _silent_server() -> AsyncIterator[str]:
+async def _silent_server() -> AsyncIterator[tuple[str, str]]:
     """A host that accepts the TCP connection and never says a word: a hung or partitioned server,
     the case a single timeout over every host gets wrong."""
     held: list[asyncio.StreamWriter] = []
@@ -247,7 +272,7 @@ async def _silent_server() -> AsyncIterator[str]:
     server = await asyncio.start_server(hold, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     try:
-        yield f"127.0.0.1:{port}"
+        yield "127.0.0.1", str(port)
     finally:
         for writer in held:
             writer.close()
@@ -259,13 +284,13 @@ async def test_a_host_that_never_answers_costs_its_own_time_limit_not_the_whole_
     db_url: str,
 ) -> None:
     async with _silent_server() as silent:
-        store = Store(_with_hosts(db_url, silent, _host(db_url)), connect_timeout_s=0.5)
+        store = Store(_with_hosts(db_url, silent, _own(db_url)), connect_timeout_s=0.5)
         started = time.monotonic()
         await store.open()
         try:
             took = time.monotonic() - started
             status = store.failover_status()
-            assert status["server"] == _host(db_url) and status["hosts"][0] == silent
+            assert status["server"] == _name(db_url) and status["hosts"][0] == ":".join(silent)
             assert took < 5.0, f"the second host waited {took:.1f}s behind the silent one"
             async with store.lock:
                 await store.set_meta("ha.probe", "1")
@@ -275,10 +300,12 @@ async def test_a_host_that_never_answers_costs_its_own_time_limit_not_the_whole_
 
 
 async def test_a_primary_is_passed_over_when_a_standby_is_asked_for(db_url: str) -> None:
-    dsn = _with_hosts(db_url, "127.0.0.1:1", _host(db_url), query="target_session_attrs=standby")
+    dsn = _with_hosts(
+        db_url, ("127.0.0.1", "1"), _own(db_url), query="target_session_attrs=standby"
+    )
     with pytest.raises(NoServerError, match=r"\(a standby\)|ConnectionRefused") as caught:
         await failover.connect(targets(dsn), connect_timeout_s=2, tcp_user_timeout_s=30)
-    assert f"{_host(db_url)} (a standby)" in str(caught.value)
+    assert f"{_name(db_url)} (a standby)" in str(caught.value)
     password = urlsplit(db_url).password
     assert not password or password not in str(caught.value)
 
