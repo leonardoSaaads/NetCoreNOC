@@ -135,6 +135,9 @@ CLIENT_GETS: list[tuple[str, str]] = [
     ("model.read", "/api/judge?broker_id=1"),
     ("model.read", "/api/search?broker_id=1"),
     ("config.read", "/api/email"),
+    # ADR #540: Settings → System → Availability, and the Default broker's Availability.
+    ("config.read", "/api/availability"),
+    ("config.read", "/api/brokers/1/availability"),
     ("tokens.manage", "/api/reference"),
     # The NOC plane (ADRs #454-#458): the vault and its custodians.
     ("secrets.read", "/api/noc/secrets"),

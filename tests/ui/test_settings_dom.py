@@ -124,3 +124,34 @@ async def test_someone_limited_to_one_broker_opens_learning_on_that_broker(store
     models = [p for p in seen["requestPaths"] if "/api/judge" in p or "/api/decider" in p]
     assert models, f"Learning read no model at all: {seen['requestPaths']}"
     assert all("broker_id=7" in p for p in models), models
+
+
+@dom_test
+async def test_availability_names_what_would_stop_a_recovery_and_where_it_is_set(
+    store: Store,
+) -> None:
+    """ADR #540: Settings → System → Availability on a fresh appliance, and the Default broker's
+    own part: the overdue backup and drill say *Act now*, a single database host is *Not set up*
+    (a gap, never shown as healthy), and the silence alert sits beside the broker's intake."""
+    dump = (await _admin(store, "#/settings?tab=system&section=availability"))["dump"]
+    for text in (
+        "Act now",
+        "Not set up",
+        "No successful backup is recorded",
+        "Database failover",
+        "Backups and restore drills",
+        "Record a run",
+        "Thresholds",
+        "Outside monitors",
+    ):
+        assert text in dump, text
+    assert "No outside system has called" in dump
+    broker = (await _admin(store, "#/brokers/1/availability"))["dump"]
+    for text in (
+        "This network",
+        "Warn after silence",
+        "#avl-silence",
+        "The appliance it depends on",
+        "No restore has been rehearsed",
+    ):
+        assert text in broker, text

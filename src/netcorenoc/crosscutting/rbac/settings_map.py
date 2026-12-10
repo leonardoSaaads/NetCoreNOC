@@ -29,6 +29,11 @@ SETTINGS_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # the appliance's settings, or a vault custodian for a customer's).
     ("POST", "/api/mail/oauth/start"): "secrets.write",
     ("POST", "/api/mail/oauth/poll"): "secrets.write",
+    # ADR #540: availability — its checks and thresholds, the backup records, the metrics.
+    ("GET", "/api/availability"): "config.read",
+    ("POST", "/api/availability/thresholds"): "config.write",
+    ("POST", "/api/availability/records"): "config.write",
+    ("GET", "/api/metrics"): "stats.read",
 }
 
 SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -46,4 +51,10 @@ SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin
     ("POST", "/api/mail/oauth/start"): "unscoped",
     # ADR #510: the same sign-in, asked whether it was approved — the caller's own, or a 404.
     ("POST", "/api/mail/oauth/poll"): "unscoped",
+    ("GET", "/api/availability"): "admin_only",
+    ("POST", "/api/availability/thresholds"): "admin_only",
+    ("POST", "/api/availability/records"): "admin_only",
+    # ADR #540: the appliance's totals over every broker — a scoped principal gets the version
+    # alone, never numbers that are not its own.
+    ("GET", "/api/metrics"): "scoped",
 }

@@ -54,6 +54,7 @@ from netcorenoc.api.core.perimeter import (
     RateLimiter,
 )
 from netcorenoc.crosscutting import auth
+from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.ingest import trappack
 from netcorenoc.store import OutOfRangeError
 
@@ -99,6 +100,7 @@ def create_app(
     warnings: Callable[[], list[str]] | None = None,
     preview_rate_capacity: float = PREVIEW_RATE_CAPACITY,
     preview_rate_refill: float = PREVIEW_RATE_REFILL,
+    availability: Availability | None = None,
 ) -> FastAPI:
     # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
     # for an identity, and `/openapi.json` redirects there (`web/apidoc.py`).
@@ -143,6 +145,7 @@ def create_app(
         extra_stats=extra_stats,
         runtime=runtime,
         tls_enabled=tls_enabled,
+        availability=availability or Availability(engine),
     )
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
@@ -232,6 +235,9 @@ def create_app(
     brokers.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
     brokers.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
     web.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
+    # ADR #540: availability — the checks, thresholds, records, a broker's silence, metrics.
+    settings.availability.register(app, ctx)
+    settings.metrics.register(app, ctx)
     agents.mcp_endpoint.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
 
     # F40: the gate's completeness half. `DeclaredRoutes` refuses at registration and gives the

@@ -257,7 +257,7 @@
 .set-unit input { width: 7rem; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: right; font-family: var(--mono); }
 .set-unit input:focus { box-shadow: none; }
 .set-unit-word { display: inline-flex; align-items: center; padding: 0 var(--space-2); border-left: 1px solid var(--line); color: var(--fg-muted); font-size: var(--fs-sm); }
-.set-value { display: inline-flex; align-items: center; padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.set-value { display: inline-block; padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); font-family: var(--mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .set-value-fact { border-style: dashed; }
 .set-wide { width: 100%; min-width: 0; }
 .set-chips { list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); margin: 0; padding: 0; }
@@ -312,4 +312,35 @@
   .set-row-control { align-items: flex-start; }
   .set-chips, .set-pair { justify-content: flex-start; }
   .set-card-head { flex-direction: column; }
+}
+
+/* ADR #540: Settings → System → Availability and a broker's Availability. A state is words beside a
+   dot — never colour alone — and "not set up" is muted, never green. */
+.set-value-warn { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.avl-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.avl-head > button { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+.avl-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.avl-tally { padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; }
+.avl-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.avl-ok { color: var(--quiet); } .avl-ok .agent-dot { background: var(--quiet); }
+.avl-warn { color: var(--warn); } .avl-warn .agent-dot { background: var(--warn); }
+.avl-off, .avl-unknown { color: var(--fg-muted); }
+.avl-off .agent-dot, .avl-unknown .agent-dot { background: var(--fg-muted); }
+.avl-checks { list-style: none; margin: 0; padding: 0; }
+.avl-check { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
+.avl-check:first-child { border-top: 0; }
+.avl-check p { margin: 2px 0 0; color: var(--fg-muted); font-size: var(--fs-sm); }
+.avl-check-warn { background: var(--warn-bg); }
+.avl-table { width: 100%; font-size: var(--fs-sm); }
+.avl-failed td { color: var(--alarm); }
+.avl-current { border-color: var(--quiet); font-weight: 600; }
+.avl-actions, .avl-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.avl-actions { padding: var(--space-3) var(--space-4); }
+.avl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.avl-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); }
+.avl-form .avl-check-box { flex-direction: row; align-items: center; }
+.avl-form .avl-wide, .avl-form .avl-actions { grid-column: 1 / -1; padding: 0; }
+.avl-card-link { padding: 0 var(--space-4) var(--space-3); }
+@media (max-width: 640px) {
+  .avl-check { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 }

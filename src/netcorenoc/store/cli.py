@@ -11,7 +11,9 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+import time
 from collections.abc import Awaitable
+from typing import Any
 
 from netcorenoc.crosscutting import vault
 from netcorenoc.crosscutting.settings import (
@@ -24,7 +26,16 @@ from netcorenoc.crosscutting.settings import (
 )
 from netcorenoc.store import OPEN_ERRORS, Store, StoreRefusedError
 
-__all__ = ["_backup", "_db_migrate", "_db_status", "_import_sqlite", "_key", "_open", "_settings"]
+__all__ = [
+    "_backup",
+    "_db_migrate",
+    "_db_status",
+    "_import_sqlite",
+    "_key",
+    "_open",
+    "_settings",
+    "store_for",
+]
 
 #: What opening the store can raise that an operator fixes by pointing at the right database: a
 #: refused or unreachable server, a role or password it does not accept, a database or schema that
@@ -60,14 +71,26 @@ def _settings(*, importing: bool = False) -> Settings:
     return settings
 
 
-def _store(settings: Settings, *, create: bool = False, grant: bool = False) -> Store:
-    """A store beside the running appliance: one reader, no instance lock. ``grant``: run the
-    migrations as the owner and grant the runtime role (``db migrate``, ADR #453)."""
+def store_for(settings: Settings, *, readers: int, **options: Any) -> Store:
+    """A store on the settings' database: the appliance's own, or one of the CLI's (ADR #540 —
+    both follow a failover the same way, with the same per-host time limits)."""
     return Store(
         settings.database_url,
         schema=settings.db_schema,
-        readers=1,
+        readers=readers,
         statement_cache_size=settings.db_statement_cache,
+        connect_timeout_s=settings.db_connect_timeout_s,
+        tcp_user_timeout_s=settings.db_tcp_user_timeout_s,
+        **options,
+    )
+
+
+def _store(settings: Settings, *, create: bool = False, grant: bool = False) -> Store:
+    """A store beside the running appliance: one reader, no instance lock. ``grant``: run the
+    migrations as the owner and grant the runtime role (``db migrate``, ADR #453)."""
+    return store_for(
+        settings,
+        readers=1,
         exclusive=False,
         create=create,
         owner_dsn=(settings.database_owner_url or None) if grant else None,
@@ -135,6 +158,7 @@ def _backup(settings: Settings, target: str) -> int:
         )
         return 2
     asyncio.run(_close(_open(settings)))  # the schema must be there: an empty dump is no backup
+    started = time.time()
     url, password = split_password(settings.database_url)
     env = {**os.environ, **({"PGPASSWORD": password} if password else {})}
     dumped = subprocess.run(  # nosec B603 - fixed binary, the operator's own URL and file name
@@ -158,9 +182,22 @@ def _backup(settings: Settings, target: str) -> int:
     )
     entries = sum(1 for line in listing.stdout.splitlines() if line and not line.startswith(";"))
     verdict = "ok" if listing.returncode == 0 and entries else "unreadable"
-    print(
-        f"backup written to {target} ({os.path.getsize(target)} bytes, {entries} entries): "
-        f"{verdict}"
+    size = os.path.getsize(target)
+    print(f"backup written to {target} ({size} bytes, {entries} entries): {verdict}")
+    # ADR #540: recorded, so the appliance knows when the last good backup was.
+    from netcorenoc.store.availability_cli import record
+
+    asyncio.run(
+        record(
+            settings,
+            kind="backup",
+            tool="pg_dump",
+            started_at=started,
+            finished_at=time.time(),
+            ok=verdict == "ok",
+            size=size,
+            detail=f"{os.path.basename(target)}: {entries} entries, {verdict}",
+        )
     )
     return 0 if verdict == "ok" else 1
 
@@ -192,6 +229,15 @@ async def _db_migrate(settings: Settings) -> int:
         return 2
     try:
         version = await store.schema_version()
+        backup = settings.db_backup_role
+        async with store.lock:
+            granted = not backup or await store.grant_backup(backup)
+        if not granted:
+            print(
+                f"NETCORENOC_DB_BACKUP_ROLE names {backup}, which this cluster does not have: run "
+                "deploy/postgres/20-netcorenoc-backup.sql as its superuser (docs/runbook.md)",
+                file=sys.stderr,
+            )
     finally:
         await store.close()
     print(f"schema {settings.db_schema} at version {version}: migrations applied")

@@ -518,6 +518,10 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/parts/email.js"),
     ("GET", "/app/views/admin/parts/system.js"),
     ("GET", "/app/views/admin/parts/setrows.js"),
+    # ADR #540: the availability screens, served after Settings → System's rows.
+    ("GET", "/app/views/admin/parts/availability.js"),
+    ("GET", "/app/views/admin/parts/availrecords.js"),
+    ("GET", "/app/views/broker/parts/brokeravail.js"),
     ("GET", "/app/views/admin/parts/apiref.js"),
     ("GET", "/app/views/admin/parts/scopeexamples.js"),
     # The NOC plane (ADRs #454-#458): the plane switch, the Secrets screen and its parts.
@@ -866,6 +870,14 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/proxy/netcorenoc-proxy.service"),
     ("GET", "/proxy/proxy.conf"),
     ("GET", "/proxy/Dockerfile"),
+    # ADR #540: availability — its checks, thresholds and records, a broker's silence alert, and
+    # the metrics an outside Prometheus scrapes. Appended, before the MCP door, which stays last.
+    ("GET", "/api/availability"),
+    ("POST", "/api/availability/thresholds"),
+    ("POST", "/api/availability/records"),
+    ("GET", "/api/brokers/{broker_id}/availability"),
+    ("POST", "/api/brokers/{broker_id}/availability"),
+    ("GET", "/api/metrics"),
     ("POST", "/api/mcp"),
 ]
 
@@ -1018,7 +1030,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # before `…/{playbook_id}`, which the baseline pins) and a person's read-only profile
     # (`GET /api/people/{uid}`, a new segment) — 230.
     # ADR #535: the schema at `GET /api/openapi.json`, a literal no template can capture — 231.
-    assert len(live) == 231, (
+    # ADR #540: availability (`/api/availability`, its two writes, `/api/metrics`: new prefixes)
+    # and a broker's (`…/{broker_id}/availability`, a literal below a broker's id) — 237.
+    assert len(live) == 237, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1669,8 +1683,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "eef45030a7ec78fe4e107c88a0cf70d2664e0a565ac52511bed6b65b785fd3fa"
-SRC_FILE_COUNT = 678
+SRC_TREE_DIGEST = "5650e4cd88a05e392bc388b151e15c5e18787eac031ca6fd3b302cf17467a91d"
+SRC_FILE_COUNT = 690
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

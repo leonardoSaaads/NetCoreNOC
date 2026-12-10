@@ -68,6 +68,9 @@ from netcorenoc.api.models.restructure import MergeIn as MergeIn
 from netcorenoc.api.models.restructure import MoveIn as MoveIn
 from netcorenoc.api.models.restructure import ProposalIn as ProposalIn
 from netcorenoc.api.models.restructure import SplitIn as SplitIn
+from netcorenoc.api.models.settings import AvailabilityThresholdsIn as AvailabilityThresholdsIn
+from netcorenoc.api.models.settings import BackupRecordIn as BackupRecordIn
+from netcorenoc.api.models.settings import BrokerAvailabilityIn as BrokerAvailabilityIn
 from netcorenoc.api.models.settings import CommunitiesIn as CommunitiesIn
 from netcorenoc.api.models.settings import EmailIn as EmailIn
 from netcorenoc.api.models.settings import EmailTestIn as EmailTestIn

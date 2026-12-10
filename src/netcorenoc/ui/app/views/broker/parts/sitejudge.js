@@ -35,8 +35,8 @@ export function SiteJudge({ site, canSearch = true }) {
     </div>
     ${trials.length ? html`<h4 class="judge-sub">The latest search on this site</h4>
       <${SearchCharts} search=${{ trials }} fit=${null} source=${`${SITE}, search #${latest.id}`} />` : null}
-    ${site.labelled_pairs_without_features ? html`<p class="hint">${site.labelled_pairs_without_features}
-      labelled pair(s) predate v0.26.0 and carry no feature vector; they count toward nothing here.</p>` : null}
+    ${site.labelled_pairs_without_features ? html`<p class="hint">${site.labelled_pairs_without_features} labelled
+      pair(s) predate v0.26.0 and carry no feature vector; they count toward nothing here.</p>` : null}
   </section>`;
 }
 

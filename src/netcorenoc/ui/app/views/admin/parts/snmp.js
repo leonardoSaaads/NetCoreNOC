@@ -113,9 +113,9 @@ export class SnmpPanel extends Component {
       <div class="settings-intro"><p><b>What this network's devices may send.</b> Out of the box
         every SNMPv1 and v2c trap is accepted, whatever its community, and SNMPv3 traps from the
         users listed here. Changes apply at once — no restart.</p></div>
-      ${data.follows ? html`<p class="snmp-follows" role="note"><b>Follows the ${data.follows} broker's policy.</b>
-        What you see is that policy; saving gives this broker its own, and the ${data.follows}
-        broker's stays as it is.</p>` : null}
+      ${data.follows ? html`<p class="snmp-follows" role="note"><b>Follows the ${data.follows} broker's policy.</b> What
+        you see is that policy; saving gives this broker its own, and the ${data.follows} broker's
+        stays as it is.</p>` : null}
       ${shared && data.own ? html`<p class="snmp-own" role="note"><b>This broker's own policy.</b>
         ${writable ? html` <button type="button" class="linkish" disabled=${busy} onClick=${() => this.follow()}>
           Follow the Default broker's again</button>` : null}</p>` : null}

@@ -2672,6 +2672,21 @@ def test_no_screen_renders_a_bare_locale_timestamp() -> None:
     )
 
 
+def _blank_js_comments(source: str) -> str:
+    """Blank every JavaScript comment, keeping newlines, so offsets and line numbers are unchanged.
+
+    `//` opens a comment only where it is not htm's closing tag `<//>` and not a URL's `://`. The
+    first version blanked from `<//>` to the end of the line, which ate the backtick that closes
+    the template and threw off the template scanners below (ADR #540).
+    """
+    out = list(source)
+    for match in re.finditer(r"/\*.*?\*/|(?<![<:/])//[^\n]*", source, re.S):
+        for index in range(match.start(), match.end()):
+            if out[index] != "\n":
+                out[index] = " "
+    return "".join(out)
+
+
 def test_no_template_glues_a_word_to_the_inline_element_after_it() -> None:
     """**Bug 2's family, as a rule rather than as three repairs.**
 
@@ -2713,15 +2728,6 @@ def test_no_template_glues_a_word_to_the_inline_element_after_it() -> None:
     """
     import netcorenoc
 
-    def blank_comments(source: str) -> str:
-        """Blank every comment, keeping newlines, so offsets and line numbers are unchanged."""
-        out = list(source)
-        for match in re.finditer(r"/\*.*?\*/|//[^\n]*", source, re.S):
-            for index in range(match.start(), match.end()):
-                if out[index] != "\n":
-                    out[index] = " "
-        return "".join(out)
-
     def template_spans(source: str) -> list[tuple[int, int]]:
         """Every region that is INSIDE a template literal's markup, as (start, end) offsets.
 
@@ -2759,7 +2765,7 @@ def test_no_template_glues_a_word_to_the_inline_element_after_it() -> None:
     offenders: list[str] = []
     for path in sorted(ui.rglob("*.js")):
         source = path.read_text(encoding="utf-8")
-        bare = blank_comments(source)
+        bare = _blank_js_comments(source)
         markup = template_spans(bare)
         for match in pattern.finditer(bare):
             if not any(start <= match.start() < end for start, end in markup):
@@ -2770,6 +2776,98 @@ def test_no_template_glues_a_word_to_the_inline_element_after_it() -> None:
     assert not offenders, (
         "these render a word joined to the element after it, because the newline between them is "
         'whitespace `htm` drops. Put an explicit `${" "}` there:\n  ' + "\n  ".join(offenders)
+    )
+
+
+def test_no_template_glues_a_value_or_an_inline_element_to_the_word_after_it() -> None:
+    """**The same defect from the other side (ADR #540).** `htm` also trims a text run that
+    *starts* with a newline, so
+
+        <span>${relative(at)}</span>
+          · pg_dump
+
+    renders `2m ago· pg_dump`, and `${count}` then a newline then `labelled pair(s)` renders
+    `3labelled pair(s)`. Settings → Availability shipped four of these. The scan that found them
+    found four older ones too: `policy.What you see` and `Defaultbroker's` on SNMP,
+    `3labelled pair(s)` on site training, and `scorer.writebut not` on the scorer.
+
+    **What is matched.** A value (`${…}`) in running text, or a closing inline tag, then a newline,
+    then a word on the next line. Closing punctuation is not matched, because `${name}.` is meant to
+    be glued.
+
+    **What is not matched.**
+    - A value inside a tag's attributes, where a newline separates nothing.
+    - A value that is itself a literal ending in a space (`${" "}`), which is the repair.
+    - An element with no text of its own, such as an icon or a dot. That glyph sits in a flex row
+      whose `gap` already separates it from its label.
+
+    The scanner keeps a stack of template, `${…}` and `{…}` contexts and tracks, for each
+    template, whether it is inside a tag. That is the F113 lesson: nesting cannot be read off a
+    parity count.
+    """
+    import netcorenoc
+
+    inline = r"(?:b|i|em|strong|small|code|span|a|abbr|kbd|output|label|time)"
+    word_next = re.compile(r"[ \t]*\n[ \t]*[^\s<$`.,;:!?)\]}]")
+    closing = re.compile(r"</(" + inline + r")>(?=[ \t]*\n[ \t]*[^\s<$`.,;:!?)\]}])")
+    glyph_parts = re.compile(r"<\$\{[^}]*\}[^>]*/>|<[^>]*>")
+
+    def offenders_in(bare: str) -> list[tuple[int, str]]:
+        found: list[tuple[int, str]] = []
+        stack: list[list[Any]] = []  # ["template", in_tag] | ["expr", start] | ["brace"]
+        index = 0
+        while index < len(bare):
+            char = bare[index]
+            top = stack[-1] if stack else None
+            if char == "`":
+                if top is not None and top[0] == "template":
+                    stack.pop()
+                else:
+                    stack.append(["template", False])
+            elif top is not None and top[0] == "template":
+                if bare.startswith("${", index):
+                    stack.append(["expr", index + 2])
+                    index += 1
+                elif char == "<" and re.match(r"<[A-Za-z/$]", bare[index : index + 2]):
+                    shut = closing.match(bare, index)
+                    if shut:
+                        opener = bare.rfind("<" + shut.group(1), 0, index)
+                        inner = bare[bare.index(">", opener) + 1 : index] if opener >= 0 else "?"
+                        if glyph_parts.sub("", inner).strip():
+                            found.append((index, shut.group(0)))
+                    top[1] = True
+                elif char == ">":
+                    top[1] = False
+            elif top is not None and top[0] in ("expr", "brace") and char == "{":
+                stack.append(["brace"])
+            elif top is not None and top[0] == "brace" and char == "}":
+                stack.pop()
+            elif top is not None and top[0] == "expr" and char == "}":
+                expression = bare[top[1] : index]
+                stack.pop()
+                outer = stack[-1] if stack else None
+                spaced = re.search(r"\s[\"'`]\s*$", expression)
+                in_text = outer is not None and outer[0] == "template" and not outer[1]
+                if in_text and not spaced and word_next.match(bare, index + 1):
+                    found.append((index, "${" + expression.strip()[:40] + "}"))
+            index += 1
+        return found
+
+    ui = Path(netcorenoc.__file__).resolve().parent / "ui" / "app"
+    offenders: list[str] = []
+    scanned = 0
+    for path in sorted(ui.rglob("*.js")):
+        source = path.read_text(encoding="utf-8")
+        bare = _blank_js_comments(source)
+        scanned += bare.count("html`")
+        for offset, what in offenders_in(bare):
+            lineno = bare[:offset].count("\n") + 1
+            offenders.append(f"{path.relative_to(ui)}:{lineno}: {what} ⏎ then a word")
+    assert scanned > 500, f"the scan reached only {scanned} templates: it is not the console"
+    assert not offenders, (
+        "these render a value or an element joined to the word on the next line, because `htm` "
+        "trims a text run that starts with a newline. Move the line break inside the text, or put "
+        '`${" "}` after the value:\n  ' + "\n  ".join(offenders)
     )
 
 

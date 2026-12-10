@@ -8,7 +8,8 @@
  *   * `#/brokers` — every broker (as Zabbix lists its proxies): how its traps arrive, whether they
  *     are arriving, how many elements and live situations it holds; an admin adds one here;
  *   * `#/brokers/{id}` — one broker: what it is, how to send it traps, and an admin's changes;
- *   * `#/brokers/{id}/{graph|timeline|entities|maintenance|learning}` — that network alone.
+ *   * `#/brokers/{id}/{graph|timeline|entities|maintenance|learning|snmp|availability}` — that
+ *     network alone.
  *
  * The old addresses (`#/graph`, `#/timeline`, `#/entities`, `#/learning`, `#/promotion`) still
  * land. With more than one broker, inside the broker of the element or situation they name, else
@@ -33,6 +34,7 @@ import { Entities } from "./entities.js";
 import { Maintenance } from "./maintenance.js";
 import { BrokerLearning } from "./parts/brokerlearn.js";
 import { SnmpPanel } from "../admin/parts/snmp.js";
+import { BrokerAvailability } from "./parts/brokeravail.js";
 
 export class Brokers extends Component {
   render({ params = [], query, navigate }) {
@@ -111,12 +113,12 @@ class BrokerList extends Loader {
   }
 }
 
-/** One of a broker's five screens, on that network alone. */
+/** One of a broker's screens, on that network alone. */
 function BrokerPart({ id, part, query, navigate }) {
   const allowed = partsFor().find(([key]) => key === part);
   if (!allowed) {
     return html`<${Empty} title="Not a screen you can open here"
-      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning and SNMP." />`;
+      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning, SNMP and Availability." />`;
   }
   const base = partHref(id, part);
   const shared = { brokerId: id, base, query, navigate, params: [] };
@@ -125,6 +127,7 @@ function BrokerPart({ id, part, query, navigate }) {
   if (part === "entities") return html`<${Entities} ...${shared} />`;
   if (part === "maintenance") return html`<${Maintenance} ...${shared} />`;
   if (part === "snmp") return html`<${SnmpPanel} key=${id} brokerId=${id} />`;  // ADR #525
+  if (part === "availability") return html`<${BrokerAvailability} key=${id} brokerId=${id} />`;  // ADR #540
   return html`<${BrokerLearning} ...${shared} />`;
 }
 

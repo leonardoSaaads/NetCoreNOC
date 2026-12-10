@@ -787,14 +787,18 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
     # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
     # address stays, as a redirect to it
-    assert len(served) == 455, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #540: 455 -> 464 — availability: its read, thresholds and records, a broker's part (read
+    # and set), `/api/metrics`, and three console modules (`availability`, `availrecords`,
+    # `brokeravail`)
+    assert len(served) == 464, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
     # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
-    assert len(api_pairs) == 231, (
+    # ADR #540: 231 -> 237, availability, its thresholds and records, a broker's, the metrics.
+    assert len(api_pairs) == 237, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1035,14 +1039,18 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
     # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
     # address stays, as a redirect to it
-    assert len(served) == 455, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #540: 455 -> 464 — availability: its read, thresholds and records, a broker's part (read
+    # and set), `/api/metrics`, and three console modules (`availability`, `availrecords`,
+    # `brokeravail`)
+    assert len(served) == 464, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
     # Unreleased: 224 -> 227, a broker's own SNMP policy (ADR #525).
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
     # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
-    assert len(api_pairs) == 231, (
+    # ADR #540: 231 -> 237, availability, its thresholds and records, a broker's, the metrics.
+    assert len(api_pairs) == 237, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1330,7 +1338,9 @@ def test_the_three_postures_are_all_populated() -> None:
     # Unreleased: 59 -> 60, a customer renamed in place (ADR #507).
     # Unreleased: 60 -> 61, the refused datagrams by source and reason (ADR #516).
     # Unreleased: 61 -> 64, a broker's own SNMP policy: read, save, follow the Default (ADR #525).
-    assert len(ADMIN_ONLY) == 64, len(ADMIN_ONLY)
+    # ADR #540: 64 -> 69. Availability read, its thresholds and records, a broker's silence alert
+    # read and set: `config.*`, admin.
+    assert len(ADMIN_ONLY) == 69, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).
@@ -1407,7 +1417,9 @@ def test_the_three_postures_are_all_populated() -> None:
     # one the caller cannot see is a 404); the customers, the host series, the warnings and the
     # people a post may name narrow to what the caller sees (collections), and the kill switch
     # stops autonomy in the brokers the caller sees (a collection).
-    assert len(SCOPED) == 96, SCOPED
+    # ADR #540: 96 -> 97. The metrics are the appliance's totals over every broker, so a scoped
+    # principal is given the version alone (a collection: what comes back is the caller's scope's).
+    assert len(SCOPED) == 97, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 

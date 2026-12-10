@@ -204,3 +204,53 @@ async def test_truncate_is_refused_even_for_the_owner(store: Store, db_url: str)
     append-only tables in one statement (the row triggers never fire for TRUNCATE)."""
     async with store.lock:
         await walls.assert_append_only(store, db_url, "TRUNCATE audit_log")
+
+
+async def test_the_backup_role_records_its_runs_and_writes_nothing_else(roles: Roles) -> None:
+    """ADR #540. The backup service reads for `pg_dump` and streams WAL (the cluster's grants), and
+    records each run through `record_backup_run` — SECURITY DEFINER, so it holds no INSERT on the
+    table, and the record names the role that called it, never a name it chose."""
+    backup = f"nc_backup_{os.getpid()}_{next(_count)}"
+    await asyncio.to_thread(pgtemp._run, f"CREATE ROLE {backup} NOLOGIN")
+    base = roles.owner_url.rsplit("role=", 1)[0].rstrip("?&")
+    store = await _migrated(roles)
+    try:
+        async with store.lock:
+            assert await store.grant_backup(f"{backup}_absent") is False  # said, not raised
+            assert await store.grant_backup(backup) is True
+        raw = await asyncpg.connect(
+            _as(base, backup), server_settings={"search_path": "netcorenoc"}
+        )
+        try:
+            run_id = await raw.fetchval(
+                "SELECT record_backup_run('base_backup', 'pg_basebackup', 100, 160, true, 7, 'x')"
+            )
+            assert run_id
+            # The role that logged in (here the suite's, taking the backup role with `role=`; in
+            # Compose `netcorenoc_backup` itself): never a name the caller passed.
+            login = await raw.fetchval("SELECT session_user")
+            for sql in (
+                "INSERT INTO backup_run (kind, tool, started_at, finished_at, ok, recorded_by, "
+                "recorded_at) VALUES ('backup', 'x', now(), now(), true, 'me', now())",
+                "UPDATE broker SET silence_alert_s = NULL",
+                "SELECT count(*) FROM audit_log",
+            ):
+                with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
+                    await raw.execute(sql)
+            with pytest.raises(asyncpg.exceptions.CheckViolationError):
+                await raw.fetchval("SELECT record_backup_run('nightly', 'x', 1, 2, true, NULL, '')")
+        finally:
+            await raw.close()
+        async with store.reading():
+            runs = await store.backup_runs(5)
+            assert [(r["kind"], r["recorded_by"], r["bytes"]) for r in runs] == [
+                ("base_backup", login, 7)
+            ]
+    finally:
+        await store.close()
+        owner = await asyncpg.connect(base)
+        try:
+            await owner.execute(f"DROP OWNED BY {backup}")
+        finally:
+            await owner.close()
+        await asyncio.to_thread(pgtemp._run, f"DROP ROLE IF EXISTS {backup}")
