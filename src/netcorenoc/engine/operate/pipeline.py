@@ -25,7 +25,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.engine.operate.intake import SpoolFeed, oldest_wait
+from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.engine.operate.resources import SAMPLE_INTERVAL_S, ResourceSampler
 
 if TYPE_CHECKING:
@@ -37,6 +37,17 @@ __all__ = ["SAMPLE_INTERVAL_S", "live_report", "sample_loop"]
 
 def _ms(seconds: float | None) -> float | None:
     return None if seconds is None else round(seconds * 1000.0, 2)
+
+
+def oldest_wait(feed: SpoolFeed | None, queue: asyncio.Queue[Any], now: float) -> float:
+    """Seconds the oldest trap not yet classified has waited; the queue's head without a feed."""
+    if feed is not None:
+        oldest = feed.oldest()
+        return 0.0 if oldest is None else max(0.0, now - oldest)
+    pending = getattr(queue, "_queue", None)
+    if not pending:
+        return 0.0
+    return max(0.0, now - float(getattr(pending[0], "ts", now)))
 
 
 def live_report(engine: Engine, now: float) -> dict[str, Any]:

@@ -66,3 +66,27 @@ async def grant_runtime(owner: asyncpg.Connection, schema: str, role: str) -> bo
         for statement in statements:
             await owner.execute(statement)  # nosec B608 - identifiers quoted by the server
     return True
+
+
+#: The backup service's one write (migration 0058), by its full signature.
+RECORD_FUNCTION = (
+    "record_backup_run(text, text, double precision, double precision, boolean, bigint, text)"
+)
+
+
+async def grant_backup(owner: asyncpg.Connection, schema: str, role: str) -> bool:
+    """Let the backup service's ``role`` record its runs, and nothing more (ADR #540): ``USAGE`` on
+    the schema and ``EXECUTE`` on `record_backup_run`. Reading for ``pg_dump``
+    (``pg_read_all_data``) and streaming WAL (``REPLICATION``) are the cluster's to grant, not the
+    schema owner's (deploy/postgres/20-netcorenoc-backup.sql). False when ``role`` does not exist:
+    a cluster with no backup service yet."""
+    if not await owner.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role):
+        return False
+    quoted_schema = await owner.fetchval("SELECT quote_ident($1)", schema)
+    quoted_role = await owner.fetchval("SELECT quote_ident($1)", role)
+    async with owner.transaction():
+        await owner.execute(f"GRANT USAGE ON SCHEMA {quoted_schema} TO {quoted_role}")
+        await owner.execute(  # nosec B608 - identifiers quoted by the server
+            f"GRANT EXECUTE ON FUNCTION {quoted_schema}.{RECORD_FUNCTION} TO {quoted_role}"
+        )
+    return True

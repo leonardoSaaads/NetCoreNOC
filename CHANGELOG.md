@@ -47,6 +47,39 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — availability: watched from outside, backed up to a moment, a database pair the appliance follows (#540)
+
+- **Settings → System → Availability** (#540): disk, spool, the newest good backup, the last restore
+  drill, point-in-time recovery, the database's failover set-up, an outside monitor's last call and
+  each broker's silence, each `ok`, `warn` (also a banner line), `off` or `unknown`, refreshed once a
+  minute. The thresholds are an admin's, bounded and audited; `0` turns a check off. Each broker's
+  **Availability** shows its own, with a silence alert of its own (off by default).
+- **Watched from outside**: the appliance records each call to `/healthz`, `/readyz` and
+  `/api/metrics` from another address and warns when they stop. `/api/metrics` is Prometheus text
+  for a viewer token; `deploy/monitoring/` is a Prometheus with Blackbox on `/readyz` and multi-window
+  burn-rate alerts on a 99 % SLO, backups, drills, the spool, the standby and the Patroni cluster.
+  `/readyz` answers 503 while the appliance is connected to a standby.
+- **Backups to a moment** (migration `0058`): a `backup` service in Compose streams WAL through a slot
+  (`pg_receivewal --synchronous`), takes a full base backup weekly and an incremental one nightly
+  (PostgreSQL 17+), each verified, and a `pg_dump` nightly; `netcorenoc-restore` recovers to a
+  moment. Every run is recorded (`backup_run`, append-only) — also pgBackRest's, WAL-G's or Barman's
+  through `availability record` — and `availability check-key` proves a key file kept apart is this
+  database's without reading its value. [`docs/runbook.md`](docs/runbook.md) is new: watch, back up,
+  restore, drill, fail over, rotate.
+- **The appliance follows the primary** (`store/failover.py`): a URL of several hosts with
+  `target_session_attrs=read-write`, a timeout per host (`NETCORENOC_DB_CONNECT_TIMEOUT_S`), and
+  `TCP_USER_TIMEOUT` with keepalives (`NETCORENOC_DB_TCP_USER_TIMEOUT_S`), so a silent server is
+  given up in 30 s. After a switch the spool replays what the old primary acknowledged but never
+  shipped; a writer frozen on a primary that answers nothing is cut once another host answers
+  read-write. A lost database is a transient error to the supervisor: one log line, a wait capped
+  at 4 s, nothing set aside.
+- **The pair** (`docker-compose.ha.yml`, `deploy/ha/`, optional): Patroni 4.1.5 over three etcd
+  members, a synchronous standby, `pg_rewind`, HAProxy on Patroni's `/primary`; non-root, read-only
+  containers, hash-pinned packages, generated passwords. In the lab a leader killed or frozen under
+  1 200 traps lost none, and classification resumed in 28 s to 36 s.
+- **Fixed** — the console's values read as text again (`Primary· PostgreSQL`, and four older ones
+  such as `policy.What`); a template guard catches a value glued to the word after it.
+
 ### Changed — a routine is checked from a draft the server keeps, not sent whole each time (#539)
 
 - **`noc_check_playbook` keeps what it checked as your draft** (#539) and answers its

@@ -225,6 +225,10 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/parts/email.js",
         "/app/views/admin/parts/system.js",
         "/app/views/admin/parts/setrows.js",
+        # ADR #540: Settings → System → Availability, and each broker's Availability.
+        "/app/views/admin/parts/availability.js",
+        "/app/views/admin/parts/availrecords.js",
+        "/app/views/broker/parts/brokeravail.js",
         "/app/views/admin/parts/apiref.js",
         "/app/views/admin/parts/scopeexamples.js",
         # The NOC plane (ADRs #454-#458): the plane switch and the Secrets screen's modules.

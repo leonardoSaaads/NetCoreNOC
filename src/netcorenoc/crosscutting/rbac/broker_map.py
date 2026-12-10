@@ -29,6 +29,9 @@ BROKER_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/brokers/{broker_id}/snmp"): "config.read",
     ("POST", "/api/brokers/{broker_id}/snmp"): "config.write",
     ("POST", "/api/brokers/{broker_id}/snmp/follow"): "config.write",
+    # ADR #540: a broker's availability — its silence alert and the appliance's checks beside it.
+    ("GET", "/api/brokers/{broker_id}/availability"): "config.read",
+    ("POST", "/api/brokers/{broker_id}/availability"): "config.write",
 }
 
 BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -46,6 +49,8 @@ BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_o
     ("GET", "/api/brokers/{broker_id}/snmp"): "admin_only",
     ("POST", "/api/brokers/{broker_id}/snmp"): "admin_only",
     ("POST", "/api/brokers/{broker_id}/snmp/follow"): "admin_only",
+    ("GET", "/api/brokers/{broker_id}/availability"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/availability"): "admin_only",
 }
 
 assert set(BROKER_ROUTE_SCOPE) == set(BROKER_ROUTE_PERMISSIONS), "the two broker tables must agree"

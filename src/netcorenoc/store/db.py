@@ -32,7 +32,9 @@ from typing import Any
 
 import asyncpg
 
+from netcorenoc.store import failover
 from netcorenoc.store.codecs import setup as _setup
+from netcorenoc.store.errors import OPEN_ERRORS, STORAGE_ERRORS, OutOfRangeError
 from netcorenoc.store.sql import arguments, rowcount, translate
 
 log = logging.getLogger("netcorenoc")
@@ -46,34 +48,6 @@ __all__ = [
     "OutOfRangeError",
     "translate",
 ]
-
-
-class OutOfRangeError(ValueError):
-    """A parameter no column can hold — an id past 2**31 - 1, say (ADR #493).
-
-    The driver refuses it while encoding, before anything reaches the server, so the transaction is
-    untouched. Such a value names no row, and the API answers it as a request it cannot serve, not
-    as the server error it used to be (`GET /api/noc/customers/99999999999` was a 500)."""
-
-
-#: Errors a retry can outlive: the connection dropped, the server is restarting or failing over,
-#: the disk or the connection slots are full, a deadlock or a serialisation conflict. Anything else
-#: — a constraint violation, a syntax error — is a defect and is raised, never retried.
-STORAGE_ERRORS: tuple[type[BaseException], ...] = (
-    asyncpg.PostgresConnectionError,
-    asyncpg.InterfaceError,
-    asyncpg.exceptions.InsufficientResourcesError,
-    asyncpg.exceptions.OperatorInterventionError,
-    asyncpg.exceptions.TransactionRollbackError,
-    asyncpg.exceptions.ReadOnlySQLTransactionError,
-    ConnectionError,
-    OSError,
-    TimeoutError,
-)
-
-#: What opening a store can raise that an operator fixes by correcting the settings: everything a
-#: retry can outlive, plus a role, a password, a database or a schema the server does not know.
-OPEN_ERRORS: tuple[type[BaseException], ...] = (*STORAGE_ERRORS, asyncpg.PostgresError)
 
 
 class Cursor:
@@ -125,6 +99,9 @@ class Connection:
         self.raw = raw
         self._implicit = implicit
         self._open = False
+        # ADR #540: the server refused a write because it is a standby now — a failover demoted it
+        # under an open connection. Not a statement to retry here: the next rollback reconnects.
+        self.demoted = False
         # A statement failed inside the implicit transaction, which PostgreSQL has therefore
         # aborted: nothing more can run in it, and a COMMIT would silently roll it back.
         self._failed = False
@@ -132,6 +109,7 @@ class Connection:
         # SQLite's driver queued it. Callers hold ``store.lock`` for anything that must be atomic;
         # this only keeps two tasks that read without it from colliding on the wire.
         self._busy = asyncio.Lock()
+        self.calls = 0  # statements sent: with `_busy`, which one is on the wire (ADR #540)
 
     @property
     def in_transaction(self) -> bool:
@@ -151,6 +129,7 @@ class Connection:
             self._open = True
 
     async def _run(self, text: str, args: Sequence[Any], returns_rows: bool) -> Cursor:
+        self.calls += 1
         try:
             if returns_rows:
                 rows = await self.raw.fetch(text, *args)
@@ -164,8 +143,11 @@ class Connection:
                 raise OutOfRangeError("a number in the request is out of range") from exc
             self._failed = self._open
             raise
-        except asyncpg.PostgresError:
+        except asyncpg.PostgresError as exc:
             self._failed = self._open
+            self.demoted = self.demoted or isinstance(
+                exc, asyncpg.exceptions.ReadOnlySQLTransactionError
+            )
             raise
         return Cursor([], rowcount(status))
 
@@ -225,6 +207,7 @@ class Connection:
                 )
             if self._open:
                 self._open = False
+                self.calls += 1
                 await self.raw.execute("COMMIT")
 
     async def rollback(self) -> None:
@@ -262,6 +245,8 @@ class Database:
         readers: int = 4,
         statement_cache_size: int = 1024,
         read_timeout_s: float = 30.0,
+        connect_timeout_s: float = 10.0,
+        tcp_user_timeout_s: float = 30.0,
     ) -> None:
         if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", schema):
             raise ValueError(f"schema {schema!r}: lower-case letters, digits and _ only")
@@ -272,6 +257,10 @@ class Database:
         self.read_timeout_s = read_timeout_s
         self.writer: Connection | None = None
         self.pool: asyncpg.Pool | None = None
+        # ADR #540: each host of the URL in turn, and which of them the writer is on.
+        self.follow = failover.Follower(
+            dsn, connect_timeout_s=connect_timeout_s, tcp_user_timeout_s=tcp_user_timeout_s
+        )
 
     def _settings(self, *, reader: bool) -> dict[str, str]:
         settings = {
@@ -290,9 +279,9 @@ class Database:
 
     async def connect(self, dsn: str | None = None) -> asyncpg.Connection:
         """A new connection with the store's codecs and search path: the writer, or the schema
-        owner's for the migrations (``dsn``, ADR #453)."""
-        raw = await asyncpg.connect(
-            dsn or self.dsn,
+        owner's for the migrations (``dsn``, ADR #453). Host by host (ADR #540)."""
+        raw = await self.follow.writer(
+            dsn,
             statement_cache_size=self.statement_cache_size,
             server_settings=self._settings(reader=False),
         )
@@ -307,7 +296,7 @@ class Database:
         if self.pool is not None:
             return
         self.pool = await asyncpg.create_pool(
-            self.dsn,
+            connect=self.follow.pooled,
             min_size=1,
             max_size=max(1, self.readers),
             statement_cache_size=self.statement_cache_size,
@@ -316,13 +305,26 @@ class Database:
             reset=_release,
         )
 
+    def in_flight(self) -> tuple[asyncpg.Connection | None, int]:
+        """The writer's connection, and the statement on its wire — 0 when none is (`guard`)."""
+        writer = self.writer
+        if writer is None:
+            return None, 0
+        return writer.raw, writer.calls if writer._busy.locked() else 0
+
     async def reconnect(self) -> None:
-        """Replace a writer whose connection was lost. Its transaction went with it."""
+        """Replace a writer whose connection was lost. Its transaction went with it.
+
+        ADR #540: the readers are replaced too — after a failover the ones still open may be on the
+        demoted primary, now a standby that refuses the side writes and serves an older past."""
         if self.writer is not None and not self.writer.raw.is_closed():
             with contextlib.suppress(Exception):
                 await self.writer.raw.close(timeout=2)
         self.writer = Connection(await self.connect(), implicit=True)
-        log.warning("database connection re-established")
+        self.follow.reconnects += 1
+        if self.pool is not None:
+            await self.pool.expire_connections()
+        log.warning("database connection re-established (%s)", self.follow.server)
 
     async def close(self) -> None:
         if self.pool is not None:
@@ -392,6 +394,8 @@ class Database:
                     _reader.reset(token)
                     with contextlib.suppress(*STORAGE_ERRORS):
                         await side.rollback()
+                    if side.demoted:  # ADR #540: this pool is on a standby now; start afresh
+                        await self.pool.expire_connections()
                     raise
                 _reader.reset(token)
                 await side.commit()

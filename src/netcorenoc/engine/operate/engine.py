@@ -34,6 +34,7 @@ and v0.7.3 resolved it; `tests/repo/test_layers.py` holds the line.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import Callable
@@ -92,6 +93,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         self.processed = 0
         self.db_errors = 0  # batches lost to a sqlite operational error (F11)
         self.last_db_error = ""
+        self.memory_stale = False  # membership.reload: True until it has read the database again
         self._seeded_oids: set[str] = set()
         self.audit_retention_days = 365.0  # dedicated audit retention (F6/§6.5)
         self.gap = GapTracker()
@@ -174,12 +176,18 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
             while len(batch) < BATCH_SIZE and not self.queue.empty():
                 batch.append(self.queue.get_nowait())
             while batch:  # ADR #447: a transaction holds the lock for BATCH_BUDGET_S at most
+                if await self.feed.resync():  # ADR #540: a reconnect, any task's, lost commits
+                    break  # those records come again, in order, from the spool
                 taken, committed = await self._transaction(batch, BATCH_BUDGET_S)
                 if committed:
                     batch, failures = batch[taken:], 0
                 else:  # ADR #450: rolled back by a storage error, so retried, never dropped
                     failures += 1
-                    await asyncio.sleep(min(30.0, 0.5 * 2**failures))  # 1 s, 2 s, ... 30 s
+                    if failures == 1 or failures % 12 == 0:  # the first, then every 12th (#540)
+                        log.error("store error on %d event(s), try %d; retrying", taken, failures)
+                    # 1 s, 2 s, then every 4 s (ADR #540): a failover ends within the leader's
+                    # lease, and a longer wait after that only adds to the outage; a try is cheap.
+                    await asyncio.sleep(min(4.0, 0.5 * 2**failures))
 
     async def _commit_batch(self, batch: list[QueueItem]) -> bool:
         """Process all of ``batch`` in one transaction; True when it committed."""
@@ -195,6 +203,8 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         taken = 0
         async with self.store.lock:
             try:
+                if self.memory_stale:  # ADR #540: the last reload found no database; read it now
+                    await membership.reload(self)
                 for item in batch:
                     taken += 1
                     await self._process(item)
@@ -207,14 +217,13 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
                 self.deadlines.committed(batch[:taken], time.time())
                 return taken, True
             except Exception as exc:  # rolled back: half a batch is never committed with the next
-                await self.store.rollback()
-                await membership.reload(self)  # and memory forgets it too (ADR #450)
+                await self.store.rollback()  # never a storage error: a lost server is retried later
+                with contextlib.suppress(*STORAGE_ERRORS):  # and memory forgets it too (ADR #450)
+                    await membership.reload(self)
                 if not isinstance(exc, STORAGE_ERRORS):
                     raise  # a defect: the supervisor restarts the task and the spool replays it
                 self.db_errors += 1
                 self.last_db_error = type(exc).__name__
-                # The message is safe (no secrets); the redaction filter is belt-and-braces.
-                log.error("store operational error on %d event(s); rolled back to retry", taken)
                 return taken, False
 
     async def drain(self, deadline_s: float = 5.0) -> int:

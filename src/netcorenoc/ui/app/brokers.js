@@ -31,6 +31,7 @@ export const PARTS = [
   ["maintenance", "Maintenance", "maintenance", ["mw.read"]],
   ["learning", "Learning", "labelling", ["situations.read", "model.read"]],
   ["snmp", "SNMP", "signal", ["config.read"]],  // ADR #525: what its devices may send, an admin's
+  ["availability", "Availability", "pulse", ["config.read"]],  // ADR #540: is it still arriving
 ];
 
 /** The screens of a broker this session may open. */

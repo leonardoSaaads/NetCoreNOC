@@ -434,3 +434,14 @@ get_person  # unused function (netcorenoc/api/access/people.py) — a route, ADR
 # takes it from one place — model validators held by the model's schema, as `_one_form` above.
 _one_tree  # netcorenoc/api/models/cases.py
 _one_source  # netcorenoc/api/models/cases.py
+# ADR #540: availability — routes registered by decorator, pydantic fields and a model_validator.
+get_availability  # unused function (netcorenoc/api/settings/availability.py) — a route
+set_thresholds  # unused function (netcorenoc/api/settings/availability.py) — a route
+record_run  # unused function (netcorenoc/api/settings/availability.py) — a route
+get_broker_availability  # unused function (netcorenoc/api/settings/availability.py) — a route
+set_broker_availability  # unused function (netcorenoc/api/settings/availability.py) — a route
+_.spool_pct  # pydantic field (netcorenoc/api/models/settings.py), read by model_dump
+_.backup_max_age_h  # pydantic field (netcorenoc/api/models/settings.py)
+_.drill_max_age_d  # pydantic field (netcorenoc/api/models/settings.py)
+_.probe_max_age_s  # pydantic field (netcorenoc/api/models/settings.py)
+_._ordered  # pydantic `model_validator` (netcorenoc/api/models/settings.py)

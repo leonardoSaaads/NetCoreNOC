@@ -14,16 +14,19 @@ history would corrupt it, so ``open()`` takes a session advisory lock and fails 
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import logging
 from collections.abc import AsyncIterator
+from typing import Any
 
 import asyncpg
 
 from netcorenoc.crosscutting import posture
 from netcorenoc.store.base import StoreBase
-from netcorenoc.store.privileges import grant_runtime
+from netcorenoc.store.errors import STORAGE_ERRORS
+from netcorenoc.store.privileges import grant_backup, grant_runtime
 from netcorenoc.store.types import MIGRATIONS_DIR
 
 # `MIGRATIONS_DIR` is re-exported deliberately. It is *defined* in `types.py`, but the code that
@@ -60,6 +63,17 @@ def _lock_key(schema: str, purpose: str) -> int:
 
 
 class LifecycleMixin(StoreBase):
+    async def grant_backup(self, role: str) -> bool:
+        """`privileges.grant_backup`, as the schema's owner (``db migrate``, ADR #540). The caller
+        holds the store lock, as for every other method."""
+        if not self._owner_dsn:
+            return await grant_backup(self._db.writer_raw(), self._db.schema, role)
+        owner = await self._db.connect(self._owner_dsn)
+        try:
+            return await grant_backup(owner, self._db.schema, role)
+        finally:
+            await owner.close()
+
     async def open(self) -> None:
         await self._db.open()
         raw = self._db.writer_raw()
@@ -112,6 +126,8 @@ class LifecycleMixin(StoreBase):
             )
         self.integrity_warnings.extend(posture.database_warnings(self._db.dsn))
         await self._db.open_readers()
+        if self._exclusive:  # ADR #540: the appliance's writer, on a primary that may freeze
+            self._guard = asyncio.create_task(self._db.follow.guard(self._db.in_flight))
 
     async def _migrate(self, raw: asyncpg.Connection) -> None:
         """Apply the pending scripts, each in one transaction, and **say which** (DECISIONS #227).
@@ -209,7 +225,22 @@ class LifecycleMixin(StoreBase):
         return int(row[0]) if row else 0
 
     async def close(self) -> None:
+        if self._guard is not None:
+            self._guard.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._guard
+            self._guard = None
         await self._db.close()
+
+    @property
+    def reconnects(self) -> int:
+        """How many times the writer's connection was replaced (ADR #540): after one, the commits
+        the server had not yet made durable may be gone, and the spool's cursor says which."""
+        return self._db.follow.reconnects
+
+    def failover_status(self) -> dict[str, Any]:
+        """The URL's hosts, the one the writer is on, and the switches seen (ADR #540)."""
+        return self._db.follow.status()
 
     async def commit(self) -> None:
         await self.conn.commit()
@@ -227,21 +258,27 @@ class LifecycleMixin(StoreBase):
         foreign key — or, once the id was reused, a **different** row, so alarms were filed under
         another element. Found by replaying a rolled-back batch (ADR #450); the caches are only a
         shortcut for an `INSERT ... ON CONFLICT ... RETURNING` that rebuilds them.
+
+        **No server to reconnect to is not an error here** (ADR #540): mid-failover no host is
+        writable yet. The transaction is gone either way; the connection stays closed, and the next
+        statement fails on it and comes back here to try again. Raised from a rollback, it stopped
+        the engine inside its own error handling, and the spool blamed the trap in flight.
         """
         writer = self._db.writer
-        if writer is None or writer.raw.is_closed():
-            await self._db.reconnect()
-            # If another appliance took the schema while this one was disconnected, two writers
-            # would interleave one history: stop instead (ADR #453).
-            if self._exclusive and not await self._db.writer_raw().fetchval(
-                "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
-            ):
-                raise StoreRefusedError(
-                    f"lost schema {self._db.schema!r} to another NetCoreNOC while reconnecting; "
-                    "stopping rather than writing beside it"
-                )
-        else:
-            await writer.rollback()
+        with contextlib.suppress(*STORAGE_ERRORS):
+            if writer is None or writer.raw.is_closed() or writer.demoted:
+                await self._db.reconnect()
+                # If another appliance took the schema while this one was disconnected, two
+                # writers would interleave one history: stop instead (ADR #453).
+                if self._exclusive and not await self._db.writer_raw().fetchval(
+                    "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
+                ):
+                    raise StoreRefusedError(
+                        f"lost schema {self._db.schema!r} to another NetCoreNOC while "
+                        "reconnecting; stopping rather than writing beside it"
+                    )
+            else:
+                await writer.rollback()
         for cache in (
             self._ne_ids,
             self._entity0_ids,

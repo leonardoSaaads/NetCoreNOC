@@ -164,8 +164,8 @@ class Form extends Component {
         <button type="button" disabled=${previewing} onClick=${() => this.runPreview()}>
           ${previewing ? "Running…" : "Preview effect"}
         </button>
-      </div>` : html`<p class="hint">Your account holds <code class="mono">scorer.write</code>
-        but not <code class="mono">scorer.preview</code>, so the what-if is not offered here.
+      </div>` : html`<p class="hint">Your account holds <code class="mono">scorer.write</code> but
+        not <code class="mono">scorer.preview</code>, so the what-if is not offered here.
         Applying still previews before it changes anything.</p>`}
       ${preview ? html`<${Preview} delta=${preview} />` : null}
 

@@ -1,7 +1,25 @@
 # High availability: an active-passive pair with automatic failover
 
-Status: **a proposal for the owner to evaluate, not implemented** (ADR #534). It reads the
-appliance as it is today and lists what a 99 % yearly availability would take.
+Status: **phases 1 and 2 are built** (ADR #540, December 2026); phases 3 and 4 remain proposals.
+The plan below is kept as it was written (ADR #534); what was built, and measured, is here:
+
+| Phase 1 and 2 item | As built | Where |
+|---|---|---|
+| An outside probe on `/healthz` and `/readyz` | Prometheus + Blackbox (or any uptime checker) from another host; the appliance records each outside call and warns when they stop | `deploy/monitoring/`, Settings → System → Availability |
+| Alerts on disk, spool backlog and the appliance's warnings | `/api/metrics` (Prometheus text, a viewer token), 5 recording and 18 alert rules, multi-window burn-rate SLO alerts among them; the same checks inside, on the banner | `api/settings/metrics.py`, `deploy/monitoring/alerts.yml` |
+| Nightly backup, WAL archiving for PITR, the two keys apart | a `backup` service: WAL streamed and flushed as written (`pg_receivewal --synchronous`, a slot), a full base backup weekly and an incremental one nightly (PostgreSQL 17+), a dump nightly, each verified and recorded; the keys checked by identifier (`availability check-key`) | `deploy/backup/`, `docker-compose.yml` |
+| A restore rehearsed quarterly, timed, under 4 h | `netcorenoc-restore` to any moment; each drill recorded; the check warns after 92 days | `deploy/backup/netcorenoc-restore.sh`, [`../runbook.md`](../runbook.md#3-restore) |
+| A proxy in front of every broker | already there (ADR #494); each broker's Availability shows its proxy and warns after a silence it sets | the broker's Availability screen |
+| A runbook | restore, the drill, the HA pair, upgrades, rotation | [`../runbook.md`](../runbook.md) |
+| Phase 2: Patroni, three etcd, a synchronous standby | Patroni 4.1.5 over etcd 3.6, `synchronous_mode`, `failsafe_mode`, `pg_rewind`, the backup's slot permanent | `docker-compose.ha.yml`, `deploy/ha/` |
+| The appliance follows the primary | a multi-host URL with `target_session_attrs=read-write`, verified with asyncpg 0.32: per-host connect timeout, `TCP_USER_TIMEOUT`, a writer stuck on a frozen primary cut, lost commits replayed from the spool | `store/failover.py` |
+
+**Measured** in the lab, 1 200 traps sent over 60 s each time: the leader **killed**, a new
+primary in 28–33 s and traps classified again at 36 s; the leader **frozen** (`docker pause`), a
+new primary in 25 s and traps classified again in 28–31 s. Every run: 1 200 of 1 200 traps, none
+counted twice. A point-in-time restore of a full and an incremental base backup recovered to its
+target in 2 s. Single-host still: phase 2 in production wants three hosts, etcd under TLS and a
+watchdog ([`../runbook.md`](../runbook.md#production-three-hosts)).
 
 ## 1. The target
 

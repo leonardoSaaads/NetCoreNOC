@@ -42,6 +42,7 @@ from netcorenoc.engine.dataset import capture
 
 if TYPE_CHECKING:
     from netcorenoc.crosscutting.runtime import RuntimeConfig
+    from netcorenoc.engine.operate.availability import Availability
     from netcorenoc.main import Engine
     from netcorenoc.store import Store
 
@@ -73,6 +74,8 @@ class AppContext:
     extra_stats: Callable[[], dict[str, Any]] | None
     runtime: RuntimeConfig | None
     tls_enabled: bool
+    #: ADR #540: the availability checks, their last result and the outside probes seen.
+    availability: Availability
     #: ADR #482: wrong authenticator codes, counted apart from passwords — a right password does
     #: not reset it, so knowing the password buys no extra guesses at the code.
     code_throttle: auth.LoginThrottle = field(default_factory=auth.LoginThrottle)

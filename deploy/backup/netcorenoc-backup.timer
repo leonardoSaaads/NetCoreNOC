@@ -1,0 +1,13 @@
+# Starts netcorenoc-backup.service each night (ADR #540). Persistent: a night missed while the host
+# was off runs at its next start. The appliance warns when the newest good backup is older than its
+# threshold (Settings → System → Availability; 26 hours by default).
+[Unit]
+Description=NetCoreNOC nightly database backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

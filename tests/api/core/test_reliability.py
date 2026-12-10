@@ -107,6 +107,63 @@ async def test_supervisor_restarts_crashed_task_and_warns() -> None:
             await task
 
 
+async def test_supervisor_restarts_a_task_the_database_stopped_soon_and_in_one_line(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #540. A database lost in a failover is expected, not a defect: one line, no traceback,
+    and a wait that stays short — the doubling backoff (1, 2, 4, 8, 16 s) left the engine idle half
+    a minute after the new primary was writable. A task that ran long before it failed starts its
+    backoff again from the base."""
+    supervisor = Supervisor(backoff_base=1.0, backoff_max=30.0, transient=(ConnectionError,))
+    waits: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay: float, *args: object) -> None:
+        waits.append(delay)
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    calls = {"n": 0}
+    running = asyncio.Event()
+
+    async def factory() -> None:
+        calls["n"] += 1
+        if calls["n"] <= 6:
+            raise ConnectionError("no database host answered as asked")
+        if calls["n"] == 7:
+            raise RuntimeError("a defect")
+        running.set()
+        await asyncio.Event().wait()
+
+    task = asyncio.create_task(supervisor.run("engine", factory))
+    try:
+        await asyncio.wait_for(running.wait(), timeout=2.0)
+        assert waits == [1.0, 2.0, 4.0, 4.0, 4.0, 4.0, 30.0], "short while transient, capped"
+        assert supervisor.crashes["engine"] == 7 and supervisor.cause("engine") == (
+            "RuntimeError",
+            False,
+        )
+        lines = [r for r in caplog.records if "supervised task" in r.getMessage()]
+        assert sum(r.exc_info is None for r in lines) == 1, "transient: one line, no traceback"
+        assert lines[-1].exc_info is not None, "a defect keeps its traceback"
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    supervisor = Supervisor(backoff_base=1.0, backoff_max=30.0, healthy_s=0.0)
+    waits.clear()
+    calls["n"] = 0
+    running.clear()
+    task = asyncio.create_task(supervisor.run("w", factory))
+    try:
+        await asyncio.wait_for(running.wait(), timeout=2.0)
+        assert waits == [1.0] * 7, "each ran 'long enough': the backoff starts again every time"
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 async def test_supervisor_treats_cancellation_as_shutdown_not_a_crash() -> None:
     supervisor = Supervisor(backoff_base=0.0)
     started = asyncio.Event()

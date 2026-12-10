@@ -80,6 +80,50 @@ Two rules that have held since v0.1.0 and are not going to change:
 
 *(This table has no rows for v0.17.0 or v0.18.0: neither release wrote one, and inventing upgrade notes for a release somebody else built would be describing an upgrade nobody tested.)*
 
+## Unreleased — availability: backups to a moment and a database that can fail over (#540)
+
+**Migration 0058 applies at boot** (the `backup_run` table and `record_backup_run`, both empty).
+Nothing else changes unless you take the new pieces; with Compose, two steps make the new `backup`
+service work on a database created before it:
+
+1. **Create the backup role once.** The database's init scripts run only on an empty data
+   directory, so an existing cluster runs the new one by hand, after `docker compose up -d` has
+   generated `db_backup_password` (it may be run again):
+
+   ```bash
+   docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_admin_password)" psql -U postgres -d netcorenoc -f /docker-entrypoint-initdb.d/20-netcorenoc-backup.sql'
+   ```
+
+   ```bash
+   docker compose up -d db-migrate
+   ```
+
+   ```bash
+   docker compose restart backup
+   ```
+
+   `db-migrate` then lets the role record its runs (`NETCORENOC_DB_BACKUP_ROLE`); until the role
+   exists, `db migrate` skips that grant with a line and the backup service is unhealthy. The
+   restart takes the first base backup at once; without it, the first is at `NETCORENOC_BACKUP_AT`.
+2. **Keep the backup volume off this host.** `netcorenoc-backup` holds the base backups, the WAL
+   and the nightly dumps; copy it elsewhere, and keep `secret.key` and `secrets.key` apart from it
+   ([`docs/runbook.md`](docs/runbook.md#2-back-up)).
+
+* **The `postgres` service starts with new arguments**: `hba_file` (now
+  `deploy/postgres/pg_hba.conf`, read at every start — scram only, and replication for
+  `netcorenoc_backup`), `summarize_wal=on` and `max_slot_wal_keep_size=4GB`. A `pg_hba.conf` you
+  edited in the data directory is no longer read: carry your lines into the new file.
+* **New settings**, all with defaults: `NETCORENOC_DB_CONNECT_TIMEOUT_S` (10),
+  `NETCORENOC_DB_TCP_USER_TIMEOUT_S` (30), `NETCORENOC_DB_BACKUP_ROLE`; for the backup service
+  `NETCORENOC_BACKUP_AT`, `NETCORENOC_BACKUP_KEEP_DAYS`, `NETCORENOC_BACKUP_FULL_EVERY_DAYS`
+  ([`docs/configure.md`](docs/configure.md)).
+* **`/readyz` answers 503 while the appliance is connected to a standby.** A probe that read 200 as
+  "up" now sees an appliance that can classify nothing as down — which it is.
+* **The HA pair is optional**: `docker-compose.ha.yml` (Docker Compose 2.24+) moves the database to
+  Patroni; how to move an existing database into it is in the
+  [runbook](docs/runbook.md#4-the-ha-pair). Outside Compose, give `NETCORENOC_DATABASE_URL` every
+  host and `target_session_attrs=read-write` ([`docs/configure.md`](docs/configure.md)).
+
 ## Unreleased — a routine's draft kept on the server (#539)
 
 Nothing to do: **migration 0057 applies at boot** (the `noc_playbook_draft` table, empty).

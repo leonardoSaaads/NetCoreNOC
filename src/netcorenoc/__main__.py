@@ -20,6 +20,11 @@ Subcommands:
 - ``backup <file>`` — a consistent copy of the live schema, taken while the appliance runs, with
   ``pg_dump`` in its custom format and checked by reading it back with ``pg_restore --list``
   (v0.28.0; PostgreSQL since v0.31.0).
+- ``availability record <kind>`` — record a backup, base backup, restore drill or key check that
+  ran outside the appliance, so Settings → Availability can say how old the last good one is
+  (ADR #540). Append-only, audited by who ran it.
+- ``availability check-key secret|secrets <file>`` — whether the copy of a key file kept apart from
+  the database still opens it; exit status 0 only when it does (ADR #540).
 - ``admin reset-password <username>`` — a new one-time password for an account whose owner
   forgot theirs (v0.28.0). Needs the database's credentials, so it needs the host: the same trust
   boundary the bootstrap admin already rests on (DECISIONS #234). Audited, and every session is
@@ -289,6 +294,20 @@ def main(argv: list[str] | None = None) -> int:
     register.add_argument("--challenger-run", type=int, default=None)
     backup = sub.add_parser("backup", help="dump the live database safely (pg_dump)")
     backup.add_argument("target", help="the new file to write; never overwritten")
+    avail = sub.add_parser("availability", help="record backups and drills; check a key (#540)")
+    avail_sub = avail.add_subparsers(dest="availability_command", required=True)
+    rec = avail_sub.add_parser("record", help="record a backup, restore drill or key check")
+    rec.add_argument("kind", choices=["backup", "base-backup", "restore-drill", "key-check"])
+    rec.add_argument("--tool", required=True, help="what ran it: pg_basebackup, pgbackrest, ...")
+    rec.add_argument("--started", help="epoch seconds or ISO 8601 with offset")
+    rec.add_argument("--finished", help="epoch seconds or ISO 8601 (default: now)")
+    rec.add_argument("--took", type=float, default=0.0, help="seconds, when --started is absent")
+    rec.add_argument("--bytes", type=int, default=None, help="its size, when it has one")
+    rec.add_argument("--failed", action="store_true", help="it ran and did not succeed")
+    rec.add_argument("--detail", default="", help="one line: where it went, what was restored")
+    key = avail_sub.add_parser("check-key", help="does this key file open this database?")
+    key.add_argument("which", choices=["secret", "secrets"], help="secret.key or secrets.key")
+    key.add_argument("path", help="the copy kept apart from the database")
     db_parser = sub.add_parser("db", help="the PostgreSQL database (v0.31.0)")
     db_sub = db_parser.add_subparsers(dest="db_command", required=True)
     db_sub.add_parser("status", help="the server, and the schema's version and size")
@@ -349,6 +368,15 @@ def main(argv: list[str] | None = None) -> int:
             )
     if args.command == "backup":
         return _backup(settings, args.target)
+    if args.command == "availability":
+        from netcorenoc.store import availability_cli
+
+        if args.availability_command == "record":
+            print(f"recorded {args.kind} #{availability_cli.run_record(settings, args)}")
+            return 0
+        ok, message = asyncio.run(availability_cli.check_key(settings, Path(args.path), args.which))
+        print(message, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
     if args.command == "db":
         if args.db_command == "status":
             return asyncio.run(_db_status(settings))

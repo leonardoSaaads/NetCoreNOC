@@ -20,6 +20,11 @@
   after the database has made that cursor durable: the batch commits without waiting for its WAL
   to reach disk (ADR #452), so a power cut can undo it, and the segment is what it would be
   replayed from.
+* **Believe the database after a reconnect** (ADR #540). A server that crashed, or a standby
+  promoted in its place, may not have the last batches committed without waiting for the WAL: the
+  cursor the database holds is then behind this process's. :meth:`SpoolFeed.resync` reads it and,
+  when it is behind, reads the spool again from there — those traps are classified again rather
+  than lost — and :meth:`SpoolFeed.prune` deletes only what the database itself says it holds.
 """
 
 from __future__ import annotations
@@ -32,12 +37,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from netcorenoc.crosscutting.settings import Settings
-from netcorenoc.ingest import decoder, process, records, snmpconf, spool
+from netcorenoc.ingest import decoder, records, spool
 from netcorenoc.ingest.receiver import QueueItem
-from netcorenoc.store import Store
+from netcorenoc.store import STORAGE_ERRORS, Store
 
-__all__ = ["CURSOR_KEY", "QUEUE_SIZE", "Feed", "NullFeed", "SpoolFeed", "start_spooled"]
+__all__ = ["CURSOR_KEY", "QUEUE_SIZE", "Feed", "NullFeed", "SpoolFeed"]
 
 log = logging.getLogger("netcorenoc")
 
@@ -61,6 +65,8 @@ class Feed(Protocol):
 
     def committed(self, position: int | None) -> None: ...
 
+    async def resync(self) -> bool: ...
+
 
 class NullFeed:
     """A queue nothing spools (tests, the in-process receiver): no cursor to keep."""
@@ -70,6 +76,9 @@ class NullFeed:
 
     def committed(self, position: int | None) -> None:
         return None
+
+    async def resync(self) -> bool:
+        return False
 
 
 class SpoolFeed:
@@ -97,6 +106,8 @@ class SpoolFeed:
         self._pump: asyncio.Task[None] | None = None
         self._keeper: asyncio.Task[None] | None = None
         self._runs = 0
+        self._reconnects = store.reconnects  # ADR #540: the writer's, when last compared
+        self.replayed = 0  # records read again because the database had lost their commit
         # The writer's own report on the spool — size, limit, refusals — set by the runner to the
         # ingest process's latest; empty without one.
         self.disk: Callable[[], dict[str, Any]] = dict
@@ -139,6 +150,48 @@ class SpoolFeed:
             item, _seq = self._pending.popleft()
             self._seq_of.pop(id(item), None)
         self._progress.set()
+
+    async def resync(self) -> bool:
+        """After the writer's connection was replaced, read again from the cursor **the database
+        holds** if it is behind this feed's (ADR #540); True when it was, and the engine must drop
+        the batch it holds — those records come again, in order, from the spool.
+
+        Asked before every batch, and answered at once when the writer did not reconnect: the
+        reconnect may have been another task's — measured in the lab, the maintenance loop's, on a
+        frozen primary — and the engine's own next batch then commits without an error to say so.
+        A database still out of reach is asked again before the next batch."""
+        if self.store.reconnects == self._reconnects:
+            return False
+        try:
+            async with self.store.lock:
+                stored = await self.store.get_meta(CURSOR_KEY)
+        except STORAGE_ERRORS:
+            return False
+        self._reconnects = self.store.reconnects
+        durable = int(stored) if stored else 0
+        if durable >= self.cursor:
+            return False
+        lost = self.cursor - durable
+        log.warning(
+            "the database holds the spool's cursor at %d, behind this process's %d: its last "
+            "commits were lost with the server (a crash or a failover); %d trap record(s) are "
+            "classified again",
+            durable,
+            self.cursor,
+            lost,
+        )
+        if self._pump is not None:
+            self._pump.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._pump
+        while not self.queue.empty():
+            self.queue.get_nowait()
+        self._pending.clear()
+        self._seq_of.clear()
+        self.cursor = self.read = durable
+        self.replayed += lost
+        self.start()
+        return True
 
     # -- what the ingest process tells it -----------------------------------------------------
 
@@ -210,7 +263,7 @@ class SpoolFeed:
                     await task
         self._pump = self._keeper = None
 
-    async def rewind(self, reason: str = "") -> None:
+    async def rewind(self, reason: str = "", transient: bool = False) -> None:
         """Before the engine task (re)starts: read again from the cursor.
 
         The first call is the start. Any later one follows a crash: what was in memory is
@@ -218,6 +271,9 @@ class SpoolFeed:
         not committed — are the ones the crash may be about. If records were already being
         delivered one at a time, the single one in flight is the one the engine cannot classify, and
         it is set aside; otherwise the ones in flight are replayed one at a time to find it.
+
+        A ``transient`` stop — the database unreachable, mid-failover (ADR #540) — is about no
+        record: they are replayed as they were, none suspected and none set aside.
         """
         self._runs += 1
         if self._pump is not None:
@@ -227,7 +283,7 @@ class SpoolFeed:
         in_flight = len(self._pending) - self.queue.qsize()
         while not self.queue.empty():
             self.queue.get_nowait()
-        if self._runs > 1 and in_flight > 0:
+        if self._runs > 1 and in_flight > 0 and not transient:
             if self.isolate_until > self.cursor and in_flight == 1:
                 item, seq = self._pending[0]
                 self.dead_lettered += 1
@@ -322,63 +378,24 @@ class SpoolFeed:
     async def _keep(self) -> None:
         while True:
             await asyncio.sleep(PRUNE_EVERY_S)
-            await self.prune()
+            try:
+                await self.prune()
+            except STORAGE_ERRORS as exc:  # ADR #540: once ended this task, and pruning with it
+                log.warning("spool not pruned, the database is unavailable: %s", type(exc).__name__)
 
     async def prune(self) -> int:
-        """Delete the segments wholly at or before a cursor the database has made durable."""
-        doomed = spool.prunable(self.directory, self.cursor)
-        if not doomed:
+        """Delete the segments wholly at or before a cursor the database has made durable.
+
+        ADR #540: the cursor read **back from the database**, after the checkpoint and on the same
+        connection — not this process's. A failover between a batch and its checkpoint would
+        otherwise prove durable, on the promoted server, a cursor that server never received."""
+        if not spool.prunable(self.directory, self.cursor):
             return 0
         async with self.store.lock:
-            durable = await self.store.checkpoint()
-        if not durable:
-            return 0
+            if not await self.store.checkpoint():
+                return 0
+            stored = await self.store.get_meta(CURSOR_KEY)
+        doomed = spool.prunable(self.directory, min(self.cursor, int(stored) if stored else 0))
         for path in doomed:
             path.unlink(missing_ok=True)
         return len(doomed)
-
-
-def oldest_wait(feed: SpoolFeed | None, queue: asyncio.Queue[Any], now: float) -> float:
-    """Seconds the oldest trap not yet classified has waited; the queue's head without a feed."""
-    if feed is not None:
-        oldest = feed.oldest()
-        return 0.0 if oldest is None else max(0.0, now - oldest)
-    pending = getattr(queue, "_queue", None)
-    if not pending:
-        return 0.0
-    return max(0.0, now - float(getattr(pending[0], "ts", now)))
-
-
-async def start_spooled(
-    store: Store,
-    settings: Settings,
-    allowlist: str,
-    community_key: bytes | None,
-    policy: snmpconf.SnmpPolicy,
-) -> tuple[asyncio.Queue[QueueItem], SpoolFeed, process.IngestProcess]:
-    """The engine's queue, the feed that fills it from the spool, and the ingest process that
-    writes the spool — on a socket bound here, so a port in use fails start-up as it always did."""
-    queue: asyncio.Queue[QueueItem] = asyncio.Queue(maxsize=QUEUE_SIZE)
-    directory = settings.spool_path
-    feed = await SpoolFeed.open(directory, queue, store)
-    sock = await process.bind(settings.trap_host, settings.trap_port)
-    ingest = process.IngestProcess(
-        sock,
-        allowlist,
-        community_key,
-        policy,
-        directory,
-        int(settings.spool_max_mb * 2**20),
-        on_written=feed.written,
-    )
-    feed.disk = lambda: ingest.spool
-    feed.decode = ingest.decoder.decode
-    try:
-        await ingest.start()
-    except BaseException:
-        sock.close()
-        raise
-    log.info(
-        "traps are spooled in %s; classification resumes after record %d", directory, feed.cursor
-    )
-    return queue, feed, ingest

@@ -35,6 +35,7 @@ class StoreBase:
     _create: bool  # False: a missing schema is refused, not created (the CLI's tools)
     _owner_dsn: str | None  # the schema owner, when the store runs as another role (ADR #453)
     _grant_to: str | None
+    _guard: asyncio.Task[None] | None  # `Follower.guard`, while the appliance's store is open
     owns_schema: bool
     _ne_ids: dict[tuple[int, str], int]
     _entity0_ids: dict[int, int]  # ne id -> its level-0 entity id

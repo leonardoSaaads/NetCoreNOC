@@ -1,0 +1,288 @@
+# NetCoreNOC with a highly available database: an active-passive PostgreSQL pair with automatic
+# failover (docs/plans/high-availability.md, phase 2; ADR #540):
+#
+#     docker compose -f docker-compose.yml -f docker-compose.ha.yml up --build -d
+#     docker exec netcorenoc-pg1 patronictl -c /tmp/patroni list      # who leads, who follows
+#
+# In place of the single `postgres` service:
+#
+#   * `etcd1`, `etcd2`, `etcd3` — the consensus store Patroni keeps its leader key in. Three, so one
+#     can be lost; on their own network (`dcs`), which only they and the database members join;
+#   * `pg1`, `pg2` — PostgreSQL 18.7, each run by Patroni (deploy/ha/): one primary and one
+#     **synchronous** standby, so a commit is on both before it returns. When the primary is gone,
+#     Patroni promotes the standby within the leader key's lease (30 s), and rewinds the old primary
+#     into the new one's standby when it returns;
+#   * `haproxy` — on request (`--profile proxy`): one address, `haproxy:5432`, that always reaches
+#     the primary, for a client that cannot name two hosts. The appliance does not use it.
+#
+# **How the appliance follows the primary.** Its URL names both members with
+# `target_session_attrs=read-write`; it connects to whichever is writable, each host tried for
+# NETCORENOC_DB_CONNECT_TIMEOUT_S, and notices a primary that vanished within
+# NETCORENOC_DB_TCP_USER_TIMEOUT_S (store/failover.py). What it accepted while it reconnected waits
+# in the trap spool and is replayed; nothing is lost and nothing is counted twice. Settings →
+# Availability → Database failover shows the members, the synchronous standby and every switch.
+# The backup service follows the same way (libpq's own multi-host URL), through the slot Patroni
+# keeps on both members.
+#
+# **One host is still one host.** This file puts every member on this Docker host, which is how the
+# failover is tested (docs/runbook.md); it survives the loss of a member's process or container, not
+# of the host. In production run `pg1`, `pg2` and the three etcd members on three hosts (the third
+# holds only etcd), with the same deploy/ha/ files, etcd's client and peer traffic under TLS, and a
+# watchdog (deploy/ha/patroni.yml says why). A managed PostgreSQL in session mode is the other
+# phase-2 option: docker-compose.supabase.yml.
+#
+# Moving an existing single database here: docs/runbook.md#move-to-the-ha-pair (a dump restored
+# into the new pair, or pg_basebackup as the first member's data). Requires Docker Compose 2.24+
+# (`!reset`, `!override`).
+
+x-etcd: &etcd
+  image: gcr.io/etcd-development/etcd:v3.6.6
+  command: ["/usr/local/bin/etcd"]
+  restart: unless-stopped
+  user: "65532:65532"                   # db-secret hands each data volume to it
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - dcs
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+    start_period: 20s
+  deploy:
+    resources:
+      limits:
+        cpus: "0.5"
+        memory: 256M
+
+# etcd reads its settings from ETCD_* variables: what the three share, then each one's name.
+x-etcd-env: &etcd-env
+  ETCD_DATA_DIR: /var/lib/etcd/data
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_INITIAL_CLUSTER: etcd1=http://etcd1:2380,etcd2=http://etcd2:2380,etcd3=http://etcd3:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: netcorenoc
+  ETCD_AUTO_COMPACTION_MODE: periodic
+  ETCD_AUTO_COMPACTION_RETENTION: 1h
+  ETCD_QUOTA_BACKEND_BYTES: "268435456"
+
+x-member: &member
+  build:
+    context: ./deploy/ha
+  image: netcorenoc-patroni:18.7
+  restart: unless-stopped
+  # ADR #498 for the database: a stop lets Patroni hand the leader key over cleanly (a switchover,
+  # no lease to wait out) before the server stops.
+  stop_grace_period: 60s
+  depends_on:
+    db-secret:
+      condition: service_completed_successfully
+    etcd1:
+      condition: service_healthy
+    etcd2:
+      condition: service_healthy
+    etcd3:
+      condition: service_healthy
+  networks:
+    - backend
+    - dcs
+  read_only: true
+  tmpfs:
+    - /tmp:uid=70,gid=70,mode=0700
+    - /var/run/postgresql:uid=70,gid=70
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  shm_size: 256mb
+  configs:
+    - source: netcorenoc-role
+      target: /etc/netcorenoc/initdb/10-netcorenoc-role.sql
+    - source: netcorenoc-backup-role
+      target: /etc/netcorenoc/initdb/20-netcorenoc-backup.sql
+  healthcheck:
+    # Patroni's own answer: 200 while this member's PostgreSQL runs, as primary or standby.
+    test: ["CMD", "python3", "-c",
+           "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8008/health', timeout=3).status==200 else 1)"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+    start_period: 60s
+  deploy:
+    resources:
+      limits:
+        cpus: "2.0"
+        memory: 1G
+      reservations:
+        memory: 256M
+
+services:
+  db-secret:
+    # Builds the database image the single file's `postgres` built: this one and `backup` use it.
+    build:
+      context: ./deploy/postgres
+    volumes:
+      - netcorenoc-secrets:/run/netcorenoc-secrets
+      - netcorenoc-backup:/backup
+      - netcorenoc-etcd1:/etcd1
+      - netcorenoc-etcd2:/etcd2
+      - netcorenoc-etcd3:/etcd3
+    command: !override
+      - |
+        set -eu
+        dir=/run/netcorenoc-secrets
+        umask 377
+        for name in db_admin_password db_password db_app_password db_backup_password \
+                    db_replication_password db_rewind_password patroni_api_password; do
+          [ -s "$$dir/$$name" ] || head -c 48 /dev/urandom | base64 | tr -d '\n=+/' > "$$dir/$$name"
+        done
+        chown 70:70 "$$dir/db_admin_password" "$$dir/db_replication_password" \
+                    "$$dir/db_rewind_password" "$$dir/patroni_api_password"
+        chmod 0400 "$$dir/db_admin_password" "$$dir/db_replication_password" \
+                   "$$dir/db_rewind_password" "$$dir/patroni_api_password"
+        chown 10002:70 "$$dir/db_password"
+        chmod 0440 "$$dir/db_password"
+        chown 10001:70 "$$dir/db_app_password"
+        chmod 0440 "$$dir/db_app_password"
+        chown 70:70 "$$dir/db_backup_password"
+        chmod 0440 "$$dir/db_backup_password"
+        chown 70:70 /backup && chmod 0700 /backup
+        for d in /etcd1 /etcd2 /etcd3; do chown 65532:65532 "$$d" && chmod 0700 "$$d"; done
+
+  postgres:
+    # Replaced by pg1 and pg2: never started with this file.
+    profiles: ["single-database"]
+
+  etcd1:
+    <<: *etcd
+    container_name: netcorenoc-etcd1
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd1
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd1:2380
+    volumes:
+      - netcorenoc-etcd1:/var/lib/etcd
+  etcd2:
+    <<: *etcd
+    container_name: netcorenoc-etcd2
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd2
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd2:2380
+    volumes:
+      - netcorenoc-etcd2:/var/lib/etcd
+  etcd3:
+    <<: *etcd
+    container_name: netcorenoc-etcd3
+    environment:
+      <<: *etcd-env
+      ETCD_NAME: etcd3
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://etcd3:2380
+    volumes:
+      - netcorenoc-etcd3:/var/lib/etcd
+
+  pg1:
+    <<: *member
+    container_name: netcorenoc-pg1
+    environment:
+      PATRONI_NAME: pg1
+    volumes:
+      - netcorenoc-pg1:/var/lib/postgresql
+      - netcorenoc-secrets:/run/netcorenoc-secrets:ro
+  pg2:
+    <<: *member
+    container_name: netcorenoc-pg2
+    environment:
+      PATRONI_NAME: pg2
+    volumes:
+      - netcorenoc-pg2:/var/lib/postgresql
+      - netcorenoc-secrets:/run/netcorenoc-secrets:ro
+
+  haproxy:
+    profiles: ["proxy"]
+    image: mirror.gcr.io/library/haproxy:3.2-alpine
+    container_name: netcorenoc-haproxy
+    restart: unless-stopped
+    depends_on:
+      pg1:
+        condition: service_started
+      pg2:
+        condition: service_started
+    networks:
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    configs:
+      - source: netcorenoc-haproxy
+        target: /usr/local/etc/haproxy/haproxy.cfg
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  db-migrate:
+    depends_on: !override
+      pg1:
+        condition: service_healthy
+      pg2:
+        condition: service_healthy
+    environment:
+      NETCORENOC_DATABASE_URL: postgresql://netcorenoc@pg1:5432,pg2:5432/netcorenoc?target_session_attrs=read-write
+
+  backup:
+    depends_on: !override
+      pg1:
+        condition: service_healthy
+      pg2:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: pg1,pg2
+      PGTARGETSESSIONATTRS: read-write
+
+  db-import:
+    depends_on: !override
+      pg1:
+        condition: service_healthy
+      pg2:
+        condition: service_healthy
+    environment:
+      NETCORENOC_DATABASE_URL: postgresql://netcorenoc@pg1:5432,pg2:5432/netcorenoc?target_session_attrs=read-write
+
+  netcorenoc:
+    depends_on: !override
+      db-migrate:
+        condition: service_completed_successfully
+    environment:
+      NETCORENOC_DATABASE_URL: ${NETCORENOC_DATABASE_URL:-postgresql://netcorenoc_app@pg1:5432,pg2:5432/netcorenoc?target_session_attrs=read-write}
+
+configs:
+  netcorenoc-haproxy:
+    file: ./deploy/ha/haproxy.cfg
+
+networks:
+  # The consensus store's network: etcd and the database members only, no route out.
+  dcs:
+    internal: true
+
+volumes:
+  netcorenoc-pg1:
+  netcorenoc-pg2:
+  netcorenoc-etcd1:
+  netcorenoc-etcd2:
+  netcorenoc-etcd3:

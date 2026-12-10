@@ -1,0 +1,24 @@
+# Streams the database's WAL into the backup directory as it is written, for point-in-time recovery
+# (ADR #540): `pg_receivewal` through a replication slot, restarted whenever it stops. With it, a
+# restore can reach any moment since the oldest base backup kept, not only last night.
+[Unit]
+Description=NetCoreNOC WAL receiver (point-in-time recovery)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=postgres
+Group=postgres
+EnvironmentFile=/etc/netcorenoc/backup.env
+ExecStart=/usr/local/bin/netcorenoc-backup receive
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/backups/netcorenoc
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

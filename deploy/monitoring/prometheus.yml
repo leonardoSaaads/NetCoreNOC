@@ -1,0 +1,64 @@
+# A Prometheus OUTSIDE the appliance (ADR #540, phase 1 of docs/plans/high-availability.md).
+#
+# What it watches is what the appliance can no longer say once it is down: whether /readyz answers
+# (through the Blackbox exporter, from another host), and the appliance's own numbers at
+# /api/metrics — the trap pipeline, the spool, the database's failover, the newest good backup and
+# drill, and the state of every availability check. alerts.yml turns them into pages and tickets.
+#
+# Run it on another host (or a managed service): a monitor on the same machine goes down with it.
+#
+#   * the token: a **viewer** service token (People & access → Service tokens), unrestricted by any
+#     visibility policy — a scoped token is answered with `netcorenoc_scoped 1` and no totals. Put
+#     it in a file readable by Prometheus alone (0400); it is never in this file.
+#   * the address: the console's (TLS). Replace noc.example.net:8443 below.
+#
+# Settings → System → Availability shows each outside call to /readyz and /api/metrics, and from
+# where: set "Outside monitor silent after" there once this is running, and the appliance warns when
+# the monitor stops calling.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: netcorenoc
+    metrics_path: /api/metrics
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/netcorenoc.token
+    # tls_config:
+    #   ca_file: /etc/prometheus/secrets/netcorenoc-ca.crt   # a private CA's certificate
+    static_configs:
+      - targets: ["noc.example.net:8443"]
+
+  # Is it ready: 200 from the leader that holds the database, 503 from anything else (a standby
+  # database, migrations pending, the spool not writable). Probed from here, never from itself.
+  - job_name: netcorenoc-ready
+    metrics_path: /probe
+    params:
+      module: [netcorenoc_ready]
+    static_configs:
+      - targets: ["https://noc.example.net:8443/readyz"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # The HA pair's members (docker-compose.ha.yml, ADR #540): Patroni's own /metrics, on each
+  # member's REST API. Read-only and unauthenticated (unsafe endpoints need the API password);
+  # reach it over the database's network, or put it behind TLS (`restapi.certfile`).
+  - job_name: netcorenoc-patroni
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["pg1:8008", "pg2:8008"]

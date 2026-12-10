@@ -1,6 +1,6 @@
 /* Settings → System: the appliance itself, one question per section (ADR #516, redrawn by #526).
  *
- * Four sections, chosen on the left and kept in the address (`?tab=system&section=`):
+ * Five sections, chosen on the left and kept in the address (`?tab=system&section=`):
  *
  *   * **General** — what an admin sets and what it costs: the trap sources, how long history is
  *     kept, the classification time. Each value says where it comes from (a badge: the environment's
@@ -10,6 +10,8 @@
  *   * **Guarantees** — what is enforced and cannot be loosened: facts, never disabled inputs
  *     (draft §6.1, `facts.js`);
  *   * **Restart** — what is read at start-up, so a change there needs one (draft §7.3).
+ *   * **Availability** — the checks, the database's failover, backups and drills, outside monitors
+ *     and each broker's silence (ADR #540, `availability.js`).
  *
  * As Paperclip's settings do: rows of *name and one line of cost* beside *the control*, in cards
  * tagged with what you may do with them, and one save bar that appears only while something
@@ -24,6 +26,7 @@ import { Destructive } from "../../../destructive.js";
 import { Icon } from "../../../icons.js";
 import { DatasetRetention } from "./retention.js";
 import { Guarantees, RestartRequired } from "./facts.js";
+import { AvailabilitySettings } from "./availability.js";
 import { LeaveGuard, reportDirty, SaveBar, SetCard, SetHead, SetRow, Source, UnitInput, Value }
   from "./setrows.js";
 
@@ -32,6 +35,7 @@ const SECTIONS = [
   ["retention", "Data retention", "corpus", "How long the labelled corpus is kept."],
   ["guarantees", "Guarantees", "shield", "What is enforced, and cannot be loosened."],
   ["restart", "Restart", "bolt", "What is read once, when the service starts."],
+  ["availability", "Availability", "pulse", "Could it be recovered, and who would know if it stopped (ADR #540)."],
 ];
 
 export class SystemSettings extends Component {
@@ -102,7 +106,8 @@ export class SystemSettings extends Component {
           : key === "retention" ? html`<${DatasetRetention} data=${results.retention.value}
               onDirty=${this.onDirty} onSaved=${this.reload} />`
             : key === "guarantees" ? html`<${Guarantees} scorer=${scorer} />`
-              : html`<${RestartRequired} config=${config} />`}
+              : key === "availability" ? html`<${AvailabilitySettings} onDirty=${this.onDirty} />`
+                : html`<${RestartRequired} config=${config} />`}
       </div>
     </div>`;
   }

@@ -28,6 +28,7 @@ from netcorenoc.store.attention import AttentionMixin
 from netcorenoc.store.audit_log import AuditLogMixin
 from netcorenoc.store.auth import AuthMixin
 from netcorenoc.store.autonomy import AutonomyMixin
+from netcorenoc.store.availability import AvailabilityMixin
 from netcorenoc.store.base import StoreBase
 from netcorenoc.store.batch_writes import BatchWriteMixin, LinkRow
 from netcorenoc.store.brokers import BrokerMixin
@@ -132,6 +133,8 @@ class Store(
     AutonomyMixin,
     # ADR #494: the networks this appliance monitors and how their traps reach it.
     BrokerMixin,
+    # ADR #540: backups and drills as run, the availability thresholds, the server's role.
+    AvailabilityMixin,
     # v0.27.0: the league's decisions and pin, and pending proposals (ADRs #425, #428). Plain
     # `StoreBase` mixins that override nothing.
     LeagueMixin,
@@ -212,6 +215,8 @@ class Store(
         create: bool = True,
         owner_dsn: str | None = None,
         grant_to: str | None = None,
+        connect_timeout_s: float = 10.0,
+        tcp_user_timeout_s: float = 30.0,
     ) -> None:
         """A store for the PostgreSQL database at ``dsn``, in ``schema`` (ADR #452).
 
@@ -224,14 +229,22 @@ class Store(
         ``owner_dsn`` is the schema owner's, when ``dsn`` names a runtime role that is not: the
         migrations run as the owner, who then grants the runtime role its privileges;
         ``grant_to`` names one more role to grant them to (``db migrate``, ADR #453).
+        ``connect_timeout_s`` is each host's, and ``tcp_user_timeout_s`` how long a silent server
+        is waited for before its connection is given up (ADR #540, `failover.py`).
         """
         self._db = Database(
-            dsn, schema=schema, readers=readers, statement_cache_size=statement_cache_size
+            dsn,
+            schema=schema,
+            readers=readers,
+            statement_cache_size=statement_cache_size,
+            connect_timeout_s=connect_timeout_s,
+            tcp_user_timeout_s=tcp_user_timeout_s,
         )
         self._exclusive = exclusive
         self._create = create
         self._owner_dsn = owner_dsn
         self._grant_to = grant_to
+        self._guard: asyncio.Task[None] | None = None  # `Follower.guard`, the appliance's (#540)
         # Whether the role this store runs as owns its schema (ADR #453): set by `open()`.
         self.owns_schema = True
         self._ne_ids: dict[tuple[int, str], int] = {}  # (broker, address) -> element (ADR #494)

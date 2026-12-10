@@ -114,6 +114,13 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("GET", "/api/email"): Entry(SETTINGS, "The SMTP server used for recovery email"),
     ("POST", "/api/email"): Entry(SETTINGS, "Configure the SMTP server"),
     ("POST", "/api/email/test"): Entry(SETTINGS, "Send a test email"),
+    ("GET", "/api/availability"): Entry(
+        SETTINGS, "Availability checks, failover, backups, drills and outside probes"
+    ),
+    ("POST", "/api/availability/thresholds"): Entry(SETTINGS, "Set the availability thresholds"),
+    ("POST", "/api/availability/records"): Entry(
+        SETTINGS, "Record a backup, restore drill or key check run outside"
+    ),
     ("GET", "/api/scorer"): Entry(MODELS, "The link scorer's parameters and history"),
     ("GET", "/api/correlation"): Entry(MODELS, "How the running scorer is behaving"),
     ("GET", "/api/models"): Entry(MODELS, "Model learning progress and evidence floors"),
@@ -171,10 +178,19 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/brokers/{broker_id}/snmp/follow"): Entry(
         BROKERS, "A broker follows the default SNMP policy again"
     ),
+    ("GET", "/api/brokers/{broker_id}/availability"): Entry(
+        BROKERS, "A broker's intake, silence alert and the appliance's checks"
+    ),
+    ("POST", "/api/brokers/{broker_id}/availability"): Entry(
+        BROKERS, "Set when a broker's silence raises a warning"
+    ),
     ("POST", "/api/elements/{ne_id}/broker"): Entry(BROKERS, "Move an element to another broker"),
     ("POST", "/api/brokers/ingest"): Entry(BROKERS, "A remote proxy's batch of traps"),
     ("GET", "/api/timezones"): Entry(MAINT, "Time zones this appliance can resolve"),
     ("GET", "/api/resources"): Entry(MONITOR, "Host CPU, memory, storage and queue over time"),
+    ("GET", "/api/metrics"): Entry(
+        MONITOR, "Prometheus metrics: pipeline, spool, database, checks"
+    ),
     ("GET", "/api/activity/severity"): Entry(MONITOR, "Alarm activity by severity over time"),
     ("GET", "/api/activity/lanes"): Entry(MONITOR, "Alarm activity per element over time"),
     ("GET", "/api/activity/groups"): Entry(MONITOR, "Raises and clears grouped by class"),

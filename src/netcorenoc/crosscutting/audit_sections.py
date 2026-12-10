@@ -28,7 +28,18 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
     "settings": (
         "Settings & data",
-        ("config", "snmp", "email", "catalogue", "retention", "db", "ingest"),
+        # ADR #540: thresholds, a broker's silence alert, backups and drills recorded, keys checked.
+        (
+            "config",
+            "snmp",
+            "email",
+            "catalogue",
+            "retention",
+            "db",
+            "ingest",
+            "availability",
+            "backup",
+        ),
     ),
     "noc": ("NOC", ("noc",)),
     "audit": ("Audit & quarantine", ("audit", "quarantine", "prune")),

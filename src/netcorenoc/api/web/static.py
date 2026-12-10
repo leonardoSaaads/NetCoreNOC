@@ -226,6 +226,10 @@ _UI_MODULES = (
     "app/views/admin/parts/email.js",
     "app/views/admin/parts/system.js",  # ADR #516
     "app/views/admin/parts/setrows.js",  # ADR #526
+    # ADR #540: Settings → System → Availability, and each broker's Availability.
+    "app/views/admin/parts/availability.js",
+    "app/views/admin/parts/availrecords.js",
+    "app/views/broker/parts/brokeravail.js",
     "app/views/admin/parts/apiref.js",
     "app/views/admin/parts/scopeexamples.js",
     # The NOC plane (ADRs #454-#458): the top bar's Broker | NOC switch, the Secrets screen, and
@@ -331,17 +335,18 @@ STATIC_ASSETS = {
 
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the static routes on `app`."""
-    store, engine = ctx.store, ctx.engine
+    store, engine, probes = ctx.store, ctx.engine, ctx.availability.probes
     route = DeclaredRoutes(app)
 
     # -- public routes -----------------------------------------------------------------
 
     @route.get("/healthz")
-    async def healthz() -> dict[str, str]:
+    async def healthz(request: Request) -> dict[str, str]:
+        probes.saw(request)  # ADR #540: an outside monitor is calling
         return {"status": "ok", "version": __version__}
 
     @route.get("/readyz")
-    async def readyz(response: Response) -> dict[str, str]:
+    async def readyz(request: Request, response: Response) -> dict[str, str]:
         """Orchestrator readiness (§A.5): 200 only when the DB is reachable, migrations are
         applied, and the trap spool accepts writes; 503 otherwise. Unauthenticated by design and so
         leaks no detail beyond ok/not-ok — the reasons live behind authenticated /api/stats.
@@ -350,13 +355,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         this answer 503, and so, briefly, did a trap past its deadline. An orchestrator that acts on
         readiness stops sending traffic, and for an appliance fed by UDP that means traps lost in
         front of it — the opposite of what a backlog needs. Being behind is a KPI, on the
-        Overview and in the warnings; only a spool that refuses writes is a refusal of load.
+        Overview and in the warnings; only a spool that refuses writes is a refusal of load. **Nor
+        is a standby ready** (ADR #540): it refuses every write, so nothing can be classified.
         """
+        probes.saw(request)
         ready = True
         try:
             async with store.reading():
                 applied = await store.schema_version() == store.latest_schema_version()
-            ready = applied
+                ready = applied and not await store.in_recovery()
         except Exception:  # DB unreachable => not ready, never a 500
             ready = False
         feed = engine.feed

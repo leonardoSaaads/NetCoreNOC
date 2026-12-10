@@ -31,7 +31,8 @@ from netcorenoc.ingest import records, spool
 from netcorenoc.ingest.events import TrapEvent
 from netcorenoc.ingest.receiver import QueueItem
 from netcorenoc.main import Engine
-from netcorenoc.store import Store
+from netcorenoc.store import STORAGE_ERRORS, Store
+from netcorenoc.store.failover import NoServerError
 
 import util
 
@@ -64,7 +65,8 @@ class Running:
 
     def __init__(self, store: Store, directory: Path, queue_size: int = 10_000) -> None:
         self.store, self.directory, self.queue_size = store, directory, queue_size
-        self.supervisor = Supervisor(backoff_base=0.01, backoff_max=0.05)
+        # As the runner builds it (ADR #540): a lost database is a transient stop, not a defect.
+        self.supervisor = Supervisor(backoff_base=0.01, backoff_max=0.05, transient=STORAGE_ERRORS)
 
     async def __aenter__(self) -> Running:
         queue: asyncio.Queue[QueueItem] = asyncio.Queue(maxsize=self.queue_size)
@@ -74,7 +76,7 @@ class Running:
         await self.engine.start()
 
         async def run_engine() -> None:
-            await self.feed.rewind(self.supervisor.last_error.get("engine", ""))
+            await self.feed.rewind(*self.supervisor.cause("engine"))
             await self.engine.run()
 
         self.task = asyncio.create_task(self.supervisor.run("engine", run_engine))
@@ -218,6 +220,102 @@ async def test_a_record_that_is_not_an_event_is_set_aside(store: Store, tmp_path
     assert await _alarms(store) == 1
     (line,) = (directory / spool.DEAD_LETTER).read_text().splitlines()
     assert b"missing fields" in base64.b64decode(json.loads(line)["record_b64"])
+
+
+async def test_commits_the_server_lost_in_a_failover_are_classified_again(
+    store: Store, db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #540. The batches commit without waiting for their WAL (ADR #452); a server that
+    crashes, or a standby promoted before it received them, comes back without the last ones, and
+    with the spool's cursor where it was before them. The feed must believe the database — read
+    the spool again from there — not its own memory, which would skip those traps for good."""
+    directory = tmp_path / "spool"
+    _spool(directory, _events(40))
+    monkeypatch.setattr(asyncio, "sleep", _no_wait(asyncio.sleep))  # the engine's retry pause
+    async with Running(store, directory) as run:
+        await _wait(lambda: run.feed.cursor == 40)
+        # The server "loses" the commits after record 25, and the writer's connection with it.
+        other = await asyncpg.connect(db_url)
+        try:
+            await other.execute(
+                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", CURSOR_KEY
+            )
+        finally:
+            await other.close()
+        async with store.lock:
+            store._db.writer_raw().terminate()
+        run.feed.written(_spool(directory, _events(10, 40)))
+        await _wait(lambda: run.feed.cursor == 50)
+        assert store.reconnects == 1 and run.feed.replayed == 15
+        assert run.engine.deadlines.classified == 40 + 15 + 10, "records 26-40 classified again"
+    assert await _cursor(store) == 50
+
+
+async def test_commits_lost_behind_another_tasks_reconnect_are_classified_again(
+    store: Store, db_url: str, tmp_path: Path
+) -> None:
+    """Measured in the lab (ADR #540), the primary frozen rather than killed: the maintenance loop
+    held the writer when the server stopped answering, and its error replaced the connection — on
+    the promoted standby, which lacked the last commits. The engine's own next batch then committed
+    without an error, so the feed was never asked, and four traps were skipped for good. It is now
+    asked before every batch: the reconnect is the signal, whoever made it."""
+    directory = tmp_path / "spool"
+    _spool(directory, _events(40))
+    async with Running(store, directory) as run:
+        await _wait(lambda: run.feed.cursor == 40)
+        other = await asyncpg.connect(db_url)
+        try:  # the promoted server's cursor: the commits after record 25 never reached it
+            await other.execute(
+                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", CURSOR_KEY
+            )
+        finally:
+            await other.close()
+        async with store.lock:  # another task's statement fails; its rollback reconnects
+            store._db.writer_raw().terminate()
+            await store.rollback()
+        run.feed.written(_spool(directory, _events(10, 40)))
+        await _wait(lambda: run.feed.cursor == 50)
+        assert store.reconnects == 1 and run.feed.replayed == 15
+        assert run.engine.db_errors == 0, "the engine's own batches never failed"
+        assert run.engine.deadlines.classified == 40 + 15 + 10, "records 26-40 classified again"
+    assert await _cursor(store) == 50
+
+
+async def test_an_engine_stopped_by_a_lost_database_sets_no_trap_aside(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measured in the lab (ADR #540): the primary killed under 20 traps a second, the engine
+    stopped twice before the standby was promoted, and the second time, with a single trap in
+    flight, the spool set that trap aside as one "the engine crashed on" — a trap lost for the
+    database's fault. A stop the supervisor knows is transient suspects no record: the traps in
+    flight are replayed as they were, and every one is classified once."""
+    directory = tmp_path / "spool"
+    _spool(directory, _events(30))
+    monkeypatch.setattr(asyncio, "sleep", _no_wait(asyncio.sleep))
+    calls = {"process": 0, "resync": 0}
+    process, resync = engine_module.Engine._process, SpoolFeed.resync
+
+    async def lost(self: Engine, item: QueueItem) -> None:
+        calls["process"] += 1
+        if calls["process"] <= 2:  # no writable server: the transaction is rolled back
+            raise ConnectionError("no database host answered as asked")
+        await process(self, item)
+
+    async def unreadable(self: SpoolFeed) -> bool:
+        calls["resync"] += 1
+        if calls["resync"] <= 2:  # nor can the cursor be read: the engine task stops
+            raise NoServerError("no database host answered as asked: pg1:5432 (a standby)")
+        return await resync(self)
+
+    monkeypatch.setattr(engine_module.Engine, "_process", lost)
+    monkeypatch.setattr(SpoolFeed, "resync", unreadable)
+    async with Running(store, directory) as run:
+        await _wait(lambda: run.feed.cursor == 30)
+        assert run.supervisor.cause("engine") == ("NoServerError", True)
+        assert run.supervisor.crashes["engine"] == 2
+        assert run.feed.dead_lettered == 0 and not (directory / spool.DEAD_LETTER).exists()
+        assert run.engine.deadlines.classified == 30
+    assert await _alarms(store) == 30
 
 
 async def test_only_segments_behind_a_durable_cursor_are_deleted(

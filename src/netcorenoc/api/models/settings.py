@@ -1,4 +1,5 @@
-"""The v0.30.0 request surface: the SNMP receiver, outgoing email, and recovery by email.
+"""The v0.30.0 request surface: the SNMP receiver, outgoing email, and recovery by email; and
+ADR #540's availability thresholds, backup records and a broker's silence alert.
 
 Split out of `models.py` at the 400-line module guard, as `models_decider.py` was; `models.py`
 re-exports every name here by identity, so what a caller can send is still one import list (ADR
@@ -10,12 +11,16 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from netcorenoc.crosscutting import auth
 from netcorenoc.ingest.snmpconf import MAX_PASSPHRASE, MIN_PASSPHRASE
+from netcorenoc.store.availability import BOUNDS
 
 __all__ = [
+    "AvailabilityThresholdsIn",
+    "BackupRecordIn",
+    "BrokerAvailabilityIn",
     "CommunitiesIn",
     "EmailIn",
     "EmailTestIn",
@@ -98,3 +103,52 @@ class ResetRequestIn(BaseModel):
 class ResetConfirmIn(BaseModel):
     token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     new_password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
+
+
+class AvailabilityThresholdsIn(BaseModel):
+    """ADR #540: the availability thresholds; a value left out keeps the stored one, ``0`` turns
+    that check off, and every other value is bounded by `store/availability.py`'s ``BOUNDS``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    disk_pct: float | None = Field(default=None, ge=0, le=99)
+    spool_pct: float | None = Field(default=None, ge=0, le=99)
+    backup_max_age_h: float | None = Field(default=None, ge=0, le=744)
+    drill_max_age_d: float | None = Field(default=None, ge=0, le=366)
+    probe_max_age_s: float | None = Field(default=None, ge=0, le=86_400)
+
+    @model_validator(mode="after")
+    def _bounded(self) -> AvailabilityThresholdsIn:
+        for key, value in self.model_dump(exclude_none=True).items():
+            low, high = BOUNDS[key]
+            if value and not low <= value <= high:
+                raise ValueError(f"{key} must be 0 (off) or between {low:g} and {high:g}")
+        return self
+
+
+class BackupRecordIn(BaseModel):
+    """ADR #540: a backup, a restore drill or a key check run outside the appliance, recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["backup", "base_backup", "restore_drill", "key_check"]
+    tool: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9][a-z0-9_.+-]{0,39}$")
+    started_at: float = Field(gt=0)
+    finished_at: float = Field(gt=0)
+    ok: bool
+    bytes: int | None = Field(default=None, ge=0)
+    detail: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> BackupRecordIn:
+        if self.finished_at < self.started_at:
+            raise ValueError("finished_at is before started_at")
+        return self
+
+
+class BrokerAvailabilityIn(BaseModel):
+    """ADR #540: warn when a broker's network sends nothing for this long; ``None`` is no alert."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    silence_alert_s: int | None = Field(default=None, ge=300, le=604_800)
