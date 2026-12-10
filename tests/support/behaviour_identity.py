@@ -52,6 +52,7 @@ import httpx
 from netcorenoc.crosscutting import auth, totp
 from netcorenoc.engine.noc import providers
 from netcorenoc.store import Store
+from netcorenoc.store.availability import AvailabilityMixin
 
 import paths
 
@@ -85,6 +86,28 @@ SCENARIO = "fiber_cut.json"
 SCRYPT_N = 2**14
 
 ROLES = ("anonymous", "viewer", "editor", "admin")
+
+#: ADR #540: what `/api/availability` reads of the PostgreSQL it runs on, pinned in
+#: `_frozen_clock` — a lone primary, its settings at their defaults. The version is not a value at
+#: all, so a dumped body cannot be mistaken for any one server's.
+LONE_PRIMARY: dict[str, Any] = {
+    "standby": False,
+    "version": "<the server's>",
+    "synchronous_commit": "off",
+    "synchronous_standby_names": "",
+    "archive_mode": "off",
+    "wal_level": "replica",
+    "summarize_wal": "off",
+    "monitor": False,
+    "replicas": [],
+    "archiver": {
+        "archived_count": 0,
+        "failed_count": 0,
+        "last_archived_at": None,
+        "last_failed_at": None,
+    },
+    "slots": [],
+}
 
 #: The password `POST /api/password` moves the acting principal to, so a later re-authentication
 #: uses the credential that now exists rather than the one the route just replaced.
@@ -360,17 +383,27 @@ class Recorder:
         return text
 
     def _record(self, method: str, path: str, response: httpx.Response) -> None:
-        headers = sorted(
-            (name, self._canonical(value))
-            for name, value in response.headers.items()
-            if name.lower() not in VOLATILE_HEADERS
-        )
         try:
-            body = self._canonical(response.content.decode("utf-8"))
+            raw = response.content.decode("utf-8")
+            body = self._canonical(raw)
             payload = body.encode("utf-8")
         except UnicodeDecodeError:  # pragma: no cover - no route serves non-UTF-8 today
             payload = response.content
-            body = ""
+            raw = body = ""
+        # A body a substitution changed is recorded with its canonical length: the raw
+        # `content-length` would carry the length of what was substituted — the test database's
+        # socket directory (ADR #540), named at random — into the record.
+        resized = body != raw
+        headers = sorted(
+            (
+                name,
+                str(len(payload))
+                if resized and name.lower() == "content-length"
+                else self._canonical(value),
+            )
+            for name, value in response.headers.items()
+            if name.lower() not in VOLATILE_HEADERS
+        )
         digest = hashlib.sha256(payload).hexdigest()
         rendered = " ".join(f"{name}={value!r}" for name, value in headers)
         self.lines.append(
@@ -384,6 +417,16 @@ class Recorder:
         url = pgtemp.create()  # one fresh database per principal (ADR #452)
         store = Store(url)
         await store.open()
+        # ADR #540: `/api/availability` names the host the appliance writes to. Here that is the
+        # test database's address — in CI a socket directory pgtemp names at random per process.
+        self.substitutions.append(
+            Substitution(
+                store.failover_status()["server"],
+                "<database-host>",
+                "the test database's address (a random socket directory under pgtemp); the "
+                "machine's, not a behaviour — that the host is shown is recorded",
+            )
+        )
         try:
             engine, queue, app = await authutil.make_env(store)
             await util.drive(engine, queue, util.fixture_events(SCENARIO, EPOCH))
@@ -683,6 +726,16 @@ def _frozen_clock() -> Iterator[None]:
     # clock: every member reads one fixed figure, inside the budget, and the record still serves the
     # league this build packages.
     league_judge.measure_latency = lambda member, vectors: 1.0
+    # ADR #540: `/api/availability` shows the PostgreSQL the record is made on — its version, its
+    # settings, its replication: 16 on one machine, 18 on CI's. The query still runs and every key
+    # it answers is kept; the values are one fixed answer, a lone primary. The answers of a real
+    # server are driven in `tests/api/settings/test_availability_api.py`.
+    real_role = AvailabilityMixin.database_role
+
+    async def lone_primary(self: AvailabilityMixin) -> dict[str, Any]:
+        return {**await real_role(self), **LONE_PRIMARY}
+
+    AvailabilityMixin.database_role = lone_primary  # type: ignore[method-assign]
     try:
         yield
     finally:
@@ -691,6 +744,7 @@ def _frozen_clock() -> Iterator[None]:
         totp.REPLAY_GUARD = real_guard
         providers.ollama_candidates = real_candidates
         league_judge.measure_latency = real_latency
+        AvailabilityMixin.database_role = real_role  # type: ignore[method-assign]
 
 
 # --- the record ----------------------------------------------------------------------------
