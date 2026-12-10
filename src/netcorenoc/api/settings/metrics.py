@@ -30,7 +30,9 @@ from netcorenoc.engine.operate.pipeline import oldest_wait
 
 __all__ = ["CONTENT_TYPE", "Exposition", "collect", "register"]
 
-CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+#: The Prometheus text format's own version (its exposition spec), not this project's.
+TEXT_FORMAT = "0.0.4"
+CONTENT_TYPE = f"text/plain; version={TEXT_FORMAT}; charset=utf-8"
 
 
 def _label(value: object) -> str:
