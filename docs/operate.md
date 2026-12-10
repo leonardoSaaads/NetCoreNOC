@@ -202,6 +202,14 @@ often, and **Stop autonomy** in the top bar stops it at once.
 
 ## 8. Backups, upgrades and checks
 
+**Compose backs the database up for you** (ADR #540): the `backup` service streams WAL as it is
+written and takes a base backup and a dump each night, so a restore can stop at any moment, not
+only last night. **Settings → System → Availability** says whether the newest backup, the last
+rehearsed restore, an outside monitor and the database's failover are where they should be, and
+the banner says when one is not. [`runbook.md`](runbook.md) is the procedure: watching from
+outside, point-in-time restore, the quarterly drill, the HA pair, upgrades and rotation. What
+follows here is the dump you take yourself, and the keys no backup holds.
+
 The PostgreSQL schema is the whole state. Back it up with `pg_dump`, which reads one consistent
 snapshot while the appliance runs. With Compose it runs in the database's container — the
 appliance's image carries no PostgreSQL client — with the generated password read from its file:

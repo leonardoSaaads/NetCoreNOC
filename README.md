@@ -71,6 +71,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 |---|---|
 | [`docs/install.md`](docs/install.md) | Every way to install it (Compose, Docker, pip, systemd, Nix) and upgrades |
 | [`docs/operate.md`](docs/operate.md) | First sign-in, traps, situations, the NOC and its agents, backups, going to production |
+| [`docs/runbook.md`](docs/runbook.md) | Keeping it up: outside monitoring, backups to a moment, restore drills, the database pair |
 | [`docs/console.md`](docs/console.md) | What each screen is for |
 | [`docs/configure.md`](docs/configure.md) | Every setting and its default; the database |
 | [`docs/security.md`](docs/security.md) | Accounts, roles, the credential vault, agents, TLS, the audit log |

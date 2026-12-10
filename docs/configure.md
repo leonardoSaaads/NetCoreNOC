@@ -100,12 +100,43 @@ database on a host.
 | `NETCORENOC_DB_RUNTIME_ROLE` | *(unset)* | For `db migrate` run as the owner: the role to grant the runtime privileges to (Compose: `netcorenoc_app`) |
 | `NETCORENOC_SECRET_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secret.key` | The key that seals personal data and secrets in the database and keys the password hashes and the audit chain (ADR #453). Created owner-only (`0600`) on the first start; a file any user may read is refused. **Back it up apart from the database**: without it every sealed value and every password is unreadable |
 | `NETCORENOC_SECRETS_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secrets.key` (the image: `/var/lib/netcorenoc-vault/secrets.key`, on a volume of its own) | The **second** key the NOC's device credentials are sealed under (ADR #455): a credential opens only with the database row, `secret.key` **and** this file. Created owner-only on the first start; a file any user may read is refused. Keep it **apart** from `secret.key` — in one directory, a copy of that directory opens every credential, and the vault's screens say so. Back it up separately: without it every stored credential is lost (store them again) |
+| `NETCORENOC_DB_CONNECT_TIMEOUT_S` | `10` | How long each host of the URL is given to answer before the next is tried (ADR #540). With several hosts, a failover is followed within this per host that is down |
+| `NETCORENOC_DB_TCP_USER_TIMEOUT_S` | `30` | How long a connection whose server went silent — a host lost, a cable cut — is kept before it is given up (`TCP_USER_TIMEOUT`, with keepalives). Without it the kernel waits about 15 minutes, and so would the appliance |
+| `NETCORENOC_DB_BACKUP_ROLE` | *(unset)* | The backup service's role (Compose: `netcorenoc_backup`). `db migrate` lets it record its runs through `record_backup_run`, and grants it nothing else; `deploy/postgres/20-netcorenoc-backup.sql` creates it ([`runbook.md`](runbook.md#2-back-up)) |
 | `NETCORENOC_NOC_CHECK_S` | `300` | How often, in seconds, the vault checks that each monitored credential's endpoint answers (the status light, ADR #457). Sixteen checks at once, 5 s each, never on the trap path; `0` turns scheduled checks off (a custodian can still press *Check now*) |
 
 The maintenance CLI (`python -m netcorenoc …`) reads the same variables and **refuses a schema
 that is not there** rather than creating it — an `audit verify` run against an empty schema would
 report someone else's empty chain as intact. `db migrate` and `db import-sqlite` are the two
 commands that create it.
+
+### Several hosts: following a failover (ADR #540)
+
+With a highly available PostgreSQL — the Patroni pair of `docker-compose.ha.yml`, or any primary
+and standby — name every host and ask for the writable one:
+
+```sh
+NETCORENOC_DATABASE_URL='postgresql://netcorenoc_app@pg1:5432,pg2:5432/netcorenoc?target_session_attrs=read-write'
+```
+
+The appliance tries the hosts in turn, each for `NETCORENOC_DB_CONNECT_TIMEOUT_S`, and writes only
+to the one that accepts writes; its readers do the same. When the primary goes — refused, silent
+past `NETCORENOC_DB_TCP_USER_TIMEOUT_S`, or **frozen**: a writer that has waited 5 s on one
+statement while another host answers as the primary is cut and follows it — the traps accepted
+meanwhile wait in the spool and are classified once it reconnects, each exactly once; the commits
+the old primary acknowledged but never shipped are replayed from the spool too. `/readyz` answers
+503 while the appliance is connected to a standby. Settings → System → Availability shows the
+hosts, the one written to, the standbys and every switch.
+
+An IPv6 literal in a list of hosts cannot be parsed in the URL's host part (`h1,[fd00::2]:5432`):
+put it first, or name the hosts in the query — `postgresql://netcorenoc_app@/netcorenoc?host=h1,fd00::2&port=5432,5432&target_session_attrs=read-write`.
+`target_session_attrs` also takes `primary` (the same here) and `prefer-standby`, which the
+appliance has no use for: it writes.
+
+The backup service follows the primary through libpq's own variables (`PGHOST=pg1,pg2`,
+`PGTARGETSESSIONATTRS=read-write`). Its schedule is Compose's: `NETCORENOC_BACKUP_AT` (UTC,
+`02:30`), `NETCORENOC_BACKUP_KEEP_DAYS` (`14`) and `NETCORENOC_BACKUP_FULL_EVERY_DAYS` (`7`), in
+`.env` ([`runbook.md`](runbook.md#2-back-up)).
 
 ### Two roles: one owns the schema, the appliance's owns nothing
 
