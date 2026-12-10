@@ -143,7 +143,14 @@ def _database_url(url: str, password_file: str, name: str = "DATABASE") -> str:
     The file is how a Docker or Kubernetes secret reaches the process without sitting in its
     environment, where ``docker inspect`` and ``/proc/<pid>/environ`` would show it.
     """
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:  # ADR #540: `h1,[fd00::2]:5432` — Python and asyncpg refuse it
+        raise SettingsError(
+            f"{ENV_PREFIX}{name}_URL cannot be read ({exc}). With several hosts, write an IPv6 "
+            "host first, or name the hosts in the query (?host=h1,fd00::2&port=5432,5432). "
+            "See docs/configure.md."
+        ) from None
     if parts.scheme not in ("postgresql", "postgres"):
         raise SettingsError(
             f"{ENV_PREFIX}{name}_URL must be a postgresql:// URL (got scheme {parts.scheme!r}). "
@@ -237,6 +244,10 @@ class Settings:
     # transaction mode is unsupported either way: the instance lock is a session lock (ADR #452).
     db_readers: int = 4
     db_statement_cache: int = 1024
+    # ADR #540: each host of the URL is given this long to answer, and a connection whose server
+    # went silent is given up after this long, so a failover is followed in seconds, not minutes.
+    db_connect_timeout_s: float = 10.0
+    db_tcp_user_timeout_s: float = 30.0
     # ADR #453: the schema owner, when it is not the role the appliance runs as. Set, migrations
     # run as this role at start and the appliance runs as `database_url`'s, which may not alter,
     # drop or truncate anything; unset, one role does both.
@@ -244,6 +255,8 @@ class Settings:
     # ADR #453: the runtime role `db migrate` grants the appliance's privileges to, when it runs
     # as the owner and the appliance runs as another role (the Compose recipe).
     db_runtime_role: str = ""
+    # ADR #540: the backup service's role, which `db migrate` lets record its runs (and no more).
+    db_backup_role: str = ""
     # Files the appliance keeps on its own disk: the trap spool (ADR #450) and the secret key
     # (ADR #453), which the database server never sees.
     data_dir: str = "."
@@ -317,8 +330,11 @@ class Settings:
                 else ""
             ),
             db_runtime_role=_identifier("DB_RUNTIME_ROLE", s("DB_RUNTIME_ROLE", "")),
+            db_backup_role=_identifier("DB_BACKUP_ROLE", s("DB_BACKUP_ROLE", "")),
             db_readers=_count("DB_READERS", cls.db_readers, 1, 64),
             db_statement_cache=_count("DB_STATEMENT_CACHE", cls.db_statement_cache, 0, 100_000),
+            db_connect_timeout_s=_positive("DB_CONNECT_TIMEOUT_S", cls.db_connect_timeout_s),
+            db_tcp_user_timeout_s=_positive("DB_TCP_USER_TIMEOUT_S", cls.db_tcp_user_timeout_s),
             data_dir=s("DATA_DIR", cls.data_dir),
             secret_key_file=s("SECRET_KEY_FILE", cls.secret_key_file),
             secrets_key_file=s("SECRETS_KEY_FILE", cls.secrets_key_file),

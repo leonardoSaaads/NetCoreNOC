@@ -46,7 +46,12 @@ async def reload(engine: Engine) -> None:
     never hands a rolled-back id out again, so those are exactly the rolled-back ones) and every
     situation that is not live. A capture run the rollback took with it is re-opened, or every pair
     row after it would name a run that does not exist (ADR #452). The caller holds the store lock.
+
+    ADR #540: ``memory_stale`` is true from here until every read is done. A database lost in a
+    failover can stop it half way, maps emptied; the engine then reads them again before it
+    classifies anything else, rather than treat every alarm as in no situation.
     """
+    engine.memory_stale = True
     engine.sit_of.clear()
     engine.members.clear()
     for row in await engine.store.open_situation_members():
@@ -73,6 +78,7 @@ async def reload(engine: Engine) -> None:
         if current is None or int(current["id"]) != run_id:
             engine.capture.run_id = None  # so `open_run` cannot mistake the lost run for current
             await engine._capture_run(time.time())
+    engine.memory_stale = False
 
 
 def moved(engine: Engine, alarm_id: int, from_situation: int, to_situation: int) -> None:

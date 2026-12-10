@@ -39,7 +39,8 @@ from netcorenoc.crosscutting.settings import (
 )
 from netcorenoc.crosscutting.supervisor import Supervisor as Supervisor
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
-from netcorenoc.engine.operate import intake, listening, pipeline, snmp_gate
+from netcorenoc.engine.operate import listening, pipeline, snmp_gate, spoolstart
+from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
 from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
@@ -54,7 +55,8 @@ from netcorenoc.ingest.receiver import (
     parse_allowlist,
     start_receiver,
 )
-from netcorenoc.store import OPEN_ERRORS, Store, StoreRefusedError
+from netcorenoc.store import OPEN_ERRORS, STORAGE_ERRORS, Store, StoreRefusedError
+from netcorenoc.store.cli import store_for
 
 log = logging.getLogger("netcorenoc")
 
@@ -188,12 +190,8 @@ async def run(settings: Settings) -> None:
         )
     vault.install(settings.secret_key_path)
     secretbox.install(settings.secrets_key_path, secret_key=settings.secret_key_path)  # ADR #455
-    store = Store(
-        settings.database_url,
-        schema=settings.db_schema,
-        readers=settings.db_readers,
-        statement_cache_size=settings.db_statement_cache,
-        owner_dsn=settings.database_owner_url or None,
+    store = store_for(
+        settings, readers=settings.db_readers, owner_dsn=settings.database_owner_url or None
     )
     try:
         await store.open()
@@ -244,7 +242,7 @@ async def _serve(settings: Settings, store: Store) -> None:
     if settings.ingest_processes and ingest_process.supported():
         # ADRs #449, #450: traps are received, decoded and spooled to disk in a process of their
         # own, on the socket bound here; the main process reads the spool and correlates.
-        queue, feed, process = await intake.start_spooled(
+        queue, feed, process = await spoolstart.start_spooled(
             store, settings, effective_allowlist, community_key, decoded
         )
         transport = receiver = process
@@ -296,6 +294,7 @@ async def _serve(settings: Settings, store: Store) -> None:
     resources = ResourceSampler(path=str(settings.spool_path.parent), store=store)
     await resources.measure_database()
     resources.sample()  # one reading now, so CPU has a baseline to difference the next one against
+    watch = Availability(engine, resources)  # ADR #540: backups, failover, probes, silence
 
     # **D2's startup self-check** (v0.21.0), against the `tzdata` this image actually has rather
     # than the build machine's (F131: a list validated where it was written, not where it runs).
@@ -308,13 +307,14 @@ async def _serve(settings: Settings, store: Store) -> None:
     def receiver_stats() -> dict[str, Any]:
         return {"receiver": asdict(receiver.stats), "resources": resources.snapshot()}
 
-    supervisor = Supervisor()
+    supervisor = Supervisor(transient=STORAGE_ERRORS)  # ADR #540: a failover is no defect
 
     app = create_app(
         engine,
         extra_stats=receiver_stats,
         tls_enabled=settings.tls_enabled,
         runtime=runtime,
+        availability=watch,
         warnings=lambda: (
             operator_warnings(runtime.allowlist, settings.tls_enabled, settings.http_host)
             + receiver_warnings(receiver.stats, runtime.allowlist)
@@ -338,6 +338,7 @@ async def _serve(settings: Settings, store: Store) -> None:
             # so it is computed once above rather than per request like the rest of this list.
             + timezone_warnings
             + supervisor.warnings()
+            + watch.warnings()
         ),
     )
     scheme = "https" if settings.tls_enabled else "http"
@@ -389,9 +390,9 @@ async def _serve(settings: Settings, store: Store) -> None:
 
     async def run_engine() -> None:
         # ADR #450: every (re)start reads from the committed cursor, so a crash replays what was in
-        # flight instead of losing it, and a record that crashes the engine is set aside.
+        # flight; a record that crashes the engine is set aside, unless the database did (#540).
         if feed is not None:
-            await feed.rewind(supervisor.last_error.get("engine", ""))
+            await feed.rewind(*supervisor.cause("engine"))
         await engine.run()
 
     noc = {  # ADRs #457, #459, #463, #467: checks, cases, playbooks, agents; off the ingest path.
@@ -399,6 +400,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         "noc-cases": lambda: case_loop.case_loop(store, runbook.automation),
         **agent_runtime.loops(store, engine, app),
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
+        "availability": watch.loop,  # ADR #540
     }
     tasks = [
         asyncio.create_task(supervisor.run("engine", run_engine)),
