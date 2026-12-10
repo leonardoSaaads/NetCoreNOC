@@ -1,0 +1,108 @@
+# What every PostgreSQL member of the highly available pair shares (docker-compose.ha.yml, ADR #540).
+# The member's name and addresses come from PATRONI_NAME; its passwords are written beside this file
+# at each start by entrypoint.sh, never into it.
+#
+# The decisions, and why:
+#
+#   * **etcd, three members** — the leader key lives there with a 30 s lease. Two members cannot
+#     agree after one is lost; three can, and lose one.
+#   * **synchronous_mode** — a commit returns when the standby has it too, so the standby Patroni
+#     promotes has every committed trap: no loss on a failover (RPO 0). Not strict: when the standby
+#     itself is gone, the primary goes on alone rather than refuse every write — a NOC that stops
+#     accepting traps because its spare is down is the worse failure (docs/plans/high-availability.md).
+#     Settings → Availability and the `NetCoreNOCNoSyncStandby` alert say when it runs alone.
+#   * **failsafe_mode** — when etcd is unreachable but every member can still reach the primary's
+#     REST API, the primary is kept instead of demoted: losing the DCS alone stops no write.
+#   * **maximum_lag_on_failover** — a standby more than 1 MiB behind is never promoted. With
+#     synchronous replication the synchronous standby is never behind; this guards the case where
+#     the primary ran alone.
+#   * **pg_rewind** — the old primary rejoins as a standby of the new one instead of being cloned
+#     anew (data checksums make it possible).
+#   * **the slot `netcorenoc_wal`, permanent** — the backup service streams WAL through it. Patroni
+#     drops a slot it does not manage, and keeps a permanent one on every member, advanced as the
+#     standby replays, so it is there on whichever member is primary after a failover.
+#   * **no watchdog** — a container has no /dev/watchdog. On a host or VM that has one (softdog),
+#     set `watchdog.mode: required`: a primary whose Patroni hung is then rebooted before its lease
+#     ends, the last guard against two primaries (docs/runbook.md).
+scope: netcorenoc
+namespace: /service/
+restapi:
+  listen: 0.0.0.0:8008
+etcd3:
+  hosts: etcd1:2379,etcd2:2379,etcd3:2379
+log:
+  level: INFO
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    maximum_lag_on_failover: 1048576
+    synchronous_mode: true
+    synchronous_mode_strict: false
+    synchronous_node_count: 1
+    failsafe_mode: true
+    check_timeline: true
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      # The single database's tuning (docker-compose.yml, `postgres: command:`), plus replication.
+      parameters:
+        shared_buffers: 256MB
+        effective_cache_size: 768MB
+        work_mem: 8MB
+        maintenance_work_mem: 64MB
+        max_connections: 40
+        jit: "off"
+        wal_compression: "on"
+        checkpoint_timeout: 15min
+        max_wal_size: 2GB
+        random_page_cost: 1.1
+        effective_io_concurrency: 200
+        shared_preload_libraries: pg_stat_statements
+        log_min_duration_statement: 1000
+        log_parameter_max_length: 0
+        idle_in_transaction_session_timeout: 300s
+        password_encryption: scram-sha-256
+        wal_level: replica
+        hot_standby: "on"
+        wal_log_hints: "on"
+        max_wal_senders: 10
+        max_replication_slots: 10
+        summarize_wal: "on"
+        max_slot_wal_keep_size: 4GB
+    slots:
+      netcorenoc_wal:
+        type: physical
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+    - auth-host: scram-sha-256
+    - auth-local: scram-sha-256
+  post_bootstrap: /usr/local/bin/netcorenoc-post-bootstrap
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/18/patroni
+  bin_dir: /usr/lib/postgresql/18/bin
+  pgpass: /tmp/pgpass
+  # Who may connect: SCRAM-SHA-256 everywhere, nothing `trust`. Replication from the members'
+  # own networks only, by the two roles that stream: Patroni's and the backup service's.
+  pg_hba:
+    - local all all scram-sha-256
+    - host all all 127.0.0.1/32 scram-sha-256
+    - host all all ::1/128 scram-sha-256
+    - local replication all scram-sha-256
+    - host replication replicator samenet scram-sha-256
+    - host replication netcorenoc_backup samenet scram-sha-256
+    - host all all all scram-sha-256
+  parameters:
+    unix_socket_directories: /var/run/postgresql
+  basebackup:
+    - checkpoint: fast
+watchdog:
+  mode: "off"
+tags:
+  failover_priority: 1
+  noloadbalance: false
+  clonefrom: false
+  nosync: false

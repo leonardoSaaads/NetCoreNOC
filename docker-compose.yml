@@ -2,7 +2,7 @@
 #
 #     docker compose up --build
 #
-# Five services, one of them on request (ADRs #452, #453):
+# Six services, one of them on request (ADRs #452, #453, #540):
 #
 #   * `netcorenoc` — the appliance the Dockerfile builds: the trap receiver, the correlator and
 #     the console, hardened (read-only rootfs, every capability dropped but one, no privilege
@@ -15,14 +15,20 @@
 #     the schema and grants `netcorenoc_app` its privileges. Only it holds the owner's password;
 #   * `postgres` — the database, on an internal network with no published port, its data on a
 #     named volume, tuned for this workload (see `command:`);
+#   * `backup` — the database's backups, for point-in-time recovery (ADR #540): WAL streamed as it
+#     is written, a base backup (full weekly, incremental nightly) and a logical dump each night,
+#     verified, recorded in the database and kept 14 days on its own volume — copy that volume off
+#     this host (docs/runbook.md). It connects as `netcorenoc_backup`, which may read and stream WAL
+#     and record its runs, and write nothing else. The appliance's key files are NOT in it: they are
+#     backed up apart, by a person;
 #   * `db-import` — never started by `up`: the one-off copy of a v0.30.x SQLite file
 #     (`docker compose --profile import run --rm db-import`, MIGRATION.md), as the schema's owner;
 #   * `db-secret` — runs once, before the rest: it writes three random passwords into a volume
 #     only these containers mount, if none is there yet, each readable by the one container that
 #     needs it (and the database's, which sets them): `db_admin_password`, the cluster superuser's
 #     (`postgres`, initialisation and maintenance); `db_password`, the schema owner's
-#     (`db-migrate`); `db_app_password`, the runtime role's (`netcorenoc`). Neither application
-#     role is a superuser (`configs: netcorenoc-role`). No password is typed, stored in `.env`, in
+#     (`db-migrate`); `db_app_password`, the runtime role's (`netcorenoc`); `db_backup_password`,
+#     the backup service's (`backup`). No application role is a superuser (`configs:`). No password is typed, stored in `.env`, in
 #     this file, in the image, or in any container's environment.
 #
 # Configuration is optional. Copy .env.example to .env and edit it to set an allowlist, TLS,
@@ -69,13 +75,14 @@ services:
     network_mode: none
     volumes:
       - netcorenoc-secrets:/run/netcorenoc-secrets
+      - netcorenoc-backup:/backup           # ADR #540: handed to the backup service (uid 70)
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
         dir=/run/netcorenoc-secrets
         umask 377
-        for name in db_admin_password db_password db_app_password; do
+        for name in db_admin_password db_password db_app_password db_backup_password; do
           [ -s "$$dir/$$name" ] || head -c 48 /dev/urandom | base64 | tr -d '\n=+/' > "$$dir/$$name"
         done
         chown 70:70 "$$dir/db_admin_password"     # the database container alone
@@ -84,6 +91,9 @@ services:
         chmod 0440 "$$dir/db_password"
         chown 10001:70 "$$dir/db_app_password"    # the appliance; and the init script
         chmod 0440 "$$dir/db_app_password"
+        chown 70:70 "$$dir/db_backup_password"    # the backup service (uid 70); the init script
+        chmod 0440 "$$dir/db_backup_password"
+        chown 70:70 /backup && chmod 0700 /backup   # a new volume is root's; the backups are not
     restart: "no"
 
   postgres:
@@ -115,6 +125,11 @@ services:
       # Run once, when the data directory is first initialised.
       - source: netcorenoc-role
         target: /docker-entrypoint-initdb.d/10-netcorenoc-role.sql
+      - source: netcorenoc-backup-role      # ADR #540: the backup service's role, after the two
+        target: /docker-entrypoint-initdb.d/20-netcorenoc-backup.sql
+      # Read at every start (`hba_file=` below), unlike the data directory's own pg_hba.conf.
+      - source: netcorenoc-pg-hba
+        target: /etc/postgresql/pg_hba.conf
     networks:
       - backend
     # It starts as `postgres` (uid 70), so it needs no capability: nothing to take ownership of and
@@ -166,6 +181,16 @@ services:
       - log_parameter_max_length=0
       - -c
       - idle_in_transaction_session_timeout=300s
+      # ADR #540: who may connect (the backup service may stream WAL); WAL summaries, which
+      # incremental base backups read; and a ceiling on the WAL a replication slot may hold, so a
+      # backup service that stopped can never fill this disk (its slot is invalidated instead, and
+      # Settings → Availability says so).
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - summarize_wal=on
+      - -c
+      - max_slot_wal_keep_size=4GB
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "netcorenoc", "-d", "netcorenoc", "-h", "127.0.0.1"]
       interval: 10s
@@ -207,6 +232,65 @@ services:
       NETCORENOC_DATABASE_PASSWORD_FILE: /run/netcorenoc-secrets/db_password
       NETCORENOC_DB_SCHEMA: ${NETCORENOC_DB_SCHEMA:-netcorenoc}
       NETCORENOC_DB_RUNTIME_ROLE: netcorenoc_app
+      # ADR #540: may call record_backup_run, nothing else; skipped, with a line, if it is missing.
+      NETCORENOC_DB_BACKUP_ROLE: netcorenoc_backup
+
+  backup:
+    # ADR #540. The database's own image: its tools are the server's version, which pg_basebackup
+    # requires. As `postgres` (uid 70), with no capability and a read-only root; it writes only
+    # the backup volume. `deploy/backup/netcorenoc-backup.sh` says what it does, and when.
+    image: netcorenoc-postgres:18.7
+    pull_policy: never
+    container_name: netcorenoc-backup
+    restart: unless-stopped
+    init: true
+    user: "70"
+    entrypoint: ["/bin/sh", "/usr/local/bin/netcorenoc-backup"]
+    command: ["run"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - netcorenoc-backup:/backup
+      - netcorenoc-secrets:/run/netcorenoc-secrets:ro
+    configs:
+      - source: netcorenoc-backup-script
+        target: /usr/local/bin/netcorenoc-backup
+      - source: netcorenoc-restore-script
+        target: /usr/local/bin/netcorenoc-restore
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PGHOST: postgres
+      PGDATABASE: netcorenoc
+      PGUSER: netcorenoc_backup
+      BACKUP_PASSWORD_FILE: /run/netcorenoc-secrets/db_backup_password
+      BACKUP_DIR: /backup
+      BACKUP_AT: ${NETCORENOC_BACKUP_AT:-02:30}                  # UTC
+      BACKUP_KEEP_DAYS: ${NETCORENOC_BACKUP_KEEP_DAYS:-14}
+      BACKUP_FULL_EVERY_DAYS: ${NETCORENOC_BACKUP_FULL_EVERY_DAYS:-7}
+      NETCORENOC_DB_SCHEMA: ${NETCORENOC_DB_SCHEMA:-netcorenoc}
+    healthcheck:
+      # Healthy while WAL streams: without the receiver, recovery stops at the last base backup.
+      test: ["CMD", "pgrep", "-x", "pg_receivewal"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
 
   db-import:
     # One-off and explicit — never started by `docker compose up`: copies a v0.30.x SQLite file
@@ -380,6 +464,16 @@ configs:
   # read-only container, only bind-mount one.
   netcorenoc-role:
     file: ./deploy/postgres/10-netcorenoc-role.sql
+  # ADR #540: the backup service's role and pg_monitor for the appliance; who may connect; and the
+  # backup service's two scripts (backup, and restore for a drill or a recovery).
+  netcorenoc-backup-role:
+    file: ./deploy/postgres/20-netcorenoc-backup.sql
+  netcorenoc-pg-hba:
+    file: ./deploy/postgres/pg_hba.conf
+  netcorenoc-backup-script:
+    file: ./deploy/backup/netcorenoc-backup.sh
+  netcorenoc-restore-script:
+    file: ./deploy/backup/netcorenoc-restore.sh
 
 networks:
   # The database's network: no published port and no route out. Only the appliance joins it.
@@ -391,3 +485,4 @@ volumes:
   netcorenoc-vault:     # secrets.key, the device credentials' second key: back it up apart
   netcorenoc-pgdata:    # the database
   netcorenoc-secrets:   # the generated database passwords
+  netcorenoc-backup:    # base backups, WAL and dumps (ADR #540): copy it off this host

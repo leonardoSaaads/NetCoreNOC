@@ -1,0 +1,29 @@
+# One night's backup, outside Docker (ADR #540): a base backup (full or incremental), a logical dump,
+# each verified and recorded, then the old ones removed. Started by netcorenoc-backup.timer.
+#
+#   install -m 0755 deploy/backup/netcorenoc-backup.sh /usr/local/bin/netcorenoc-backup
+#   install -m 0644 deploy/backup/netcorenoc-backup.{service,timer} deploy/backup/netcorenoc-walreceiver.service /etc/systemd/system/
+#   systemctl enable --now netcorenoc-walreceiver.service netcorenoc-backup.timer
+#
+# /etc/netcorenoc/backup.env holds PGHOST, BACKUP_DIR and the rest (docs/runbook.md); the password is
+# in BACKUP_PASSWORD_FILE, readable by the `postgres` user alone. The PostgreSQL client tools must be
+# the server's major version (18): pg_basebackup refuses a newer server.
+[Unit]
+Description=NetCoreNOC nightly database backup
+After=network-online.target netcorenoc-walreceiver.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+EnvironmentFile=/etc/netcorenoc/backup.env
+ExecStart=/usr/local/bin/netcorenoc-backup once
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/backups/netcorenoc
+CapabilityBoundingSet=

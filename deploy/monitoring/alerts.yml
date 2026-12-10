@@ -1,0 +1,161 @@
+# NetCoreNOC's alerts, for a Prometheus outside the appliance (ADR #540; prometheus.yml says how).
+#
+# Two kinds. **The SLO**: the plan's target is 99 % a year (docs/plans/high-availability.md), so the
+# error budget is 1 % of the time not ready; it pages when the budget burns fast and opens a ticket
+# when it burns slowly — multiwindow, multi-burn-rate alerts, as Google's SRE Workbook ("Alerting on
+# SLOs") sets them out: a long window says the burn is real, a short one that it is still going on.
+# **The causes**: what will become an outage if nobody acts — overdue backups, a filling spool, a
+# database that failed over or is read-only, a broker gone quiet — most of them the appliance's own
+# checks (Settings → System → Availability), read through /api/metrics.
+#
+# For 99.9 %, change 0.01 to 0.001 in the four burn-rate expressions.
+groups:
+  - name: netcorenoc-slo
+    rules:
+      - record: netcorenoc:unready:ratio_rate5m
+        expr: 1 - avg_over_time(probe_success{job="netcorenoc-ready"}[5m])
+      - record: netcorenoc:unready:ratio_rate30m
+        expr: 1 - avg_over_time(probe_success{job="netcorenoc-ready"}[30m])
+      - record: netcorenoc:unready:ratio_rate1h
+        expr: 1 - avg_over_time(probe_success{job="netcorenoc-ready"}[1h])
+      - record: netcorenoc:unready:ratio_rate6h
+        expr: 1 - avg_over_time(probe_success{job="netcorenoc-ready"}[6h])
+      - record: netcorenoc:unready:ratio_rate3d
+        expr: 1 - avg_over_time(probe_success{job="netcorenoc-ready"}[3d])
+
+      - alert: NetCoreNOCErrorBudgetBurnFast
+        # 2 % of a 30-day budget in one hour, or 5 % in six: someone must look now.
+        expr: |
+          (netcorenoc:unready:ratio_rate1h > 14.4 * 0.01 and netcorenoc:unready:ratio_rate5m > 14.4 * 0.01)
+          or
+          (netcorenoc:unready:ratio_rate6h > 6 * 0.01 and netcorenoc:unready:ratio_rate30m > 6 * 0.01)
+        labels:
+          severity: page
+        annotations:
+          summary: "NetCoreNOC is burning its availability budget fast ({{ $labels.instance }})"
+          description: "/readyz has failed often enough to spend the month's 1 % budget in days. Runbook: docs/runbook.md."
+      - alert: NetCoreNOCErrorBudgetBurnSlow
+        expr: netcorenoc:unready:ratio_rate3d > 0.01 and netcorenoc:unready:ratio_rate6h > 0.01
+        labels:
+          severity: ticket
+        annotations:
+          summary: "NetCoreNOC is spending its availability budget faster than the month allows"
+
+  - name: netcorenoc-causes
+    rules:
+      - alert: NetCoreNOCNotReady
+        expr: probe_success{job="netcorenoc-ready"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: "NetCoreNOC /readyz has failed for 2 minutes ({{ $labels.instance }})"
+          description: "Traps may not be classified. Check the container, the database (a standby answers 503) and the spool."
+      - alert: NetCoreNOCMetricsMissing
+        expr: up{job="netcorenoc"} == 0 or absent(netcorenoc_info)
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "NetCoreNOC /api/metrics cannot be scraped (token revoked or scoped, or the appliance is down)"
+      - alert: NetCoreNOCAvailabilityCheck
+        # The appliance's own checks in "warn": backup or drill overdue, disk or spool high, WAL
+        # lost, a standby database, a failover, a broker silent. The label `check` names which.
+        expr: netcorenoc_availability_check{state="warn"} == 1
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "NetCoreNOC availability check {{ $labels.check }} needs action"
+          description: "Settings → System → Availability says what to do."
+      - alert: NetCoreNOCBackupOverdue
+        expr: time() - max(netcorenoc_backup_last_success_timestamp_seconds{kind=~"backup|base_backup"}) > 26 * 3600
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "No successful NetCoreNOC backup for more than 26 hours"
+      - alert: NetCoreNOCRestoreDrillOverdue
+        expr: time() - netcorenoc_backup_last_success_timestamp_seconds{kind="restore_drill"} > 92 * 86400
+        labels:
+          severity: ticket
+        annotations:
+          summary: "No NetCoreNOC restore has been rehearsed this quarter"
+      - alert: NetCoreNOCSpoolFilling
+        expr: netcorenoc_spool_bytes / netcorenoc_spool_max_bytes > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The NetCoreNOC trap spool is more than half full: classification is behind"
+      - alert: NetCoreNOCSpoolRefusing
+        expr: netcorenoc_spool_refusing == 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The NetCoreNOC trap spool refuses writes: new traps are being lost"
+      - alert: NetCoreNOCTrapsDropped
+        expr: increase(netcorenoc_traps_dropped_total[10m]) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "NetCoreNOC dropped {{ $value | humanize }} traps in 10 minutes"
+      - alert: NetCoreNOCClassificationLate
+        expr: netcorenoc_classification_oldest_wait_seconds > 120
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The oldest NetCoreNOC trap has waited {{ $value | humanizeDuration }} to be classified"
+      - alert: NetCoreNOCDatabaseStandby
+        expr: netcorenoc_db_standby == 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "NetCoreNOC is connected to a read-only standby database"
+      - alert: NetCoreNOCDatabaseFailedOver
+        expr: increase(netcorenoc_db_primary_switches_total[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "NetCoreNOC's database primary changed: check the old primary rejoined as a standby"
+      - alert: NetCoreNOCWriterCutFromStalledPrimary
+        expr: increase(netcorenoc_db_writer_cut_total[15m]) > 0
+        labels:
+          severity: ticket
+        annotations:
+          summary: "NetCoreNOC left a primary that stopped answering while another host had taken over: check that host is fenced or rejoined"
+
+  # The HA pair (docker-compose.ha.yml): what Patroni says of itself. Silent without that file.
+  - name: netcorenoc-ha
+    rules:
+      - alert: NetCoreNOCClusterWithoutLeader
+        expr: max(patroni_cluster_unlocked) == 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The database cluster has had no leader for a minute: no primary accepts writes"
+      - alert: NetCoreNOCNoSyncStandby
+        expr: sum(patroni_sync_standby) == 0 and max(patroni_primary) == 1
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The primary runs without a synchronous standby: a failover now could lose its last commits"
+      - alert: NetCoreNOCDatabaseMemberDown
+        expr: up{job="netcorenoc-patroni"} == 0 or patroni_postgres_running == 0
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "Database member {{ $labels.instance }} is down: the pair has no spare"
+      - alert: NetCoreNOCFailsafeActive
+        expr: max(patroni_failsafe_mode_is_active) == 1
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "Patroni lost etcd and keeps the primary in failsafe mode: restore etcd's quorum"

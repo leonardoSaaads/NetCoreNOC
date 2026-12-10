@@ -1,0 +1,14 @@
+# The Blackbox exporter's module for /readyz (ADR #540). /readyz needs no credential and says only
+# ready or not: a 200 within five seconds is up; anything else, or nothing, is down.
+modules:
+  netcorenoc_ready:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: true
+      # tls_config:
+      #   ca_file: /etc/blackbox/netcorenoc-ca.crt
