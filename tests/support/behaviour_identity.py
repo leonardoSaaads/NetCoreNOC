@@ -479,8 +479,10 @@ class Recorder:
 
     def _capture_secrets(self, method: str, path: str, response: httpx.Response) -> None:
         for value in response.headers.get_list("set-cookie"):
+            # Sign-out clears the cookie as `netcorenoc_session=""`: no id, and taking `""` for one
+            # would replace every empty string in the bodies after it — a pattern, not a literal.
             if value.startswith("netcorenoc_session=") and (
-                minted := value.split("=", 1)[1].split(";", 1)[0]
+                minted := value.split("=", 1)[1].split(";", 1)[0].strip('"')
             ):
                 self._substitute_session(minted)
         # ADR #482: the sign-in's challenge is 256 random bits, by design; its presence and the
