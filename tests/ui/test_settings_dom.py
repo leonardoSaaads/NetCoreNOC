@@ -165,6 +165,7 @@ async def test_system_environment_lists_each_variable_its_origin_and_the_limits(
     """ADR #541: Settings → System → Environment shows every variable with where it came from, and
     the container's limits as cgroup v2 reports them — or says plainly they were not measured."""
     routes = copy.deepcopy((await uifixtures.all_routes(store))["admin"])
+    routes["/api/config"]["json"]["limits"] = {}  # a cgroup v1 host; a v2 CI runner measures
     where = "#/settings?tab=system&section=restart"
     dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
     for text in ("Every variable", "NETCORENOC_TRAP_PORT", "Container limits", "Not measured"):
