@@ -246,7 +246,7 @@ async def reach(host: str, port: int, *, timeout: float = 3.0) -> Outcome:
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
         address = str(ipaddress.ip_address(infos[0][4][0]))
-    except (OSError, ValueError, IndexError):
+    except OSError, ValueError, IndexError:
         return Outcome(False, "reach", "", "unresolvable", _ms(start))
     ping = shutil.which("ping")
     if ping:
@@ -268,12 +268,12 @@ async def reach(host: str, port: int, *, timeout: float = 3.0) -> Outcome:
                 answered = process.returncode == 0
                 detail = "ICMP echo answered" if answered else "no ICMP echo"
                 return Outcome(answered, "reach", text, detail, _ms(start), truncated=cut)
-        except (OSError, TimeoutError):
+        except OSError, TimeoutError:
             pass  # no permission to send ICMP here: fall back to TCP
     try:
         async with asyncio.timeout(timeout):
             _reader, writer = await asyncio.open_connection(address, port)
         writer.close()
         return Outcome(True, "reach", "", f"TCP {port} answered", _ms(start))
-    except (OSError, TimeoutError):
+    except OSError, TimeoutError:
         return Outcome(False, "reach", "", f"TCP {port} did not answer", _ms(start))

@@ -39,7 +39,9 @@ Run it directly to rewrite the committed record:
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
+import os
 import sys
 import time
 from collections.abc import Iterator
@@ -750,6 +752,33 @@ def _frozen_clock() -> Iterator[None]:
 # --- the record ----------------------------------------------------------------------------
 
 
+_KEY_FILES = (
+    ("NETCORENOC_SECRET_KEY_FILE", "secret.key", b"netcorenoc test secret key 32 b!"),
+    ("NETCORENOC_SECRETS_KEY_FILE", "secrets.key", b"netcorenoc test secrets key 32b!"),
+)
+
+
+@contextmanager
+def _suite_key_files(tmp: Path) -> Iterator[None]:
+    """The two key-file variables the suite's autouse fixture sets, set for the build and put back
+    after. `/api/config` reports each variable as set or not (#541), and the record is built both
+    where that fixture has not run (a script; a session-scoped fixture) and where it has."""
+    saved = {variable: os.environ.get(variable) for variable, _, _ in _KEY_FILES}
+    for variable, name, key in _KEY_FILES:
+        path = tmp / name
+        path.write_text(base64.b64encode(key).decode("ascii") + "\n")
+        path.chmod(0o600)
+        os.environ[variable] = str(path)
+    try:
+        yield
+    finally:
+        for variable, value in saved.items():
+            if value is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = value
+
+
 def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | None]:
     """The whole record, as text. Returns (record, dumped body if one was asked for)."""
     from netcorenoc.crosscutting import secretbox, vault
@@ -774,7 +803,7 @@ def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | No
             dumped = dumped or recorder.dumped
         return lines, subs, dumped
 
-    with _frozen_clock():
+    with _frozen_clock(), _suite_key_files(tmp):
         lines, subs, dumped = asyncio.run(go())
 
     header = [

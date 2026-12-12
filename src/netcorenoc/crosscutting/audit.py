@@ -353,8 +353,7 @@ async def verify_chain(store: Store) -> VerifyResult:
 def verify_rows(
     rows: Sequence[Mapping[str, Any]], *, sealed_from: int | None = None
 ) -> VerifyResult:
-    """:func:`verify_chain` over rows already read — by `db import-sqlite`, inside its
-    transaction, before it commits (ADR #452). ``sealed_from``: the first id that must carry a
+    """:func:`verify_chain` over rows already read. ``sealed_from``: the first id that must carry a
     seal; any row after a sealed one must carry one regardless."""
     checked = 0
     prev_hash = GENESIS_HASH

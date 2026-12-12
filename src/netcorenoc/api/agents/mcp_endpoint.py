@@ -154,7 +154,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             return JSONResponse({"detail": "cross-origin MCP requests are refused"}, 403)
         try:
             payload = json.loads(await request.body())
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             return JSONResponse(mcp.error(None, mcp.PARSE_ERROR, "not JSON"), 400)
         if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
             reason = (

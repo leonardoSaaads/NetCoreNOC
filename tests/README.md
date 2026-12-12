@@ -37,7 +37,7 @@ fast scrypt factor and the empty-league default.
 ## Running tests
 
 From the repository root, after the development setup in
-[`CONTRIBUTING.md`](../CONTRIBUTING.md#development-setup). The suite needs a PostgreSQL 15 or newer,
+[`CONTRIBUTING.md`](../CONTRIBUTING.md#development-setup). The suite needs PostgreSQL 18 (17 works),
 which `tools/pgtemp.py` finds: the server in `NETCORENOC_TEST_DATABASE_URL` (a role there must be
 allowed to `CREATE DATABASE`; `make pg-test-up` starts one on `127.0.0.1:55432`), or else a private
 cluster it starts from the local PostgreSQL binaries and deletes at exit — not as root. Each test

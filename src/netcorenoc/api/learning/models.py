@@ -117,7 +117,7 @@ def learning_of(runs: list[dict[str, Any]]) -> dict[str, Any]:
     if latest:
         try:
             trace = [float(v) for v in json.loads(latest["loss_trace"])]
-        except (TypeError, ValueError, json.JSONDecodeError):
+        except TypeError, ValueError, json.JSONDecodeError:
             trace = []  # a malformed trace is no curve, never a curve of zeroes
     return {
         "attempts": len(runs),

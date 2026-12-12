@@ -67,7 +67,7 @@ async def _status(client: httpx.AsyncClient, method: str, path: str, key: tuple[
         try:
             resp = await asyncio.wait_for(client.get(_concrete(path)), timeout=0.6)
             return resp.status_code
-        except (TimeoutError, httpx.ReadError):
+        except TimeoutError, httpx.ReadError:
             return 200
     async with client.stream(method, _concrete(path), json=BODIES.get(key)) as resp:
         return resp.status_code

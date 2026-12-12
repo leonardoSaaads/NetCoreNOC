@@ -367,7 +367,7 @@ class Availability:
                 "off",
                 label,
                 "One database host: a server lost is an outage until it is restored. A standby "
-                "and a multi-host URL let the appliance follow a failover (docker-compose.ha.yml).",
+                "and a multi-host URL let the appliance follow a failover (docs/configure.md).",
             )
         if not replicas:
             return _check(

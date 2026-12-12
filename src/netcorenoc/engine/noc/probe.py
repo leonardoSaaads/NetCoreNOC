@@ -72,7 +72,7 @@ async def check(method: str, host: str, port: int, *, timeout: float = TIMEOUT_S
         remaining = max(0.1, timeout - (time.monotonic() - started))
         try:
             greeting = await asyncio.wait_for(reader.readline(), remaining)
-        except (TimeoutError, ValueError):
+        except TimeoutError, ValueError:
             return CheckResult(False, None, "connected, but no greeting")
         except OSError as exc:
             return CheckResult(False, None, (exc.strerror or type(exc).__name__).lower())

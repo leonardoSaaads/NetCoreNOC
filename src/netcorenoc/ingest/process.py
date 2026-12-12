@@ -303,7 +303,7 @@ class IngestProcess(BrokerPortsMixin):
             while True:
                 try:
                     raw = events.recv_bytes()
-                except (EOFError, OSError):
+                except EOFError, OSError:
                     break
                 try:
                     message = json.loads(raw)
@@ -326,7 +326,7 @@ class IngestProcess(BrokerPortsMixin):
                         loop.call_soon_threadsafe(self._started, pid)
                     else:
                         raise ValueError("unknown message")
-                except (ValueError, TypeError, KeyError, AttributeError):
+                except ValueError, TypeError, KeyError, AttributeError:
                     loop.call_soon_threadsafe(self._malformed)
         finally:
             with contextlib.suppress(OSError):

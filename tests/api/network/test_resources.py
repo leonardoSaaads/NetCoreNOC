@@ -312,3 +312,68 @@ def test_the_snapshot_names_its_window_so_a_reader_knows_what_they_are_looking_a
     snapshot = sampler.snapshot()
     assert snapshot["window_s"] == res.WINDOW_S
     assert snapshot["interval_s"] == res.SAMPLE_INTERVAL_S
+
+
+# --------------------------------------------------------------------------- limits (System)
+
+
+def _cgroup(root: Path, files: dict[str, str]) -> Path:
+    """A cgroup v2 directory: `cgroup.controllers` is what marks one, plus the files given."""
+    for name, text in {"cgroup.controllers": "cpu memory pids\n", **files}.items():
+        (root / name).write_text(text)
+    return root
+
+
+def test_limits_are_read_back_as_the_container_runtime_set_them(tmp_path: Path) -> None:
+    """What Compose's `deploy.resources` or a pod's `resources.limits` wrote, and the use of it."""
+    root = _cgroup(
+        tmp_path,
+        {
+            "memory.max": "1073741824\n",
+            "memory.current": "268435456\n",
+            "memory.peak": "300000000\n",
+            "pids.max": "512\n",
+            "pids.current": "37\n",
+            "cpu.max": "150000 100000\n",
+            "cpu.stat": "usage_usec 2500000\nuser_usec 2000000\nnr_periods 200\nnr_throttled 5\n",
+        },
+    )
+    assert res.read_limits(root) == {
+        "source": "cgroup v2",
+        "memory_limit_bytes": 1073741824,
+        "memory_used_bytes": 268435456,
+        "memory_peak_bytes": 300000000,
+        "pids_limit": 512,
+        "pids_used": 37,
+        "cpu_limit_cores": 1.5,
+        "cpu_used_s": 2.5,
+        "cpu_throttled_pct": 2.5,
+    }
+
+
+def test_max_is_no_limit_and_never_a_number(tmp_path: Path) -> None:
+    root = _cgroup(tmp_path, {"memory.max": "max\n", "pids.max": "max\n", "cpu.max": "max 100000"})
+    limits = res.read_limits(root)
+    assert limits["memory_limit_bytes"] is None
+    assert limits["pids_limit"] is None
+    assert limits["cpu_limit_cores"] is None
+
+
+def test_what_the_kernel_does_not_offer_is_left_out_rather_than_zeroed(tmp_path: Path) -> None:
+    """A kernel without `memory.peak`, a garbled value, a zero period, a cgroup never scheduled and
+    a malformed `cpu.stat` line: each is absent from the answer, and none of them raises."""
+    root = _cgroup(
+        tmp_path,
+        {
+            "memory.current": "garbage\n",
+            "cpu.max": "100000 0\n",
+            "cpu.stat": "usage_usec 0\n\nlonely\nnr_periods 0\nnr_throttled 0\n",
+        },
+    )
+    assert res.read_limits(root) == {"source": "cgroup v2", "cpu_used_s": 0.0}
+
+
+def test_a_host_without_cgroup_v2_reports_nothing(tmp_path: Path) -> None:
+    """cgroup v1 or no cgroup at all: the console says *not measured*, never a made-up zero."""
+    (tmp_path / "memory.max").write_text("1024\n")
+    assert res.read_limits(tmp_path) == {}

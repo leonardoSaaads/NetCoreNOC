@@ -220,7 +220,7 @@ def _text_of(message: Any) -> str:
         return ""
     try:
         content = str(body.get_content())
-    except (LookupError, ValueError):
+    except LookupError, ValueError:
         return ""
     if body.get_content_type() == "text/html":
         content = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", content)

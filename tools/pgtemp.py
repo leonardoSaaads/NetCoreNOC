@@ -5,7 +5,7 @@ Where SQLite gave every test a file in ``tmp_path`` and the evaluation an in-mem
 store now needs a server. This module finds one and makes databases on it quickly:
 
 1. ``NETCORENOC_TEST_DATABASE_URL`` — a server and a role that may ``CREATE DATABASE`` (CI's
-   service container, ``docker compose -f docker-compose.test.yml up -d``, a developer's own);
+   test database, ``docker compose --profile test up -d --wait postgres-test``, a developer's own);
 2. otherwise a **private cluster** started from the local PostgreSQL binaries (``pg_ctl``, found
    on ``PATH`` or under ``/usr/lib/postgresql/*/bin``) in a temporary directory, listening on a
    Unix socket only, with ``fsync`` off — it is deleted when the process exits.
@@ -70,7 +70,8 @@ def _local_cluster() -> str:
     if bindir is None:
         raise RuntimeError(
             f"no PostgreSQL to test against: set {ENV} to a server where this role may CREATE "
-            "DATABASE (docker compose -f docker-compose.test.yml up -d), or install PostgreSQL 15+"
+            "DATABASE (docker compose --profile test up -d --wait postgres-test), or install "
+            "PostgreSQL 18"
         )
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         raise RuntimeError(f"PostgreSQL refuses to run as root: set {ENV} to a running server")

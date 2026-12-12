@@ -52,7 +52,7 @@ def verify(key: str, body: bytes, header: str, now: float) -> bool:
     try:
         parts = dict(p.split("=", 1) for p in header.split(","))
         stamp = int(parts["t"])
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return False
     if abs(now - stamp) > TOLERANCE_S:
         return False

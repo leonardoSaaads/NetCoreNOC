@@ -243,7 +243,7 @@ def _default_gateway(route: str = "/proc/net/route") -> str | None:
                 if len(parts) > 2 and parts[1] == "00000000" and parts[2] != "00000000":
                     raw = bytes.fromhex(parts[2])[::-1]
                     return ".".join(str(b) for b in raw)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return None
 

@@ -45,7 +45,7 @@ def value_hash(value: str) -> str:
 def _as_int(value: str) -> int | None:
     try:
         return int(value.strip())
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return None
 
 

@@ -122,7 +122,7 @@ def main() -> int:
     while True:
         try:
             message = requests.recv_bytes()
-        except (EOFError, OSError):
+        except EOFError, OSError:
             return 0  # the main process is gone
         kind = message[:1]
         if kind == b"S":

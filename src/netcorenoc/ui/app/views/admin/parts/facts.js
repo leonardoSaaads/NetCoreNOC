@@ -54,6 +54,21 @@ const NAMES = {
   tls_enabled: "TLS", log_json: "JSON logs",
 };
 
+const MIB = (b) => `${Math.round(b / 1048576)} MiB`;
+const OF = (used, limit, fmt) => `${fmt(used)} of ${limit == null ? "no limit" : fmt(limit)}`;
+
+/** cgroup v2, as Compose's `deploy.resources` or a pod's `resources.limits` enforce it. */
+const LIMITS = [
+  ["Memory", (l) => "memory_used_bytes" in l && OF(l.memory_used_bytes, l.memory_limit_bytes, MIB)],
+  ["Memory peak", (l) => l.memory_peak_bytes != null && MIB(l.memory_peak_bytes)],
+  ["CPU", (l) => "cpu_limit_cores" in l && (l.cpu_limit_cores == null ? "no limit"
+    : `${l.cpu_limit_cores} cores`)],
+  ["CPU throttled", (l) => l.cpu_throttled_pct != null && `${l.cpu_throttled_pct}% of periods`],
+  ["Processes", (l) => "pids_used" in l && OF(l.pids_used, l.pids_limit, String)],
+];
+
+const ORIGIN = { admin: ["set-src set-src-saved", "Saved here"], env: ["set-src", "Environment"] };
+
 /** Hardening-only and structural, as two cards of rows. */
 export function Guarantees({ scorer }) {
   return html`<div class="set-stack">
@@ -76,10 +91,19 @@ export function Guarantees({ scorer }) {
   </div>`;
 }
 
-/** What the process reads once, said before anyone expects a save to change it (draft §7.3). */
+/** What the process reads once, said before anyone expects a save to change it (draft §7.3), then
+ * every variable with where its value came from, and the container's real limits. */
 export function RestartRequired({ config }) {
   const startup = config.startup || {};
+  const limits = config.limits || {};
+  const rows = LIMITS.map(([label, read]) => [label, read(limits)]).filter(([, v]) => v);
   return html`<div class="set-stack">
+    <${SetCard} id="set-limits" title="Container limits"
+      note="Set by the container runtime: deploy.resources in Compose, resources.limits in Kubernetes.">
+      ${rows.length ? rows.map(([label, value]) => html`<${SetRow} key=${label} label=${label}>
+          <${Value}>${value}<//><//>`)
+        : html`<p class="set-note">Not measured: this host exposes no cgroup v2.</p>`}
+    <//>
     <${SetCard} id="set-startup" title="Read at start-up" tag="restart"
       note="Set the environment variable, then restart the service. Nothing on this screen changes these.">
       ${RESTART_REQUIRED.map(([key, env, what]) => html`<${SetRow} key=${key} label=${NAMES[key] || key}
@@ -87,6 +111,18 @@ export function RestartRequired({ config }) {
           ${startup[key] === undefined ? html`<span class="muted">not reported</span>`
             : html`<${Value}>${String(startup[key])}<//>`}
         <//>`)}
+    <//>
+    <${SetCard} id="set-env" title="Every variable" tag="restart"
+      note="As the process runs. Secrets show only whether they are set.">
+      <table class="data"><thead><tr><th scope="col">Variable</th><th scope="col">Value</th>
+        <th scope="col">From</th></tr></thead>
+      <tbody>${(config.effective || []).map(({ name, value, origin }) => {
+        const [cls, words] = ORIGIN[origin] || ["set-src", "Default"];
+        return html`<tr key=${name}><td class="mono">${name}</td>
+          <td class="mono">${value === "" ? html`<span class="muted">${origin === "default" ? "unset" : "empty"}</span>`
+            : String(value)}</td>
+          <td><span class=${cls}>${words}</span></td></tr>`;
+      })}</tbody></table>
     <//>
     <p class="set-callout">
       A form that accepted a new trap port while the receiver kept the old one would leave you

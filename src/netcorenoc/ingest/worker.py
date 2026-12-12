@@ -248,7 +248,7 @@ class Worker:
                     raise ValueError("not a broker's record")
                 records.unraw(payload)
                 batch.append(payload)
-        except (ValueError, binascii.Error):
+        except ValueError, binascii.Error:
             self._send(["a", request, False])
             return
         if len(self.outbox) + len(batch) > OUTBOX_MAX:
@@ -272,7 +272,7 @@ class Worker:
     def _control(self) -> None:
         try:
             message = json.loads(self.control.recv_bytes())
-        except (EOFError, OSError):  # the parent is gone: so is the reason to receive
+        except EOFError, OSError:  # the parent is gone: so is the reason to receive
             self.stopping.set()
             return
         except ValueError:

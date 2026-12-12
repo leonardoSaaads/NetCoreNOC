@@ -287,7 +287,7 @@ def benchmark_rows() -> tuple[tuple[float, ...], ...]:
         return ()
     try:
         return tuple(tuple(r) for r in parse_benchmark(root.read_text(encoding="utf-8")))
-    except (OSError, UnicodeDecodeError, LeagueError):
+    except OSError, UnicodeDecodeError, LeagueError:
         return ()
 
 

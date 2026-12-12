@@ -11,7 +11,7 @@ These codecs make the mapping exact:
   when it is whole and a ``float`` otherwise;
 * a **`boolean`** is a ``bool`` that also accepts the 0/1 the code computed for SQLite.
 
-The instant codec is the binary "tuple" form, so it also serves ``COPY`` (the importer's); the
+The instant codec is the binary "tuple" form, so it also serves ``COPY``; the
 others are text-format and are for statements only.
 """
 

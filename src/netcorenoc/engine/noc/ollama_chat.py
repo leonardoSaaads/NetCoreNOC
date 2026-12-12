@@ -42,7 +42,7 @@ def _arguments(raw: Any) -> dict[str, Any]:
         return raw
     try:
         parsed = json.loads(raw or "{}")
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return {}
     return parsed if isinstance(parsed, dict) else {}
 

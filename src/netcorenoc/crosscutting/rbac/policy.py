@@ -110,7 +110,7 @@ def parse_capability_policy(document: str) -> CapabilityPolicy:
     """
     try:
         parsed = json.loads(document)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return CapabilityPolicy(
             {}, {}, malformed=True, reason="capability policy is not valid JSON"
         )

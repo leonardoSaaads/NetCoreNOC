@@ -174,7 +174,7 @@ def parse_scope_policy(document: str) -> ScopePolicy:
     """
     try:
         parsed = json.loads(document)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return ScopePolicy({}, {}, malformed=True, reason="scope policy is not valid JSON")
     if not isinstance(parsed, dict):
         return ScopePolicy({}, {}, malformed=True, reason="scope policy is not an object")

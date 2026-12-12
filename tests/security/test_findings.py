@@ -179,23 +179,11 @@ async def test_f6_warnings_surface_in_stats(store: Store) -> None:
     assert stats["warnings"] == ["Trap allowlist is empty"]
 
 
-# -- legacy token removed (F2 / §5.8) ------------------------------------------------
-
-
-async def test_legacy_api_token_is_removed_and_errors_at_startup(db_url: str) -> None:
-    """The shared API token (NETCORENOC_API_TOKEN / legacy OPTICORR_API_TOKEN) was removed in
-    v0.3.0: setting it is a hard startup error that names the migration path to service tokens
-    (DECISIONS v0.3 #29)."""
-    from netcorenoc.main import LegacyTokenRemovedError, Settings, run
-
-    settings = Settings(database_url=db_url, api_token="LEGACY-SHARED-TOKEN")
-    with pytest.raises(LegacyTokenRemovedError, match="was removed"):
-        await run(settings)
+# -- service tokens (F2 / §5.8) ------------------------------------------------------
 
 
 async def test_service_token_acts_as_its_role(store: Store) -> None:
-    """The replacement for the legacy shared token: a named, revocable service token bound
-    to a role, sent as a Bearer credential."""
+    """A named, revocable service token bound to a role, sent as a Bearer credential."""
     from netcorenoc.crosscutting import auth
 
     _engine, _queue, app = await authutil.make_env(store)
@@ -240,10 +228,9 @@ def test_an_unreadable_setting_names_the_variable(
 ) -> None:
     """F69. The message must carry the variable, the value, and what was expected.
 
-    The bar is the one the project already meets twice: `NETCORENOC_API_TOKEN` and any `OPTICORR_*`
-    are refused by name with the replacement spelled out. These five were converted with a bare
-    `int()` / `float()` and produced `ValueError: invalid literal for int() with base 10: ''` —
-    a sentence about a value, in a process about to exit, with no way back to the setting.
+    These five were converted with a bare `int()` / `float()` and produced `ValueError: invalid
+    literal for int() with base 10: ''` — a sentence about a value, in a process about to exit,
+    with no way back to the setting.
     """
     from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings, SettingsError
 

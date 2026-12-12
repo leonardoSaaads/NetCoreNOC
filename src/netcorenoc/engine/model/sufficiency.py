@@ -101,7 +101,7 @@ def resolve_floors(stored: str | None) -> tuple[Floors, str | None]:
             ),
             None,
         )
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return PROJECT_FLOORS, warning
 
 

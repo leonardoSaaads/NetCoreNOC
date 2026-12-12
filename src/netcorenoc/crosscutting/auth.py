@@ -94,7 +94,7 @@ def verify_password(password: str, stored: str) -> bool:
         n, r, p = int(n_s), int(r_s), int(p_s)
         salt = base64.b64decode(salt_b64)
         expected = base64.b64decode(hash_b64)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return False
     derived = hashlib.scrypt(
         _scrypt_input(password, scheme),

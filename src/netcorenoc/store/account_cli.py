@@ -28,7 +28,7 @@ async def _reset_password(settings: Settings, username: str) -> int:
     admin. `must_change_password` is set, so the printed password works for exactly one sign-in.
     The hash is keyed with the appliance's secret key (ADR #453), which this loads and checks.
     """
-    _key(settings, create=False)
+    _key(settings)
     store = await _open(settings)
     try:
         async with store.lock:
@@ -67,7 +67,7 @@ async def _reset_password(settings: Settings, username: str) -> int:
 
 async def _reset_two_factor(settings: Settings, username: str) -> int:
     """Forget ``username``'s authenticator; the next sign-in enrols a new one (ADR #482)."""
-    _key(settings, create=False)
+    _key(settings)
     store = await _open(settings)
     try:
         async with store.lock:

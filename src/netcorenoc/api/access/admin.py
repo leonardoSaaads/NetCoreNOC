@@ -17,15 +17,26 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ConfigIn, RetentionIn, TokenIn
 from netcorenoc.crosscutting import administration, auth
-from netcorenoc.crosscutting.settings import Settings, redact_url
+from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings, redact_url
 from netcorenoc.engine.dataset import capture
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
+from netcorenoc.engine.operate.resources import read_limits
 
 # The tier names, in `RetentionPolicy.as_key()` order, so the audit detail reads as a policy
 # rather than as an unlabelled tuple. Before and after are both captured. Imported from the module
 # that owns the policy (v0.8.1) rather than restated here, so the audit detail and the stored form
 # cannot drift apart.
 _TIERS = capture.TIER_NAMES
+
+
+def _effective(env: Settings, overrides: dict[str, Any]) -> list[dict[str, object]]:
+    """`Settings.effective()`, with the four values an admin can save here marked as theirs."""
+    rows = env.effective()
+    for row in rows:
+        saved = overrides.get(str(row["name"]).removeprefix(ENV_PREFIX))
+        if saved is not None:
+            row.update(value=saved, origin="admin")
+    return rows
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -116,6 +127,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
           say *which changes need a restart* before one is attempted rather than after. A settings
           page that accepted a new ``trap_port`` and appeared to succeed, while the receiver kept
           listening on the old one, would be worse than no settings page.
+        * ``effective`` — every variable the process reads, its value and its origin (``default``,
+          ``env`` or ``admin``), so the admin sees the whole configuration in one place; secrets
+          only as set or not, database URLs without the password.
+        * ``limits`` — the container's real CPU, memory and process limits and usage, read from
+          cgroup v2 (`resources.read_limits`); empty where there is no cgroup v2 to read.
 
         **`tls_cert` and `tls_key` are reported as one boolean, and `api_token` is not reported.**
         This capability is in ``AUDITED_DENIED_PERMISSIONS`` precisely because reading the
@@ -138,6 +154,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         env_kpi = Kpi(env.kpi_target_s, env.kpi_limit_s)
         stored_kpi = Kpi.from_document(saved_kpi, env_kpi)
         live_kpi = engine.deadlines.kpi  # ADR #451: what the running tracker counts against
+        overrides = {
+            "ALLOWLIST": saved_allow,
+            "RETENTION_DAYS": None if saved_ret is None else float(saved_ret),
+            "KPI_TARGET_S": stored_kpi.target_s if saved_kpi else None,
+            "KPI_LIMIT_S": stored_kpi.limit_s if saved_kpi else None,
+        }
         return {
             "allowlist": saved_allow if saved_allow is not None else allowlist,
             "retention_days": float(saved_ret) if saved_ret is not None else retention,
@@ -161,6 +183,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "tls_enabled": env.tls_enabled,
                 "log_json": env.log_json,
             },
+            "effective": _effective(env, overrides),
+            "limits": read_limits(),
         }
 
     @route.post("/api/config")

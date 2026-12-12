@@ -150,7 +150,7 @@ def _candidate_ranks(values: dict[str, int]) -> tuple[str, dict[str, int]] | Non
     for value in tokens:
         try:
             ints[value] = int(value.strip())
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return None
     return "int", ints
 

@@ -259,7 +259,6 @@ def test_the_pipeline_settings_have_defaults(
     for name in ("KPI_TARGET_S", "KPI_LIMIT_S", "INGEST_PROCESSES", "SPOOL_DIR", "SPOOL_MAX_MB"):
         monkeypatch.delenv(f"NETCORENOC_{name}", raising=False)
     # ADR #452: the spool's default is in the data directory, where it was beside the .db file.
-    monkeypatch.delenv("NETCORENOC_DB", raising=False)
     monkeypatch.setenv("NETCORENOC_DATA_DIR", "/var/lib/netcorenoc")
     settings = Settings.from_env()
     assert (settings.kpi_target_s, settings.kpi_limit_s) == (60.0, 120.0)

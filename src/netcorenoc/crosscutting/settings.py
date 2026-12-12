@@ -1,42 +1,33 @@
-"""Process configuration: the environment is the whole configuration surface.
+"""Process configuration: what the appliance reads from its environment at startup.
 
-`Settings` is read once at startup and never mutated. Everything an operator can set is an
-environment variable with a sane default — no config file, no flags, no runtime reconfiguration
-beyond the two values `runtime.RuntimeConfig` holds.
-
-The removed-alias errors live here too, beside the reader that would otherwise have ignored them:
-a silently ignored setting (an allowlist, a TLS path) is a security regression, not a nuisance.
+`Settings` is read once at startup and never mutated. Each value is an environment variable with
+a sane default — no config file, no flags. What an admin may change while it runs (the allowlist,
+retention, the classification KPI) is kept in the database and held by `runtime.RuntimeConfig`;
+Settings → System shows both, and where each value came from.
 """
 
 from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, fields
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-# Rebrand (v0.4.0): the canonical environment prefix is NETCORENOC_*. The legacy OPTICORR_*
-# aliases were accepted with a once-per-variable deprecation warning through v0.5.0 and are
-# **removed in v0.6.0** as promised (DECISIONS #34, #39, #45). Setting one is now a hard startup
-# error naming the replacement — never a silent no-op: an operator who still set
-# OPTICORR_ALLOWLIST would believe traps were filtered while every source was accepted, which is
-# a security regression dressed as a compatibility one. This mirrors how v0.3.0 removed
-# OPTICORR_API_TOKEN (DECISIONS #29).
 ENV_PREFIX = "NETCORENOC_"
-LEGACY_ENV_PREFIX = "OPTICORR_"
+
+#: Fields shown with their password removed, and fields shown only as set or not: a key's or a
+#: certificate's path tells an admin nothing to act on and widens what the page discloses (F9).
+_URLS = frozenset({"database_url", "database_owner_url"})
+_HIDDEN = frozenset({"secret_key_file", "secrets_key_file", "tls_cert", "tls_key"})
+#: Read at startup outside the fields: password files (folded into the URLs) and the SMTP password.
+_SECRET_INPUTS = ("DATABASE_PASSWORD_FILE", "DATABASE_OWNER_PASSWORD_FILE", "SMTP_PASSWORD")
 
 
 def read_env(suffix: str, default: str | None = None) -> str | None:
-    """Read NETCORENOC_<suffix>. The legacy OPTICORR_<suffix> alias was removed in v0.6.0."""
+    """Read ``NETCORENOC_<suffix>``."""
     return os.environ.get(ENV_PREFIX + suffix, default)
-
-
-def legacy_env_names(environ: Mapping[str, str] | None = None) -> list[str]:
-    """Every removed OPTICORR_* variable present in the environment, sorted. Names only."""
-    source = os.environ if environ is None else environ
-    return sorted(name for name in source if name.startswith(LEGACY_ENV_PREFIX))
 
 
 class SettingsError(RuntimeError):
@@ -265,14 +256,11 @@ class Settings:
     # how often the vault checks that each credential's endpoint answers (0: never; ADR #457).
     secrets_key_file: str = ""
     noc_check_s: float = 300.0
-    # `NETCORENOC_DB`, the SQLite file of v0.30.0 and earlier: set, it stops the start (ADR #452).
-    legacy_db: str = ""
     trap_host: str = "0.0.0.0"  # nosec B104 - a trap destination must listen externally
     trap_port: int = 162
     http_host: str = "0.0.0.0"  # nosec B104 - the UI/API serve the operator LAN
     http_port: int = 8080
     allowlist: str = ""
-    api_token: str = ""
     retention_days: float = 7.0
     audit_retention_days: float = 365.0
     # v0.28.0 (ADR #431): how long an active alarm may be silent before its next trap is a new
@@ -293,9 +281,6 @@ class Settings:
     tls_cert: str = ""
     tls_key: str = ""
     log_json: bool = False
-    # Removed OPTICORR_* variables found in the environment (names only, never values). Captured
-    # here so `run()` can fail loud with the exact replacement for each (v0.6.0, DECISIONS #45).
-    legacy_env: tuple[str, ...] = ()
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -339,15 +324,11 @@ class Settings:
             secret_key_file=s("SECRET_KEY_FILE", cls.secret_key_file),
             secrets_key_file=s("SECRETS_KEY_FILE", cls.secrets_key_file),
             noc_check_s=_non_negative("NOC_CHECK_S", cls.noc_check_s),
-            legacy_db=s("DB", cls.legacy_db),
             trap_host=s("TRAP_HOST", cls.trap_host),
             trap_port=_port("TRAP_PORT", cls.trap_port, "UDP"),
             http_host=s("HTTP_HOST", cls.http_host),
             http_port=_port("HTTP_PORT", cls.http_port, "TCP"),
             allowlist=s("ALLOWLIST", cls.allowlist),
-            # The shared API token was removed in v0.3.0; setting it is a hard error at startup
-            # (run()). The legacy-prefixed name is caught by the v0.6.0 alias check instead.
-            api_token=os.environ.get(ENV_PREFIX + "API_TOKEN", cls.api_token),
             retention_days=_number(
                 "RETENTION_DAYS", str(cls.retention_days), float, "a number of days"
             ),
@@ -363,7 +344,6 @@ class Settings:
             tls_cert=tls_cert,
             tls_key=tls_key,
             log_json=s("LOG_JSON", "") not in ("", "0", "false", "False"),
-            legacy_env=tuple(legacy_env_names()),
         )
 
     @property
@@ -385,23 +365,21 @@ class Settings:
     def tls_enabled(self) -> bool:
         return bool(self.tls_cert and self.tls_key)
 
+    def effective(self) -> list[dict[str, object]]:
+        """Every variable this process reads: its value as it runs, and whether it came from the
+        environment or is the default. Settings → System shows these; secrets only as set or not."""
 
-class LegacyTokenRemovedError(RuntimeError):
-    """The shared API token was removed in v0.3.0 (§5.8); setting it is now a hard error."""
+        def row(suffix: str, value: object) -> dict[str, object]:
+            origin = "env" if ENV_PREFIX + suffix in os.environ else "default"
+            return {"name": ENV_PREFIX + suffix, "value": value, "origin": origin}
 
-
-class LegacyEnvRemovedError(RuntimeError):
-    """An `OPTICORR_*` environment alias was removed in v0.6.0; setting one is a hard error."""
-
-
-def legacy_env_error(names: tuple[str, ...]) -> LegacyEnvRemovedError:
-    """The startup error for removed aliases: every variable named, no value ever printed."""
-    mapping = "\n".join(
-        f"  {name} -> {ENV_PREFIX}{name[len(LEGACY_ENV_PREFIX) :]}" for name in names
-    )
-    return LegacyEnvRemovedError(
-        f"the legacy {LEGACY_ENV_PREFIX}* environment aliases were removed in v0.6.0 "
-        f"(deprecated since v0.4.0). Rename and unset:\n{mapping}\n"
-        "See MIGRATION.md. Refusing to start rather than ignoring them, because a silently "
-        "ignored setting (an allowlist, a TLS path) is a security regression, not a nuisance."
-    )
+        rows = []
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if field.name in _URLS:
+                value = redact_url(value) if value else ""
+            elif field.name in _HIDDEN:
+                value = "set" if value else ""
+            rows.append(row(field.name.upper(), value))
+        rows += [row(suffix, "set" if read_env(suffix) else "") for suffix in _SECRET_INPUTS]
+        return rows

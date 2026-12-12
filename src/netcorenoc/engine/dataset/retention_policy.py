@@ -75,7 +75,7 @@ class RetentionPolicy:
                 training_days=float(data["training_days"]),
                 audit_days=float(data["audit_days"]),
             )
-        except (TypeError, ValueError, KeyError, IndexError):
+        except TypeError, ValueError, KeyError, IndexError:
             return None
         return None if policy.validate() is not None else policy
 

@@ -31,10 +31,8 @@ from netcorenoc.crosscutting import administration, posture, secretbox, shaping,
 from netcorenoc.crosscutting.runtime import RuntimeConfig
 from netcorenoc.crosscutting.settings import (
     ENV_PREFIX,
-    LegacyTokenRemovedError,
     Settings,
     SettingsError,
-    legacy_env_error,
     redact_url,
 )
 from netcorenoc.crosscutting.supervisor import Supervisor as Supervisor
@@ -170,24 +168,6 @@ def operator_warnings(allowlist: str, tls_enabled: bool, http_host: str) -> list
 
 
 async def run(settings: Settings) -> None:
-    if settings.legacy_env:
-        raise legacy_env_error(settings.legacy_env)
-    if settings.api_token:
-        # §5.8: the deprecated shared token is removed in v0.3.0. Fail fast, naming the path.
-        raise LegacyTokenRemovedError(
-            "NETCORENOC_API_TOKEN (and the legacy OPTICORR_API_TOKEN) was removed in v0.3.0. "
-            "Unset it and issue a named service token instead (admin -> Tokens in the UI, or "
-            "POST /api/tokens); send it as 'Authorization: Bearer <value>'. See MIGRATION.md."
-        )
-    if settings.legacy_db:
-        # ADR #452: until v0.30.0 this named the SQLite file. Starting on an empty PostgreSQL
-        # database instead would look exactly like losing the whole history, so it is refused.
-        raise SettingsError(
-            f"{ENV_PREFIX}DB={settings.legacy_db!r} names a SQLite database, and NetCoreNOC "
-            f"stores its data in PostgreSQL since v0.31.0. Import it once with "
-            f"`python -m netcorenoc db import-sqlite {settings.legacy_db}`, then unset "
-            f"{ENV_PREFIX}DB and set {ENV_PREFIX}DATABASE_URL. See MIGRATION.md."
-        )
     vault.install(settings.secret_key_path)
     secretbox.install(settings.secrets_key_path, secret_key=settings.secret_key_path)  # ADR #455
     store = store_for(
