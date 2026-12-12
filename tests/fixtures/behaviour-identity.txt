@@ -2,6 +2,7 @@
 #     python tests/support/behaviour_identity.py --write
 # scenario=fiber_cut.json epoch=1700000000.0 roles=anonymous,viewer,editor,admin
 # dropped headers: date, server, last-modified, etag
+# host readings: /api/config limits read as {} (cgroup values vary by host and moment)
 # substitutions, every one a literal captured from the run:
 #   <database-host> — the test database's address (a random socket directory under pgtemp); the machine's, not a behaviour — that the host is shown is recorded
 #   <challenge:anonymous> — a sign-in challenge from secrets.token_urlsafe; random by design

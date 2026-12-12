@@ -759,6 +759,20 @@ _KEY_FILES = (
 
 
 @contextmanager
+def _no_host_readings() -> Iterator[None]:
+    """`/api/config`'s `limits` read as `{}`: cgroup values belong to the host and the moment (a CI
+    runner reports its CPU seconds), not to the HTTP surface this record pins (#541)."""
+    from netcorenoc.api.access import admin
+
+    real = vars(admin)["read_limits"]
+    setattr(admin, "read_limits", dict)  # noqa: B010 - the name is imported, not exported
+    try:
+        yield
+    finally:
+        setattr(admin, "read_limits", real)  # noqa: B010
+
+
+@contextmanager
 def _suite_key_files(tmp: Path) -> Iterator[None]:
     """The two key-file variables the suite's autouse fixture sets, set for the build and put back
     after. `/api/config` reports each variable as set or not (#541), and the record is built both
@@ -803,7 +817,7 @@ def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | No
             dumped = dumped or recorder.dumped
         return lines, subs, dumped
 
-    with _frozen_clock(), _suite_key_files(tmp):
+    with _frozen_clock(), _suite_key_files(tmp), _no_host_readings():
         lines, subs, dumped = asyncio.run(go())
 
     header = [
@@ -811,6 +825,7 @@ def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | No
         "#     python tests/support/behaviour_identity.py --write",
         f"# scenario={SCENARIO} epoch={EPOCH} roles={','.join(ROLES)}",
         f"# dropped headers: {', '.join(VOLATILE_HEADERS)}",
+        "# host readings: /api/config limits read as {} (cgroup values vary by host and moment)",
         "# substitutions, every one a literal captured from the run:",
     ]
     header += [f"#   {sub.placeholder} — {sub.reason}" for sub in subs]

@@ -377,3 +377,16 @@ def test_a_host_without_cgroup_v2_reports_nothing(tmp_path: Path) -> None:
     """cgroup v1 or no cgroup at all: the console says *not measured*, never a made-up zero."""
     (tmp_path / "memory.max").write_text("1024\n")
     assert res.read_limits(tmp_path) == {}
+
+
+def test_the_limits_are_this_processs_own_cgroup_not_the_hosts_root(tmp_path: Path) -> None:
+    """Under systemd `/proc/self/cgroup` names the service's cgroup, whose limits are the unit's;
+    read at the mount's root they would be the whole machine's. In a container it reads `0::/`."""
+    proc = tmp_path / "cgroup"
+    proc.write_text("0::/system.slice/netcorenoc.service\n")
+    assert res.own_cgroup(tmp_path, proc) == tmp_path / "system.slice/netcorenoc.service"
+    proc.write_text("0::/\n")
+    assert res.own_cgroup(tmp_path, proc) == tmp_path
+    proc.write_text("12:memory:/docker/abc\n")  # cgroup v1 only: the mount, which has no v2 files
+    assert res.own_cgroup(tmp_path, proc) == tmp_path
+    assert res.own_cgroup(tmp_path, tmp_path / "missing") == tmp_path

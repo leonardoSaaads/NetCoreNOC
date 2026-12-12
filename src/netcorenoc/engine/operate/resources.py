@@ -142,13 +142,25 @@ def read_storage(path: str | os.PathLike[str]) -> tuple[int, int, str] | None:
     return total - free, total, "statvfs"
 
 
-def read_limits(root: Path = _CGROUP) -> dict[str, Any]:
-    """The container's limits and its use of them, from cgroup v2: what Compose's
-    ``deploy.resources`` or a Kubernetes pod's ``resources.limits`` set (Settings → System).
+def own_cgroup(mount: Path = _CGROUP, proc: Path = Path("/proc/self/cgroup")) -> Path:
+    """This process's cgroup v2 directory. In a container with its own cgroup namespace that is the
+    mount itself (``0::/``); under systemd it is the service's (``0::/system.slice/…``), whose
+    ``MemoryMax=`` and ``CPUQuota=`` are its limits. Never the host's root by mistake."""
+    for line in (_read_text(proc) or "").splitlines():
+        if line.startswith("0::"):
+            return mount / line[3:].strip().lstrip("/")
+    return mount
 
-    Empty without cgroup v2 (a bare-metal host, cgroup v1). A limit of ``None`` is no limit
-    (``max``); a value the kernel does not offer, or that cannot be read, is left out — never ``0``.
+
+def read_limits(root: Path | None = None) -> dict[str, Any]:
+    """The container's limits and its use of them, from cgroup v2: what Compose's
+    ``deploy.resources``, a Kubernetes pod's ``resources.limits`` or a systemd unit set
+    (Settings → System → Environment). ``root`` defaults to this process's own cgroup.
+
+    Empty without cgroup v2 (cgroup v1). A limit of ``None`` is no limit (``max``); a value the
+    kernel does not offer, or that cannot be read, is left out — never ``0``.
     """
+    root = own_cgroup() if root is None else root
     if not (root / "cgroup.controllers").is_file():
         return {}
     out: dict[str, Any] = {"source": "cgroup v2"}
