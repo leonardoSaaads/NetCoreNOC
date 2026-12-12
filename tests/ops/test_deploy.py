@@ -48,7 +48,7 @@ def test_the_trap_port_setting_reaches_the_process() -> None:
     file neither passed it to the container nor mapped it: the process kept listening on 162 while
     the host published nothing there. Measured on a fresh deployment following the README."""
     active = [
-        line.strip()
+        line.split("  #")[0].strip()  # without the trailing comment
         for line in _read("docker-compose.yml").splitlines()
         if not line.lstrip().startswith("#")
     ]
@@ -81,6 +81,50 @@ def test_no_secret_material_in_compose_or_env_example() -> None:
                 if line.lstrip().startswith("#"):
                     continue
                 assert bad not in line, f"inline secret in {rel}: {line!r}"
+
+
+def _uncomment(compose: str, tag: str) -> list[str]:
+    """What an operator gets by deleting the ``# `` in front of every line ending in ``# [tag]``."""
+    out = []
+    for line in compose.splitlines():
+        stripped = line.lstrip()
+        if line.rstrip().endswith(f"# [{tag}]") and stripped.startswith("# "):
+            line = line[: len(line) - len(stripped)] + stripped[2:]
+        out.append(line)
+    return out
+
+
+def test_every_situation_in_the_header_has_lines_to_uncomment() -> None:
+    """One compose file, its options commented in place (S7). A tag the header promises and the
+    body lacks would send an operator looking for lines that are not there."""
+    compose = _read("docker-compose.yml")
+    for tag in ("managed-db", "tls", "brokers"):
+        assert f"#   [{tag}]" in compose, f"the header does not explain [{tag}]"
+        changed = [
+            new
+            for old, new in zip(compose.splitlines(), _uncomment(compose, tag), strict=True)
+            if old != new
+        ]
+        assert changed, f"no line ends in # [{tag}], so there is nothing to uncomment"
+        for line in changed:
+            indent = len(line) - len(line.lstrip())
+            assert indent % 2 == 0, f"[{tag}] uncomments to a misindented line: {line!r}"
+    assert "# [high-port]" in compose, "the capability line to remove is not tagged"
+
+
+def test_uncommenting_managed_db_mounts_the_password_and_nothing_else() -> None:
+    """Compose's own parser runs on it in CI; this pins the shape offline: the appliance mounts
+    `db_password`, the file is declared at the top level, and no other line changes."""
+    compose = _read("docker-compose.yml")
+    lines = _uncomment(compose, "managed-db")
+    active = [line.split("#")[0].rstrip() for line in lines if not line.lstrip().startswith("#")]
+    assert "    secrets:" in active and "      - db_password" in active
+    top = active.index("secrets:")
+    assert active[top + 1 : top + 3] == ["  db_password:", "    file: ./secrets/db_password.txt"]
+    service = max(i for i, line in enumerate(active[:top]) if line == "  netcorenoc:")
+    assert service < active.index("    secrets:") < top, "the mount is not in the appliance"
+    changed = sum(1 for a, b in zip(compose.splitlines(), lines, strict=True) if a != b)
+    assert changed == 5
 
 
 def test_env_is_git_ignored_and_only_example_is_committed() -> None:
@@ -150,12 +194,9 @@ def _dockerfiles() -> list[Path]:
 def test_every_dockerfile_copy_source_survives_the_ignore_file() -> None:
     """**The check v0.17.0 did not have, and the one `docker compose config` cannot be** (F130).
 
-    `tests/lab/Dockerfile.ne` copies `tools/trap_replay.py`, `tests/lab/ne` and
-    `tests/lab/scenarios`; the root `.dockerignore` excluded `tools/` and `tests/lab/`. Every one of
-    the image's three sources was therefore absent from the build context and `docker compose up
-    --build` failed with ``"/tests/lab/scenarios": not found``. The lab's compose file *was*
-    validated before release — with `docker compose config`, which parses YAML and never opens
-    `.dockerignore`.
+    v0.17.0 shipped an image whose COPY sources the root `.dockerignore` excluded, so `docker
+    compose up --build` failed with ``not found``. Its compose file *was* validated before release
+    — with `docker compose config`, which parses YAML and never opens `.dockerignore`.
 
     **This needs no daemon and no registry**, which is the point: the environments this project
     is built in have had neither, so a guard that shells out to `docker build` is a guard that

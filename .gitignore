@@ -17,7 +17,7 @@ build/
 result
 # Local environment / secrets for docker compose (only .env.example is committed).
 .env
-# The managed-database password file of docker-compose.supabase.yml (ADR #452).
+# The managed-database password file of docker-compose.yml's [managed-db] option (ADR #452).
 secrets/
 # The appliance's secret key (ADR #453), created in the data directory on the first start.
 secret.key

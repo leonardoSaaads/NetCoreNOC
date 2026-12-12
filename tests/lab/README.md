@@ -37,14 +37,9 @@ Without `make`, the same commands are `python tests/lab/run_local.py [--demo]` a
 `python tests/lab/control.py cut|repair|status`. `run_local.py --help` lists the options (ports,
 database, cycles, timings).
 
-With Docker, from the repository root:
-
-```sh
-cd tests/lab && docker compose up --build     # console on http://127.0.0.1:8088/
-```
-
-The compose file publishes the console on loopback only, uses trap port 1162 and its own volume
-(`netcorenoc-lab-data`), so it cannot take a production appliance's ports or database.
+The lab uses trap port 1162 and its own throwaway database, so it cannot take a production
+appliance's ports or data. It has no Docker path of its own: the repository keeps one compose file,
+for the appliance.
 
 ## What to watch for
 
@@ -68,8 +63,6 @@ tests/lab/
 ├── test_lab.py           the lab's guards (below)
 ├── run_local.py          the no-Docker path: appliance + two agents on loopback
 ├── control.py            cut / repair / status, from the repository root
-├── docker-compose.yml    the Docker path; its header lists what it relaxes and why
-├── Dockerfile.ne         the simulated network-element image (pysnmp only, no src/)
 ├── ne/
 │   ├── agent.py          one network element: bind the address, follow the phase, send traps
 │   ├── control.py        the phase file, written atomically with a sequence number

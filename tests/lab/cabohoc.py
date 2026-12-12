@@ -119,7 +119,7 @@ def ends(node: str) -> list[tuple[str, Span, str, str]]:
 def read_state(state_dir: Path = STATE_DIR) -> dict[str, Any]:
     try:
         return dict(json.loads((state_dir / "state.json").read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         now = time.time()
         return {"spans": {k: {"state": "up", "since": now} for k in SPANS}, "log": []}
 

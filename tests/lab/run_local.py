@@ -5,8 +5,7 @@
     python tests/lab/run_local.py --demo     # bring it up, cut, wait, repair, report, exit
 
 This is the path CI runs and the faster loop for development: the appliance is one process and the
-console is static files served from disk, so nothing is built. `docker-compose.yml` beside this
-file is the containerised equivalent.
+console is static files served from disk, so nothing is built.
 
 The database is PostgreSQL (ADR #452): ``--database-url`` names one (CI passes the runner's), and
 without it the lab makes a throwaway one with `tools/pgtemp.py` and drops it when it exits.
@@ -170,7 +169,7 @@ def wait_for_health(port: int, child: subprocess.Popen[bytes], timeout_s: float 
             with urllib.request.urlopen(url, timeout=2) as response:  # nosec B310 - fixed http URL
                 if response.status == 200:
                     return time.monotonic() - start
-        except (urllib.error.URLError, OSError, TimeoutError):
+        except urllib.error.URLError, OSError, TimeoutError:
             time.sleep(0.2)
     raise TimeoutError(f"{url} did not answer 200 within {timeout_s}s")
 

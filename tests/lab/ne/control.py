@@ -8,8 +8,8 @@ lives:
     tests/lab/state/phase.seq    a counter, bumped on every transition
 
 **Why a file rather than a socket, a queue or an HTTP endpoint.** The NE agents are separate
-processes — separate *containers* under compose — and they need to see the same transition
-within a second of each other. A file on a shared volume does that with no dependency, no port,
+processes, and they need to see the same transition
+within a second of each other. A shared file does that with no dependency, no port,
 no protocol and no new runtime requirement (directive 6). It is also the thing an operator can
 inspect with `cat` when the lab misbehaves, which a socket is not.
 
@@ -66,7 +66,7 @@ def read(directory: Path | None = None) -> Phase:
     try:
         name = (directory / "phase").read_text(encoding="utf-8").strip()
         seq = int((directory / "phase.seq").read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return Phase("steady", 0)
     return Phase(name if name in PHASES else "steady", seq)
 
@@ -155,7 +155,7 @@ def read_lab(directory: Path | None = None) -> Lab | None:
             scenario=str(raw["scenario"]),
             db=str(raw["db"]),
         )
-    except (OSError, ValueError, KeyError, TypeError):
+    except OSError, ValueError, KeyError, TypeError:
         return None
 
 

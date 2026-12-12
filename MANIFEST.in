@@ -15,7 +15,7 @@ prune tools
 prune docs
 prune deploy
 prune .github
-exclude docker-compose.yml .env.example .dockerignore .editorconfig .gitignore flake.nix
+exclude docker-compose.yml .env.example .dockerignore .editorconfig .gitignore
 exclude vulture_allowlist.py MANIFEST.in
 exclude CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md MIGRATION.md CHANGELOG.md Makefile Dockerfile
 

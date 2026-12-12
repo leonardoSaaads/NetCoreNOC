@@ -6,19 +6,17 @@
 #   docker pull python:3.14.10-slim-trixie && docker inspect --format='{{index .RepoDigests 0}}' python:3.14.10-slim-trixie
 # then replace the tag below with  python@sha256:<digest>.  A specific patch tag **and** distribution
 # are pinned here (not floating 3.14-slim), so the shipped default is reproducible per patch release
-# and a new Debian never arrives unannounced. ADR #532: Python 3.14 on Debian 13 (trixie) — 3.12 on
-# Debian 12 carried nine critical findings in its base alone.
+# and a new Debian never arrives unannounced. Python 3.14 on Debian 13 (trixie) is the only
+# supported runtime (ADR #532).
 ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
 FROM ${PYTHON_IMAGE} AS build
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-# `.[snmpv3]` (v0.30.0, DECISIONS #444): the image decrypts SNMPv3 traps out of the box, so a
-# plug-and-play install never meets `v3-privacy-unavailable`. A pip install without the extra keeps
-# the five-dependency core. `noc` (ADR #462): the executor's SSH client, so the image can act on
-# equipment out of the box; a pip install without it answers "unavailable" for SSH. `agents` (ADR
-# #467): the Anthropic SDK, so a `claude` agent runs out of the box once a key is in the vault.
-RUN pip install --no-cache-dir --prefix=/install ".[snmpv3,noc,agents]"
+# `noc` (ADR #462): the executor's SSH client, so the image can act on equipment out of the box; a
+# pip install without it answers "unavailable" for SSH. `agents` (ADR #467): the Anthropic SDK, so a
+# `claude` agent runs out of the box once a key is in the vault.
+RUN pip install --no-cache-dir --prefix=/install ".[noc,agents]"
 
 FROM ${PYTHON_IMAGE}
 # The IANA time-zone database (v0.21.0, D2). **An operating-system package, not a Python runtime

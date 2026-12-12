@@ -9,7 +9,7 @@ dependency, and there is nothing here `trap_replay` was not already doing — th
 **One process per host, and why that is the right grain.** The maintainer's stated need is two
 different hosts. A single process can send from two source addresses — `Sender` keys its sockets by
 source — but then one crash takes both NEs down, one `--host` flag points both at the same
-collector, and the container boundary that makes them *look* like two devices to an operator is
+collector, and the process boundary that makes them *look* like two devices to an operator is
 missing. One process per host costs a few megabytes and buys a lab where killing one NE is a thing
 you can do, which is the kind of thing a lab is for (#332).
 
@@ -28,9 +28,8 @@ import sys
 import time
 from pathlib import Path
 
-# The PDU encoder is `tools/trap_replay.py`: three levels up in the repository
-# (`tests/lab/ne/agent.py`), one in the NE image (`/lab/ne/agent.py` beside `/lab/tools/`). Found by
-# looking rather than by counting, so both layouts work without a container-specific branch.
+# The PDU encoder is `tools/trap_replay.py`, three levels up (`tests/lab/ne/agent.py`); found by
+# looking rather than by counting, so a copy of the lab elsewhere still finds it.
 _HERE = Path(__file__).resolve()
 for _base in _HERE.parents:
     if (_base / "tools" / "trap_replay.py").is_file():
@@ -61,8 +60,8 @@ def verify_bindable(address: str) -> None:
         raise BindRefusedError(
             f"cannot bind {address}: {exc}\n\n"
             "This agent must send FROM that address or it is not simulating that host. On Linux "
-            "any 127.0.0.0/8 address is bindable with no setup; under compose the address comes "
-            "from the lab network. Fix the address or the network — do not fall back, because a "
+            "any 127.0.0.0/8 address is bindable with no setup; elsewhere pass --address. Fix the "
+            "address or the network — do not fall back, because a "
             "fallback makes two hosts look like one and says nothing."
         ) from exc
     finally:
@@ -107,15 +106,13 @@ def run(
 ) -> int:
     """Watch the phase file and send this host's events on every transition.
 
-    `max_transitions` bounds the loop so a test can drive the agent to completion; 0 runs forever,
-    which is what the container does.
+    `max_transitions` bounds the loop so a test can drive the agent to completion; 0 runs forever.
 
-    **`address` overrides the scenario's, and compose needs it.** The scenario carries loopback
-    addresses (127.0.0.2, 127.0.0.3) because that is what the no-Docker path binds. Inside a
-    container the NE's address is whatever the lab network gave it — 172.31.7.21 — and binding
-    127.0.0.2 there would fail. So the address is a property of *where the agent is running*, not of
-    the scenario, and the scenario's value is the default rather than the truth. Either way the
-    agent proves it can bind before sending, because a silent fallback makes two hosts one.
+    **`address` overrides the scenario's.** The scenario carries loopback addresses (127.0.0.2,
+    127.0.0.3) because that is what `run_local.py` binds; on another host or network the address is
+    a property of *where the agent is running*, so the scenario's value is the default rather than
+    the truth. Either way the agent proves it can bind before sending, because a silent fallback
+    makes two hosts one.
     """
     scen = scenario.load(scenario_name)
     host = scen.host(host_id)
@@ -164,8 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-transitions", type=int, default=0)
     parser.add_argument(
         "--address",
-        help="source address to send from; defaults to the scenario's (compose passes the "
-        "container's address on the lab network)",
+        help="source address to send from; defaults to the scenario's",
     )
     args = parser.parse_args(argv)
     try:
