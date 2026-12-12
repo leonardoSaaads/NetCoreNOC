@@ -70,11 +70,14 @@ jobs:
         run: pip install -e .[dev]
       - name: PostgreSQL 18 from PGDG, the runner's older cluster dropped
         run: |
+          # The runner image may already ship 18: keep its cluster, drop any older one, and create
+          # 18/main when the package was already installed (apt then creates no cluster).
           pg_lsclusters -h | while read -r version name _; do
-            sudo pg_dropcluster --stop "$version" "$name"
+            [ "$version" = 18 ] || sudo pg_dropcluster --stop "$version" "$name"
           done
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install --yes --no-install-recommends postgresql-18
+          pg_lsclusters -h | grep -q '^18 ' || sudo pg_createcluster 18 main
           pg_lsclusters
           pg_dump --version | grep -q ' 18\.'
       - name: Vendor checksums (supply-chain pins)
@@ -167,11 +170,14 @@ jobs:
 
       - name: PostgreSQL 18 from PGDG, the runner's older cluster dropped
         run: |
+          # The runner image may already ship 18: keep its cluster, drop any older one, and create
+          # 18/main when the package was already installed (apt then creates no cluster).
           pg_lsclusters -h | while read -r version name _; do
-            sudo pg_dropcluster --stop "$version" "$name"
+            [ "$version" = 18 ] || sudo pg_dropcluster --stop "$version" "$name"
           done
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install --yes --no-install-recommends postgresql-18
+          pg_lsclusters -h | grep -q '^18 ' || sudo pg_createcluster 18 main
           pg_lsclusters
           pg_dump --version | grep -q ' 18\.'
       - name: PostgreSQL, as a host would run it
