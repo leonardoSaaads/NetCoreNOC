@@ -102,7 +102,7 @@ class, never as identifiers — deliberately, because a scoped operator seeing a
 should know it is partial rather than have members silently vanish.
 
 True multi-tenant isolation — per-tenant learning, per-tenant situation boundaries, per-tenant
-retention and audit segmentation — is a larger, separate feature on the [roadmap](ROADMAP.md).
+retention and audit segmentation — is a larger, separate feature, not planned.
 **NetCoreNOC does not claim it today.**
 
 ### ⚠ An organization is attribution, and it is **not** tenant isolation either (v0.21.0)

@@ -1,7 +1,8 @@
-# Runbook: watch, back up, restore, fail over, upgrade, rotate
+# Runbook: watch, back up, restore, upgrade, rotate
 
-What an operator does so the appliance stays inside **99 % a year** (87.6 hours down at most):
-phases 1 and 2 of [`plans/high-availability.md`](plans/high-availability.md), as built (ADR #540).
+What an operator does so the appliance stays inside **99 % a year** (87.6 hours down at most) on
+one host (ADR #540). 99.9 % — a second node for the database and the appliance — is the Kubernetes
+path ([`plans/kubernetes.md`](plans/kubernetes.md)).
 **Settings → System → Availability** answers the questions below from inside the appliance —
 each check `OK`, `Act now` (also on the banner), `Not set up` or unknown — and each broker's
 **Availability** screen says whether its network is still sending.
@@ -10,7 +11,7 @@ each check `OK`, `Act now` (also on the banner), `Not set up` or unknown — and
 |---|---|---|
 | Restore on a fresh host (RTO, single database) | under **4 hours** | a quarterly drill, recorded (§3) |
 | Data a restore may lose (RPO) | the last **seconds** | WAL streamed and flushed as written (§2) |
-| A database failover, HA pair (§4) | about **30 s** to a new primary, **under 40 s** to traps classified again | the lab runs in ADR #540 |
+| A database failover, managed or Kubernetes (§4) | about **30 s** to a new primary, **under 40 s** to traps classified again | the lab runs in ADR #540 |
 | Traps lost in a failover | **none** proxied or spooled | the same runs: 1 200 of 1 200, none twice |
 
 ## 1. Watch it from outside
@@ -156,80 +157,25 @@ The **Restore drill** check turns to *Act now* 92 days after the last good one. 
 of one full and one incremental restored and recovered to its target in about 2 s; a real
 database is minutes, which leaves the 4-hour target for the host, the image and the keys.
 
-## 4. The HA pair
+## 4. A database that fails over
 
-`docker-compose.ha.yml` replaces the single `postgres` with **Patroni 4.1** over three **etcd 3.6**
-members: `pg1` and `pg2`, one primary and one **synchronous** standby (a commit is on both before it
-returns), `failsafe_mode` (an etcd outage alone does not demote a healthy primary), `pg_rewind` (an
-old primary rejoins as a standby), and the backup's slot kept on both members. The appliance's URL
-names both hosts with `target_session_attrs=read-write`, and so do `db migrate` and the backup.
+Compose runs one PostgreSQL: it restarts, and a lost host is a restore (§3). For a database that
+fails over by itself, use one that is built for it and point the appliance at its writable
+endpoint:
 
-### Move to the HA pair
+* **A managed PostgreSQL** — its **session** endpoint (Supabase: the pooler on port 5432, not 6543),
+  never a transaction pooler: the appliance's instance lock is a session advisory lock. The
+  `[managed-db]` lines of `docker-compose.yml` and
+  [`configure.md`](configure.md#a-managed-postgresql-supabase-and-others).
+* **Kubernetes with CloudNativePG** — its `-rw` Service ([`plans/kubernetes.md`](plans/kubernetes.md)).
+* **Your own primary and standbys** with no single address — every host in the URL with
+  `target_session_attrs=read-write` ([`configure.md`](configure.md#several-hosts-following-a-failover-adr-540)).
 
-1. Take a dump (§2) and keep the keys at hand.
-2. `docker compose down` (the volumes stay), then start the pair empty:
-   `docker compose -f docker-compose.yml -f docker-compose.ha.yml up --build -d`. Patroni
-   initialises `pg1`, runs the two role files, `pg2` follows; `db-migrate` creates the schema.
-3. Restore the dump into it: `docker compose -f docker-compose.yml -f docker-compose.ha.yml stop
-   netcorenoc`, then `pg_restore` through the current primary as in
-   [`operate.md`](operate.md#8-backups-upgrades-and-checks) (`docker exec -i netcorenoc-pg1 …` —
-   use the leader's name from `patronictl list`), and start the appliance.
-
-Always pass both files from then on (or set `COMPOSE_FILE=docker-compose.yml:docker-compose.ha.yml`
-in `.env`). Docker Compose 2.24 or newer.
-
-### Every day
-
-```sh
-docker exec netcorenoc-pg1 patronictl -c /tmp/patroni list
-```
-
-One `Leader`, one `Sync Standby` `streaming` with no lag, on the same timeline. Settings →
-Availability → **Database failover** shows the same from the appliance's side: the hosts, the one
-written to, the synchronous standby, the standbys' lag (the backup's WAL receiver shows its *flush*
-lag: it replays nothing), every switch and every stalled primary it cut loose.
-
-### A planned switchover (patching a host, a member's upgrade)
-
-```sh
-docker exec -it netcorenoc-pg1 patronictl -c /tmp/patroni switchover --leader pg1 --candidate pg2
-```
-
-The appliance follows within seconds; traps keep arriving into the spool meanwhile.
-
-### Test the failover
-
-Each quarter with the drill, or after changing the pair: send traps (or let them arrive), then
-`docker kill` the leader — or `docker pause` it, which is harder: a frozen primary answers nothing
-and closes nothing. In the lab (ADR #540), with 1 200 traps over 60 s:
-
-| | new primary | traps classified again | traps |
-|---|---|---|---|
-| leader killed | +28 to +33 s | +36 s | 1 200 of 1 200, none twice |
-| leader frozen | +25 s | +28 to +31 s | 1 200 of 1 200, none twice |
-
-Then `docker start` (or `unpause`) the old leader: Patroni rewinds it and it returns as the
-synchronous standby. If it cannot (`patronictl list` shows it stopped), rebuild it from the leader:
-`patronictl -c /tmp/patroni reinit netcorenoc <member>`.
-
-### Production: three hosts
-
-One Docker host is one host: the file survives a member's process or container, not the machine.
-In production run `pg1`, `pg2` and the three etcd members on **three hosts** (the third holds only
-etcd), with the same `deploy/ha/` files and:
-
-* **etcd under TLS** — client and peer certificates (`ETCD_CERT_FILE`, `ETCD_PEER_*`, and
-  `etcd3.protocol: https` with `cacert`/`cert`/`key` in `patroni.yml`);
-* **a watchdog** — `watchdog.mode: required` with `softdog` loaded, so a primary whose Patroni hung
-  is rebooted before its lease ends (`deploy/ha/patroni.yml` says why it is off in a container);
-* the Patroni REST API (8008) reachable only by the members, HAProxy and the monitor.
-
-### A managed PostgreSQL instead
-
-A provider's highly available PostgreSQL is the other phase-2 path: use its **session** endpoint
-(Supabase: the pooler on port 5432, not 6543), never a transaction pooler — the appliance's
-instance lock is a session advisory lock. `docker-compose.supabase.yml` and
-[`configure.md`](configure.md#a-managed-postgresql-supabase-and-others).
+Whichever it is, the appliance follows the new primary: traps accepted meanwhile wait in the spool
+and are classified once, the commits the old primary never shipped are replayed from the spool, and
+Settings → Availability → **Database failover** shows the hosts, the one written to and every
+switch. In the lab (ADR #540), with 1 200 traps over 60 s and the primary killed or frozen: a new
+primary in 25 to 33 s, traps classified again within 36 s, 1 200 of 1 200, none twice.
 
 ## 5. A proxy in front of every broker
 
@@ -242,23 +188,17 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 
 ## 6. Upgrade
 
-* **The appliance**: a dump, then `git pull && docker compose up -d --build` (with the HA file
-  too). Migrations run once, by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each
-  version needs.
-* **PostgreSQL, a minor version** (18.7 → 18.8), on the pair: rebuild the image with the new tag,
-  recreate the **standby** first, `switchover` to it, then recreate the old primary. Single
-  database: recreate it; a minute of downtime the spool absorbs.
-* **PostgreSQL, a major version**: a dump restored into the new version, as in *Move to the HA
-  pair*. `pg_upgrade` works on a single database; on the pair Patroni re-initialises the standby
-  from the upgraded primary.
-* **Patroni or etcd**: one member at a time, standby first; `patronictl list` between each.
+* **The appliance**: a dump, then `git pull && docker compose up -d --build`. Migrations run once,
+  by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version needs.
+* **PostgreSQL, a minor version** (18.7 → 18.8): rebuild the image with the new tag and recreate
+  it; a minute of downtime the spool absorbs.
+* **PostgreSQL, a major version**: a dump restored into the new version (or `pg_upgrade`).
 
 ## 7. Rotate
 
 | What | How | Interruption |
 |---|---|---|
-| A database role's password | `ALTER ROLE … PASSWORD` as the superuser, then write the new value to its file in the `netcorenoc-secrets` volume and restart the services that read it (`netcorenoc`, `backup`; on the pair, each member, standby first, for `replicator`, `rewinder` and `postgres`) | seconds per service |
-| Patroni's REST password | the file `patroni_api_password`, then restart each member | none for the database |
+| A database role's password | `ALTER ROLE … PASSWORD` as the superuser, then write the new value to its file in the `netcorenoc-secrets` volume and restart the services that read it (`netcorenoc`, `backup`) | seconds per service |
 | A service token (the monitor's, a client's) | People & access → Service tokens: issue the new one, switch the client, revoke the old | none |
 | A proxy's token | the broker's **New token…**: the old one stops at once, so put the new one in the proxy's token file right after | the proxy buffers meanwhile |
 | The console's TLS certificate | replace `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, restart | seconds |

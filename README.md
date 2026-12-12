@@ -55,6 +55,10 @@ docker compose logs netcorenoc | grep -A4 "bootstrap admin"   # the one-time pas
    **Settings → SNMP**).
 3. Watch **Situations**.
 
+Another situation — a managed PostgreSQL such as Supabase, TLS in the appliance, a port above 1023,
+brokers on their own ports — is a few commented lines in `docker-compose.yml`, each tagged with the
+situation it is for. Several nodes and 99.9 %: Kubernetes ([`docs/plans/kubernetes.md`](docs/plans/kubernetes.md)).
+
 AI agents (optional): switch the top bar to **NOC**. Its Overview lists what is missing, each item a
 link: connect a model under **Agents → AI providers** (a local Ollama is found by itself), hire an agent, and in each customer's
 **Access** store its devices' credentials and switch agents on; its **Email** sends the customer
@@ -69,7 +73,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 
 | | |
 |---|---|
-| [`docs/install.md`](docs/install.md) | Every way to install it (Compose, Docker, pip, systemd, Nix) and upgrades |
+| [`docs/install.md`](docs/install.md) | Every way to install it (Compose, Docker, pip and systemd; Kubernetes planned) and upgrades |
 | [`docs/operate.md`](docs/operate.md) | First sign-in, traps, situations, the NOC and its agents, backups, going to production |
 | [`docs/runbook.md`](docs/runbook.md) | Keeping it up: outside monitoring, backups to a moment, restore drills, the database pair |
 | [`docs/console.md`](docs/console.md) | What each screen is for |
@@ -81,7 +85,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 ## Development
 
 ```sh
-python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 make qa         # lint, type check, tests and the evaluation gate (needs PostgreSQL: `make pg-test-up`)
 make dom        # the console's tests (Node 22+)
 ```

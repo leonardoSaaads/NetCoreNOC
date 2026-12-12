@@ -7,9 +7,10 @@ Two mechanisms, and the difference matters:
 
 * **Environment variables** — read once at startup. Changing one needs a restart.
 * **Stored settings** — a few values an admin changes in the console at runtime, which then take
-  precedence over the environment. The **Settings** screen shows all three columns for every live
-  value: environment default, database override, effective. *"Why is this value what it is?"* has an
-  answer on screen.
+  precedence over the environment. **Settings → System → Environment** shows every value the appliance runs
+  with — environment variables and stored settings alike — with where each came from (the default,
+  the environment, or an admin), and the CPU and memory limits of its container with what it uses.
+  *"Why is this value what it is?"* has an answer on screen.
 
 ## Environment variables
 
@@ -30,7 +31,7 @@ The database's own variables — where it is, its password, the schema — are u
 | `NETCORENOC_LOG_JSON` | *(off)* | Structured JSON logging. Anything other than empty, `0`, `false` or `False` enables it |
 | `NETCORENOC_SMTP_PASSWORD` | *(unset)* | The SMTP password for recovery email (v0.30.0). When set it is used and Settings → Email's password field is ignored, so the password never enters the database or its backups. The rest of the mail server is configured in the console |
 | `NETCORENOC_REARM_S` | `3600` | Seconds an active alarm may be silent before its next trap counts as a **new occurrence** (its clear was probably lost) and opens a new situation. `0` = a repeat always stays in its situation. [`operate.md`](operate.md#4-how-alarms-repeat-clear-and-come-back) |
-| `NETCORENOC_KPI_TARGET_S` | `60` | The classification KPI's **target**: seconds from each trap's own arrival to the commit that places it in a situation. A trap past it is counted as late on the Overview's trap pipeline. An admin's value saved on **Settings → System → Live configuration** overrides this one, without a restart (#451) |
+| `NETCORENOC_KPI_TARGET_S` | `60` | The classification KPI's **target**: seconds from each trap's own arrival to the commit that places it in a situation. A trap past it is counted as late on the Overview's trap pipeline. An admin's value saved on **Settings → System → General** overrides this one, without a restart (#451) |
 | `NETCORENOC_KPI_LIMIT_S` | `120` | The KPI's **limit** (at or above the target): a trap past it is counted as a breach and raises a warning. Neither number ever discards a trap — a late trap is still classified (#451) |
 | `NETCORENOC_INGEST_PROCESSES` | `1` | `1` receives traps in a **process of their own** that spools each datagram raw, with decoding in another (#449, #450). `0` keeps the receiver in the main process **without the spool**: a trap that arrives while its queue is full is dropped. For development only. Give the container at least two CPUs with `1` |
 | `NETCORENOC_SPOOL_DIR` | *(`<data dir>/spool`)* | Where accepted traps wait, on disk, to be classified. Mode 0700; put it on a real volume, on the appliance's own host (#450) |
@@ -62,26 +63,9 @@ echo 'net.core.rmem_max=33554432' | sudo tee /etc/sysctl.d/90-netcorenoc.conf
 `make storm` (`tools/storm_check.py`) measures what this host actually does with a storm, trap by
 trap, and exits non-zero if any trap was not kept (#447-#451).
 
-### Three variables that are hard startup errors
-
-Setting any of these does not warn — the process **refuses to start** and names the replacement:
-
-* **`NETCORENOC_API_TOKEN`** — the shared API token was removed in v0.3.0. Use service tokens
-  (per-identity, revocable, shown once) from the **Service tokens** screen.
-* **Any `OPTICORR_*` variable** — the legacy prefix from before the rename was removed in v0.6.0.
-* **`NETCORENOC_DB`** — the SQLite file of v0.30.0 and earlier (#452). The message names the
-  command that imports it into PostgreSQL, `python -m netcorenoc db import-sqlite <file>`; unset
-  the variable once that is done. The maintenance CLI refuses it too, except that one command.
-
-All three refuse rather than ignore, and the reason is worth stating: an ignored
-`OPTICORR_ALLOWLIST` would mean every trap source is accepted while the operator believed otherwise,
-and an ignored `NETCORENOC_DB` would start on an empty database that looks exactly like the whole
-history lost. A silently ignored setting is a regression, not an inconvenience.
-[`MIGRATION.md`](../MIGRATION.md) has the rename table and the import.
-
 ## Database
 
-NetCoreNOC keeps its whole state in **PostgreSQL 15 or newer**, in one schema of one database
+NetCoreNOC keeps its whole state in **PostgreSQL 18** (17 is accepted), in one schema of one database
 (#452). At every start the appliance creates the schema if it is missing — revoking its privileges
 from `PUBLIC` — and applies the pending migrations, each in its own transaction and recorded with a
 checksum in `schema_migrations`. Docker Compose runs a PostgreSQL for it and needs none of the
@@ -107,13 +91,13 @@ database on a host.
 
 The maintenance CLI (`python -m netcorenoc …`) reads the same variables and **refuses a schema
 that is not there** rather than creating it — an `audit verify` run against an empty schema would
-report someone else's empty chain as intact. `db migrate` and `db import-sqlite` are the two
-commands that create it.
+report someone else's empty chain as intact. `db migrate` is the command that creates it.
 
 ### Several hosts: following a failover (ADR #540)
 
-With a highly available PostgreSQL — the Patroni pair of `docker-compose.ha.yml`, or any primary
-and standby — name every host and ask for the writable one:
+With a highly available PostgreSQL that has no single writable address — a primary and standbys
+behind no proxy — name every host and ask for the writable one. (CloudNativePG's `-rw` Service and
+a managed service's endpoint already follow the primary: one host is enough there.)
 
 ```sh
 NETCORENOC_DATABASE_URL='postgresql://netcorenoc_app@pg1:5432,pg2:5432/netcorenoc?target_session_attrs=read-write'
@@ -185,9 +169,9 @@ The two keys and the database are three separate backups: any two of them open n
 
 ### A managed PostgreSQL (Supabase and others)
 
-`docker-compose.supabase.yml` runs the appliance alone against a database you already have: it
-drops the bundled `postgres` and `db-secret` from the appliance's dependencies and gives it the
-password as a Compose secret, `secrets/db_password.txt`. It needs Docker Compose 2.24 or newer.
+`docker-compose.yml` runs the appliance alone against a database you already have once the five
+lines ending in `# [managed-db]` are uncommented: the appliance then reads the password from a
+Compose secret, `secrets/db_password.txt`.
 
 ```sh
 mkdir -p secrets
@@ -195,11 +179,14 @@ sh -c 'umask 077; cat > secrets/db_password.txt'   # the database password, Ente
 sudo chown 10001 secrets/db_password.txt            # the appliance's user in the container
 # in .env, WITHOUT the password (Supabase: Project Settings -> Database -> Connection string):
 # NETCORENOC_DATABASE_URL=postgresql://postgres.<project-ref>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
-docker compose -f docker-compose.yml -f docker-compose.supabase.yml up -d --build netcorenoc
+# NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password
+docker compose up -d --build --no-deps netcorenoc
 ```
 
-Name the `netcorenoc` service as above: without it Compose also starts the bundled database, which
-the appliance then does not use. `secrets/` is in `.gitignore` and `.dockerignore`, like `.env`.
+`--no-deps` starts the appliance alone: without it Compose also starts the bundled database, which
+the appliance then does not use. Run `db migrate` against the managed database as its owner first
+if the appliance's role is not the owner ([Two roles](#two-roles-one-owns-the-schema-the-appliances-owns-nothing)).
+`secrets/` is in `.gitignore` and `.dockerignore`, like `.env`.
 
 **Which Supabase connection string:**
 
@@ -209,7 +196,7 @@ the appliance then does not use. `secrets/` is in `.gitignore` and `.dockerignor
 | Direct connection, `db.<project-ref>.supabase.co:5432` | Yes. IPv6 unless the project has the IPv4 add-on |
 | Transaction pooler, port **6543** | **No.** It hands each transaction a different server connection; the appliance's instance lock is a session advisory lock and its statements are prepared once per connection, so both break |
 
-**Any other managed PostgreSQL 15 or newer** — Neon, Amazon RDS, Google Cloud SQL, Azure Database
+**Any other managed PostgreSQL 17 or newer** — Neon, Amazon RDS, Google Cloud SQL, Azure Database
 for PostgreSQL, your own cluster — works the same way: only `NETCORENOC_DATABASE_URL` changes. The
 rule is the same too: a direct or session-mode endpoint, never a transaction-mode pooler (PgBouncer
 with `pool_mode = transaction`). Without Docker, set `NETCORENOC_DATABASE_URL` and
@@ -254,19 +241,13 @@ accepted whatever their community, and SNMPv3 traps from the users configured th
 | SNMPv3 users | none | Name, security level (noAuthNoPriv, authNoPriv, authPriv), authentication (MD5, SHA, SHA-224/256/384/512), privacy (DES, 3DES, AES-128/192/256 and Cisco's AES-192/256-C) and passphrases of 8+ characters. Accepted from every device configured with the user, or from one engine ID if pinned |
 | Replay protection | on | Refuses a v3 trap more than 150 s behind its sender's clock. Switch off for equipment whose engine boots counter resets on reboot |
 
-Privacy needs the optional `cryptography` package: `pip install "netcorenoc[snmpv3]"`. The Docker
-image and the Nix package include it; without it an encrypted trap is quarantined as
-`v3-privacy-unavailable`.
-
 The NOC's SSH acts — an agent's `POST /api/noc/exec` and a playbook's `ssh` steps — need the
-optional `asyncssh` package: `pip install "netcorenoc[noc]"`. The Docker image and the Nix package
-include it; without it an SSH act answers "unavailable", and SNMP GET and reachability still
+optional `asyncssh` package: `pip install "netcorenoc[noc]"`. The Docker image includes it; without it an SSH act answers "unavailable", and SNMP GET and reachability still
 work (ADR #462).
 
 The NOC's **AI agents** (ADRs #465-#467) need nothing to configure in the environment: an admin
 hires them in *NOC → Agents*. An agent the appliance runs itself (**Claude**) needs the optional
-`anthropic` package — `pip install "netcorenoc[agents]"`; the Docker image includes it, and with
-the Nix package add `anthropic` to the environment — and an Anthropic API key stored under *Agents → AI providers*
+`anthropic` package — `pip install "netcorenoc[agents]"`; the Docker image includes it — and an Anthropic API key stored under *Agents → AI providers*
 as an API token with agent access on. An agent run elsewhere connects to the **MCP endpoint**,
 `<console URL>/api/mcp` (Streamable HTTP), with its own key as a Bearer token; put TLS in front of
 the console (`NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, or a reverse proxy) before an agent

@@ -32,7 +32,7 @@ body:
         - Docker / docker compose
         - systemd (deploy/netcorenoc.service)
         - Plain Python (python -m netcorenoc.main)
-        - Nix
+        - Kubernetes
         - Other (describe below)
     validations:
       required: true

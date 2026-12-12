@@ -20,16 +20,19 @@ Every command below was run against this release on Linux.
 
 ### 1. Prepare (once)
 
-Python 3.12 or newer, Git, and PostgreSQL 15 or newer for the appliance's database (Debian 12 and
-Ubuntu 24.04 ship one). On Debian or Ubuntu:
+Python 3.14, Git, and PostgreSQL 18 for the appliance's database. On Debian or Ubuntu, PostgreSQL
+from its project's repository (PGDG) and Python from `uv`, which works on any distribution:
 
 ```sh
-sudo apt install python3.12-venv git make postgresql
+sudo apt install git make curl postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh   # adds PGDG
+sudo apt install postgresql-18
+curl -LsSf https://astral.sh/uv/install.sh | sh                  # uv, for Python 3.14
 sudo -u postgres createuser --createdb "$USER"   # a role named after you; no password on this host
 createdb netcorenoc_sim                          # a database for test traffic only
 git clone https://github.com/leonardoSaaads/NetCoreNOC.git
 cd NetCoreNOC
-python3.12 -m venv .venv
+~/.local/bin/uv venv --seed --python 3.14 .venv
 .venv/bin/pip install -e ".[dev]"
 ```
 
@@ -124,7 +127,9 @@ and the tools then run exactly as on Linux, and the browser on Windows reaches t
    prerequisites:
 
    ```sh
-   sudo apt update && sudo apt install -y python3.12-venv git make postgresql
+   sudo apt update && sudo apt install -y git make curl postgresql-common
+   sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh && sudo apt install -y postgresql-18
+   curl -LsSf https://astral.sh/uv/install.sh | sh
    sudo -u postgres createuser --createdb "$USER" && createdb netcorenoc_sim
    ```
 
@@ -137,7 +142,7 @@ and the tools then run exactly as on Linux, and the browser on Windows reaches t
    cd ~
    git clone https://github.com/leonardoSaaads/NetCoreNOC.git
    cd NetCoreNOC
-   python3.12 -m venv .venv
+   ~/.local/bin/uv venv --seed --python 3.14 .venv
    .venv/bin/pip install -e ".[dev]"
    ```
 
