@@ -87,11 +87,8 @@ _leading: list[Standby] = []  # the lock taken, the receiver not bound yet: `lea
 _receivers: list[tuple[IngestProcess, Kube]] = []  # the lock still held: `close_receiver`
 #: What a standby waits out rather than exits on: what a first install, or the migration Job of an
 #: upgrade, puts right by itself.
-NOT_YET: tuple[type[BaseException], ...] = (
-    MissingSchemaError,
-    PendingMigrationsError,
-    *OPEN_ERRORS,
-)
+NOT_YET: tuple[type[BaseException], ...] = (MissingSchemaError, PendingMigrationsError)
+NOT_YET += OPEN_ERRORS
 REPORT_EVERY_S = 10.0
 #: The leader: its heartbeat, and how long an instance may go unseen before its row is removed.
 HEARTBEAT_S = 5.0
@@ -201,11 +198,8 @@ async def waiting(store: Store, settings: Settings) -> AsyncIterator[None]:
     if not settings.standby:
         yield
         return
-    context = (
-        standby_http.tls_context(settings.tls_cert, settings.tls_key)
-        if settings.tls_enabled
-        else None
-    )
+    tls = settings.tls_enabled
+    context = standby_http.tls_context(settings.tls_cert, settings.tls_key) if tls else None
     warming: list[float] = []  # once the lock is held: until when /healthz still answers
     server = await standby_http.serve(
         settings.http_host,

@@ -761,15 +761,19 @@ _KEY_FILES = (
 @contextmanager
 def _no_host_readings() -> Iterator[None]:
     """`/api/config`'s `limits` read as `{}`: cgroup values belong to the host and the moment (a CI
-    runner reports its CPU seconds), not to the HTTP surface this record pins (#541)."""
+    runner reports its CPU seconds), not to the HTTP surface this record pins (#541). And the
+    instance name reads as `netcorenoc`: it is the host's name (`/api/availability`, ADR #542)."""
     from netcorenoc.api.access import admin
+    from netcorenoc.engine.operate import takeover
 
-    real = vars(admin)["read_limits"]
+    real = vars(admin)["read_limits"], takeover.INSTANCE
     setattr(admin, "read_limits", dict)  # noqa: B010 - the name is imported, not exported
+    takeover.INSTANCE = "netcorenoc"
     try:
         yield
     finally:
-        setattr(admin, "read_limits", real)  # noqa: B010
+        setattr(admin, "read_limits", real[0])  # noqa: B010
+        takeover.INSTANCE = real[1]
 
 
 @contextmanager
@@ -825,7 +829,8 @@ def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | No
         "#     python tests/support/behaviour_identity.py --write",
         f"# scenario={SCENARIO} epoch={EPOCH} roles={','.join(ROLES)}",
         f"# dropped headers: {', '.join(VOLATILE_HEADERS)}",
-        "# host readings: /api/config limits read as {} (cgroup values vary by host and moment)",
+        "# host readings: /api/config limits read as {} (cgroup values vary by host and moment),",
+        "#     the instance name as netcorenoc (it is the host name)",
         "# substitutions, every one a literal captured from the run:",
     ]
     header += [f"#   {sub.placeholder} — {sub.reason}" for sub in subs]
