@@ -1,0 +1,16 @@
+{{- if .Values.podDisruptionBudget.enabled }}
+# At least one appliance pod through a drain or an upgrade. A pod that is not Ready (crashing,
+# starting) never blocks a drain.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "netcorenoc.fullname" . }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "netcorenoc.selector" . | nindent 6 }}
+{{- end }}

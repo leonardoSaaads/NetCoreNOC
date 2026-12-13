@@ -1,0 +1,14 @@
+# The chart's lab (deploy/helm/lab/README.md): a control plane and three workers, each in a zone of
+# its own, so the chart's anti-affinity and zone spread are real and a node can be lost.
+# Nodes on cgroup v2, as production's: Kubernetes 1.35+ refuses cgroup v1 unless told (KEP-5573).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: noc
+nodes:
+  - role: control-plane
+  - role: worker
+    labels: {topology.kubernetes.io/zone: zone-a}
+  - role: worker
+    labels: {topology.kubernetes.io/zone: zone-b}
+  - role: worker
+    labels: {topology.kubernetes.io/zone: zone-c}

@@ -203,3 +203,137 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 | A proxy's token | the broker's **New token…**: the old one stops at once, so put the new one in the proxy's token file right after | the proxy buffers meanwhile |
 | The console's TLS certificate | replace `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, restart | seconds |
 | `secret.key`, `secrets.key` | **not supported yet**: every sealed value and password hash is bound to them. If a copy leaked, restrict access to the database and its backups — the keys are useless without them — and see the open decision in ADR #540 | — |
+
+## 8. Kubernetes
+
+The chart's shape (ADR #542): two appliance pods, one **leader** holding the schema's instance lock
+and one **standby** waiting for it; a CloudNativePG cluster of three instances, one replica
+synchronous; backups through the Barman Cloud plugin. Which pod leads:
+
+```sh
+kubectl -n noc get pods -l app.kubernetes.io/component=appliance -L netcorenoc-role
+```
+
+Settings → System → Availability shows the same, with the database cluster, the last backup and
+the last restore drill.
+
+### When the leader stops
+
+Nothing to do. Measured in the lab ([`deploy/helm/lab`](../deploy/helm/lab/README.md)):
+
+| What happened | The standby leads after | Traps lost |
+|---|---|---|
+| the leader's pod deleted or restarted (an upgrade, a drain) | about 1.5 s | direct UDP: a fraction of a second while the load balancer's address moves; through a broker proxy: none |
+| the leader's node lost abruptly | about 2 s | direct UDP: about 2.5 s |
+| the leader's node **frozen** (hung, or powered off without closing its connections) | `appliance.watchdogSeconds` (60 s) | direct UDP: that long; through a broker proxy: none |
+| the database's primary lost | no switch: the leader reconnects (8 s) | none: the spool holds them |
+
+The old leader keeps receiving until its successor holds the trap Service, then lets go; what it
+received and never classified is handed over through the database and classified once. A frozen
+leader stays silent, so the database ends its session after `watchdogSeconds` and the lock goes with
+it; if it wakes, it finds the lock taken and restarts as the standby. A trap that arrives late — a
+proxy's spool, a hand-over — never reopens an alarm a later clear closed, and a clear that arrives
+before its raise closes it when the raise comes.
+
+**Hand over on purpose** (before maintenance on the leader's node): Settings → System →
+Availability → *Hand over*, behind a step-up, or `kubectl -n noc delete pod <leader>`. A
+`kubectl drain` does the same, one pod at a time (the PodDisruptionBudget keeps one).
+
+### The database fails over
+
+CloudNativePG promotes the synchronous replica, so no committed trap is lost, and moves its `-rw`
+Service; the appliance follows it. Check afterwards: `kubectl -n noc get cluster` shows every
+instance ready, and Settings → Availability's *Database failover* says how many standbys a commit
+waits for. `kubectl cnpg promote` switches over on purpose.
+
+### Kubernetes: the backup archive
+
+The plugin archives every WAL segment to the bucket and takes a base backup every night
+(`ScheduledBackup`). Alert `NetCoreNOCWALArchiveFailing` means segments are not reaching it: a
+restore would stop at the last one that did. Look at the plugin's sidecar in the primary's pod
+(`kubectl -n noc logs <primary> -c plugin-barman-cloud`) — usually credentials, the endpoint's CA or
+a full bucket — and at `kubectl -n noc get objectstore -o yaml` (`status`).
+
+**After re-creating the database cluster**, give its archive a new name — the plugin refuses a
+folder that holds another cluster's WAL (*Expected empty archive*) — and back up at once:
+
+```sh
+helm upgrade netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml \
+  --set database.cnpg.backup.serverName=netcorenoc-db-2
+kubectl -n noc create -f - <<'YAML'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: {generateName: netcorenoc-db-now-}
+spec:
+  cluster: {name: netcorenoc-db}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+YAML
+```
+
+**The key files are not in the archive.** `secret.key` and `secrets.key` live in the vault (or the
+Secret `netcorenoc-keys`); keep a copy apart from the bucket, and check it opens the database:
+`kubectl -n noc exec <leader> -- python -m netcorenoc availability check-key secret <copy>`.
+
+### Restore drill, and a real restore
+
+Restore into a **new** cluster beside the running one, to a moment, from the archive:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: netcorenoc-db-drill, namespace: noc}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie   # the cluster's own
+  storage: {size: 10Gi}
+  bootstrap:
+    recovery:
+      source: origin
+      recoveryTarget: {targetTime: "2026-12-13 11:32:10+00"}   # omit for the latest
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: netcorenoc-db-backup, serverName: netcorenoc-db}
+```
+
+Time it from `kubectl apply` until `kubectl -n noc get cluster netcorenoc-db-drill` is healthy,
+compare what matters (`SELECT count(*) FROM netcorenoc.alarm`, the schema's version), then record it
+and delete the drill:
+
+```sh
+kubectl -n noc exec <leader> -- python -m netcorenoc availability record restore-drill \
+  --tool cloudnative-pg --started <epoch> --finished <epoch> --detail 'PITR to <target>, new cluster'
+kubectl -n noc delete cluster netcorenoc-db-drill
+```
+
+In the lab a point-in-time restore was healthy in 61 s and matched its target.
+
+**A real restore** (the database lost or damaged) is a new install whose cluster the chart builds
+from the archive (`database.cnpg.restore`). Write down the folder it restores from (the old
+`database.cnpg.backup.serverName`, or the cluster's name when it was empty) and the moment, then:
+
+```sh
+helm uninstall netcorenoc -n noc        # the cluster and its volumes go; the bucket and your Secrets stay
+helm install netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml --wait --timeout 20m \
+  --set database.cnpg.restore.enabled=true \
+  --set database.cnpg.restore.serverName=netcorenoc-db \
+  --set database.cnpg.restore.targetTime='2026-12-13 11:32:10+00' \
+  --set database.cnpg.backup.serverName=netcorenoc-db-2
+```
+
+The chart refuses a `backup.serverName` equal to the folder restored from: the new cluster would
+write over the archive it came from. The owner gets a new generated password (`<cluster>-app`), the
+runtime role keeps its password (the same Secret or vault entry), and the same key files open the
+restored rows. Keep the four values in `values.yaml` afterwards: CloudNativePG reads the bootstrap
+only once, and leaving them keeps the spec unchanged. Through the chart, the lab's restore was
+healthy in 70 s with its replica.
+
+### Resize the pods
+
+Settings → System → Availability → *Pod size*: CPU and memory, saved behind a step-up and applied
+to both pods in place (`pods/resize`), with no restart; the leader re-applies them every 10 s, and a
+pod created later starts at the chart's `resources` and is resized at once. Requests equal limits,
+so the pods stay in the Guaranteed QoS class. Raise the chart's value too, so a new node's pod
+starts the right size.

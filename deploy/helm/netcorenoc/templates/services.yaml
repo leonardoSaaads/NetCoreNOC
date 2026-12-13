@@ -1,0 +1,73 @@
+{{- $name := include "netcorenoc.fullname" . -}}
+# The pods' own names (the StatefulSet's governing Service): every pod, Ready or not.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-pods
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "netcorenoc.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: {{ .Values.appliance.httpPort }}, targetPort: http, protocol: TCP}
+---
+# The console and the API: the leader only (ADR #542). The Gateway's routes point here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: console
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "netcorenoc.leader" . | nindent 4 }}
+  ports:
+    - name: {{ ternary "https" "http" .Values.backendTLS.enabled }}
+      port: {{ .Values.appliance.httpPort }}
+      targetPort: http
+      protocol: TCP
+      appProtocol: {{ ternary "https" "http" .Values.backendTLS.enabled }}
+---
+# Traps: the leader only, the device's address kept (externalTrafficPolicy Local).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-traps
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: traps
+  {{- with .Values.traps.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.traps.service.type }}
+  {{- if ne .Values.traps.service.type "ClusterIP" }}
+  externalTrafficPolicy: {{ .Values.traps.service.externalTrafficPolicy }}
+  {{- end }}
+  {{- with .Values.traps.service.loadBalancerClass }}
+  loadBalancerClass: {{ . }}
+  {{- end }}
+  {{- with .Values.traps.service.loadBalancerIP }}
+  loadBalancerIP: {{ . }}
+  {{- end }}
+  {{- with .Values.traps.service.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  # A leader that stops keeps its address here while it terminates, and goes on receiving until its
+  # successor's receiver is bound and relabelled (ADR #542): what arrives meanwhile is spooled, not
+  # lost. Readiness was never the selector: the leader label is.
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "netcorenoc.leader" . | nindent 4 }}
+  ports:
+    - {name: traps, port: {{ .Values.traps.service.port }}, targetPort: traps, protocol: UDP}
+    {{- range .Values.traps.brokerPorts }}
+    - {name: {{ .name | trunc 15 }}, port: {{ .port }}, targetPort: {{ .port }}, protocol: UDP}
+    {{- end }}

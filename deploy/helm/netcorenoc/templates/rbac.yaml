@@ -1,0 +1,60 @@
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $pods := splitList "," (include "netcorenoc.pods" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# What the appliance may do with the Kubernetes API (ADR #542): read its own pods, set their role
+# label and resize them in place — named one by one; and read the CloudNativePG cluster and its
+# backup store, for Settings → System → Availability. Nothing else: no list, no watch, no Secret,
+# no exec, no other pod. `patch` on a pod could change more than a label (its image, for one); the
+# names keep it to the two pods that already run the appliance's code.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    resourceNames:
+      {{- toYaml $pods | nindent 6 }}
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods/resize]
+    resourceNames:
+      {{- toYaml $pods | nindent 6 }}
+    verbs: [patch]
+  {{- if eq .Values.database.mode "cnpg" }}
+  {{- $cluster := include "netcorenoc.cluster" . }}
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    resourceNames: [{{ $cluster }}]
+    verbs: [get]
+  {{- if .Values.database.cnpg.backup.enabled }}
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    resourceNames: [{{ $cluster }}-backup]
+    verbs: [get]
+  {{- end }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}

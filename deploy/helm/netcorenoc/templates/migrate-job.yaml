@@ -1,0 +1,92 @@
+{{- if .Values.migrations.enabled }}
+{{- $name := include "netcorenoc.fullname" . -}}
+# Migrations, as the schema's owner, before the pods of an install or an upgrade start (ADR #453):
+# the appliance runs as netcorenoc_app, which may not alter, drop or truncate anything, and this
+# Job grants it what the new schema needs. A hook, so a failed migration stops the release.
+#
+# On a first install with CloudNativePG the cluster is created in the same release, after this
+# hook would run: the hook is post-install there, and the pods wait for the schema (a standby
+# answers its probes meanwhile). On upgrades it runs before anything changes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    "helm.sh/hook": {{ ternary "post-install,pre-upgrade" "pre-install,pre-upgrade" (eq .Values.database.mode "cnpg") }}
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ .Chart.Name }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 10002
+        runAsGroup: 10001
+        fsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if eq .Values.database.mode "cnpg" }}
+      # The cluster's primary may not exist yet on a first install: wait for it (pg_isready-like,
+      # with the interpreter the image already has), at most the Job's deadline.
+      initContainers:
+        - name: wait-for-database
+          image: {{ include "netcorenoc.image" . }}
+          securityContext:
+            {{- include "netcorenoc.containerSecurity" . | nindent 12 }}
+          command:
+            - python
+            - -c
+            - |
+              import socket, time
+              while True:
+                  try:
+                      socket.create_connection(({{ printf "%s-rw" (include "netcorenoc.cluster" .) | quote }}, 5432), timeout=3).close()
+                      break
+                  except OSError:
+                      time.sleep(3)
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "netcorenoc.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "netcorenoc.containerSecurity" . | nindent 12 }}
+          command: [python, -m, netcorenoc, db, migrate]
+          env:
+            {{- include "netcorenoc.dbEnv" (dict "root" . "owner" true) | nindent 12 }}
+            - {name: NETCORENOC_DB_SCHEMA, value: netcorenoc}
+            - {name: NETCORENOC_DB_RUNTIME_ROLE, value: netcorenoc_app}
+            - {name: HOME, value: /tmp}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: db-ca, mountPath: /run/netcorenoc-db, readOnly: true}
+            - {name: db-password, mountPath: /run/netcorenoc-db-password, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+        {{- include "netcorenoc.dbVolumes" (dict "root" . "owner" true) | nindent 8 }}
+{{- end }}

@@ -13,7 +13,7 @@ your own cluster, or a managed one such as Supabase ([`configure.md`](configure.
 | [Docker Compose](#docker-compose) | one host; the shortest path to a running appliance, hardened, with backups | 99 % (ADR #540) |
 | [Docker](#docker) | you bring the database and the orchestration | yours |
 | [pip and systemd](#pip) | no containers; your own PostgreSQL | yours |
-| Kubernetes | several nodes, 99.9 % | planned: [`plans/kubernetes.md`](plans/kubernetes.md) |
+| [Kubernetes](#kubernetes) | several nodes in three zones; managed from inside and outside the network it watches | 99.9 % (ADR #542) |
 
 Then read [`operate.md`](operate.md) — the first-boot password is printed once and there is one
 detail about signing in that will otherwise look like a bug.
@@ -193,6 +193,55 @@ journalctl -u netcorenoc | grep -i bootstrap     # the one-time admin password
 
 Environment variables go in a drop-in (`systemctl edit netcorenoc`), not in the unit file, so an
 upgrade does not overwrite them.
+
+## Kubernetes
+
+The chart [`deploy/helm/netcorenoc`](../deploy/helm/netcorenoc/README.md) (Helm 4) runs two
+appliance pods — a **leader** and a **standby** that takes over when it stops — a CloudNativePG
+cluster of three instances with a synchronous replica and continuous backups, traps through a UDP
+load balancer that keeps each device's address, and the console through Gateway API by an
+**internal** and an **external** way in. Every value, with the situation it is for, is in its
+[`values.yaml`](../deploy/helm/netcorenoc/values.yaml); `values.schema.json` refuses a misspelt one.
+
+**What the cluster needs first** (a platform team's, usually):
+
+| Need | Tested with (December 2026) | Why |
+|---|---|---|
+| Kubernetes 1.35+, nodes on **cgroup v2**, three zones | 1.37 | in-place resize of the pods (`pods/resize`, GA in 1.35); the kubelet refuses cgroup v1 by default (KEP-5573); a zone lost is not an outage |
+| [CloudNativePG](https://cloudnative-pg.io/) and its **Barman Cloud plugin** | 1.31.0, plugin v0.16.0 | the database's failover, WAL archive and base backups; the operator's built-in Barman support is deprecated |
+| Object storage | S3, GCS, Azure Blob; on your own servers any S3-compatible store (the lab: SeaweedFS) | backups and point-in-time recovery, **away from the cluster they protect** |
+| cert-manager and a Gateway API controller | cert-manager v1.21.3, Gateway API v1.6.0, Envoy Gateway v1.9.0 | the console's certificates and both ways in; ingress-nginx was retired in March 2026 |
+| A UDP load balancer that keeps the source address | the cloud's, or MetalLB v0.16.2 on own servers | `externalTrafficPolicy: Local`: the allowlist and each element's identity are the device's address |
+| Secrets from the organization's vault | External Secrets Operator 2.x; or Secrets made with SOPS or Sealed Secrets | **the chart never generates a secret** |
+
+**Managed from inside and from outside.** Run the cluster where an attack on the network the NOC
+watches cannot also take the NOC away, and keep two ways in: `gateway.internal` for the operators'
+network and `gateway.external` for the provider's way in from outside, each with its own address,
+hostname, certificate and allowed networks (`allowedCIDRs`, required on the external one).
+
+**Install** (the release's namespace labelled `pod-security.kubernetes.io/enforce=restricted`):
+
+1. Put `secret.key` and `secrets.key` (32 random bytes each, base64) and the runtime role's
+   password in the vault, and name them in `keys.externalSecret` and
+   `database.cnpg.appRole.externalSecret` — or create the Secrets yourself (`keys.existingSecret`).
+   **Keep a copy of both key files apart from the database**: without them a restored database's
+   sealed values cannot be read.
+2. Point `database.cnpg.backup` at the bucket (`destinationPath`, `endpointURL`, credentials, and
+   `endpointCA` for a private CA).
+3. Set the image (by digest), `gateway.internal.hostname`, `gateway.external.hostname` and their
+   networks, `traps.service.loadBalancerSourceRanges`, and `appliance.trustedProxies` (the
+   Gateway's proxies' network).
+4. `helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m`.
+   The migration Job runs as the schema's owner; the notes say where the bootstrap administrator's
+   one-time password is printed, once.
+
+Then point the devices at the trap Service's address (`kubectl -n noc get svc netcorenoc-traps`) —
+or, for a remote network, at a **broker proxy**: it resends what a switch between pods would lose.
+Settings → System → Availability shows both pods, the database cluster and the last backup.
+
+**A laptop rehearsal**, with every dependency and the failover drills measured:
+[`deploy/helm/lab`](../deploy/helm/lab/README.md). Failover, restore and resizing:
+[`runbook.md`](runbook.md#8-kubernetes).
 
 ## Trying it without any hardware
 

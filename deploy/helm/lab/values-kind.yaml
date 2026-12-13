@@ -1,0 +1,85 @@
+# The chart on the lab's kind cluster (deploy/helm/lab/README.md): the production shape — two
+# appliance pods, three database instances with a synchronous replica, backups, both ways in,
+# NetworkPolicy, secrets from a store — at the smallest sizes a laptop runs. Each value differs
+# from values.yaml only where the lab must.
+
+image:
+  repository: netcorenoc
+  tag: k8s                        # built from this tree and loaded into the nodes (README)
+
+resources:
+  cpu: 500m
+  memory: 512Mi
+
+persistence:
+  size: 1Gi
+  spoolMaxMB: 256
+
+appliance:
+  # kind's pod network: the Gateway's proxies connect from it.
+  trustedProxies: [10.244.0.0/16]
+
+keys:
+  externalSecret:
+    enabled: true
+    secretStoreRef: {kind: SecretStore, name: vault}
+    # One entry per key in the lab's store, read whole (no property).
+    secretKey: {key: netcorenoc/secret-key, property: ""}
+    secretsKey: {key: netcorenoc/secrets-key, property: ""}
+
+database:
+  cnpg:
+    storage: {size: 1Gi}
+    walStorage: {size: 1Gi}
+    resources:
+      cpu: 250m
+      memory: 512Mi
+    appRole:
+      externalSecret:
+        enabled: true
+        secretStoreRef: {kind: SecretStore, name: vault}
+        remoteRef: {key: netcorenoc/app-password, property: ""}
+      monitor: true
+    backup:
+      enabled: true
+      destinationPath: s3://netcorenoc-backups/
+      endpointURL: https://seaweedfs-s3.storage.svc:8333
+      endpointCA: {name: lab-internal-ca, key: ca.crt}
+      retention: 7d
+      s3:
+        credentialsSecret: netcorenoc-backup-s3
+        serverSideEncryption: ""
+
+traps:
+  service:
+    # The kind network: the lab's "devices" (a container on it, or the host).
+    loadBalancerSourceRanges: [172.21.0.0/16]
+
+gateway:
+  internal:
+    hostname: noc.lab.internal
+    allowedCIDRs: [172.21.0.0/16]
+  external:
+    enabled: true
+    hostname: noc.lab.example
+    certificate:
+      issuerRef: {kind: ClusterIssuer, name: internal-ca}   # a public ACME issuer in production
+    allowedCIDRs: [172.21.0.0/16]
+  envoy:
+    proxyReplicas: 2
+
+scheduling:
+  zoneSpread: DoNotSchedule       # three zones, three workers
+
+networkPolicy:
+  egress:
+    restrict: true                # enforced by Calico here (README); DNS, database, API server only
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+    tokenSecret: {name: netcorenoc-metrics-token, key: token}
+  prometheusRule:
+    enabled: true
+  probe:
+    enabled: true
