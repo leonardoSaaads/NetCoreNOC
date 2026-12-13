@@ -129,5 +129,6 @@ What each item became (ADR #543; the lab's tables are in
   packages the chart; the `kind` job (`deploy/helm/lab/ci.sh`) installs it with Calico, checks the
   policies both ways and deletes the leader's pod.
 - **A longer soak** — **compressed**: an hour of traffic with a hand-over every 10 minutes and the
-  database's primary deleted once, memory and spool watched (the lab's README). A day with a
-  hand-over every hour remains for a machine that can run a day.
+  database's primary deleted once: 18 000 of 18 000 traps counted, the leader's memory flat
+  (276–302 MiB), each spool pruned after its hand-over (the lab's README). A day with a hand-over
+  every hour remains for a machine that can run a day.

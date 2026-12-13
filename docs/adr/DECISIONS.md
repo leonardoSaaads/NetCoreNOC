@@ -8975,9 +8975,10 @@ From this release an entry is about six lines: decision, reason, release.*
      resumed 10 s later, finished; the console open meanwhile — 503s only; a worker powered off and
      tainted — its pods deleted 10 s after the taint, ready 20 s after it came back; each zone
      drained in turn under 5 traps a second — 7 498 of 7 500 counted, two consecutive traps lost
-     inside the appliance while the first zone drained, not explained yet; the chart installed
-     from a registry by digest, a wrong digest refused. No case opened twice and no agent post
-     repeated after a resume.
+     inside the appliance while the first zone drained, not explained yet; an hour's soak with a
+     hand-over every 10 minutes and the primary deleted once — 18 000 of 18 000 counted, memory
+     flat; the chart installed from a registry by digest, a wrong digest refused. No case opened
+     twice and no agent post repeated after a resume.
 - **Lesson**: a CloudNativePG switchover waits for the old primary's last WAL to reach the archive.
   With the object store in the cluster, draining the node that held both the primary and the
   store's only volume deadlocked: the store's pod could not move (local volume), so the archive
