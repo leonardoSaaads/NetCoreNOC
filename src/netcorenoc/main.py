@@ -30,13 +30,8 @@ from netcorenoc import __version__
 from netcorenoc.crosscutting.logsetup import configure_logging
 from netcorenoc.crosscutting.settings import (
     ENV_PREFIX,
-    LEGACY_ENV_PREFIX,
-    LegacyEnvRemovedError,
-    LegacyTokenRemovedError,
     Settings,
     SettingsError,
-    legacy_env_error,
-    legacy_env_names,
     read_env,
 )
 from netcorenoc.engine.operate.engine import IDLE_CLOSE_S, Engine
@@ -51,18 +46,13 @@ __all__ = [
     "ENV_PREFIX",
     "GAP_CLOSE_S",
     "IDLE_CLOSE_S",
-    "LEGACY_ENV_PREFIX",
     "Engine",
     "FlapDetector",
     "GapTracker",
     "HttpServerStartError",
-    "LegacyEnvRemovedError",
-    "LegacyTokenRemovedError",
     "Settings",
     "SettingsError",
     "Supervisor",
-    "legacy_env_error",
-    "legacy_env_names",
     "main",
     "operator_warnings",
     "read_env",
@@ -75,12 +65,7 @@ __all__ = [
 #: printing the sentence and exiting 2 is more useful than twenty frames of traceback above it
 #: (F69). Anything not listed here still gets its full traceback, deliberately: an unexpected
 #: exception is a defect and the frames are the report.
-_OPERATOR_ERRORS = (
-    SettingsError,
-    LegacyEnvRemovedError,
-    LegacyTokenRemovedError,
-    HttpServerStartError,
-)
+_OPERATOR_ERRORS = (SettingsError, HttpServerStartError)
 
 
 #: What `--help` prints. The server takes no arguments: every setting is an environment variable,

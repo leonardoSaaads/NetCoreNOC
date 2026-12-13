@@ -7,14 +7,14 @@ body:
       value: >-
         NetCoreNOC is deliberately small: one appliance, one PostgreSQL schema, one static UI, zero new
         runtime dependencies, and no configuration beyond environment variables. The best
-        requests fit that shape. Larger ideas may become a one-line entry in `docs/ROADMAP.md`
-        rather than immediate work.
+        requests fit that shape. Larger ideas may become a plan in `docs/plans/` rather than
+        immediate work.
   - type: checkboxes
     id: preflight
     attributes:
       label: Preflight
       options:
-        - label: I searched existing issues, `docs/ROADMAP.md`, and the scope docs (`docs/scope/`).
+        - label: I searched existing issues and `docs/plans/`.
           required: true
   - type: textarea
     id: problem

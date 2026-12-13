@@ -102,7 +102,7 @@ DEVICES = (
 def read_state(state_dir: Path) -> dict[str, Any]:
     try:
         return dict(json.loads((state_dir / "noc.json").read_text(encoding="utf-8")))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {"trunk": "up", "since": time.time()}
 
 

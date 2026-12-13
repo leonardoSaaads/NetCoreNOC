@@ -49,7 +49,7 @@ def compact(links: list[dict[str, Any]]) -> list[list[str]]:
             base = round(float(doc["base"]), DECIMALS)
             threshold = float(doc["threshold"])
             basis = str(doc["basis"])
-        except (ValueError, KeyError, TypeError, IndexError):
+        except ValueError, KeyError, TypeError, IndexError:
             continue
         if not all(math.isfinite(v) for v in (*phi, base, threshold)):
             continue

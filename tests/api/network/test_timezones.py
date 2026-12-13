@@ -23,7 +23,7 @@ def test_the_three_cities_that_have_no_zone_of_their_own() -> None:
     for invalid in ("America/Washington", "America/Brasilia", "Asia/Beijing"):
         try:
             ZoneInfo(invalid)
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             continue
         raise AssertionError(f"{invalid} resolves now; the curated mapping can be simplified")
 

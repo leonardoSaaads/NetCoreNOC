@@ -32,18 +32,15 @@ Subcommands:
 - ``admin reset-two-factor <username>`` — forget an account's authenticator (ADR #482), for the
   only admin who lost both the phone and the recovery codes. Audited; every session is revoked and
   the next sign-in enrols a new authenticator.
-- ``db status`` — the server, the schema's version and size (v0.31.0).
 - ``db status`` and ``db migrate`` — the server and the schema's version and size; create the schema
-  and apply pending migrations (``make migrate``) (v0.31.0, ADR #452).
-- ``db import-sqlite <file>`` — copy a v0.30.x SQLite database into an empty PostgreSQL schema
-  once, verified row for row and link for link of the audit chain (v0.31.0, ADR #452).
+  and apply pending migrations (``make migrate``) (ADR #452).
 - ``openapi [--output FILE]`` — the OpenAPI schema `/api/openapi.json` serves, written with no
   database, no network and no token, for a code generator (ADR #535).
 
 Every command but ``openapi`` and ``proxy`` reads the appliance's ``NETCORENOC_DATABASE_URL`` (and
 ``_DB_SCHEMA``, ``_DATABASE_PASSWORD_FILE``) and refuses when the schema is not there (v0.28.0):
 connecting to an empty one would *create* it, and ``audit verify`` would then report a chain that
-was not the appliance's as OK. Only ``db migrate`` and ``db import-sqlite`` create it. None takes
+was not the appliance's as OK. Only ``db migrate`` creates it. None takes
 the instance lock, so each runs beside the appliance.
 
 The trap correlator itself still runs via ``python -m netcorenoc.main`` (unchanged).
@@ -77,7 +74,6 @@ from netcorenoc.store.cli import (
     _backup,
     _db_migrate,
     _db_status,
-    _import_sqlite,
     _key,
     _open,
     _settings,
@@ -85,7 +81,7 @@ from netcorenoc.store.cli import (
 
 
 async def _verify(settings: Settings) -> int:
-    _key(settings, create=False)  # the seals are checked with the appliance's key (ADR #453)
+    _key(settings)  # the seals are checked with the appliance's key (ADR #453)
     store = await _open(settings)
     try:
         result = await audit.verify_chain(store)
@@ -308,14 +304,10 @@ def main(argv: list[str] | None = None) -> int:
     key = avail_sub.add_parser("check-key", help="does this key file open this database?")
     key.add_argument("which", choices=["secret", "secrets"], help="secret.key or secrets.key")
     key.add_argument("path", help="the copy kept apart from the database")
-    db_parser = sub.add_parser("db", help="the PostgreSQL database (v0.31.0)")
+    db_parser = sub.add_parser("db", help="the PostgreSQL database")
     db_sub = db_parser.add_subparsers(dest="db_command", required=True)
     db_sub.add_parser("status", help="the server, and the schema's version and size")
     db_sub.add_parser("migrate", help="create the schema and apply pending migrations")
-    imported = db_sub.add_parser(
-        "import-sqlite", help="copy a v0.30.0 SQLite database into an empty schema, verified"
-    )
-    imported.add_argument("source", help="the SQLite file (netcorenoc.db)")
     admin_parser = sub.add_parser("admin", help="account recovery (v0.28.0)")
     admin_sub = admin_parser.add_subparsers(dest="admin_command", required=True)
     reset = admin_sub.add_parser(
@@ -344,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "openapi":
         return _openapi(args.output)
 
-    settings = _settings(importing=args.command == "db" and args.db_command == "import-sqlite")
+    settings = _settings()
     if args.command == "audit":
         if args.audit_command == "verify":
             return asyncio.run(_verify(settings))
@@ -382,8 +374,6 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(_db_status(settings))
         if args.db_command == "migrate":
             return asyncio.run(_db_migrate(settings))
-        if args.db_command == "import-sqlite":
-            return asyncio.run(_import_sqlite(settings, args.source))
     if args.command == "admin" and args.admin_command == "reset-password":
         return asyncio.run(_reset_password(settings, args.username))
     if args.command == "admin" and args.admin_command == "reset-two-factor":

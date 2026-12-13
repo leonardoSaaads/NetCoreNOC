@@ -1,28 +1,29 @@
 # Contributing to NetCoreNOC
 
 NetCoreNOC is a **zero-configuration SNMP trap correlator** with a deliberately small surface: one
-Python 3.12 asyncio appliance, one PostgreSQL schema, one static web console, **no build step and no
-runtime dependencies beyond five libraries**. Contributions that keep it that small and legible are
-the easiest to accept.
+Python 3.14 asyncio appliance, one PostgreSQL schema, one static web console, **no build step and
+six runtime libraries**. Contributions that keep it that small and legible are the easiest to
+accept.
 
 New here? Read [`docs/architecture.md`](docs/architecture.md) and
 [`docs/README.md`](docs/README.md).
 
 ## Development setup
 
-Python **3.12+** is required, and a **PostgreSQL 15+** the suite can make throwaway databases on
-(ADR #452). `tools/pgtemp.py` finds one; either of these is enough:
+Python **3.14** is required, and a **PostgreSQL 18** the suite can make throwaway databases on
+(ADR #452; 17 works). `tools/pgtemp.py` finds one; either of these is enough:
 
 * **Local PostgreSQL binaries** — `pg_ctl` on `PATH` or under `/usr/lib/postgresql/*/bin` (Debian
-  and Ubuntu: `sudo apt install postgresql`). Nothing to configure: each test run starts a private
+  and Ubuntu: `postgresql-18` from the PostgreSQL project's repository, PGDG). Nothing to configure: each test run starts a private
   cluster in a temporary directory, on a Unix socket only, and deletes it at exit. PostgreSQL does
   not run as root, so as root use the next option.
 * **A server** where a role may `CREATE DATABASE`, named by `NETCORENOC_TEST_DATABASE_URL`.
-  `make pg-test-up` starts one in Docker on `127.0.0.1:55432` — data on tmpfs, durability off,
-  never for real data — and `make pg-test-down` removes it.
+  `make pg-test-up` starts one in Docker on `127.0.0.1:55432` — the `postgres-test` service of
+  `docker-compose.yml` (profile `test`): data on tmpfs, durability off, never for real data — and
+  `make pg-test-down` removes it.
 
 ```sh
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 make pg-test-up    # only without local PostgreSQL binaries; then:
 export NETCORENOC_TEST_DATABASE_URL=postgresql://netcorenoc:netcorenoc@127.0.0.1:55432/postgres
@@ -60,17 +61,16 @@ NetCoreNOC/
 ├── eval/                 offline evaluation gate, corpus, simulation, model training: eval/README.md
 ├── tools/                developer command-line tools: tools/README.md
 ├── docs/                 user and contributor documentation: docs/README.md
-├── deploy/               the systemd unit
+├── deploy/               the systemd unit, PostgreSQL's image and roles, backup scripts, monitoring rules
 ├── .github/              CI and release workflows, issue and PR templates
 └── Makefile              every command a contributor runs
 ```
 
-Root files: `Dockerfile`, `docker-compose.yml` (the appliance and its PostgreSQL),
-`docker-compose.supabase.yml` (a managed PostgreSQL instead), `.env.example`, `flake.nix` and
-`MANIFEST.in` package the appliance; `docker-compose.test.yml` is the test database;
-`pyproject.toml` holds dependencies and tool settings;
-`vulture_allowlist.py` is the dead-code gate's allowlist; `CHANGELOG.md`, `MIGRATION.md` and
-`HANDOFF.md` describe releases.
+Root files: `Dockerfile`, `docker-compose.yml` (the one Compose file: the appliance, its
+PostgreSQL, backups, and every other situation commented in place), `.env.example` and
+`MANIFEST.in` package the appliance; `pyproject.toml` holds dependencies and tool settings;
+`vulture_allowlist.py` is the dead-code gate's allowlist; `CHANGELOG.md` and `MIGRATION.md`
+describe releases.
 
 **Where a change goes.** Product code under `src/netcorenoc/`, in the layer the rules below allow.
 Its tests in the matching `tests/<area>/` folder ([`tests/README.md`](tests/README.md) says which).
@@ -161,28 +161,6 @@ The decision log is **append-only in the sense that matters**: an entry is never
 superseded decision is superseded by a new entry rather than rewritten. An entry that no code cites
 may be removed (#201); one that is cited may be condensed but keeps its number, because 129
 docstrings in `src/` and `tests/` name these numbers.
-
-## Saying what a release is — the claim form
-
-`tests/repo/test_documentation.py` enforces that the repository gives exactly one answer to "what is
-release X". [`docs/plans/releases.md`](docs/plans/releases.md) is the **single source of truth**;
-change its table (with a decision) and let the documents follow, never the other way round. A
-claim is detectable in two marked forms, and a fenced block like the two below is never read as
-one.
-
-**A release claim** — one HTML comment on its own line, above the prose it formalises:
-
-```
-<!-- release-claim: v0.8.0 = operator-feedback-dataset -->
-```
-
-**An element tag** — what a specification element is planned for, in backticks:
-
-```
-## 1. The blessed ONNX path (`v0.16.0: planned`)
-```
-
-A document that carries a release claim may only tag elements for **that** release.
 
 ## The one irreversible act
 

@@ -31,7 +31,6 @@ const REASONS = {
   "v3-unknown-engine-id": "the user is pinned to another engine ID",
   "v3-security-level-too-low": "the device sent less security than the user requires",
   "v3-unsupported-security-level": "the device sent more security than the user has keys for",
-  "v3-privacy-unavailable": "encrypted trap, and privacy support is not installed",
 };
 
 function draft(data) {
@@ -123,10 +122,6 @@ export class SnmpPanel extends Component {
         broker that has none of its own follows it.</p>` : null}
       ${(data.problems || []).length ? html`<p class="warnbox" role="alert"><b>Its stored policy could not
         be read</b> (${data.problems.join("; ")}); it follows the Default broker's until it is saved again.</p>` : null}
-      ${data.privacy_available ? null : html`<p class="warnbox" role="note"><b>SNMPv3 privacy is not
-        available on this install.</b> Encrypted (authPriv) traps are quarantined until the optional
-        package is installed: <code class="mono">pip install "netcorenoc[snmpv3]"</code>. The Docker
-        image includes it.</p>`}
 
       <section class="panel-block">
         <${SectionHeading} title="Versions" hint="Switch off a version you do not use, and its traps are refused." />

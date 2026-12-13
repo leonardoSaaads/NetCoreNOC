@@ -147,7 +147,7 @@ class Pack:
 def _read(name: str) -> list[list[str]]:
     try:
         raw = resources.files("netcorenoc.ingest").joinpath(name).read_bytes()
-    except (FileNotFoundError, OSError):
+    except FileNotFoundError, OSError:
         return []
     return [line.split("\t") for line in gzip.decompress(raw).decode("utf-8").splitlines()]
 

@@ -116,7 +116,7 @@ def resolve_spread_floor(stored: str | None) -> tuple[float, str | None]:
         return MIN_SCORE_SPREAD, None
     try:
         return max(MIN_SCORE_SPREAD, float(stored)), None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return MIN_SCORE_SPREAD, (
             f"The stored discrimination floor ({SPREAD_META_KEY}) could not be read and was "
             f"ignored; the project floor {MIN_SCORE_SPREAD} is in effect. It may only ever be "
@@ -135,7 +135,7 @@ def resolve_wall_clock_floor(stored: str | None) -> float:
         return 0.0
     try:
         return max(0.0, float(stored))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0.0
 
 

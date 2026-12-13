@@ -14,21 +14,22 @@ decryption when the message is private (C, in `cryptography`), and the BER decod
 already pays. No lock, no I/O, no await — `receiver.datagram_received` calls this exactly as it
 calls the v2c parser.
 
-**Privacy needs `cryptography`** (DECISIONS #444), a core dependency since ADR #453 seals secrets
-at rest with it. A build without it still runs: an encrypted trap is then quarantined as
-`v3-privacy-unavailable` — never silently dropped.
+Privacy uses `cryptography` (DECISIONS #444), a core dependency: ADR #453 seals secrets at rest
+with it too.
 """
 
 from __future__ import annotations
 
 import hmac
-import importlib
 import math
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
+from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+from cryptography.hazmat.decrepit.ciphers.modes import CFB
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from pyasn1.codec.ber import decoder
 from pysnmp.proto.mpmod.rfc3412 import ScopedPDU
 
@@ -241,47 +242,8 @@ def process(data: bytes, policy: SnmpPolicy, state: UsmState, now: float | None 
 # -- privacy ---------------------------------------------------------------------------------
 
 
-def privacy_available() -> bool:
-    """Whether the optional `cryptography` package is importable (DECISIONS #444)."""
-    return _ciphers() is not None
-
-
-_CIPHERS: list[Any] = []
-
-
-def _ciphers() -> Any:
-    """`(Cipher, AES, TripleDES, CBC, CFB)` from `cryptography`, imported once, or None."""
-    if _CIPHERS:
-        return _CIPHERS[0]
-    try:
-        primitives = importlib.import_module("cryptography.hazmat.primitives.ciphers")
-    except ImportError:
-        _CIPHERS.append(None)
-        return None
-    algorithms, modes = primitives.algorithms, primitives.modes
-    triple = _first_attr(
-        ("cryptography.hazmat.decrepit.ciphers.algorithms", "TripleDES"), algorithms
-    )
-    cfb = _first_attr(("cryptography.hazmat.decrepit.ciphers.modes", "CFB"), modes)
-    _CIPHERS.append((primitives.Cipher, algorithms.AES, triple, modes.CBC, cfb))
-    return _CIPHERS[0]
-
-
-def _first_attr(preferred: tuple[str, str], fallback: Any) -> Any:
-    """The algorithm from `decrepit` where this version of `cryptography` moved it, else where it
-    used to live. DES and CFB are legacy, and the protocol fixes them, not this appliance."""
-    try:
-        return getattr(importlib.import_module(preferred[0]), preferred[1])
-    except (ImportError, AttributeError):
-        return getattr(fallback, preferred[1])
-
-
 def decrypt(priv: str, key: bytes, header: Header) -> bytes:
     """RFC 3414 §8 (DES-CBC), the Reeder draft (3DES-EDE-CBC), RFC 3826 (AES-CFB128)."""
-    ciphers = _ciphers()
-    if ciphers is None:
-        raise UsmError("v3-privacy-unavailable")
-    cipher, aes, triple_des, cbc, cfb = ciphers
     salt = header.priv_params
     if len(salt) != 8:
         raise UsmError("v3-decryption-failed")
@@ -292,9 +254,9 @@ def decrypt(priv: str, key: bytes, header: Header) -> bytes:
         iv = bytes(a ^ b for a, b in zip(key[size : size + 8], salt, strict=True))
         # A legacy cipher, decrypting what the equipment sends; the protocol chose it.
         des_key = key[:8] * 3 if priv == "DES" else key[:24]  # DES is 3DES with K1=K2=K3
-        engine = cipher(triple_des(des_key), cbc(iv)).decryptor()  # nosec B304
+        engine = Cipher(TripleDES(des_key), modes.CBC(iv)).decryptor()  # nosec B304
     else:
         iv = header.boots.to_bytes(4, "big") + header.engine_time.to_bytes(4, "big") + salt
-        engine = cipher(aes(key), cfb(iv)).decryptor()
+        engine = Cipher(algorithms.AES(key), CFB(iv)).decryptor()
     plain: bytes = engine.update(header.data) + engine.finalize()
     return plain

@@ -206,7 +206,7 @@ def resolves(zone: str) -> bool:
     """
     try:
         ZoneInfo(zone)
-    except (ZoneInfoNotFoundError, ValueError):
+    except ZoneInfoNotFoundError, ValueError:
         return False
     return True
 
@@ -290,7 +290,7 @@ def offset_seconds(zone: str, instant: float) -> int:
     """
     try:
         moment = datetime.fromtimestamp(instant, ZoneInfo(zone))
-    except (ZoneInfoNotFoundError, ValueError, OSError, OverflowError):
+    except ZoneInfoNotFoundError, ValueError, OSError, OverflowError:
         return 0
     delta = moment.utcoffset()
     return int(delta.total_seconds()) if delta is not None else 0
@@ -312,7 +312,7 @@ def wall_clock(zone: str, instant: float) -> str:
     """
     try:
         moment = datetime.fromtimestamp(instant, ZoneInfo(zone))
-    except (ZoneInfoNotFoundError, ValueError, OSError, OverflowError):
+    except ZoneInfoNotFoundError, ValueError, OSError, OverflowError:
         moment = datetime.fromtimestamp(instant, UTC)
     return moment.isoformat(timespec="seconds")
 

@@ -103,7 +103,7 @@ def suites(member: Member) -> dict[str, float]:
     for name in GENERATED:
         try:
             out[name] = float(splits[name]["model"]["pairwise_f1"]["point"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
     corpus = corpus_score(m)
     if corpus is not None:
@@ -117,7 +117,7 @@ def corpus_score(manifest: dict[str, Any]) -> float | None:
     try:
         scenarios = manifest["corpus"]["scenarios"]
         values = [float(s["pairwise_f1"]) for s in scenarios.values()]
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except KeyError, TypeError, ValueError, AttributeError:
         return None
     values = [v for v in values if math.isfinite(v)]
     return statistics.fmean(values) if values else None
@@ -130,7 +130,7 @@ def repair(member: Member) -> float:
     for name in GENERATED:
         try:
             values.append(float(splits[name]["model"]["repair_gestures"]["point"]))
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
     return statistics.fmean(values) if values else math.inf
 
@@ -275,7 +275,7 @@ def compare(champion: Member, challenger: Member, rows: Sequence[Any]) -> Compar
 def _fitted_at(member: Member) -> float:
     try:
         return float(member.manifest["provenance"]["fitted_at"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return 0.0
 
 

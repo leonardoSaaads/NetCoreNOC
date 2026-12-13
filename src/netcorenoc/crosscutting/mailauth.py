@@ -76,7 +76,7 @@ def _post(url: str, form: dict[str, str]) -> dict[str, Any]:
     except urllib.error.HTTPError as exc:  # 400 carries the OAuth error object
         try:
             return dict(json.loads(exc.read().decode("utf-8")))
-        except (ValueError, UnicodeDecodeError):
+        except ValueError, UnicodeDecodeError:
             raise AuthError(f"Microsoft answered HTTP {exc.code}") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise AuthError(
@@ -252,7 +252,7 @@ def _account(id_token: str) -> str:
     try:
         payload = id_token.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    except (IndexError, ValueError):
+    except IndexError, ValueError:
         return ""
     return str(claims.get("email") or claims.get("preferred_username") or "")
 

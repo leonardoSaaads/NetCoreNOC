@@ -428,9 +428,9 @@ def test_the_store_package_holds_exactly_the_expected_modules() -> None:
 def test_every_declared_version_is_one_the_release_check_reads() -> None:
     """**The instrument, not the instance.**
 
-    `flake.nix` said `0.1.0` for fifteen releases while `tools/release_check.py` printed *"all
+    A file once said `0.1.0` for fifteen releases while `tools/release_check.py` printed *"all
     sources agree on version 0.15.1"* — the check read three files and the tree declared four. The
-    repair is not "add the fourth file": it is a guard that fails on the *fifth*, so the next
+    repair is not "add the fourth file": it is a guard that fails on the next one, so a new
     declaration cannot be invisible in the same way.
 
     The search is over the tracked tree rather than a list, for the reason F51 records: a guard
@@ -444,7 +444,7 @@ def test_every_declared_version_is_one_the_release_check_reads() -> None:
     tracked = subprocess.run(  # nosec B603 B607 - a fixed argv in this repository
         ["git", "ls-files"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     ).stdout.split()
-    read = {"pyproject.toml", "src/netcorenoc/__init__.py", "CHANGELOG.md", "flake.nix"}
+    read = {"pyproject.toml", "src/netcorenoc/__init__.py", "CHANGELOG.md"}
     # A declaration is a literal that looks like this project's own version, assigned to something
     # called `version`. Documentation *about* a version is prose and is not an assignment.
     pattern = re.compile(
@@ -480,10 +480,10 @@ def test_every_declared_version_is_one_the_release_check_reads() -> None:
         f"the file to the check and to `read` above, or the next release can be tagged with a "
         f"version one of its artefacts disagrees with — which is exactly what F73 was."
     )
-    # CONTROL: the check really does read four files, so the set above is not trivially satisfiable
-    # by a check that reads none.
-    assert set(release_check.main.__globals__) >= {"flake_version", "changelog_version"}
-    assert release_check.flake_version() == release_check.pyproject_version()
+    # CONTROL: the check really does read these files, so the set above is not trivially
+    # satisfiable by a check that reads none.
+    assert set(release_check.main.__globals__) >= {"package_version", "changelog_version"}
+    assert release_check.package_version() == release_check.pyproject_version()
 
 
 # --- the derivation that replaced a hand-written list of 84 (v0.17.0, DECISIONS #326) ------------

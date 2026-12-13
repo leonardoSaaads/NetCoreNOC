@@ -7,6 +7,7 @@ and against a hand-made one-route table for the signed-out card, whose only read
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from netcorenoc.store import Store
@@ -155,3 +156,30 @@ async def test_availability_names_what_would_stop_a_recovery_and_where_it_is_set
         "No restore has been rehearsed",
     ):
         assert text in broker, text
+
+
+@dom_test
+async def test_system_environment_lists_each_variable_its_origin_and_the_limits(
+    store: Store,
+) -> None:
+    """ADR #541: Settings → System → Environment shows every variable with where it came from, and
+    the container's limits as cgroup v2 reports them — or says plainly they were not measured."""
+    routes = copy.deepcopy((await uifixtures.all_routes(store))["admin"])
+    routes["/api/config"]["json"]["limits"] = {}  # a cgroup v1 host; a v2 CI runner measures
+    where = "#/settings?tab=system&section=restart"
+    dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
+    for text in ("Every variable", "NETCORENOC_TRAP_PORT", "Container limits", "Not measured"):
+        assert text in dump, text
+    routes["/api/config"]["json"]["limits"] = {
+        "source": "cgroup v2",
+        "memory_limit_bytes": 2 * 1024**3,
+        "memory_used_bytes": 512 * 1024**2,
+        "cpu_limit_cores": 1.5,
+        "cpu_throttled_pct": 2.5,
+        "pids_limit": None,
+        "pids_used": 40,
+    }
+    dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
+    for text in ("512 MiB of 2048 MiB", "1.5 cores", "2.5% of periods", "40 of no limit"):
+        assert text in dump, text
+    assert "Not measured" not in dump

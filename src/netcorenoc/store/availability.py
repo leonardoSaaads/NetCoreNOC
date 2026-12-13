@@ -138,7 +138,7 @@ class AvailabilityMixin(StoreBase):
             "current_setting('synchronous_standby_names') AS synchronous_standby_names, "
             "current_setting('archive_mode') AS archive_mode, "
             "current_setting('wal_level') AS wal_level, "
-            "current_setting('summarize_wal', true) AS summarize_wal, "
+            "current_setting('summarize_wal') AS summarize_wal, "
             "pg_has_role(current_user, 'pg_monitor', 'USAGE') AS monitor"
         )
         row = await cur.fetchone()

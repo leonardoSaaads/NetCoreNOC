@@ -1,81 +1,72 @@
-# Self-contained NetCoreNOC — one command, nothing to configure first:
+# NetCoreNOC — the one Compose file, for every situation. With nothing configured:
 #
-#     docker compose up --build
+#     docker compose up -d --build
 #
-# Six services, one of them on request (ADRs #452, #453, #540):
+# starts the appliance, its own PostgreSQL 18 and its backups, and generates every password.
+# Kubernetes (high availability) is the production path for more than one node: docs/install.md.
 #
-#   * `netcorenoc` — the appliance the Dockerfile builds: the trap receiver, the correlator and
-#     the console, hardened (read-only rootfs, every capability dropped but one, no privilege
-#     escalation, tmpfs /tmp). Its own volume holds the trap spool and the secret key that seals
-#     personal data and secrets in the database; a second volume holds the secrets key the NOC's
-#     device credentials are also sealed under (ADR #455). It connects as `netcorenoc_app`, a role
-#     that owns nothing: it may read and write rows, and may not alter, drop or truncate a table,
-#     disable a trigger, or delete an audit row;
-#   * `db-migrate` — runs once before it, as the schema's owner `netcorenoc`: creates and migrates
-#     the schema and grants `netcorenoc_app` its privileges. Only it holds the owner's password;
-#   * `postgres` — the database, on an internal network with no published port, its data on a
-#     named volume, tuned for this workload (see `command:`);
-#   * `backup` — the database's backups, for point-in-time recovery (ADR #540): WAL streamed as it
-#     is written, a base backup (full weekly, incremental nightly) and a logical dump each night,
-#     verified, recorded in the database and kept 14 days on its own volume — copy that volume off
-#     this host (docs/runbook.md). It connects as `netcorenoc_backup`, which may read and stream WAL
-#     and record its runs, and write nothing else. The appliance's key files are NOT in it: they are
-#     backed up apart, by a person;
-#   * `db-import` — never started by `up`: the one-off copy of a v0.30.x SQLite file
-#     (`docker compose --profile import run --rm db-import`, MIGRATION.md), as the schema's owner;
-#   * `db-secret` — runs once, before the rest: it writes three random passwords into a volume
-#     only these containers mount, if none is there yet, each readable by the one container that
-#     needs it (and the database's, which sets them): `db_admin_password`, the cluster superuser's
-#     (`postgres`, initialisation and maintenance); `db_password`, the schema owner's
-#     (`db-migrate`); `db_app_password`, the runtime role's (`netcorenoc`); `db_backup_password`,
-#     the backup service's (`backup`). No application role is a superuser (`configs:`). No password is typed, stored in `.env`, in
-#     this file, in the image, or in any container's environment.
+# Your situation, and what to change — search this file for the tag in brackets:
 #
-# Configuration is optional. Copy .env.example to .env and edit it to set an allowlist, TLS,
-# retention, etc. `.env` is git-ignored and is the ONLY place secrets belong — never the image
-# or this file. With no .env, NetCoreNOC starts with its zero-config defaults (and warns admins
-# in the UI about the empty allowlist / missing TLS).
+#   [standard]     Nothing. The default: the appliance, PostgreSQL and backups on this host.
+#   [managed-db]   A managed PostgreSQL (Supabase, RDS, Cloud SQL, Azure, Neon, your own cluster)
+#                  instead of the bundled one: uncomment the five lines ending in # [managed-db],
+#                  set the two variables in .env, and start only the appliance:
+#                      docker compose up -d --build --no-deps netcorenoc
+#   [tls]          The appliance terminates TLS itself: uncomment the two lines ending in
+#                  # [tls], and set NETCORENOC_TLS_CERT / NETCORENOC_TLS_KEY in .env. (Or put a TLS
+#                  reverse proxy in front and keep this listener internal: docs/security.md.)
+#   [high-port]    No privileged port: set NETCORENOC_TRAP_PORT=1162 in .env and remove the
+#                  line ending in # [high-port]. Devices then send to <host>:1162.
+#   [brokers]      Brokers on their own UDP ports: uncomment the line ending in # [brokers].
 #
-# A managed PostgreSQL instead (Supabase, RDS, Cloud SQL, your own cluster): see
-# `docker-compose.supabase.yml` and docs/configure.md#database.
+# "Uncomment" means deleting the "# " in front, nothing else: the indentation is already right.
+#   [ollama]       A local Ollama on this host: already mapped (host.docker.internal).
+#   [test]         The test suite's database (developers, CI):
+#                      docker compose --profile test up -d --wait postgres-test
+#                      export NETCORENOC_TEST_DATABASE_URL=postgresql://netcorenoc:netcorenoc@127.0.0.1:55432/postgres
 #
-# ## Docker Desktop's "Enable Watch" button does nothing here, and that is deliberate
+# Configuration is optional: copy .env.example to .env (git-ignored, the only place secrets
+# belong — never the image or this file). With no .env the zero-config defaults apply, and the
+# console warns admins about the empty allowlist and the missing TLS. Settings → System shows every
+# value the appliance runs with, where it came from, and the CPU and memory limits below.
 #
-# There is no `develop:` section and no `watch:` key in this file, so Compose has nothing to
-# watch; the prompt is Docker's generic offer, not a feature of this project (v0.15.3, #248).
-# It is not an omission. This file is the **hardened production recipe** — `read_only: true`,
-# every capability dropped, no privilege escalation — and `watch` is a development loop that
-# syncs source into a running container, which a read-only root filesystem exists to prevent.
+# This file is the hardened production recipe: read-only root filesystems, every capability
+# dropped, no privilege escalation, a database on an internal network with no published port. It
+# has no `develop:`/`watch:` section on purpose — to develop, run the process directly
+# (`pip install -e ".[dev]" && make run`); the console is static files, so there is nothing to build.
 #
-# To develop, run the process directly. There is no build step to wait for:
-#
-#     pip install -e ".[dev]"
-#     make run                     # python -m netcorenoc.main
-#
-# The console is static ES modules served from disk, so editing `src/netcorenoc/ui/**` and
-# reloading the browser is the whole edit loop — nothing to compile, nothing to sync, and no
-# container to rebuild.
+# Requires Docker Compose 2.24 or newer.
+
+# The posture every long-running service shares (ADRs #452, #453, #532).
+x-hardened: &hardened
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
 
 services:
+  # Runs once, before the rest: writes the random database passwords into a volume only these
+  # containers mount, if none is there yet, each readable by the one container that needs it (and
+  # the database's, which sets them). No password is typed, stored in .env, in this file, in the
+  # image, or in any container's environment.
+  #   db_admin_password   the cluster superuser `postgres`: initialisation and maintenance only
+  #   db_password         the schema owner `netcorenoc`: `db-migrate` alone
+  #   db_app_password     the runtime role `netcorenoc_app`: the appliance
+  #   db_backup_password  `netcorenoc_backup`: the backup service
   db-secret:
-    # The database image's own shell, so nothing else is pulled or built for a one-line job. It is
-    # built by the `postgres` service below (ADR #532) and never pulled: no registry has it.
-    image: netcorenoc-postgres:18.7
+    image: netcorenoc-postgres:18.7       # built by `postgres` below; no registry has it
     pull_policy: never
-    user: "0"                             # root, only to chown the file it writes, then it exits
-    read_only: true
-    cap_drop:
-      - ALL
+    user: "0"                             # root, only to chown the files it writes, then it exits
+    <<: *hardened
     cap_add:
       - CHOWN                             # netcorenoc (10001), db-migrate (10002), postgres (70)
       - DAC_OVERRIDE
       - FOWNER
-    security_opt:
-      - no-new-privileges:true
     network_mode: none
     volumes:
       - netcorenoc-secrets:/run/netcorenoc-secrets
-      - netcorenoc-backup:/backup           # ADR #540: handed to the backup service (uid 70)
+      - netcorenoc-backup:/backup
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -85,21 +76,16 @@ services:
         for name in db_admin_password db_password db_app_password db_backup_password; do
           [ -s "$$dir/$$name" ] || head -c 48 /dev/urandom | base64 | tr -d '\n=+/' > "$$dir/$$name"
         done
-        chown 70:70 "$$dir/db_admin_password"     # the database container alone
-        chmod 0400 "$$dir/db_admin_password"
-        chown 10002:70 "$$dir/db_password"        # db-migrate; and the init script (group 70)
-        chmod 0440 "$$dir/db_password"
-        chown 10001:70 "$$dir/db_app_password"    # the appliance; and the init script
-        chmod 0440 "$$dir/db_app_password"
-        chown 70:70 "$$dir/db_backup_password"    # the backup service (uid 70); the init script
-        chmod 0440 "$$dir/db_backup_password"
+        chown 70:70 "$$dir/db_admin_password"     && chmod 0400 "$$dir/db_admin_password"
+        chown 10002:70 "$$dir/db_password"        && chmod 0440 "$$dir/db_password"
+        chown 10001:70 "$$dir/db_app_password"    && chmod 0440 "$$dir/db_app_password"
+        chown 70:70 "$$dir/db_backup_password"    && chmod 0440 "$$dir/db_backup_password"
         chown 70:70 /backup && chmod 0700 /backup   # a new volume is root's; the backups are not
     restart: "no"
 
+  # PostgreSQL 18, the official image patched and without `gosu`, started as `postgres` so it needs
+  # no capability (deploy/postgres/Dockerfile says why; pin its base by digest in production).
   postgres:
-    # PostgreSQL 15 or newer is required; 18 is what this file is tested with (ADR #532). The image is
-    # the official one, patched and without `gosu`, and it starts as `postgres`
-    # (deploy/postgres/Dockerfile says why). Pin its base by digest in production there.
     image: netcorenoc-postgres:18.7
     build:
       context: ./deploy/postgres
@@ -112,41 +98,35 @@ services:
       POSTGRES_USER: postgres             # the superuser: initialisation and maintenance only
       POSTGRES_DB: netcorenoc
       POSTGRES_PASSWORD_FILE: /run/netcorenoc-secrets/db_admin_password
-      # SCRAM-SHA-256 for every connection, including the first role's.
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256 --data-checksums"
     volumes:
       # PostgreSQL 18's layout: the cluster lives in `18/docker` below this mount, so a later major
-      # version can sit beside it for `pg_upgrade`. A volume that still holds an older cluster at
-      # its root stops the start with the image's own explanation — never a new, empty database
-      # over the old one (MIGRATION.md says how to move it).
+      # version can sit beside it for `pg_upgrade`.
       - netcorenoc-pgdata:/var/lib/postgresql
       - netcorenoc-secrets:/run/netcorenoc-secrets:ro
     configs:
-      # Run once, when the data directory is first initialised.
+      # Run once, when the data directory is first initialised: the application roles (least
+      # privilege, neither a superuser), then the backup service's role.
       - source: netcorenoc-role
         target: /docker-entrypoint-initdb.d/10-netcorenoc-role.sql
-      - source: netcorenoc-backup-role      # ADR #540: the backup service's role, after the two
+      - source: netcorenoc-backup-role
         target: /docker-entrypoint-initdb.d/20-netcorenoc-backup.sql
       # Read at every start (`hba_file=` below), unlike the data directory's own pg_hba.conf.
       - source: netcorenoc-pg-hba
         target: /etc/postgresql/pg_hba.conf
     networks:
       - backend
-    # It starts as `postgres` (uid 70), so it needs no capability: nothing to take ownership of and
-    # no user to drop to (ADR #532).
-    read_only: true
+    <<: *hardened
     tmpfs:
       - /tmp
       - /var/run/postgresql:uid=70,gid=70   # its socket directory, the server's own
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     shm_size: 256mb
-    # Sized for the limits below (1 GiB). The workload is many small transactions from one writer
-    # plus a few console readers: a modest buffer cache, no JIT (it slows short queries), WAL
-    # compressed, checkpoints spread out, statistics on every statement (`pg_stat_statements`)
-    # so a slow query can be named, and any statement over a second logged.
+    # Sized for the 1 GiB limit below. Many small transactions from one writer plus a few console
+    # readers: a modest cache, no JIT (it slows short queries), WAL compressed, checkpoints spread
+    # out, every statement's statistics kept (`pg_stat_statements`) and any over a second logged —
+    # without its bound values, which include password hashes and sealed values (ADR #453). WAL
+    # summaries feed incremental backups; a stopped backup service can never fill this disk
+    # (`max_slot_wal_keep_size`: its slot is invalidated instead, and Settings says so).
     command:
       - postgres
       - -c
@@ -176,15 +156,9 @@ services:
       - -c
       - log_min_duration_statement=1000
       - -c
-      # A slow statement is logged without its bound values: they include password hashes, sealed
-      # values and whatever an operator typed (ADR #453).
       - log_parameter_max_length=0
       - -c
       - idle_in_transaction_session_timeout=300s
-      # ADR #540: who may connect (the backup service may stream WAL); WAL summaries, which
-      # incremental base backups read; and a ceiling on the WAL a replication slot may hold, so a
-      # backup service that stopped can never fill this disk (its slot is invalidated instead, and
-      # Settings → Availability says so).
       - -c
       - hba_file=/etc/postgresql/pg_hba.conf
       - -c
@@ -205,9 +179,10 @@ services:
         reservations:
           memory: 256M
 
+  # Runs once before the appliance, as the schema's owner (uid 10002, so the appliance's user
+  # cannot read the owner's password): creates or migrates the schema, grants the runtime role and
+  # the backup role what they need, and exits.
   db-migrate:
-    # The same image, as another user (10002), so the appliance's user cannot read the owner's
-    # password file. Creates or migrates the schema, grants the runtime role, and exits.
     build: .
     image: netcorenoc:local
     user: "10002"
@@ -218,27 +193,23 @@ services:
         condition: service_healthy
     networks:
       - backend
-    read_only: true
+    <<: *hardened
     tmpfs:
       - /tmp
     volumes:
       - netcorenoc-secrets:/run/netcorenoc-secrets:ro
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     environment:
       NETCORENOC_DATABASE_URL: postgresql://netcorenoc@postgres:5432/netcorenoc
       NETCORENOC_DATABASE_PASSWORD_FILE: /run/netcorenoc-secrets/db_password
       NETCORENOC_DB_SCHEMA: ${NETCORENOC_DB_SCHEMA:-netcorenoc}
       NETCORENOC_DB_RUNTIME_ROLE: netcorenoc_app
-      # ADR #540: may call record_backup_run, nothing else; skipped, with a line, if it is missing.
       NETCORENOC_DB_BACKUP_ROLE: netcorenoc_backup
 
+  # Backups for point-in-time recovery (ADR #540): WAL streamed as it is written, a base backup
+  # (full weekly, incremental nightly) and a logical dump each night, verified, recorded in the
+  # database and kept 14 days. COPY THE VOLUME OFF THIS HOST (docs/runbook.md). The key files are
+  # not in it: back them up apart. The database's own image, so its tools match the server.
   backup:
-    # ADR #540. The database's own image: its tools are the server's version, which pg_basebackup
-    # requires. As `postgres` (uid 70), with no capability and a read-only root; it writes only
-    # the backup volume. `deploy/backup/netcorenoc-backup.sh` says what it does, and when.
     image: netcorenoc-postgres:18.7
     pull_policy: never
     container_name: netcorenoc-backup
@@ -254,7 +225,7 @@ services:
         condition: service_completed_successfully
     networks:
       - backend
-    read_only: true
+    <<: *hardened
     tmpfs:
       - /tmp
     volumes:
@@ -265,10 +236,6 @@ services:
         target: /usr/local/bin/netcorenoc-backup
       - source: netcorenoc-restore-script
         target: /usr/local/bin/netcorenoc-restore
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     environment:
       PGHOST: postgres
       PGDATABASE: netcorenoc
@@ -292,48 +259,18 @@ services:
           cpus: "1.0"
           memory: 256M
 
-  db-import:
-    # One-off and explicit — never started by `docker compose up`: copies a v0.30.x SQLite file
-    # into the new schema (MIGRATION.md). As the schema's owner, because the import replaces seeded
-    # rows of append-only tables; with the appliance's data volume, where the old file lives and
-    # where the secret key is created for the appliance (uid 10001) to find. Group 70 reads the
-    # owner's password file; the long-running appliance is never given that group.
-    #   docker compose --profile import run --rm db-import
-    profiles: ["import"]
-    build: .
-    image: netcorenoc:local
-    user: "10001:70"
-    command: ["python", "-m", "netcorenoc", "db", "import-sqlite", "/home/netcorenoc/netcorenoc.db"]
-    restart: "no"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - backend
-    read_only: true
-    tmpfs:
-      - /tmp
-    volumes:
-      - netcorenoc-data:/home/netcorenoc
-      - netcorenoc-secrets:/run/netcorenoc-secrets:ro
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      NETCORENOC_DATABASE_URL: postgresql://netcorenoc@postgres:5432/netcorenoc
-      NETCORENOC_DATABASE_PASSWORD_FILE: /run/netcorenoc-secrets/db_password
-      NETCORENOC_DB_SCHEMA: ${NETCORENOC_DB_SCHEMA:-netcorenoc}
-      NETCORENOC_DB_RUNTIME_ROLE: netcorenoc_app
-      NETCORENOC_DATA_DIR: /home/netcorenoc
-
+  # The appliance: the trap receiver, the correlator and the console. Its volume holds the trap
+  # spool and `secret.key` (personal data and secrets sealed in the database); a second volume holds
+  # `secrets.key`, the device credentials' second key (ADR #455). It connects as `netcorenoc_app`,
+  # which may read and write rows and may not alter, drop or truncate a table, disable a trigger or
+  # delete an audit row.
   netcorenoc:
     build: .
     image: netcorenoc:local
     container_name: netcorenoc
     restart: unless-stopped
-    # ADR #498: a stop drains what is queued and flushes learned state (about 15 s under a storm)
-    # and is cut at 60 s by the process itself; Docker's default 10 s would kill it mid-drain.
+    # A stop drains what is queued and flushes learned state (about 15 s under a storm), cut at 60 s
+    # by the process itself; Docker's default 10 s would kill it mid-drain (ADR #498).
     stop_grace_period: 75s
     depends_on:
       postgres:
@@ -343,67 +280,46 @@ services:
     networks:
       - backend
       - default
-    # A local Ollama on this machine (ADR #478): inside the container 127.0.0.1 is the container
-    # itself, so Secrets -> AI providers -> Ollama points at host.docker.internal, which this maps
-    # to the host (Docker 20.10+). Ollama must listen beyond loopback (OLLAMA_HOST=0.0.0.0) and the
-    # host's firewall must let the Docker bridge reach port 11434.
+    # [ollama] Inside the container 127.0.0.1 is the container itself: Secrets → AI providers →
+    # Ollama points at host.docker.internal. Ollama must listen beyond loopback
+    # (OLLAMA_HOST=0.0.0.0) and the host's firewall must let the Docker bridge reach port 11434.
     extra_hosts:
       - "host.docker.internal:host-gateway"
-
-    # UDP 162 = SNMP trap listener; 8080 = web UI + API. To avoid binding a privileged port,
-    # set NETCORENOC_TRAP_PORT=1162 in .env: the mapping below and the process both follow it
-    # (until v0.28.0 only the comment did, and the process kept listening on 162). Then you may
-    # also remove the cap_add below.
     ports:
-      - "${NETCORENOC_TRAP_PORT:-162}:${NETCORENOC_TRAP_PORT:-162}/udp"
-      - "8080:8080"
-      # ADR #494: a broker on its own port listens on that UDP port inside the container, so the
-      # host must publish it too. Nothing is published by default (nothing new is open by default);
-      # uncomment and set the block your brokers use (Brokers → Add a broker → its port):
-      # - "1163-1170:1163-1170/udp"
-
-    # --- hardening (mirrors the SECURITY.md / Dockerfile `docker run` recipe) ---------------
-    read_only: true                       # root filesystem is immutable...
-    tmpfs:
-      - /tmp                              # ...with a writable tmpfs for scratch...
-    volumes:
-      - netcorenoc-data:/home/netcorenoc  # ...the trap spool and the secret key on a volume...
-      - netcorenoc-vault:/var/lib/netcorenoc-vault  # ...the secrets key on another (ADR #455)...
-      - netcorenoc-secrets:/run/netcorenoc-secrets:ro  # ...and the database password, read-only.
-    cap_drop:
-      - ALL
+      - "${NETCORENOC_TRAP_PORT:-162}:${NETCORENOC_TRAP_PORT:-162}/udp"   # SNMP traps
+      - "8080:8080"                                                       # console and API
+      # [brokers] A broker on its own port listens on it inside the container, so the host must
+      # publish it too (Brokers → Add a broker → its port). Uncomment and set your block:
+      # - "1163-1170:1163-1170/udp"                                     # [brokers]
+    <<: *hardened
     cap_add:
-      # Needed ONLY to bind the privileged trap port (UDP 162) as the non-root container user
-      # (uid 10001). Remove this line if you map a high port instead (see the ports note above).
-      - CAP_NET_BIND_SERVICE
-    security_opt:
-      - no-new-privileges:true
-    # ADR #533: a routine's `ping` and `trace` steps use the kernel's unprivileged ICMP socket, no
-    # capability and no binary. Docker 20.10+ already sets this in a container's own network
-    # namespace; it is said here so another runtime does too.
+      - CAP_NET_BIND_SERVICE              # only for a trap port below 1024  # [high-port]
+    tmpfs:
+      - /tmp
+    volumes:
+      - netcorenoc-data:/home/netcorenoc                 # the trap spool and secret.key
+      - netcorenoc-vault:/var/lib/netcorenoc-vault       # secrets.key, backed up apart
+      - netcorenoc-secrets:/run/netcorenoc-secrets:ro    # the database password, read-only
+      # [tls] Uncomment, and set NETCORENOC_TLS_CERT=/run/tls/tls.crt and
+      # NETCORENOC_TLS_KEY=/run/tls/tls.key in .env (the session cookie then gains Secure):
+      # - ./tls/tls.crt:/run/tls/tls.crt:ro                # [tls]
+      # - ./tls/tls.key:/run/tls/tls.key:ro                # [tls]
+    # [managed-db] The password file of the managed database (`secrets:` at the end of this file).
+    # secrets:                                             # [managed-db]
+    #   - db_password                                      # [managed-db]
+    # A routine's `ping` and `trace` use the kernel's unprivileged ICMP socket, no capability and no
+    # binary (ADR #533). Docker already sets this in a container's namespace; said for other runtimes.
     sysctls:
       net.ipv4.ping_group_range: "0 2147483647"
-
-    # --- resource limits (v0.16.4) ---------------------------------------------------------
-    #
-    # **What happens when each is hit, because a limit whose consequence is unstated is a limit
-    # nobody can size.**
-    #
-    #   * **memory** — the kernel OOM-kills a process. `restart: unless-stopped` brings it back and
-    #     PostgreSQL keeps every committed batch. Since #450 every accepted trap is in the **spool on disk**
-    #     before anything else happens to it, and the engine resumes after the last trap it
-    #     classified: what is lost is at most what the receiver held for the few milliseconds before
-    #     its next write. Memory no longer grows with a backlog, so 512 MiB is generous.
-    #   * **cpus** — the processes are throttled, not killed. Classification falls behind the wire,
-    #     the backlog grows **in the spool**, and the appliance says so: the Overview's trap
-    #     pipeline shows the backlog, its oldest wait and every trap past the KPI (#451). Nothing is
-    #     dropped while the spool has room (`NETCORENOC_SPOOL_MAX_MB`).
-    #
-    # **The numbers, and where they come from.** Three processes since #450: the receiver (reads
-    # the socket and appends to the spool), the decoder, and the main one (correlation, the
-    # console). 2.0 CPUs are one core for correlation and one for receiving and decoding;
-    # `make storm` measures a host. `reservations` is what the scheduler guarantees, not what the
-    # container may use. Raise `cpus` to cut how far behind a storm puts classification.
+    # What each limit does when it is hit:
+    #   * memory — the kernel kills the process; `restart` brings it back. Every accepted trap is in
+    #     the spool on disk before anything else happens to it, and the engine resumes after the
+    #     last trap it classified (ADR #450), so what is lost is at most the receiver's last
+    #     milliseconds. Memory does not grow with a backlog: 512 MiB is generous.
+    #   * cpus — the processes are throttled, not killed: classification falls behind, the backlog
+    #     grows in the spool (up to NETCORENOC_SPOOL_MAX_MB) and the Overview shows it (ADR #451).
+    #     Two CPUs are one for correlation and one for receiving and decoding; `make storm`
+    #     measures a host. Raise `cpus` to cut how far behind a storm puts classification.
     deploy:
       resources:
         limits:
@@ -412,9 +328,16 @@ services:
         reservations:
           cpus: "0.25"
           memory: 128M
-
     environment:
-      # Defaults keep `docker compose up` working with no .env. Override in .env.
+      # [managed-db] Set both in .env: the provider's URL WITHOUT the password, and
+      #   NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password
+      # Supabase: Project Settings → Database → Connection string → "Session pooler", port 5432
+      # (IPv4; one server connection per client, which the appliance's session lock and prepared
+      # statements need). The direct connection works too. The transaction pooler (port 6543) does
+      # NOT: it hands each transaction another connection. `sslmode=require` encrypts; to verify the
+      # server too, mount its CA and use `sslmode=verify-full&sslrootcert=/run/secrets/ca.crt`. The
+      # tables live in their own schema, which Supabase's Data API does not expose and whose
+      # privileges are revoked from PUBLIC: do not add it to the exposed schemas.
       NETCORENOC_DATABASE_URL: ${NETCORENOC_DATABASE_URL:-postgresql://netcorenoc_app@postgres:5432/netcorenoc}
       NETCORENOC_DATABASE_PASSWORD_FILE: ${NETCORENOC_DATABASE_PASSWORD_FILE:-/run/netcorenoc-secrets/db_app_password}
       NETCORENOC_DB_SCHEMA: ${NETCORENOC_DB_SCHEMA:-netcorenoc}
@@ -425,15 +348,11 @@ services:
       NETCORENOC_AUDIT_RETENTION_DAYS: ${NETCORENOC_AUDIT_RETENTION_DAYS:-365}
       NETCORENOC_LOG_JSON: ${NETCORENOC_LOG_JSON:-}
       NETCORENOC_REARM_S: ${NETCORENOC_REARM_S:-3600}
-      # v0.30.0: keeps the SMTP password out of the database; empty = use Settings -> Email's.
-      NETCORENOC_SMTP_PASSWORD: ${NETCORENOC_SMTP_PASSWORD:-}
-      # TLS is opt-in — see the commented profile below.
-      NETCORENOC_TLS_CERT: ${NETCORENOC_TLS_CERT:-}
-      NETCORENOC_TLS_KEY: ${NETCORENOC_TLS_KEY:-}
-
+      NETCORENOC_SMTP_PASSWORD: ${NETCORENOC_SMTP_PASSWORD:-}   # empty: Settings → Email's
+      NETCORENOC_TLS_CERT: ${NETCORENOC_TLS_CERT:-}             # [tls]
+      NETCORENOC_TLS_KEY: ${NETCORENOC_TLS_KEY:-}               # [tls]
     healthcheck:
-      # Uses the interpreter already in the image (slim images have no curl/wget). /healthz is
-      # unauthenticated and returns ok + version.
+      # The interpreter already in the image (slim images have no curl); /healthz is public.
       test: ["CMD", "python", "-c",
              "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status==200 else 1)"]
       interval: 30s
@@ -441,31 +360,32 @@ services:
       retries: 3
       start_period: 30s
 
-    # --- TLS + allowlist profile (commented; uncomment and set values in .env) --------------
-    # NetCoreNOC can terminate TLS itself. Mount the cert/key read-only and point the env at
-    # them; the session cookie then automatically gains the Secure flag. Set a real allowlist.
-    #
-    #   environment:
-    #     NETCORENOC_ALLOWLIST: "10.20.0.0/16,192.0.2.10"
-    #     NETCORENOC_TLS_CERT: /run/tls/tls.crt
-    #     NETCORENOC_TLS_KEY: /run/tls/tls.key
-    #   volumes:
-    #     - netcorenoc-data:/home/netcorenoc
-    #     - ./tls/tls.crt:/run/tls/tls.crt:ro
-    #     - ./tls/tls.key:/run/tls/tls.key:ro
-    #
-    # (Alternatively, front NetCoreNOC with a TLS reverse proxy and keep this listener plain
-    #  HTTP on an internal network — see docs/security.md.)
+  # [test] A throwaway PostgreSQL for the test suite, `make eval` and the benchmarks — never for
+  # production, and never started by a plain `up`. Its data is on a tmpfs, it listens on loopback
+  # only, and durability is off: a test database that survives a power cut is time spent for
+  # nothing. `tools/pgtemp.py` makes one database per test from a migrated template on it.
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:18.7-alpine3.24
+    environment:
+      POSTGRES_USER: netcorenoc
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: netcorenoc       # nosec - a loopback-only, tmpfs-backed test server
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off",
+              "-c", "full_page_writes=off", "-c", "max_connections=200"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "netcorenoc"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 
 configs:
-  # The two application roles, least privilege: `netcorenoc` owns the database (and so the
-  # schema it creates); `netcorenoc_app` may only connect, and is granted rows by `db-migrate`.
-  # Neither is a superuser. A file, not inline `content:` — Compose cannot write a config into a
-  # read-only container, only bind-mount one.
   netcorenoc-role:
     file: ./deploy/postgres/10-netcorenoc-role.sql
-  # ADR #540: the backup service's role and pg_monitor for the appliance; who may connect; and the
-  # backup service's two scripts (backup, and restore for a drill or a recovery).
   netcorenoc-backup-role:
     file: ./deploy/postgres/20-netcorenoc-backup.sql
   netcorenoc-pg-hba:
@@ -475,6 +395,14 @@ configs:
   netcorenoc-restore-script:
     file: ./deploy/backup/netcorenoc-restore.sh
 
+# [managed-db] Uncomment: the managed database's password, typed once into a file only the
+# appliance's user reads:
+#     mkdir -p secrets && sh -c 'umask 077; cat > secrets/db_password.txt'   # type it, Ctrl-D
+#     sudo chown 10001 secrets/db_password.txt
+# secrets:                                               # [managed-db]
+#   db_password:                                         # [managed-db]
+#     file: ./secrets/db_password.txt                    # [managed-db]
+
 networks:
   # The database's network: no published port and no route out. Only the appliance joins it.
   backend:
@@ -482,7 +410,7 @@ networks:
 
 volumes:
   netcorenoc-data:      # the trap spool and secret.key
-  netcorenoc-vault:     # secrets.key, the device credentials' second key: back it up apart
+  netcorenoc-vault:     # secrets.key: back it up apart
   netcorenoc-pgdata:    # the database
   netcorenoc-secrets:   # the generated database passwords
-  netcorenoc-backup:    # base backups, WAL and dumps (ADR #540): copy it off this host
+  netcorenoc-backup:    # base backups, WAL and dumps: copy it off this host

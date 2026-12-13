@@ -34,7 +34,7 @@ const SECTIONS = [
   ["general", "General", "settings", "Applies at once — no restart. Every change is audited."],
   ["retention", "Data retention", "corpus", "How long the labelled corpus is kept."],
   ["guarantees", "Guarantees", "shield", "What is enforced, and cannot be loosened."],
-  ["restart", "Restart", "bolt", "What is read once, when the service starts."],
+  ["restart", "Environment", "bolt", "Every variable and where it came from, and the container's limits (ADR #541)."],
   ["availability", "Availability", "pulse", "Could it be recovered, and who would know if it stopped (ADR #540)."],
 ];
 

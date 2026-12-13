@@ -205,13 +205,14 @@ lab-status:
 migrate:
 	$(PYTHON) -m netcorenoc db migrate
 
-# A throwaway PostgreSQL on 127.0.0.1:55432 for the suite, `make eval` and the benchmarks. Without
-# it, `tools/pgtemp.py` starts a private cluster from the local PostgreSQL binaries instead.
+# A throwaway PostgreSQL on 127.0.0.1:55432 for the suite, `make eval` and the benchmarks (the
+# `postgres-test` service of docker-compose.yml, profile `test`). Without it, `tools/pgtemp.py`
+# starts a private cluster from the local PostgreSQL binaries instead.
 pg-test-up:
-	docker compose -f docker-compose.test.yml up -d --wait
+	docker compose --profile test up -d --wait postgres-test
 
 pg-test-down:
-	docker compose -f docker-compose.test.yml down --volumes
+	docker compose --profile test rm --stop --force --volumes postgres-test
 
 # The database benchmark (ADR #452): sample writes, trap ingest beside readers, reads at rest.
 db-bench:

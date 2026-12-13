@@ -43,8 +43,10 @@ __all__ = [
     "StoreRefusedError",
 ]
 
-#: PostgreSQL 15: `UNIQUE NULLS NOT DISTINCT`, and the SQL-standard function bodies of `0031`.
-MINIMUM_SERVER = 150000
+#: PostgreSQL 17: WAL summaries for incremental backups, and everything older needs (`UNIQUE NULLS
+#: NOT DISTINCT`, SQL-standard function bodies). 18 is what the images ship and CI tests; 17 is
+#: accepted for a managed service a release behind.
+MINIMUM_SERVER = 170000
 
 
 class StoreRefusedError(RuntimeError):
@@ -81,7 +83,8 @@ class LifecycleMixin(StoreBase):
         if server < MINIMUM_SERVER:
             await self._db.close()
             raise StoreRefusedError(
-                f"PostgreSQL {server // 10000} is too old: NetCoreNOC needs 15 or newer"
+                f"PostgreSQL {server // 10000} is too old: "
+                "NetCoreNOC needs 17 or newer (18 is tested)"
             )
         if self._exclusive and not await raw.fetchval(
             "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")

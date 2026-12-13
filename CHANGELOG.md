@@ -37,15 +37,30 @@ traps arriving on its own port, through a remote proxy or by range (#494-#498), 
 customers (#499), email written and answered on the case's feed (#500) and routines that keep
 their versions, on each customer's page (#501). The schema is PostgreSQL's baseline, **migration
 0031**, which includes SQLite's 0030, **0032** to **0049** (schema 49). See
-[`MIGRATION.md`](MIGRATION.md): the SQLite file is **imported once**, before the first start; the
-appliance is three processes and a spool on disk, and a container needs two CPUs. No grouping
+[`MIGRATION.md`](MIGRATION.md): the SQLite file is **imported once**, before the first start, with
+the importer at commit `e55975d` (#541 removed it); the appliance is three processes and a spool on
+disk, and a container needs two CPUs. No grouping
 decision changes (`make eval` is byte-identical).
 
-⚠ **Breaking:** `NETCORENOC_DB` is removed. Set, it stops the appliance and names the command that
-imports the file. Backups are `pg_dump` archives — and **the secret key file** (`secret.key` in the
+⚠ **Breaking:** `NETCORENOC_DB` is removed, and Python 3.14 and PostgreSQL 17 are the floors
+(#541). Backups are `pg_dump` archives — and **the secret key file** (`secret.key` in the
 data directory), without which sealed values and every password are unreadable (#453) — and **the
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
+
+### Changed — pruned before Kubernetes: Python 3.14, PostgreSQL 17+, one Compose file (#541)
+
+- **Python 3.14 only**; the proxy stays 3.10+ on a customer's host, now guarded (a formatter had
+  broken it). **PostgreSQL 17 or newer**, 18 tested.
+- **One `docker-compose.yml`**: Supabase or another managed database, TLS, brokers' ports and a
+  low trap port are lines to uncomment, each tagged. The Supabase, test and HA overlays, Patroni's
+  `deploy/ha/` and the lab's compose file are gone; failover is Kubernetes with CloudNativePG
+  ([`docs/plans/kubernetes.md`](docs/plans/kubernetes.md)) or a managed service.
+- **Removed**: the SQLite importer and `db import-sqlite` (use commit `e55975d`), the guards for
+  `NETCORENOC_DB`, `OPTICORR_*` and `NETCORENOC_API_TOKEN`, the `snmpv3` extra, `flake.nix`, and
+  documents of plans already built.
+- **Settings → System** lists every variable with its origin (default, environment, saved here)
+  and the container's real CPU, memory and process limits.
 
 ### Added — availability: watched from outside, backed up to a moment, a database pair the appliance follows (#540)
 
@@ -847,7 +862,7 @@ database refuses to start and says why; it never starts empty over your data.
   console clients: console latency during the storm 720 -> 19 ms at p50 (−97 %) and 889 -> 79 ms
   at p95, 15× the requests answered, console reads at rest −43 % at p50; classification alone 8 %
   slower in wall time and 12 % cheaper in CPU (one round trip per statement). Details, and what
-  stays slower: [`docs/plans/postgresql.md`](docs/plans/postgresql.md).
+  stays slower: `docs/plans/postgresql.md` (at `e55975d`, [`docs/record.md`](docs/record.md)).
 - **`python -m netcorenoc db import-sqlite <file>`** (#452): copies a v0.30.x SQLite database
   (schema 29 as released, or 30) into an empty schema in one transaction, verifies every table's
   row count and the audit hash chain before committing, refuses a source that fails

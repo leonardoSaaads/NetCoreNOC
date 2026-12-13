@@ -459,7 +459,7 @@ def test_no_vendor_mib_file_is_in_this_repository() -> None:
             continue
         try:
             text = path.read_text(encoding="utf-8", errors="strict")
-        except (UnicodeDecodeError, OSError):
+        except UnicodeDecodeError, OSError:
             continue  # not text, so not an ASN.1 module
         if _looks_like_a_mib(text):
             offenders.append(relative)

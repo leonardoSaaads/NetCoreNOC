@@ -60,7 +60,7 @@ DIRECTORY_LAYER: dict[str, str] = {
 
 #: The package root, which is closed. `__init__.py` is the package's identity; the other three are
 #: the process entry surface, and `python -m netcorenoc.main` is a public interface printed by the
-#: `Dockerfile`, the systemd unit, `flake.nix`, `docker-compose.yml` and the README — which is why
+#: `Dockerfile`, the systemd unit, `docker-compose.yml` and the README — which is why
 #: they did not move (#209).
 #:
 #: Why the three entry modules are classified `http` rather than exempted: the architecture

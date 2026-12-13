@@ -17,43 +17,18 @@ concurrency:
 permissions:
   contents: read
 
-# What v0.17.0 changed, and why (DECISIONS #335).
+# Five parallel jobs (DECISIONS #335), each an independent answer: `static` reads files, `tests`
+# runs the suite once on every CPU with its coverage as the report (ADR #534), `console` runs the
+# DOM tests with Node present and fails if they skip, `appliance` installs the wheel and boots it,
+# and `compose` brings up `docker-compose.yml` as an operator would.
 #
-# Until this release CI was **one job** running lint, typecheck, deadcode, checksums, test, eval and
-# security. Measured against what a maintainer would want to see before merging, four things were
-# missing and each was missing silently:
+# **One runtime, one database.** Python 3.14 and PostgreSQL 18 — what the image ships — are the
+# only versions tested (ADR #532). The runner's own PostgreSQL is older, so the jobs that need one
+# install 18 from the PostgreSQL project's apt repository (PGDG) and drop the older cluster, which
+# makes `pg_dump`, `psql` and port 5432 all 18. `tools/pgtemp.py` makes the suite's throwaway
+# clusters from the newest binaries under /usr/lib/postgresql.
 #
-#   * **the 74 DOM tests never ran.** They are ordinary pytest tests, so `make test` collected them —
-#     and `skipped` them, because the runner had no Node and a skip is not a failure. Ten consecutive
-#     releases shipped a console defect only a browser found. `make dom` on a runner WITH Node is in,
-#     and the job asserts the count is non-zero so a silent skip cannot read as green.
-#   * **coverage was measured and thrown away.** `make test` passes `--cov` and `fail_under = 85`, so
-#     a drop below 85 % failed — but the number nobody recorded fell from 95.52 % to 86 % invisibly.
-#     Reported now, on its own line.
-#   * **the image was never built.** F85 shipped a wheel whose console was missing five modules, and
-#     the only thing that catches that class is building the artifact. In.
-#   * **the appliance was never started.** Every gate ran against source; nothing proved the thing
-#     boots, applies sixteen migrations and answers `/healthz`. In, together with the lab, which
-#     is the first end-to-end check of the zero-configuration claim this repository has ever had.
-#
-# **Four parallel jobs, not one serial one.** The old job took its steps in sequence and a lint error
-# hid the test results behind it. Parallel jobs cost the same runner minutes and give four independent
-# answers, which is what a maintainer reads. `static` is the fast one and finishes first.
-#
-# **`make dom` does not need the appliance and `lab` does not need Node**, so nothing here is ordered
-# by anything but its own dependencies.
-#
-# **PostgreSQL** (ADR #452). The suite, `make eval` and the behaviour record make throwaway databases
-# with `tools/pgtemp.py`, which starts a private cluster from the runner's own PostgreSQL binaries
-# (Ubuntu runners carry them; the step below installs them if an image ever does not). The
-# appliance job runs the runner's PostgreSQL service, as a host would; the `compose` job runs the
-# product's own `docker compose` stack, images pulled from Docker Hub.
-#
-# **One run of the suite, on every CPU** (ADR #534). The tests job ran the whole suite twice — once
-# to gate coverage, once more to print the number (59 minutes on 3.12, 28 of them the repeat) — and
-# serially. `make test` now runs pytest-xdist (each worker migrates its own template database), and
-# its output is the coverage report. A step that pipes into `tee` sets `pipefail`: GitHub's default
-# shell does not, and `make dom | tee` passed with failing DOM tests in it.
+# A step that pipes into `tee` sets `pipefail`: GitHub's default shell does not.
 
 jobs:
   # 1. Everything that reads files and nothing else. Fast, and first to tell you you typed a name
@@ -81,30 +56,30 @@ jobs:
         # --skip-editable: the project itself is not on PyPI; see the Makefile's `security` target.
         run: python -m pip_audit --skip-editable
 
-  # 2. The suite, the coverage number, the eval gate and the behaviour record — on the image's
-  #    Python (3.14) and on the oldest one `requires-python` still promises (3.12), so a bare-metal
-  #    install on an LTS distribution is tested, not assumed (ADR #532).
+  # 2. The suite, the coverage number, the eval gate and the behaviour record.
   tests:
-    name: tests (suite, coverage, eval, behaviour record) — Python ${{ matrix.python }}
+    name: tests (suite, coverage, eval, behaviour record)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.14"
           cache: pip
       - name: Install
         run: pip install -e .[dev]
-      - name: PostgreSQL binaries for throwaway test databases
+      - name: PostgreSQL 18 from PGDG, the runner's older cluster dropped
         run: |
-          ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null || {
-            sudo apt-get update && sudo apt-get install --yes --no-install-recommends postgresql
-          }
-          ls /usr/lib/postgresql/*/bin/pg_ctl
+          # The runner image may already ship 18: keep its cluster, drop any older one, and create
+          # 18/main when the package was already installed (apt then creates no cluster).
+          pg_lsclusters -h | while read -r version name _; do
+            [ "$version" = 18 ] || sudo pg_dropcluster --stop "$version" "$name"
+          done
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install --yes --no-install-recommends postgresql-18
+          pg_lsclusters -h | grep -q '^18 ' || sudo pg_createcluster 18 main
+          pg_lsclusters
+          pg_dump --version | grep -q ' 18\.'
       - name: Vendor checksums (supply-chain pins)
         run: make checksums PYTHON=python
       - name: Suite with coverage, reported rather than only gated
@@ -116,16 +91,9 @@ jobs:
           echo "### Coverage" >> "$GITHUB_STEP_SUMMARY"
           grep 'Total coverage:' coverage.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Evaluation gate (pairwise_f1, ari, entity_accuracy), and its hash recorded
-        # `c80b818b…` today (v0.29.0's focused round: two DWDM scenarios, logistic regression
-        # decides); `31ea7583…` in its first round (the decision tree decided; v0.26.0
-        # printed the same digest); `43328080…` in v0.27.0-v0.28.1 (the league's champion
-        # decides; the gate reads every scenario); `31ea7583…` in v0.26.0; `c75b42aa…` from v0.18.0 and `c2e8a0ce…`
-        # from v0.7.0 until the corpus was re-cut, which
-        # `CHANGELOG.md` records. Printed so a release note never has to be taken on trust,
-        # and so a baseline re-cut (`make eval-baseline REASON=…`) is visible in the log that ran it.
-        #
-        # `make eval` is `python eval/harness.py`: it runs once, gates, and its output is hashed
-        # (it ran twice before ADR #534, once to gate and once to hash).
+        # `make eval` is `python eval/harness.py`: it runs once, gates, and its output is hashed, so
+        # a release note never has to be taken on trust and a baseline re-cut
+        # (`make eval-baseline REASON=…`) is visible in the log that ran it.
         run: |
           set -o pipefail
           python eval/harness.py | tee eval.txt
@@ -138,7 +106,7 @@ jobs:
         # Drives login/token/user flows under caplog and asserts no secret value appears in a line.
         run: python -m pytest -q tests/security/test_findings.py -k "secret_leak or redaction"
 
-  # 3. The console, in a DOM, with Node actually present. **The job that did not exist.**
+  # 3. The console, in a DOM, with Node actually present.
   console:
     name: console (DOM tests, executed not skipped)
     runs-on: ubuntu-latest
@@ -151,16 +119,9 @@ jobs:
       - name: Install
         run: pip install -e .[dev]
       - name: Check the runner's Node, and say so rather than skipping
-        # **No `actions/setup-node` here, deliberately, and the reason is honesty about pinning.**
-        # `tests/ops/test_workflows.py` requires every action to be pinned by a 40-character commit SHA,
-        # and the environment v0.17.0 was built in cannot reach github.com/actions/* to look one up —
-        # so pinning `setup-node` would mean committing a SHA nobody in this release verified, and a
-        # wrong pin fails the job with an error that points at nothing.
-        #
-        # `ubuntu-latest` ships Node in its toolcache, so the ordinary case needs no action at all.
-        # If the runner image ever carries a Node older than the harness's floor, this step FAILS
-        # with the remedy in its message rather than letting the next step skip quietly — which is
-        # the whole defect this job exists to close.
+        # `ubuntu-latest` ships Node, so no `actions/setup-node` (every action must be pinned by a
+        # verified commit SHA, `tests/ops/test_workflows.py`). A Node below the harness's floor FAILS
+        # here with the remedy, rather than letting the next step skip quietly.
         run: |
           if ! command -v node >/dev/null 2>&1; then
             echo "::error::no node on the runner. Add actions/setup-node, pinned by a commit SHA"
@@ -175,10 +136,8 @@ jobs:
             exit 1
           fi
       - name: DOM tests
-        # The harness SKIPS when Node is absent, loudly, and a skipped suite must never read as a
-        # green one (SCOPE-0.12.0 §7). So the count is asserted rather than the exit code: `-p
-        # no:cacheprovider` and `--strict-markers` keep the selection honest, and the grep below
-        # fails the job if the line says "skipped" or if no test ran at all.
+        # The harness SKIPS when Node is absent, and a skipped suite must never read as a green one,
+        # so the count is asserted rather than the exit code.
         run: |
           set -o pipefail
           make dom PYTHON=python | tee dom.txt
@@ -193,7 +152,7 @@ jobs:
           echo "### DOM tests" >> "$GITHUB_STEP_SUMMARY"
           grep -E 'passed|failed' dom.txt >> "$GITHUB_STEP_SUMMARY"
 
-  # 4. The artifacts, and the appliance actually running. **Neither existed before.**
+  # 4. The artifacts, and the appliance actually running.
   appliance:
     name: appliance (wheel, image, boot, /healthz, lab)
     runs-on: ubuntu-latest
@@ -209,12 +168,25 @@ jobs:
       - name: Build sdist and wheel
         run: make dist PYTHON=python
 
+      - name: PostgreSQL 18 from PGDG, the runner's older cluster dropped
+        run: |
+          # The runner image may already ship 18: keep its cluster, drop any older one, and create
+          # 18/main when the package was already installed (apt then creates no cluster).
+          pg_lsclusters -h | while read -r version name _; do
+            [ "$version" = 18 ] || sudo pg_dropcluster --stop "$version" "$name"
+          done
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install --yes --no-install-recommends postgresql-18
+          pg_lsclusters -h | grep -q '^18 ' || sudo pg_createcluster 18 main
+          pg_lsclusters
+          pg_dump --version | grep -q ' 18\.'
       - name: PostgreSQL, as a host would run it
-        # The runner's own service, two roles with passwords in files only this job reads
-        # (`NETCORENOC_DATABASE_PASSWORD_FILE`): the schema's owner, and the appliance's runtime
-        # role, which owns nothing (ADR #453). The lab's database beside them.
+        # Two roles with passwords in files only this job reads (`NETCORENOC_DATABASE_PASSWORD_FILE`):
+        # the schema's owner, and the appliance's runtime role, which owns nothing (ADR #453). The
+        # lab's database beside them.
         run: |
           sudo systemctl start postgresql.service
+          sudo -u postgres psql -Atc 'SHOW server_version' | grep -q '^18\.'
           umask 077
           python -c "import secrets; print(secrets.token_urlsafe(24))" > /tmp/db_password
           python -c "import secrets; print(secrets.token_urlsafe(24))" > /tmp/db_app_password
@@ -252,11 +224,9 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/app.js
           curl -fsS -o /dev/null http://127.0.0.1:8080/app/views/broker/overview.js
           curl -fsS -o /dev/null http://127.0.0.1:8080/styles/core/tokens.css
-          # The schema version, as a literal (v0.21.0's rule): a release that adds a migration changes
-          # this line in the same commit, which is what makes the schema a reviewable diff rather
-          # than a thing that grew. 31 is the PostgreSQL baseline (ADR #452), 32 the hardening (#453),
-          # 33 the NOC's credential vault (#455), 39 the customers' books (#473), 45 two-factor
-          # sign-in (#482), 46 routines (#492), 47 brokers (#494), 48 a case's email (#500), 49 a routine's versions (#501), 50 the Default customer and the super admin (#507, #508), 51 a removed broker (#511), 52 a closed case frozen (#524), 53 a routine run with no case (#533), 54 a person's Brief Summary (#533), 55 the catalog's comments (#535), 56 a run's cached tokens (#537), 57 a routine's drafts (#539), 58 availability: backup records and a broker's silence (#540); SQLite's last was 30. `tests/store/test_store.py` carries the same pin for the same reason.
+          # The schema version, as a literal: a release that adds a migration changes this line in
+          # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
+          # the same pin). 58: availability — backup records and a broker's silence (ADR #540).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
           test "$v" = 58 || { echo "::error::the appliance booted at schema $v, not 58"; exit 1; }
@@ -292,9 +262,6 @@ jobs:
         # The first end-to-end check of the zero-configuration claim: two hosts with distinct
         # addresses, a fibre cut, the storm, the clears. Reported from the DATABASE, not a log line.
         #
-        # `run_local.py` rather than `docker compose up`: the compose path needs a registry pull and
-        # this job has already built the image it would use, so driving the lab directly tests the
-        # lab instead of testing Docker networking.
         run: |
           export LAB_URL="postgresql://netcorenoc:$(cat /tmp/db_password)@127.0.0.1:5432/lab"
           python tests/lab/run_local.py --demo --cycles 3 --hold-s 18 --settle-s 16 \
@@ -389,11 +356,10 @@ jobs:
           print(f"sources={sources} alarms={status} largest_situation={biggest['n']} pairs={pairs}")
           PY
 
-  # 5. The product's own `docker compose` stack: the database it brings, its generated password, its
-  #    health checks, the appliance on top. Images from Docker Hub, so this is the one job that
-  #    tests what an operator's first `docker compose up` does (ADR #452).
+  # 5. `docker-compose.yml`: the database it brings, its generated password, its health checks, the
+  #    backup service, the appliance on top — what an operator's first `docker compose up` does.
   compose:
-    name: compose (PostgreSQL, generated secret, health, Supabase override)
+    name: compose (PostgreSQL, generated secret, health, backup, managed-db option)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -482,11 +448,21 @@ jobs:
             | tee runs.txt
           grep -qx 'base_backup|t|pg_basebackup|netcorenoc_backup' runs.txt
           grep -qx 'backup|t|pg_dump|netcorenoc_backup' runs.txt
-      - name: The managed-database override parses
+      - name: Every commented option, uncommented, is a valid file
+        # The lines ending in `# [tag]` are what an operator uncomments for their situation; a typo
+        # in them would only show on that operator's machine. `tests/ops/test_deploy.py` checks the
+        # same offline; this is Compose's own parser. [managed-db] must also mount the password.
         run: |
-          mkdir -p secrets && printf 'x' > secrets/db_password.txt
+          mkdir -p secrets tls && printf 'x' > secrets/db_password.txt && touch tls/tls.crt tls/tls.key
+          for tag in tls brokers; do
+            sed -E "/# \[$tag\]\$/ s/^(\s*)# /\1/" docker-compose.yml > "$tag.yml"
+            docker compose -f "$tag.yml" config --quiet
+          done
+          sed -E '/# \[managed-db\]$/ s/^(\s*)# /\1/' docker-compose.yml > managed.yml
           NETCORENOC_DATABASE_URL='postgresql://postgres.ref@aws-0-x.pooler.supabase.com:5432/postgres?sslmode=require' \
-            docker compose -f docker-compose.yml -f docker-compose.supabase.yml config --quiet
+            NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password \
+            docker compose -f managed.yml config --format json \
+            | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['services']['netcorenoc']['secrets'][0]['source'] == 'db_password' and 'db_password' in d['secrets']"
       - name: Logs, on failure
         if: failure()
         run: docker compose logs --no-color

@@ -77,11 +77,6 @@ REASONS: dict[str, tuple[str, str, tuple[str, str] | None]] = {
         "The message asks for a security level this appliance does not support.",
         None,
     ),
-    "v3-privacy-unavailable": (
-        "SNMPv3 privacy unavailable",
-        "This appliance lacks the cipher the device uses. Choose AES on the device.",
-        None,
-    ),
     "v3-unsupported-security-model": (
         "Unsupported SNMPv3 security model",
         "Only the user-based security model (USM) is supported.",

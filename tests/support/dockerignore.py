@@ -2,15 +2,10 @@
 
 ## Why this module exists
 
-`tests/lab/Dockerfile.ne` copies three paths — `tools/trap_replay.py`, `tests/lab/ne` and
-`tests/lab/scenarios` — and the root `.dockerignore` excluded `tools/` and `tests/lab/`. The image
-therefore could not be built: `docker compose up --build` fails with
-``"/tests/lab/scenarios": not found``.
-
-v0.17.0 shipped it anyway because the only thing validating the lab's compose file was
-`docker compose config`, **which parses YAML and never reads `.dockerignore`**. That is Appendix
-B's "a path validated by the tool that cannot see the failure", and the remedy is a check that
-looks at the thing the failing tool cannot: the ignore file and the COPY lines, together.
+v0.17.0 shipped an image that could not be built: its Dockerfile copied paths the root
+`.dockerignore` excluded, and the only check was `docker compose config`, **which parses YAML and
+never reads `.dockerignore`**. The remedy is a check that looks at the thing that tool cannot: the
+ignore file and the COPY lines, together.
 
 ## Why re-implement the matching rules
 

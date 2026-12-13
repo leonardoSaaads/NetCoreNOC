@@ -350,7 +350,7 @@ def _sample_rate(raw: str | None) -> float:
         return DEFAULT_SAMPLE_RATE
     try:
         return min(1.0, max(0.0, float(raw)))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return DEFAULT_SAMPLE_RATE
 
 

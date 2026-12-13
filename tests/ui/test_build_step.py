@@ -104,7 +104,7 @@ def tracked_files(root: Path) -> list[str] | None:
             timeout=60,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError):  # pragma: no cover - no git on PATH
+    except OSError, subprocess.SubprocessError:  # pragma: no cover - no git on PATH
         return None
     if proc.returncode != 0:
         return None
@@ -431,7 +431,7 @@ UI_HASHES: dict[str, str] = {
         "922fb06d63041c6930ea5ed96d2ff2cba6ae5834fd72d3e04e701a4d0864c4c3"
     ),
     "app/views/admin/parts/facts.js": (
-        "e0ec0ae970c5046b9db618e2eec1e37d7c52c8a0cc72f05461728a509c333c23"
+        "1b8a20b305bd0e069fa19c8af2910017547f1e51601ceced6574b83731efff30"
     ),
     "app/views/admin/parts/people.js": (
         "51afb099221e59f955178cf4918140ffc8f285bbc5f29d2d3edcf396bd92a223"
@@ -455,13 +455,13 @@ UI_HASHES: dict[str, str] = {
         "1ae52bc001a3d934e8dd42d204d98e1e1df3c3e0165271d0cb2c42894da5e7b6"
     ),
     "app/views/admin/parts/snmp.js": (
-        "2d266e8f763ce34f3880742dddabd6887ea68edfa207c04e8befaff1e2e3e0ea"
+        "20b1284279da1b7ed3b1a63c51abaa5daf02386bdaf0944e1448f880916f3284"
     ),
     "app/views/admin/parts/snmpuser.js": (
         "d15719064bb784f146075c281dc202f816f5d2c494708047c9c2a031c5155bae"
     ),
     "app/views/admin/parts/system.js": (
-        "fbc826cf4e91fde172a906db082d23e26fc14a325c4e878747b413808cd6c39e"
+        "78c310f21f59c509c9f81526ce71bf7ed282e7ec02a2e70206b0e7a2a7c51c2a"
     ),
     "app/views/admin/parts/tokenspanel.js": (
         "58cde3f411a8c2e0c88266d9d83b9037da143c60ef655d3561d655505289d80d"
@@ -918,7 +918,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/capgrid.js": 6_769,
     "app/views/admin/parts/custscope.js": 5_835,
     "app/views/admin/parts/email.js": 7_034,
-    "app/views/admin/parts/facts.js": 4_997,
+    "app/views/admin/parts/facts.js": 7_198,
     "app/views/admin/parts/people.js": 14_846,
     "app/views/admin/parts/peoplelist.js": 4_350,
     "app/views/admin/parts/personsecurity.js": 4_856,
@@ -926,9 +926,9 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/roles.js": 4_990,
     "app/views/admin/parts/scopeexamples.js": 4_748,
     "app/views/admin/parts/setrows.js": 5_767,
-    "app/views/admin/parts/snmp.js": 13_350,
+    "app/views/admin/parts/snmp.js": 12_930,
     "app/views/admin/parts/snmpuser.js": 7_664,
-    "app/views/admin/parts/system.js": 15_387,
+    "app/views/admin/parts/system.js": 15_425,
     "app/views/admin/parts/tokenspanel.js": 7_695,
     "app/views/admin/parts/visibility.js": 4_464,
     "app/views/admin/profile.js": 2_744,

@@ -223,8 +223,7 @@ class Appliance:
 
     def start(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        # `NETCORENOC_DB` is the SQLite setting an appliance now refuses to start with.
-        env = {name: value for name, value in os.environ.items() if name != "NETCORENOC_DB"}
+        env = dict(os.environ)
         env.update(
             {
                 "NETCORENOC_DATABASE_URL": self.database_url,

@@ -19,7 +19,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import SnmpIn, SnmpUserIn
 from netcorenoc.crosscutting import auth
-from netcorenoc.ingest import snmpconf, usm
+from netcorenoc.ingest import snmpconf
 from netcorenoc.ingest.receiver import community_digest
 
 if TYPE_CHECKING:
@@ -157,7 +157,6 @@ def protocols() -> dict[str, Any]:
             "priv": list(snmpconf.PRIV_PROTOCOLS),
             "weak": sorted(snmpconf.WEAK),
         },
-        "privacy_available": usm.privacy_available(),
     }
 
 

@@ -282,7 +282,7 @@ def from_document(text: str | None) -> MailConfig:
         raw = json.loads(text)
         fields = {k: raw[k] for k in MailConfig.__dataclass_fields__ if k in raw}
         config = MailConfig(**fields)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return MailConfig()
     return config if not problems(config) else replace(config, enabled=False)
 

@@ -29,13 +29,11 @@ MIGRATIONS_DIR = Path(netcorenoc.__file__).resolve().parent / "migrations"
 
 TOUCH_INTERVAL_S = 5.0  # cadence for cosmetic last_seen updates on cached rows
 
-# v0.7.1 (F38): the scoped read paths bind one parameter per in-scope NE, exactly as
-# :meth:`Store.scoped_stats` has since v0.7.0. SQLite's ``SQLITE_MAX_VARIABLE_NUMBER`` is 32 766 on
-# every build Python 3.12 ships with, so this cap sits comfortably below it while leaving room for
-# the query's own bound values. Above the cap the scoped branch does not truncate the id list —
-# that would silently answer the wrong question — it fetches unbounded and filters in Python, which
-# is slower but still correct. An estate with more than this many NEs inside a single scope is far
-# outside the design point of a one-file SQLite appliance.
+# v0.7.1 (F38): the scoped read paths bind one parameter per in-scope NE. PostgreSQL's wire protocol
+# carries at most 32 767 bound values per statement, so this cap sits below it while leaving room
+# for the query's own. Above the cap the scoped branch does not truncate the id list — that would
+# silently answer the wrong question — it fetches unbounded and filters in Python, which is slower
+# but still correct.
 MAX_SCOPE_PARAMS = 30_000
 
 

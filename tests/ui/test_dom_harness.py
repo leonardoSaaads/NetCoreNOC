@@ -96,8 +96,8 @@ def test_availability_accepts_the_floor_itself(tmp_path: Path) -> None:
 
 def test_the_node_requirement_is_a_rule_not_a_pinned_version() -> None:
     """ADR #166. A harness pinned to an exact version is a harness the build environment cannot
-    run: this repository's CI, `flake.nix` and the maintainer's machine are three different
-    runtimes. The floor is a major-version minimum and nothing in the harness may pin beyond it.
+    run: this repository's CI and the maintainer's machine are different runtimes. The floor is a
+    major-version minimum and nothing in the harness may pin beyond it.
     """
     sources = [p.read_text(encoding="utf-8") for p in HARNESS.glob("*.mjs")]
     sources.append((paths.SUPPORT / "domdriver.py").read_text(encoding="utf-8"))

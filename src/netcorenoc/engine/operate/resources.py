@@ -142,6 +142,60 @@ def read_storage(path: str | os.PathLike[str]) -> tuple[int, int, str] | None:
     return total - free, total, "statvfs"
 
 
+def own_cgroup(mount: Path = _CGROUP, proc: Path = Path("/proc/self/cgroup")) -> Path:
+    """This process's cgroup v2 directory. In a container with its own cgroup namespace that is the
+    mount itself (``0::/``); under systemd it is the service's (``0::/system.slice/…``), whose
+    ``MemoryMax=`` and ``CPUQuota=`` are its limits. Never the host's root by mistake."""
+    for line in (_read_text(proc) or "").splitlines():
+        if line.startswith("0::"):
+            return mount / line[3:].strip().lstrip("/")
+    return mount
+
+
+def read_limits(root: Path | None = None) -> dict[str, Any]:
+    """The container's limits and its use of them, from cgroup v2: what Compose's
+    ``deploy.resources``, a Kubernetes pod's ``resources.limits`` or a systemd unit set
+    (Settings → System → Environment). ``root`` defaults to this process's own cgroup.
+
+    Empty without cgroup v2 (cgroup v1). A limit of ``None`` is no limit (``max``); a value the
+    kernel does not offer, or that cannot be read, is left out — never ``0``.
+    """
+    root = own_cgroup() if root is None else root
+    if not (root / "cgroup.controllers").is_file():
+        return {}
+    out: dict[str, Any] = {"source": "cgroup v2"}
+
+    def number(name: str, key: str) -> None:
+        text = (_read_text(root / name) or "").strip()
+        if text == "max":
+            out[key] = None
+        elif text.isdigit():
+            out[key] = int(text)
+
+    number("memory.max", "memory_limit_bytes")
+    number("memory.current", "memory_used_bytes")
+    number("memory.peak", "memory_peak_bytes")
+    number("pids.max", "pids_limit")
+    number("pids.current", "pids_used")
+    quota, _, period = (_read_text(root / "cpu.max") or "").strip().partition(" ")
+    if quota == "max":
+        out["cpu_limit_cores"] = None
+    elif quota.isdigit() and period.isdigit() and int(period):
+        out["cpu_limit_cores"] = round(int(quota) / int(period), 2)
+    stat = {}
+    for line in (_read_text(root / "cpu.stat") or "").splitlines():
+        key, _, value = line.partition(" ")
+        stat[key] = value.strip()
+    if stat.get("usage_usec", "").isdigit():
+        out["cpu_used_s"] = round(int(stat["usage_usec"]) / 1e6, 1)
+    periods, throttled = stat.get("nr_periods", ""), stat.get("nr_throttled", "")
+    if periods.isdigit() and throttled.isdigit() and int(periods):
+        # The share of scheduler periods in which the quota ran out: above a few percent, the
+        # classification falls behind the wire and the spool holds the difference (ADR #451).
+        out["cpu_throttled_pct"] = round(100 * int(throttled) / int(periods), 1)
+    return out
+
+
 def _mean(values: list[float]) -> float:
     return sum(values) / len(values)
 

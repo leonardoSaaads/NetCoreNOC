@@ -60,6 +60,9 @@ def test_the_proxy_is_one_file_that_needs_nothing_but_python(tmp_path: Path) -> 
             if module.split(".")[0] not in sys.stdlib_module_names and module not in ours
         }
         assert not foreign, f"{name} imports {foreign}: the proxy must run on Python alone"
+        # A customer's host has Python 3.10 or newer, not the appliance's 3.14: a formatter
+        # targeting 3.14 once rewrote `except (A, B):` into PEP 758's bare form here (ADR #541).
+        ast.parse(source, filename=name, feature_version=(3, 10))
     path = tmp_path / "netcorenoc-proxy.pyz"
     path.write_bytes(pyz)
     clean = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV")}

@@ -49,7 +49,7 @@ each moved to the live document that now holds what the deleted one held:
 |---|---|---|
 | `test_preregistration.py` | the four hashes' second home in the phase gates | this page |
 | `test_simulation.py` | the registered seed in `v0.14.0-phase-6.md` | this page |
-| `test_documentation.py` | the release table in `ROADMAP-0.8-TO-0.13.md` | [`plans/releases.md`](plans/releases.md) |
+| `test_documentation.py` | the release table in `ROADMAP-0.8-TO-0.13.md` | `plans/releases.md`, itself removed in December 2026 (below) |
 | `test_documentation.py` | a build report, for a claim's provenance | the release table, plus a red demonstration and its control |
 | `test_governance.py` | *"not tenant isolation"* in three deleted documents | [`security.md`](security.md), `README.md`, `MIGRATION.md` |
 
@@ -80,7 +80,6 @@ git show 168ac7c:docs/plans/v0.16.0-situation-lifecycle.md
 ```
 
 A `docs/plans/<one of those>` path in a docstring or the `CHANGELOG` is a path at that commit.
-`plans/releases.md` stays: it is the release table the documentation guard reads.
 
 ## v0.28.1: the repository reorganised
 
@@ -103,6 +102,29 @@ tree as it was. Removed files are at `ebd9954`:
 git show ebd9954:testbed/README.md
 git ls-tree -r --name-only ebd9954 tools/evidence r2
 ```
+
+## December 2026: the pruning before Kubernetes
+
+Everything below was built, shipped or superseded, and is at **`e55975d`** on `main`:
+
+| Removed | What it was | Now |
+|---|---|---|
+| `docs/plans/brokers.md`, `noc-phase2.md`, `postgresql.md`, `pipeline-and-storage-assessment.md`, `correlation-kpi-audit.md`, `high-availability.md` | plans and audits, all built (ADRs #450-#452, #454-#498, #534, #540) | the ADRs; the open items moved to [`plans/kubernetes.md`](plans/kubernetes.md) |
+| `docs/plans/releases.md` | the release table and its guard (#94, #203) | every release in it shipped; the guard is gone with it |
+| `docs/ROADMAP.md` | open items as of v0.16.x | [`plans/kubernetes.md`](plans/kubernetes.md) holds what is open |
+| `HANDOFF.md` | the v0.30.0 handoff | `CHANGELOG.md` |
+| `docker-compose.ha.yml`, `deploy/ha/` | Patroni, etcd and HAProxy for Compose | high availability is the Kubernetes path (CloudNativePG) |
+| `docker-compose.supabase.yml`, `docker-compose.test.yml`, `tests/lab/docker-compose.yml`, `tests/lab/Dockerfile.ne` | overrides and a second stack | one `docker-compose.yml`, its options commented in place |
+| `flake.nix` | a Nix package pinned to Python 3.12 | pip, Compose, systemd |
+| `store/importer.py`, `db import-sqlite` | the one-time SQLite import of v0.30.0 | run it from `e55975d` if a v0.30.0 database still needs moving |
+
+```sh
+git show e55975d:docs/plans/high-availability.md
+git show e55975d:src/netcorenoc/store/importer.py
+```
+
+A path from that table named in a docstring, the `CHANGELOG`, `DECISIONS.md` or `findings.md` is a
+path at `e55975d`.
 
 ## Reading a `HANDOFF.md §N` citation
 

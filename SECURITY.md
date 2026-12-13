@@ -49,11 +49,11 @@ Please include, as far as you can:
   **start at `api/core/perimeter.py`, which is the whole security boundary in one file** — plus
   `auth.py`, `rbac.py`, `shaping.py`);
 - the audit log and its integrity guarantees (`src/netcorenoc/audit.py`);
-- the PostgreSQL storage layer, its migrations and the SQLite import (`src/netcorenoc/store/`,
+- the PostgreSQL storage layer and its migrations (`src/netcorenoc/store/`,
   `migrations/`), including how the database password reaches the process;
 - the static UI and its CSP/security-header posture (`src/netcorenoc/ui/`);
 - the shipped container image and the committed deployment artifacts
-  (`Dockerfile`, `docker-compose.yml`, `docker-compose.supabase.yml`, `deploy/`).
+  (`Dockerfile`, `docker-compose.yml`, `deploy/`).
 
 **Out of scope**:
 

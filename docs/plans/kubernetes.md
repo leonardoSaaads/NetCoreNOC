@@ -1,0 +1,83 @@
+# Kubernetes: the production path for 99.9 %
+
+**Status:** proposal, stage 2 of the December 2026 plan. Stage 1 (this release) pruned the project
+for it; nothing here is built yet. Compose (`docker-compose.yml`) stays the single-host path.
+
+## 1. The target
+
+99.9 % of a year is **8.8 hours down at most**. Down means: traps not received, or received and not
+classified; the console unreachable; the NOC's loops (cases, agents, mail, routines) stopped.
+Compose on one host reaches 99 % (ADR #540: restart, outside probe, backups with PITR, a rehearsed
+restore). 99.9 % needs a second node for the database **and** for the appliance, and a failover
+measured in seconds rather than a restore measured in hours.
+
+## 2. What Kubernetes replaces, and what it does not
+
+| Today (Compose) | On Kubernetes | Kept from the code |
+|---|---|---|
+| `postgres` service, one volume | **CloudNativePG** `Cluster`: 3 instances, synchronous replica, automatic failover, `-rw` Service | the multi-host DSN follower (`store/failover.py`) is not needed behind `-rw`, and stays for other managers |
+| `db-secret` generates passwords | CNPG-generated role secrets, or **External Secrets** from the organisation's vault | `NETCORENOC_DATABASE_PASSWORD_FILE` reads a mounted Secret unchanged |
+| `backup` service (`pg_receivewal`, `pg_basebackup`, `pg_dump`) | **Barman Cloud plugin** (CNPG-I) to object storage: WAL archive, base backups, `ScheduledBackup`, PITR | `backup_run` records: the plugin's status replaces the sidecar's rows; Settings → Availability reads it |
+| `restart: unless-stopped`, one host | a **StatefulSet** of 2 replicas, `PodDisruptionBudget`, topology spread across nodes | the instance lock (a session advisory lock) stays the leader election |
+| the spool on a named volume | a **PVC per pod** (`volumeClaimTemplates`) | the spool and its replay, unchanged |
+| `secret.key` / `secrets.key` on volumes | two Kubernetes Secrets (or External Secrets), mounted read-only | `NETCORENOC_SECRET_KEY_FILE`, `NETCORENOC_SECRETS_KEY_FILE` |
+| Compose healthchecks | `startupProbe` and `livenessProbe` on `/healthz`, `readinessProbe` on `/readyz` | both endpoints, unchanged |
+| `deploy/monitoring/` (Prometheus files) | `ServiceMonitor` and `PrometheusRule` (kube-prometheus-stack) | `/api/metrics` and the 18 alert rules, converted |
+| TLS in the process or a reverse proxy | Gateway API with cert-manager | `NETCORENOC_TLS_*` for clusters without an ingress |
+| site training and the offline reports run inside the appliance's process | a **Job** with its own CPU and memory, so a model fit never throttles the receiver (ADR #541 measured neither in a live run) | `engine/model/*_fit.py`, `engine/report/`, unchanged |
+| UDP 162 published on the host | `Service` type `LoadBalancer`, `externalTrafficPolicy: Local` (keeps the device's source address, which the allowlist and the element's identity need: `ingest/receiver.py`) | the receiver, unchanged |
+
+## 3. The appliance, active-passive (the code this stage needs)
+
+Carried over from the high-availability plan (ADR #540), phases 3 and 4, unbuilt:
+
+- **Standby mode.** Instead of refusing when the instance lock is held, a pod waits for it. While it
+  waits it binds no trap port and runs no loop; `/readyz` answers 503, so the Service sends it
+  nothing. Holding the lock, it starts everything.
+- **Watchdog.** A leader that cannot reach the database for longer than the failover time stops
+  receiving and stops its loops, so a partitioned pod cannot keep acting.
+- **The spool across a failover.** Acknowledge a proxy's batch only once it is classified (a proxy
+  then resends after a failover; batch numbers make a resend harmless), or let a pod that comes back
+  as a standby forward what its spool still holds to the leader.
+- **Takeover hygiene.** The new leader ends at once every run the old one left `running`.
+- **Settings → High availability**, read-only: this pod (leader or standby, since when), the other,
+  the database's primary and lag, the last failover, measured availability, the last backup and
+  restore drill; one action, *Hand over to the standby*, behind a step-up. Never *force promote*.
+- **Settings → System → limits, editable.** Stage 1 shows every effective setting and the container's
+  CPU and memory limits read from cgroup v2. Editing them belongs here: a Kubernetes API call with a
+  `Role` that may patch only this StatefulSet's resources, audited, behind a step-up.
+
+Targets: failover in 30 to 90 seconds; nothing committed lost; no proxied trap lost; direct UDP traps
+lost only for the seconds of the switch.
+
+## 4. Deliverables
+
+1. `deploy/helm/netcorenoc/` — one chart (Helm 4, published as an OCI artifact, installed by
+   digest). Every situation `docker-compose.yml` comments in place is a value here: managed database
+   instead of CloudNativePG, TLS, high trap port, broker ports, Ollama, resources, replicas.
+2. `values.yaml` documented line by line, the way `docker-compose.yml` is: each option commented
+   with the situation it is for.
+3. The standby mode and watchdog (section 3), with tests.
+4. A failover lab: kind or k3d with three nodes; kill the leader pod, then its node; fail
+   PostgreSQL over; check the standby leads within the target, no proxied trap is lost and no case
+   opens twice. The signal flow (trap → situation → NOC case → alert) checked end to end, through a
+   broker proxy.
+5. `docs/install.md` gains the Kubernetes path; `docs/runbook.md` its failover and restore.
+
+## 5. Choices for the owner (stage 2)
+
+1. **Cluster**: managed (EKS, GKE, AKS) or self-hosted (k3s, Talos, RKE2). The NOC should not run on
+   the infrastructure it monitors.
+2. **Object storage for backups**: S3, GCS, Azure Blob or MinIO.
+3. **Secrets**: External Secrets with the organisation's vault, or Kubernetes Secrets encrypted at
+   rest (Sealed Secrets or SOPS in Git).
+4. **UDP load balancer**: the cloud's, or MetalLB on bare metal.
+5. **Ingress**: Gateway API (Envoy Gateway, Cilium, NGINX Gateway Fabric) with cert-manager.
+   Not ingress-nginx: retired in March 2026, no fixes since.
+
+## 6. Open, carried over from earlier plans
+
+- Write commands for agents and playbooks (`operator` and `root` levels, with approval or a change
+  window): read-only today (#462, #463).
+- Whether a scoped editor who is a credential custodian sees only the credentials in their scope.
+- The vault's light learning the credential from a successful login (#457).

@@ -2,7 +2,7 @@
 
 A database URL may name several hosts — libpq's syntax, which asyncpg reads too:
 ``postgresql://netcorenoc_app@pg-1:5432,pg-2:5432/netcorenoc?target_session_attrs=read-write``.
-A cluster manager (Patroni, CloudNativePG, pg_auto_failover) promotes a standby; the appliance must
+A cluster manager (CloudNativePG, Patroni, a managed service) promotes a standby; the appliance must
 then find it. Three things asyncpg leaves to its caller, each one measured in the lab:
 
 1. **A time limit per host.** asyncpg applies ``timeout`` to the whole attempt, not to each host

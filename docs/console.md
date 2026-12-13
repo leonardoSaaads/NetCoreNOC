@@ -436,8 +436,7 @@ them: **top elements over a chosen week** (the appliance counts alarms active no
 a window), **severity over time** (measured on this project's own corpus, the whole alarm history
 spans 1.14 seconds and nothing has cleared, so a time axis would be a claim about a corpus rather
 than a statement about the data), and anything derived from the sampled shadow opinions. All three
-are recorded in [`plans/releases.md`](plans/releases.md) with the table, the columns and the route
-parameter a later release would need.
+would need a table, columns and a route parameter of their own; none is planned.
 
 The host and work series — trap rate, correlation latency, CPU, memory, storage, database and queue
 depth — are sampled by the appliance every 30 s and kept for seven days (`host_sample`; the trap

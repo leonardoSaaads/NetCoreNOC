@@ -1,9 +1,9 @@
-"""The maintenance CLI's database plumbing: settings, a side-by-side store, backup, import.
+"""The maintenance CLI's database plumbing: settings, a side-by-side store, backup.
 
 `python -m netcorenoc` (`__main__.py`) runs the commands; this module is how each of them reaches
 the appliance's PostgreSQL database (ADR #452). Every command opens the store **without** the
 instance lock, so it runs beside a live appliance, and **without** creating the schema — except
-``db migrate`` and ``db import-sqlite``, whose job is to create it.
+``db migrate``, whose job is to create it.
 """
 
 from __future__ import annotations
@@ -19,8 +19,6 @@ from netcorenoc.crosscutting import vault
 from netcorenoc.crosscutting.settings import (
     Settings,
     SettingsError,
-    legacy_env_error,
-    legacy_env_names,
     redact_url,
     split_password,
 )
@@ -30,7 +28,6 @@ __all__ = [
     "_backup",
     "_db_migrate",
     "_db_status",
-    "_import_sqlite",
     "_key",
     "_open",
     "_settings",
@@ -43,32 +40,13 @@ __all__ = [
 _OPEN_ERRORS: tuple[type[BaseException], ...] = (StoreRefusedError, *OPEN_ERRORS)
 
 
-def _settings(*, importing: bool = False) -> Settings:
-    """The appliance's own database settings. The OPTICORR_* aliases were removed in v0.6.0.
-
-    The CLI refuses rather than silently reading the wrong database: pointing `audit verify` at
-    a default while the operator believes it is checking their real one would produce a
-    confidently wrong answer about the integrity of the audit chain. So `NETCORENOC_DB` — the
-    SQLite file until v0.30.0 — is refused here as the appliance refuses it, except by the one
-    command whose job is to read that file."""
-    legacy = legacy_env_names()
-    if legacy:
-        print(str(legacy_env_error(tuple(legacy))), file=sys.stderr)
-        raise SystemExit(2)
+def _settings() -> Settings:
+    """The appliance's own database settings, or exit 2 with the sentence that names the bad one."""
     try:
-        settings = Settings.from_env()
+        return Settings.from_env()
     except SettingsError as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(2) from exc
-    if settings.legacy_db and not importing:
-        print(
-            f"NETCORENOC_DB={settings.legacy_db!r} names a SQLite database; NetCoreNOC keeps its "
-            "data in PostgreSQL since v0.31.0 (NETCORENOC_DATABASE_URL). Import the file once with "
-            "`python -m netcorenoc db import-sqlite <file>`, then unset NETCORENOC_DB.",
-            file=sys.stderr,
-        )
-        raise SystemExit(2)
-    return settings
 
 
 def store_for(settings: Settings, *, readers: int, **options: Any) -> Store:
@@ -98,12 +76,11 @@ def _store(settings: Settings, *, create: bool = False, grant: bool = False) -> 
     )
 
 
-def _key(settings: Settings, *, create: bool) -> None:
-    """The appliance's secret key (ADR #453). Created only by a command that may be the first
-    to touch the database (``db import-sqlite``); any other refuses a missing key rather than
-    making one the appliance does not have."""
+def _key(settings: Settings) -> None:
+    """The appliance's secret key (ADR #453). A missing key is refused rather than created: a
+    command must not make a key the appliance does not have."""
     path = settings.secret_key_path
-    if not create and not path.exists():
+    if not path.exists():
         print(
             f"no secret key at {path}: run this where the appliance runs, with its "
             "NETCORENOC_DATA_DIR (or NETCORENOC_SECRET_KEY_FILE) — in Compose, "
@@ -242,24 +219,3 @@ async def _db_migrate(settings: Settings) -> int:
         await store.close()
     print(f"schema {settings.db_schema} at version {version}: migrations applied")
     return 0
-
-
-async def _import_sqlite(settings: Settings, source: str) -> int:
-    from netcorenoc.store import importer
-
-    _key(settings, create=True)
-    # As the schema's owner (the importer replaces seeded rows of append-only tables), granting
-    # the runtime role once the schema exists — Compose's `db-import` service (ADR #453).
-    store = await _open(settings, create=True, grant=True)
-    try:
-        report = await importer.import_sqlite(store, source)
-        async with store.lock:  # what the file held in plain text, sealed (ADR #453)
-            await store.open_vault()
-            await store.commit()
-    except importer.ImportRefusedError as exc:
-        print(f"refused: {exc}", file=sys.stderr)
-        return 2
-    finally:
-        await store.close()
-    print(report.render())
-    return 0 if report.ok else 1

@@ -38,10 +38,6 @@ _PRIV_OIDS = {
     "AES-256-C": hlapi.usmAesCfb256Protocol,
 }
 
-needs_privacy = pytest.mark.skipif(
-    not usm.privacy_available(), reason="SNMPv3 privacy needs the optional `cryptography` package"
-)
-
 
 async def _v3_trap(auth: str, priv: str, user: str = "noc", auth_pw: str = AUTH) -> bytes:
     """One SNMPv3 trap as pysnmp encodes it, captured off a local socket."""
@@ -108,7 +104,6 @@ async def test_an_authenticated_trap_is_accepted_under_every_hash(auth: str) -> 
     assert event.community_tag == receiver.community_tag(b"usm:noc", KEY)
 
 
-@needs_privacy
 @pytest.mark.parametrize("priv", list(_PRIV_OIDS))
 async def test_a_private_trap_is_decrypted_under_every_cipher(priv: str) -> None:
     event = _parse(await _v3_trap("SHA", priv), _policy("SHA", priv))
@@ -171,16 +166,6 @@ def test_the_receiver_caches_are_bounded() -> None:
     for n in range(usm.CACHE_ENTRIES + 10):
         assert state.in_window(n.to_bytes(8, "big"), 1, 100, 1000.0)
     assert len(state._clocks) == usm.CACHE_ENTRIES
-
-
-async def test_a_privacy_trap_without_cryptography_is_quarantined_not_dropped(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    data = await _v3_trap("SHA", "AES-128") if usm.privacy_available() else None
-    if data is None:
-        pytest.skip("needs a private trap, which needs `cryptography` to encode")
-    monkeypatch.setattr(usm, "_CIPHERS", [None])
-    assert _refused(data, _policy("SHA", "AES-128")) == "v3-privacy-unavailable"
 
 
 def test_a_malformed_v3_message_is_quarantined_with_a_reason() -> None:

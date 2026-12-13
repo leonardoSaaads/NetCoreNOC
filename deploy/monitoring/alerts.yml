@@ -127,35 +127,3 @@ groups:
           severity: ticket
         annotations:
           summary: "NetCoreNOC left a primary that stopped answering while another host had taken over: check that host is fenced or rejoined"
-
-  # The HA pair (docker-compose.ha.yml): what Patroni says of itself. Silent without that file.
-  - name: netcorenoc-ha
-    rules:
-      - alert: NetCoreNOCClusterWithoutLeader
-        expr: max(patroni_cluster_unlocked) == 1
-        for: 1m
-        labels:
-          severity: page
-        annotations:
-          summary: "The database cluster has had no leader for a minute: no primary accepts writes"
-      - alert: NetCoreNOCNoSyncStandby
-        expr: sum(patroni_sync_standby) == 0 and max(patroni_primary) == 1
-        for: 5m
-        labels:
-          severity: ticket
-        annotations:
-          summary: "The primary runs without a synchronous standby: a failover now could lose its last commits"
-      - alert: NetCoreNOCDatabaseMemberDown
-        expr: up{job="netcorenoc-patroni"} == 0 or patroni_postgres_running == 0
-        for: 2m
-        labels:
-          severity: ticket
-        annotations:
-          summary: "Database member {{ $labels.instance }} is down: the pair has no spare"
-      - alert: NetCoreNOCFailsafeActive
-        expr: max(patroni_failsafe_mode_is_active) == 1
-        for: 1m
-        labels:
-          severity: page
-        annotations:
-          summary: "Patroni lost etcd and keeps the primary in failsafe mode: restore etcd's quorum"

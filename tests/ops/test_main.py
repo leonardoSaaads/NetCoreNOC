@@ -29,55 +29,30 @@ def test_settings_from_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.allowlist == "10.0.0.0/8"
 
 
-async def test_f26_legacy_env_prefix_is_a_startup_error(
-    monkeypatch: pytest.MonkeyPatch, db_url: str
+def test_effective_settings_say_where_each_value_came_from_and_hide_secrets(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """F26 / DECISIONS #45: the OPTICORR_* aliases were removed in v0.6.0. Setting one is a hard
-    startup error naming every offending variable and its NETCORENOC_* replacement — never a
-    silent no-op, because an ignored OPTICORR_ALLOWLIST means every trap source is accepted."""
-    from netcorenoc.main import LegacyEnvRemovedError, run
-
-    monkeypatch.delenv("NETCORENOC_TRAP_PORT", raising=False)
-    monkeypatch.setenv("OPTICORR_TRAP_PORT", "1162")
-    monkeypatch.setenv("OPTICORR_ALLOWLIST", "10.0.0.0/8")
-    settings = Settings.from_env()
-    assert settings.legacy_env == ("OPTICORR_ALLOWLIST", "OPTICORR_TRAP_PORT")
-    assert settings.trap_port == 162  # the alias is NOT honoured: the coded default stands
-
-    with pytest.raises(LegacyEnvRemovedError) as caught:
-        await run(Settings(database_url=db_url, legacy_env=settings.legacy_env))
-    message = str(caught.value)
-    for name in (
-        "OPTICORR_TRAP_PORT",
-        "NETCORENOC_TRAP_PORT",
-        "OPTICORR_ALLOWLIST",
-        "NETCORENOC_ALLOWLIST",
-        "MIGRATION.md",
-    ):
-        assert name in message, message
-
-
-async def test_f26_legacy_env_error_names_no_value(
-    monkeypatch: pytest.MonkeyPatch, db_url: str
-) -> None:
-    """F26: the error names variables, never their values — an allowlist or a TLS path is
-    deployment detail that must not be echoed to a console or a log."""
-    from netcorenoc.main import LegacyEnvRemovedError, run
-
-    monkeypatch.setenv("OPTICORR_ALLOWLIST", "10.9.9.0/24")
-    monkeypatch.setenv("OPTICORR_TLS_KEY", "/secret/path/server.key")
-    with pytest.raises(LegacyEnvRemovedError) as caught:
-        await run(Settings(database_url=db_url, legacy_env=Settings.from_env().legacy_env))
-    message = str(caught.value)
-    assert "10.9.9.0/24" not in message
-    assert "/secret/path/server.key" not in message
-
-
-def test_no_legacy_env_names_when_none_are_set(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in list(os.environ):
-        if name.startswith("OPTICORR_"):
-            monkeypatch.delenv(name, raising=False)
-    assert Settings.from_env().legacy_env == ()
+    """Settings → System lists every variable with its origin; a password never leaves the process,
+    neither inside a URL nor as a file path, and secret inputs say only whether they are set."""
+    monkeypatch.setenv("NETCORENOC_TRAP_PORT", "1162")
+    monkeypatch.setenv("NETCORENOC_DATABASE_URL", "postgresql://noc:hunter2@db:5432/noc")
+    monkeypatch.setenv("NETCORENOC_SECRET_KEY_FILE", "/run/secrets/key")
+    monkeypatch.setenv("NETCORENOC_SMTP_PASSWORD", "hunter2")
+    rows = {row["name"]: row for row in Settings.from_env().effective()}
+    assert rows["NETCORENOC_TRAP_PORT"] == {
+        "name": "NETCORENOC_TRAP_PORT",
+        "value": 1162,
+        "origin": "env",
+    }
+    assert rows["NETCORENOC_HTTP_PORT"]["origin"] == "default"
+    assert "hunter2" not in repr(rows)
+    assert rows["NETCORENOC_SECRET_KEY_FILE"]["value"] == "set"
+    assert rows["NETCORENOC_SMTP_PASSWORD"] == {
+        "name": "NETCORENOC_SMTP_PASSWORD",
+        "value": "set",
+        "origin": "env",
+    }
+    assert rows["NETCORENOC_TLS_KEY"]["value"] == ""
 
 
 async def test_gap_tracker_opens_persists_and_audits(store: Store) -> None:

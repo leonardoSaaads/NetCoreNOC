@@ -762,3 +762,23 @@ async def test_config_reports_what_needs_a_restart_without_disclosing_tls_paths(
     assert "api_token" not in startup
     body = (await client.get("/api/config")).text
     assert "api_token" not in body
+
+
+async def test_config_shows_every_variable_its_origin_and_the_container_limits(
+    client: httpx.AsyncClient,
+) -> None:
+    """Settings → System shows the whole configuration (December 2026 pruning): every variable,
+    whether it is the default, the environment's or saved here by an admin, and the cgroup limits
+    — an object, empty where the host has no cgroup v2."""
+    await client.post("/api/config", json={"allowlist": "10.9.0.0/16", "retention_days": 3.5})
+    body = (await client.get("/api/config")).json()
+    rows = {row["name"]: row for row in body["effective"]}
+    assert rows["NETCORENOC_ALLOWLIST"] == {
+        "name": "NETCORENOC_ALLOWLIST",
+        "value": "10.9.0.0/16",
+        "origin": "admin",
+    }
+    assert rows["NETCORENOC_RETENTION_DAYS"]["value"] == 3.5
+    assert rows["NETCORENOC_RETENTION_DAYS"]["origin"] == "admin"
+    assert rows["NETCORENOC_TRAP_PORT"]["origin"] in ("default", "env")
+    assert isinstance(body["limits"], dict)

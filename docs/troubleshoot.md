@@ -114,7 +114,6 @@ refusals by reason since the start. Common causes:
 | `v3-authentication-failed` | the authentication passphrase or protocol differs from the device's |
 | `v3-decryption-failed` | the privacy passphrase or protocol differs (AES-256 vs Cisco's AES-256-C) |
 | `v3-not-in-time-window` | a replay, or a device whose engine boots counter resets on reboot — fix it, or switch replay protection off |
-| `v3-privacy-unavailable` | an encrypted trap on an install without `netcorenoc[snmpv3]` (the Docker image has it) |
 | `community-not-accepted` | Settings → SNMP accepts only listed communities, and this is not one |
 | `snmp-v1-not-accepted` / `v2c` / `v3` | that version is switched off on Settings → SNMP |
 
@@ -129,9 +128,7 @@ NETCORENOC_TRAP_PORT='' is not a whole number of a UDP port. Unset it to use the
 NETCORENOC_TLS_CERT is set and NETCORENOC_TLS_KEY is not. Built-in TLS needs both; …
 ```
 
-A blank line in `.env` is the usual cause. `NETCORENOC_API_TOKEN`, any `OPTICORR_*` variable and
-`NETCORENOC_DB` are refused on purpose: they were removed, and the message names the replacement.
-The database's own refusals are under [The database](#the-database).
+A blank line in `.env` is the usual cause. The database's own refusals are under [The database](#the-database).
 
 ### Permission denied binding UDP 162
 
@@ -214,7 +211,7 @@ The message carries the driver's reason after the URL, with the password shown a
 | `permission denied for database` | The schema is missing and the role may not create one. Make the role the database's owner, grant it `CREATE` on the database, or create the schema for it (`CREATE SCHEMA netcorenoc AUTHORIZATION <role>`) |
 | `SSL`, `certificate` | `sslmode` in the URL: `require` to encrypt, `verify-full` with `sslrootcert` to verify the server ([`configure.md`](configure.md#database)) |
 
-`PostgreSQL 14 is too old: NetCoreNOC needs 15 or newer` means what it says: upgrade the server.
+`PostgreSQL 16 is too old: NetCoreNOC needs 17 or newer (18 is tested)` means what it says: upgrade the server.
 
 ### "another NetCoreNOC is already using schema … of this database"
 
@@ -285,12 +282,6 @@ appliance's: run it where they are set (`docker compose exec netcorenoc python -
 or set `NETCORENOC_DATABASE_URL`, `NETCORENOC_DATABASE_PASSWORD_FILE` and `NETCORENOC_DB_SCHEMA` as
 the appliance has them. On a new installation, start the appliance once or run
 `python -m netcorenoc db migrate`.
-
-### "NETCORENOC_DB=… names a SQLite database"
-
-The variable of v0.30.0 and earlier is still set. If the file has not been imported yet, follow
-[`MIGRATION.md`](../MIGRATION.md); then unset it — with systemd it may sit in a drop-in
-(`systemctl cat netcorenoc` shows them). Only `db import-sqlite` runs while it is set.
 
 ### A warning: "Migration … changed after it was applied to this database"
 

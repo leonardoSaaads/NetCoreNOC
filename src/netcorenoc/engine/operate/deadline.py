@@ -99,7 +99,7 @@ class Kpi:
         try:
             data = json.loads(document)
             target, limit = float(data["target_s"]), float(data["limit_s"])
-        except (ValueError, TypeError, KeyError):
+        except ValueError, TypeError, KeyError:
             return default
         return default if cls.problems(target, limit) else cls(target, limit)
 

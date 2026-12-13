@@ -10,7 +10,7 @@
 #   sudo systemctl enable --now netcorenoc
 #
 # It assumes NetCoreNOC is installed into a venv at /opt/netcorenoc/.venv (adjust ExecStart) and a
-# PostgreSQL 15 or later with a `netcorenoc` role owning a `netcorenoc` database (docs/install.md).
+# PostgreSQL 17 or later (18 is tested) with a `netcorenoc` role owning a `netcorenoc` database (docs/install.md).
 # The appliance creates and migrates its schema itself. The password is never in this file nor in
 # the environment: systemd hands it over as a credential only the service's user can read (%d).
 # Configuration is via environment; drop-in overrides go in

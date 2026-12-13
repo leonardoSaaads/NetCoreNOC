@@ -169,7 +169,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             envelope = json.loads(raw.decode("utf-8"))
             text = str(envelope["text"])
             filename = " ".join(str(envelope.get("filename") or "file").split())[:120]
-        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        except ValueError, KeyError, TypeError, UnicodeDecodeError:
             raise HTTPException(
                 status_code=422, detail='send {"filename": …, "text": …} as JSON'
             ) from None

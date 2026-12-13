@@ -7,8 +7,7 @@ adversarially — removing `AND m.source = 'server'` from either of the other tw
 suite green.
 
 **Since ADR #452 the backfill is gone**: the schema is the PostgreSQL baseline `0031`, which has no
-backfill to run — a v0.30.0 SQLite database already carries the counts `0011` derived, and
-`db import-sqlite` copies them verbatim. The test of the backfill expression now drives the same
+backfill to run. The test of the backfill expression now drives the same
 join where the store still ships it, `Store.reconciled_marks` (the marked set the promotion judge
 reads, v0.16.1). The two F49 tests that tied the pinned copy of the backfill to
 `0011_evidence_boundary.sql` were deleted with that file: there is no migration left to pin, and

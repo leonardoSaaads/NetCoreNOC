@@ -1,6 +1,6 @@
 """The lab's boundaries, as tests (v0.17.0, DECISIONS #329-#334).
 
-`tests/lab/` makes pointing a trap generator at a running appliance a one-line command. Four things
+`tests/lab/` makes pointing a trap generator at a running appliance a one-line command. Three things
 must stay true about that, and none of them is true because nobody has tried:
 
 1. **The product never imports the lab** (prime directive 7). The layer guard in
@@ -8,8 +8,10 @@ must stay true about that, and none of them is true because nobody has tried:
    all, so the assertion lives here.
 2. **A scenario cannot carry ground truth** (prime directive 5). Not "does not" — *cannot*: the
    loader refuses a `truth` key at any depth, so generated traffic has no label to leak.
-3. **The lab cannot reach production's port or volume** (prime directive 8).
-4. **A scenario replays reproducibly**, or the lab is a story rather than an experiment.
+3. **A scenario replays reproducibly**, or the lab is a story rather than an experiment.
+
+The lab runs on loopback without Docker (`run_local.py`); it has no compose file of its own, so it
+cannot take a production appliance's ports or volume.
 """
 
 from __future__ import annotations
@@ -160,96 +162,7 @@ def test_the_shipped_scenarios_carry_no_truth_and_the_check_is_load_bearing() ->
     assert set(scenario.FORBIDDEN_KEYS) >= {"truth", "situation_key", "entity_key", "is_root"}
 
 
-# --- 3. the lab cannot reach production's port or volume -----------------------------------
-
-
-def _lab_compose() -> str:
-    return (LAB / "docker-compose.yml").read_text(encoding="utf-8")
-
-
-def _active_lines(text: str) -> str:
-    return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-
-
-def test_the_lab_compose_is_a_separate_file_from_the_production_recipe() -> None:
-    """Decision 8: the root recipe is hardened and asserted by `test_deploy.py`. The lab is its own
-    file so relaxing something here cannot relax it there."""
-    assert (LAB / "docker-compose.yml").is_file()
-    assert (REPO_ROOT / "docker-compose.yml").is_file()
-    assert _lab_compose() != (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-
-
-def test_the_lab_states_what_it_relaxes_on_its_first_line() -> None:
-    """Decision 8's other half. A lab that relaxes hardening silently teaches the wrong posture."""
-    first = _lab_compose().splitlines()[0]
-    assert "LAB, NOT THE PRODUCT" in first.upper(), (
-        f"the first line does not say what this file is: {first!r}"
-    )
-    head = "\n".join(_lab_compose().splitlines()[:40])
-    for expected in ("relaxes", "read_only", "1162", "8088", "netcorenoc-lab-data"):
-        assert expected in head, f"the preamble does not mention {expected!r}"
-
-
-def test_the_lab_cannot_bind_a_production_port() -> None:
-    """**Prime directive 8.** 162 and 8080 belong to the appliance an operator is running."""
-    active = _active_lines(_lab_compose())
-    assert '"162:162/udp"' not in active, "the lab may not publish the production trap port"
-    assert '"8080:8080"' not in active, "the lab may not publish the production HTTP port"
-    assert "127.0.0.1:8088:8080" in active, (
-        "the lab publishes 8088 on loopback only: a different port so it cannot collide with "
-        "a real appliance, and loopback so it is not reachable from another host"
-    )
-
-
-def test_the_lab_cannot_write_the_production_database() -> None:
-    """**Prime directive 8.** A lab that shares the production volume is not a lab."""
-    active = _active_lines(_lab_compose())
-    assert "netcorenoc-lab-data" in active
-    production = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "netcorenoc-data:/home/netcorenoc" in production, (
-        "the production volume, quoted here for contrast"
-    )
-    for line in active.splitlines():
-        stripped = line.strip().lstrip("- ")
-        assert not stripped.startswith("netcorenoc-data:"), (
-            f"the lab mounts the production volume: {line!r}"
-        )
-
-
-def test_the_lab_keeps_the_hardening_it_did_not_say_it_relaxed() -> None:
-    """Relaxing is allowed; relaxing *silently* is not. What the preamble omits must still hold."""
-    active = _active_lines(_lab_compose())
-    # Four services since ADR #452: the database, the appliance and the two NEs.
-    assert active.count("no-new-privileges:true") == 4, "every lab service forbids escalation"
-    assert active.count("cap_drop:") == 4 and active.count("- ALL") == 4
-    # No `cap_add` at all. The database starts as its own user since ADR #532 — before it, its
-    # entrypoint took its data directory as root and needed five capabilities back — and the lab
-    # uses port 1162, which is tighter than production's one deliberate CAP_NET_BIND_SERVICE.
-    assert "cap_add:" not in active, "nothing in the lab adds a capability back"
-    assert "NET_BIND_SERVICE" not in active
-    assert "read_only: true" in active, "the appliance under test keeps its immutable rootfs"
-    assert "privileged" not in active and "network_mode: host" not in active
-
-
-def test_the_ne_image_does_not_copy_the_product_in() -> None:
-    """Directive 7 again, one layer down: an image that cannot see `src/` cannot import it."""
-    # **Active lines only.** The first draft of this test read the whole file and failed on the
-    # comment that says "No fastapi, no uvicorn" — a guard matching the prose that explains it
-    # rather than the instruction that does it. Same family as F119: read what the file *does*.
-    dockerfile = _active_lines((LAB / "Dockerfile.ne").read_text(encoding="utf-8"))
-    copies = [line for line in dockerfile.splitlines() if line.strip().startswith("COPY ")]
-    assert copies, "the NE image copies nothing; this test is asserting nothing"
-    for line in copies:
-        assert " src" not in line and "src/" not in line, f"the NE image copies the product: {line}"
-    installs = [line for line in dockerfile.splitlines() if "pip install" in line]
-    assert installs, "the NE image installs nothing; this test is asserting nothing"
-    joined = "\n".join(installs)
-    assert "pysnmp" in joined, "the NE needs the PDU encoder's dependency"
-    for forbidden in ("fastapi", "uvicorn", "asyncpg", "aiosqlite"):
-        assert forbidden not in joined, f"an NE is a sender; it does not need {forbidden}"
-
-
-# --- 4. a scenario replays reproducibly ---------------------------------------------------
+# --- 3. a scenario replays reproducibly ---------------------------------------------------
 
 
 def test_two_loads_of_a_scenario_are_identical() -> None:
