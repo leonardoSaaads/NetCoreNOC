@@ -121,6 +121,8 @@ class EngineBase:
     # ADR #494: how a remote proxy's records reach the spool — the ingest process's `append`,
     # set by `runner.py`; None where there is no spool (the in-process receiver, tests).
     proxy_spool: Callable[[list[bytes]], Awaitable[bool]] | None = None
+    #: ADR #542: how the records a standby handed over reach it — the ingest process's `handoff`.
+    handoff_spool: Callable[[list[bytes]], Awaitable[bool]] | None = None
     #: ADR #494: a broker port the ingest process could not open, and why (`listening.loop`).
     broker_port_errors: Mapping[int, str] = MappingProxyType({})
 

@@ -1,0 +1,44 @@
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $ns := .Release.Namespace -}}
+NetCoreNOC {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ $ns }}.
+
+Which pod leads (the other waits as a standby and takes over when it stops):
+  kubectl -n {{ $ns }} get pods -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=appliance -L netcorenoc-role
+{{- if eq .Values.database.mode "cnpg" }}
+
+The database (CloudNativePG; the plugin `kubectl cnpg` gives more):
+  kubectl -n {{ $ns }} get cluster {{ include "netcorenoc.cluster" . }}
+{{- end }}
+
+The console:
+{{- if .Values.gateway.internal.enabled }}
+  inside:  https://{{ .Values.gateway.internal.hostname }}/
+{{- end }}
+{{- if .Values.gateway.external.enabled }}
+  outside: https://{{ .Values.gateway.external.hostname }}/  (from {{ join ", " .Values.gateway.external.allowedCIDRs }} only)
+{{- end }}
+{{- if not (or .Values.gateway.internal.enabled .Values.gateway.external.enabled) }}
+  no Gateway: kubectl -n {{ $ns }} port-forward svc/{{ $name }} 8443:{{ .Values.appliance.httpPort }}
+{{- end }}
+  First sign-in: the bootstrap administrator's password is in the leader's log, once:
+  kubectl -n {{ $ns }} logs -l app.kubernetes.io/instance={{ .Release.Name }},netcorenoc-role=leader | grep -i bootstrap
+
+Traps: point the devices (or, better, a broker proxy, which resends what a failover would lose) at
+  kubectl -n {{ $ns }} get svc {{ $name }}-traps   (EXTERNAL-IP, UDP {{ .Values.traps.service.port }})
+{{- if not .Values.traps.service.loadBalancerSourceRanges }}
+
+WARNING: traps.service.loadBalancerSourceRanges is empty — any address the load balancer reaches
+may send traps. List the devices' networks there, or in appliance.allowlist.
+{{- end }}
+{{- if and (eq .Values.database.mode "cnpg") (not .Values.database.cnpg.backup.enabled) }}
+
+WARNING: database.cnpg.backup.enabled is false — no backup, no point-in-time recovery.
+{{- end }}
+{{- if not .Values.appliance.trustedProxies }}
+
+WARNING: appliance.trustedProxies is empty — every client looks like the Gateway's proxy, so the
+sign-in throttle and the audit log see one address. Set the pod network's CIDR.
+{{- end }}
+
+Back up the two key files (Secret {{ include "netcorenoc.keysSecret" . }}) apart from the database:
+without them a restored database's sealed values cannot be read. docs/runbook.md says how.

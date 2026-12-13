@@ -163,11 +163,9 @@ def severity_candidate(
     then more classes, then fewer distinct values (a tighter ordinal scale)."""
     best: SeverityCandidate | None = None
     best_key: tuple[int, int, int] = (-1, -1, -1)
-    seen: set[str] = set()
-    for _ne, _cls, oid in list(profiler.profiles):
-        if _ne != ne_id or oid in seen or oid in entity_oids:
+    for oid in profiler.oids(ne_id):
+        if oid in entity_oids:
             continue
-        seen.add(oid)
         values = profiler.display_values(ne_id, oid)
         if values is None or not (2 <= len(values) <= SEVERITY_MAX_DISTINCT):
             continue

@@ -444,7 +444,12 @@ def test_every_declared_version_is_one_the_release_check_reads() -> None:
     tracked = subprocess.run(  # nosec B603 B607 - a fixed argv in this repository
         ["git", "ls-files"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
     ).stdout.split()
-    read = {"pyproject.toml", "src/netcorenoc/__init__.py", "CHANGELOG.md"}
+    read = {
+        "pyproject.toml",
+        "src/netcorenoc/__init__.py",
+        "CHANGELOG.md",
+        "deploy/helm/netcorenoc/Chart.yaml",  # `version` and `appVersion` (ADR #542)
+    }
     # A declaration is a literal that looks like this project's own version, assigned to something
     # called `version`. Documentation *about* a version is prose and is not an assignment.
     pattern = re.compile(
@@ -482,8 +487,13 @@ def test_every_declared_version_is_one_the_release_check_reads() -> None:
     )
     # CONTROL: the check really does read these files, so the set above is not trivially
     # satisfiable by a check that reads none.
-    assert set(release_check.main.__globals__) >= {"package_version", "changelog_version"}
+    assert set(release_check.main.__globals__) >= {
+        "package_version",
+        "changelog_version",
+        "chart_versions",
+    }
     assert release_check.package_version() == release_check.pyproject_version()
+    assert release_check.chart_versions() == (release_check.package_version(),) * 2
 
 
 # --- the derivation that replaced a hand-written list of 84 (v0.17.0, DECISIONS #326) ------------

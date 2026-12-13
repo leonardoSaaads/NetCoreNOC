@@ -23,6 +23,7 @@ SNMP_TRAP_OID = "1.3.6.1.6.3.1.1.4.1.0"
 SYS_UPTIME_OID = "1.3.6.1.2.1.1.3.0"
 IF_INDEX_PREFIX = "1.3.6.1.2.1.2.2.1.1."
 
+
 # Curated IANA Private Enterprise Numbers (https://www.iana.org/assignments/enterprise-numbers).
 IANA_ENTERPRISES: dict[int, str] = {
     2: "IBM",

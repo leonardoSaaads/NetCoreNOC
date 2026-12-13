@@ -222,6 +222,27 @@ async def test_vendor_clear_pair_learned_by_alternation(
     assert fresh.learner.clears.clear_to_raise.get(clear_cls) == raise_cls
 
 
+async def test_a_bgp_session_coming_back_clears_its_own_alarm_at_once(
+    engine_env: tuple[Engine, asyncio.Queue[QueueItem]], store: Store
+) -> None:
+    """ADR #543, seen in the lab: `bgpEstablished` opened an alarm of its own, and the core's
+    sessions to three peers were one alarm. A session is its peer (`instance.instance_of`), and
+    RFC 4273's pair clears it the first time it is seen, with nothing learned yet."""
+    engine, queue = engine_env
+    down, up = "1.3.6.1.2.1.15.7.2", "1.3.6.1.2.1.15.7.1"
+
+    def ev(oid: str, peer: str, ts: float) -> TrapEvent:
+        return util.event(device="10.1.1.1", trap_oid=oid, instance=peer, ts=ts)
+
+    events = [ev(down, "10.255.0.2", BASE), ev(down, "10.255.0.3", BASE + 1)]
+    await util.drive(engine, queue, [*events, ev(up, "10.255.0.2", BASE + 30)])
+    cur = await store.conn.execute("SELECT instance, status FROM alarm ORDER BY instance")
+    assert [(r["instance"], r["status"]) for r in await cur.fetchall()] == [
+        ("10.255.0.2", "cleared"),
+        ("10.255.0.3", "active"),
+    ], "one session back clears its own alarm, and opens none"
+
+
 async def test_split_feedback_measurably_reduces_affinity(
     engine_env: tuple[Engine, asyncio.Queue[QueueItem]], store: Store
 ) -> None:

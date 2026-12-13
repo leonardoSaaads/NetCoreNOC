@@ -186,3 +186,21 @@ async def test_the_seeded_pair_still_clears_the_alarm_the_right_way_round(
     assert await _status(store, "7") == "active"
     await _process_all(engine, store, [_link(LINK_UP, BASE + 1)])
     assert await _status(store, "7") == "cleared"
+
+
+async def test_a_clear_that_arrived_first_closes_the_raise_that_arrives_after_it(
+    store: Store,
+) -> None:
+    """ADR #542, measured on the lab's cluster: at a leader change the 'up' reached the new leader
+    at once and the 'down' before it came later, handed over from the old leader's spool. The alarm
+    is stored as the fault that ended, and no situation is opened for it."""
+    engine, _queue, _app = await authutil.make_env(store)
+    learn = ["down", "up", "down", "up"]
+    await _process_all(engine, store, [_event("eth-1", s, BASE + i) for i, s in enumerate(learn)])
+    await _process_all(engine, store, [_event("eth-5", "up", BASE + 201)])  # arrived first
+    await _process_all(engine, store, [_event("eth-5", "down", BASE + 200)])
+    assert await _status(store, "eth-5") == "cleared"
+    async with store.lock:
+        cur = await store.conn.execute("SELECT id FROM alarm WHERE instance=?", ("eth-5",))
+        row = await cur.fetchone()
+    assert row is not None and int(row["id"]) not in engine.sit_of

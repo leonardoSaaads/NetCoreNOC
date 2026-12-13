@@ -28,6 +28,7 @@ import uvicorn
 from netcorenoc.api import QuietServer, create_app
 from netcorenoc.api.agents import agent_runtime
 from netcorenoc.crosscutting import administration, posture, secretbox, shaping, vault
+from netcorenoc.crosscutting.kube import Kube
 from netcorenoc.crosscutting.runtime import RuntimeConfig
 from netcorenoc.crosscutting.settings import (
     ENV_PREFIX,
@@ -37,8 +38,9 @@ from netcorenoc.crosscutting.settings import (
 )
 from netcorenoc.crosscutting.supervisor import Supervisor as Supervisor
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
-from netcorenoc.engine.operate import listening, pipeline, snmp_gate, spoolstart
+from netcorenoc.engine.operate import listening, pipeline, pods, snmp_gate, spoolstart, takeover
 from netcorenoc.engine.operate.availability import Availability
+from netcorenoc.engine.operate.availdb import CloudNativePG
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
 from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
@@ -83,11 +85,10 @@ async def _serve_http(server: QuietServer, url: str) -> None:
     """Run the HTTP server, and treat "it never started" as the failure it is.
 
     The second half matters as much as the first: a uvicorn that logs a bind error and *returns*
-    would otherwise leave an appliance that ingests traps and serves no console, for as long as
-    nobody looks.
+    would otherwise leave an appliance that ingests traps and serves no console, unnoticed.
     """
-    try:
-        await server.serve()
+    try:  # ADR #542: the port the standby's probes answered on, when there were any
+        await server.serve(await takeover.release_probes())
     except SystemExit as exc:  # uvicorn's own startup failure, already logged by uvicorn
         raise HttpServerStartError(f"the HTTP server could not start on {url}") from exc
     if not server.started:
@@ -174,7 +175,8 @@ async def run(settings: Settings) -> None:
         settings, readers=settings.db_readers, owner_dsn=settings.database_owner_url or None
     )
     try:
-        await store.open()
+        async with takeover.waiting(store, settings):  # ADR #542: a standby waits here
+            await takeover.open_store(store, settings)
     except StoreRefusedError as exc:  # reachable, and not this appliance's to use
         await store.close()
         raise SettingsError(
@@ -189,15 +191,20 @@ async def run(settings: Settings) -> None:
             f"{type(exc).__name__}: {exc}. Check the host, the port, the role and its password, "
             f"and that the database exists. See docs/configure.md."
         ) from exc
+    except BaseException:  # stopped while it waited as a standby: its connection is closed too
+        await store.close()
+        raise
     try:
         async with store.lock:
             await store.open_vault()
             await store.commit()
         await _serve(settings, store)
     finally:
-        # **The store is closed on every exit path** (F66, DECISIONS #225): a connection left open
-        # leaves the server holding the instance lock until its TCP keepalive notices.
-        await store.close()
+        # Closed on every exit path (F66, DECISIONS #225): left open, it holds the instance lock.
+        try:
+            await store.close()
+        finally:
+            await takeover.linger()  # ADR #542: the receiver, until the traps' Service has moved
 
 
 async def _serve(settings: Settings, store: Store) -> None:
@@ -241,6 +248,7 @@ async def _serve(settings: Settings, store: Store) -> None:
             community_key,
             decoded,
         )
+    await takeover.lead()  # ADR #542: the receiver is bound, so the traps' Service may send here
     runtime = RuntimeConfig(
         allowlist=effective_allowlist,
         retention_days=effective_retention,
@@ -261,6 +269,7 @@ async def _serve(settings: Settings, store: Store) -> None:
     if feed is not None:
         engine.feed = feed  # ADR #450: each batch commits the spool's cursor
     await engine.start()
+    await takeover.take_over(store)  # ADR #542: what the previous leader left running is ended
 
     minted, existing_users = await samples.first_boot(store, time.time())  # #234, ADR #507
     await store.commit()
@@ -274,7 +283,7 @@ async def _serve(settings: Settings, store: Store) -> None:
     resources = ResourceSampler(path=str(settings.spool_path.parent), store=store)
     await resources.measure_database()
     resources.sample()  # one reading now, so CPU has a baseline to difference the next one against
-    watch = Availability(engine, resources)  # ADR #540: backups, failover, probes, silence
+    watch = Availability(engine, resources, database=CloudNativePG.from_settings(settings))
 
     # **D2's startup self-check** (v0.21.0), against the `tzdata` this image actually has rather
     # than the build machine's (F131: a list validated where it was written, not where it runs).
@@ -288,6 +297,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         return {"receiver": asdict(receiver.stats), "resources": resources.snapshot()}
 
     supervisor = Supervisor(transient=STORAGE_ERRORS)  # ADR #540: a failover is no defect
+    leader = takeover.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
+    keeper = pods.Pods(store, Kube.from_environment(settings.kube_pods), leader.fresh)  # ADR #542
 
     app = create_app(
         engine,
@@ -295,6 +306,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         tls_enabled=settings.tls_enabled,
         runtime=runtime,
         availability=watch,
+        pods=keeper,
         warnings=lambda: (
             operator_warnings(runtime.allowlist, settings.tls_enabled, settings.http_host)
             + receiver_warnings(receiver.stats, runtime.allowlist)
@@ -331,6 +343,11 @@ async def _serve(settings: Settings, store: Store) -> None:
             ssl_certfile=settings.tls_cert or None,
             ssl_keyfile=settings.tls_key or None,
             server_header=False,  # ADR #535: no `server: uvicorn` — it helps a scanner, no caller
+            # ADR #542: a Gateway's X-Forwarded-For, believed only from the proxies named.
+            proxy_headers=bool(settings.proxies),
+            forwarded_allow_ips=settings.proxies,
+            # ADR #542: past the Gateway's 60 s idle timeout: the proxy closes an idle one first.
+            timeout_keep_alive=75,
         )
     )
     url = f"{scheme}://{settings.http_host}:{settings.http_port}/"
@@ -381,6 +398,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         **agent_runtime.loops(store, engine, app),
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
         "availability": watch.loop,  # ADR #540
+        "handoff": lambda: takeover.drain(store, engine),  # ADR #542: what a standby handed over
+        "pods": keeper.loop,  # ADR #542: the role labels and the saved size, on Kubernetes
     }
     tasks = [
         asyncio.create_task(supervisor.run("engine", run_engine)),
@@ -399,14 +418,13 @@ async def _serve(settings: Settings, store: Store) -> None:
             )
         ),
         *(asyncio.create_task(supervisor.run(name, loop)) for name, loop in noc.items()),
+        asyncio.create_task(leader.watch()),  # unsupervised: its StepDownError stops everything
         asyncio.create_task(_serve_http(server, url)),  # last: shielded, then `server.stop`ped
     ]
     try:
         await asyncio.gather(*tasks[:-1], asyncio.shield(tasks[-1]))  # ADR #476
     finally:
-        transport.close()  # stop accepting new datagrams
-        if isinstance(transport, IngestProcess):
-            await transport.wait_closed()  # what it already received is written to the spool
+        await takeover.close_receiver(transport, settings)  # stop accepting new datagrams
         await server.stop(tasks[-1])
         for task in tasks:
             task.cancel()
@@ -419,6 +437,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         await asyncio.gather(*tasks, return_exceptions=True)
         # Graceful shutdown (§A.5): drain the queued traps, then a last maintenance pass (profiler,
         # learned state). The audit chain advances only on commit, so a cut drain leaves it whole.
-        await engine.drain(deadline_s=SHUTDOWN_DRAIN_S)
-        await engine.maintenance(time.time(), runtime.retention_days)
+        # Not when stepping down (ADR #542): the spool keeps the traps, and the leader has them.
+        if not store.instance_lost:
+            await engine.drain(deadline_s=SHUTDOWN_DRAIN_S)
+            await engine.maintenance(time.time(), runtime.retention_days)
         log.info("receiver stats: %s", receiver.stats)

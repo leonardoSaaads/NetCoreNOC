@@ -1,0 +1,134 @@
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $m := .Values.monitoring -}}
+{{- $tls := .Values.backendTLS.enabled -}}
+{{- if $m.serviceMonitor.enabled }}
+# /api/metrics, from the leader: the console's Service selects only the pod holding the lock (a
+# standby answers 503 to everything but /healthz). The job is named as deploy/monitoring/alerts.yml
+# expects it.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    {{- with $m.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: console
+  endpoints:
+    - port: {{ ternary "https" "http" $tls }}
+      path: /api/metrics
+      interval: {{ $m.serviceMonitor.interval }}
+      scheme: {{ ternary "https" "http" $tls }}
+      {{- if $tls }}
+      tlsConfig:
+        serverName: {{ $name }}.{{ .Release.Namespace }}.svc
+        ca:
+          secret: {name: {{ $name }}-tls, key: ca.crt}
+      {{- end }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ required "monitoring.serviceMonitor.tokenSecret.name: a viewer service token (People & access → Service tokens)" $m.serviceMonitor.tokenSecret.name }}
+          key: {{ $m.serviceMonitor.tokenSecret.key }}
+      relabelings:
+        - {action: replace, targetLabel: job, replacement: netcorenoc}
+{{- if eq .Values.database.mode "cnpg" }}
+---
+# The database's own metrics (CloudNativePG's exporter on every instance): replication lag, WAL
+# archiving, backups.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "netcorenoc.cluster" . }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    {{- with $m.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: {{ $m.serviceMonitor.interval }}
+{{- end }}
+{{- end }}
+{{- if $m.prometheusRule.enabled }}
+{{- $budget := round (subf 1.0 $m.prometheusRule.slo) 6 }}
+{{- $rules := .Files.Get "files/alerts.yml" }}
+{{- $rules = $rules | replace "* 0.01" (printf "* %v" $budget) | replace "> 0.01" (printf "> %v" $budget) }}
+{{- $rules = $rules | replace "1 % budget" (printf "%v %% budget" (round (mulf $budget 100.0) 4)) }}
+---
+# deploy/monitoring/alerts.yml (a copy, checked by tests/repo), with the error budget of the SLO
+# set here: {{ $budget }} of the time not ready.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    {{- with $m.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    {{- toYaml (fromYaml $rules).groups | nindent 4 }}
+    {{- if eq .Values.database.mode "cnpg" }}
+    {{- $sel := printf "namespace=%q, pod=~%q" .Release.Namespace (printf "%s-[0-9]+" (include "netcorenoc.cluster" .)) }}
+    # The database the chart created: what would make a failover lose data, or a restore impossible.
+    - name: netcorenoc-database
+      rules:
+        - alert: NetCoreNOCDatabaseReplicasMissing
+          expr: max(cnpg_pg_replication_streaming_replicas{ {{- $sel -}} }) < {{ sub (int .Values.database.cnpg.instances) 1 }}
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: "Fewer replicas stream from the primary than the cluster has: one more failure from losing the synchronous one"
+        - alert: NetCoreNOCWALArchiveFailing
+          expr: >-
+            cnpg_pg_stat_archiver_last_failed_time{ {{- $sel -}} }
+            > cnpg_pg_stat_archiver_last_archived_time{ {{- $sel -}} }
+          for: 10m
+          labels: {severity: critical}
+          annotations:
+            summary: "WAL is not reaching the backup store: a restore would stop at the last archived segment"
+            runbook: docs/runbook.md#kubernetes-the-backup-archive
+    {{- end }}
+{{- end }}
+{{- if $m.probe.enabled }}
+---
+# /readyz as a user reaches it: through the internal way in when there is one. Its success rate is
+# the availability the SLO is measured by (job netcorenoc-ready).
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: {{ $name }}-ready
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    {{- with $m.probe.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  jobName: netcorenoc-ready
+  interval: 30s
+  module: {{ $m.probe.module }}
+  prober:
+    url: {{ $m.probe.proberUrl }}
+  targets:
+    staticConfig:
+      static:
+        {{- if $m.probe.target }}
+        - {{ $m.probe.target }}
+        {{- else if .Values.gateway.internal.enabled }}
+        - https://{{ .Values.gateway.internal.hostname }}/readyz
+        {{- else }}
+        - {{ ternary "https" "http" $tls }}://{{ $name }}.{{ .Release.Namespace }}.svc:{{ .Values.appliance.httpPort }}/readyz
+        {{- end }}
+{{- end }}

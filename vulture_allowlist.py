@@ -444,3 +444,6 @@ _.backup_max_age_h  # pydantic field (netcorenoc/api/models/settings.py)
 _.drill_max_age_d  # pydantic field (netcorenoc/api/models/settings.py)
 _.probe_max_age_s  # pydantic field (netcorenoc/api/models/settings.py)
 _._ordered  # pydantic `model_validator` (netcorenoc/api/models/settings.py)
+# ADR #542: the pods' size — a route registered by decorator, and its model's validator.
+set_pod_size  # unused function (netcorenoc/api/settings/availability.py) — a route
+_._both_or_neither  # pydantic `model_validator` (netcorenoc/api/models/settings.py)

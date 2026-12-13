@@ -38,7 +38,7 @@ from netcorenoc.engine.correlate.varbind_profile import MAX_ENTITIES_PER_NE
 from netcorenoc.engine.dataset import census, seal
 from netcorenoc.engine.dataset.retention_policy import RETENTION_META_KEY, RetentionPolicy
 from netcorenoc.engine.model import site_search
-from netcorenoc.engine.operate import league_loop
+from netcorenoc.engine.operate import league_loop, pruning
 from netcorenoc.engine.operate.window_sweep import WindowSweepMixin
 
 log = logging.getLogger("netcorenoc")
@@ -72,11 +72,13 @@ class MaintenanceMixin(WindowSweepMixin):
         operator warning, exactly as a capture failure does, so a bad fit can never stop the
         maintenance pass behind it or the ingestion behind that.
         """
-        tick = 0
+        tick, pruner = 0, pruning.Pruner()
         while True:
             await asyncio.sleep(MAINT_INTERVAL_S)
             tick += 1
             await self.maintenance(time.time(), retention_provider(), tick)
+            if tick % pruning.PRUNE_EVERY_TICKS == 0:  # ADR #545: after the pass, a batch at a time
+                await pruner.run(self.store, time.time(), retention_provider() * 86400.0)
             # v0.16.2: **after** the sweep, so this counts what the sweep could not resolve rather
             # than what it was about to. See `_observe_idle_active`.
             await self._observe_idle_active(time.time())

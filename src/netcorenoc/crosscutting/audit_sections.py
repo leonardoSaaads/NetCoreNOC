@@ -29,6 +29,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "settings": (
         "Settings & data",
         # ADR #540: thresholds, a broker's silence alert, backups and drills recorded, keys checked.
+        # ADR #542: a hand-over to the standby and the pods' size.
         (
             "config",
             "snmp",
@@ -39,6 +40,8 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
             "ingest",
             "availability",
             "backup",
+            "instance",
+            "vault",  # ADR #544: a key rotation's checkpoint
         ),
     ),
     "noc": ("NOC", ("noc",)),

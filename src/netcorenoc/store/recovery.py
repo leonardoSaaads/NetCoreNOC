@@ -12,7 +12,14 @@ from typing import Any
 
 from netcorenoc.crosscutting import vault
 from netcorenoc.store.base import StoreBase
-from netcorenoc.store.sealing import EMAIL, email_index, open_person, open_text, seal_text
+from netcorenoc.store.sealing import (
+    EMAIL,
+    email_index,
+    email_indexes,
+    open_person,
+    open_text,
+    seal_text,
+)
 
 #: Expired links are kept this long (for an audit question asked the same day), then deleted.
 RESET_GRACE_S = 86_400.0
@@ -70,9 +77,9 @@ class RecoveryMixin(StoreBase):
         """The enabled accounts a reset request names: by username, else by address."""
         cur = await self.conn.execute(
             "SELECT id, username, email FROM app_user WHERE NOT disabled AND email IS NOT NULL "
-            "AND (username=? OR (email_index=? AND NOT EXISTS "
+            "AND (username=? OR (email_index = ANY(?) AND NOT EXISTS "
             "(SELECT 1 FROM app_user WHERE username=?))) ORDER BY id LIMIT ?",
-            (login, email_index(login), login, MAX_ACCOUNTS_PER_EMAIL),
+            (login, email_indexes(login), login, MAX_ACCOUNTS_PER_EMAIL),
         )
         return [open_person(dict(r)) for r in await cur.fetchall()]
 

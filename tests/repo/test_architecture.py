@@ -521,6 +521,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     # ADR #540: the availability screens, served after Settings → System's rows.
     ("GET", "/app/views/admin/parts/availability.js"),
     ("GET", "/app/views/admin/parts/availrecords.js"),
+    ("GET", "/app/views/admin/parts/availcluster.js"),
     ("GET", "/app/views/broker/parts/brokeravail.js"),
     ("GET", "/app/views/admin/parts/apiref.js"),
     ("GET", "/app/views/admin/parts/scopeexamples.js"),
@@ -875,6 +876,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/availability"),
     ("POST", "/api/availability/thresholds"),
     ("POST", "/api/availability/records"),
+    ("POST", "/api/availability/handover"),
+    ("POST", "/api/availability/resources"),
     ("GET", "/api/brokers/{broker_id}/availability"),
     ("POST", "/api/brokers/{broker_id}/availability"),
     ("GET", "/api/metrics"),
@@ -1032,12 +1035,13 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #535: the schema at `GET /api/openapi.json`, a literal no template can capture — 231.
     # ADR #540: availability (`/api/availability`, its two writes, `/api/metrics`: new prefixes)
     # and a broker's (`…/{broker_id}/availability`, a literal below a broker's id) — 237.
-    assert len(live) == 237, (
+    # ADR #542: the hand-over and the pods' size, two literals under `/api/availability/` — 239.
+    assert len(live) == 239, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
         f"organizations and time zones, v0.22.0 exactly sixteen (ADR #380-#389), v0.23.0 exactly "
-        f"four (ADR #393, #395). Only one pair "
+        f"four (ADR #393, #395), ADR #542 exactly two. Only one pair "
         f"in the whole table can shadow another — "
         f"`…/preview` against `…/{{wid}}` — and its registration order is pinned by the baseline "
         f"above (DECISIONS #301)."
@@ -1683,8 +1687,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "d095f38c2cc3898ab3591a43770475f2634f6476cdb4ed20311a541ce620c943"
-SRC_FILE_COUNT = 689
+SRC_TREE_DIGEST = "c3ea205005b195d3662ca0e4a8bb463675cc34c53931725ad3b468322ae89c6e"
+SRC_FILE_COUNT = 705
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

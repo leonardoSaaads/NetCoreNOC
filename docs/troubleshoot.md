@@ -197,6 +197,51 @@ reconnects, retries the same batch with backoff, and resumes by itself. No trap 
 wait in the spool (ADR #450). Check the server — `db status`, and its own log
 (`docker compose logs postgres`).
 
+## Kubernetes
+
+The chart's shape and its drills: [install](install.md#kubernetes),
+[runbook](runbook.md#8-kubernetes), [the lab](../deploy/helm/lab/README.md).
+
+### The console answers 503, or no trap arrives, and both pods are Running
+
+The Services send to the pod labelled `netcorenoc-role=leader`; a standby answers 503 on purpose.
+`kubectl -n noc get pods -L netcorenoc-role` should show one leader. None labelled, and the leader's
+log says *could not label this pod the leader yet*: its token may not patch the pods (the chart's
+Role and RoleBinding) or cannot reach the API server — with `networkPolicy.egress.restrict`, ports
+443 and 6443 must stay open.
+
+### The leader restarts every minute or so
+
+Its log says *the database has not been reached for … s (NETCORENOC_WATCHDOG_S=…): stepping down*.
+The leader could not write for `appliance.watchdogSeconds` and stopped, so that a pod cut off from
+the database does not go on receiving traps nobody classifies. Look at the database
+(`kubectl -n noc get cluster`) and at what lies between: a NetworkPolicy that leaves out port 5432,
+a DNS name that no longer resolves. *another NetCoreNOC took the schema's instance lock* means the
+standby took over while this pod was frozen; it comes back as the standby, which is right.
+
+### Settings → Availability says the archive is failing, or *Expected empty archive*
+
+Alert `NetCoreNOCWALArchiveFailing`, or the cluster's `ContinuousArchiving` condition is `False`:
+[runbook, the backup archive](runbook.md#kubernetes-the-backup-archive). *Expected empty archive*:
+the folder already holds another cluster's WAL; give `database.cnpg.backup.serverName` a new name.
+If only the instances on one node fail to reach the object store, look at that node's network
+before the store's keys.
+
+### Every trap carries a node's address
+
+The load balancer replaced the device's address with a node's: the trap Service needs
+`externalTrafficPolicy: Local` (the chart sets it) and a load balancer that keeps it (MetalLB in L2
+or BGP mode does; check your cloud's for UDP). The allowlist and each element's identity are the
+source address, so this has to be right before anything else.
+
+### A NetworkPolicy blocks nothing
+
+Nothing enforces it: some network plugins ignore NetworkPolicy (flannel), and kind's kindnet cannot
+on a kernel without `CONFIG_NFT_QUEUE` (it logs `netlink receive: no such file or directory` every
+second). Test a policy by what it must refuse — from a database pod, the appliance's console port
+must time out. Pods started before an enforcing plugin was installed are covered only once
+re-created.
+
 ## The database
 
 ### The appliance will not start: "NETCORENOC_DATABASE_URL=… could not be opened"
@@ -264,10 +309,21 @@ new host, a changed `NETCORENOC_SECRET_KEY_FILE`. Restore the original `secret.k
 **"… may be read by other users; chmod 600"** — the key file's mode lets anyone on the host read
 it. `chmod 600` it (or `440` for a secret mounted with a group).
 
+**During a rotation** (ADR #544, `runbook.md` §7). *"the appliance has not started with these key
+files yet"* from `admin rekey`: some appliance process still runs with the old file — restart them
+all, then run it again. *"STILL under a previous key"* after a run: a value under a key the file no
+longer holds, or one that changed while the command ran; run it again, and if the count stays,
+the previous key that sealed it was removed too early — put its line back. *A person cannot sign
+in after the old line was removed*: their password was made with it and they had not signed in
+since; issue `admin reset-password`. *A recovery code is refused*: it was made under the removed
+key; the person signs in with the authenticator and makes a new set, or an admin uses
+`admin reset-two-factor`. *"holds N keys; at most 4"*: remove retired lines.
+
 **The key is lost for good.** Personal data and secrets in the database cannot be recovered, and no
 password signs in. Recover the appliance, not the values: stop it; move `meta` rows `vault.kid` and
 `audit.sealed_from` aside as the schema owner (`DELETE FROM netcorenoc.meta WHERE key IN
-('vault.kid', 'audit.sealed_from', 'config.email', 'config.snmp', 'community_hmac_key')`); clear the
+('vault.kid', 'vault.rotation', 'audit.sealed_from', 'config.email', 'config.snmp',
+'community_hmac_key')`); clear the
 sealed columns (`UPDATE netcorenoc.app_user SET email=NULL, email_index=NULL, display_name=NULL`;
 `DELETE FROM netcorenoc.user_avatar`); start it with a new key; then set each password with
 `python -m netcorenoc admin reset-password <user>`, and re-enter Settings → Email and SNMP. The

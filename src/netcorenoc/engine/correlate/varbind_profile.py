@@ -12,7 +12,9 @@ on by the engine (S5/S6) — this module never creates an entity. See docs/DESIG
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
+from typing import Any
 
 # Imported back from the extraction, and **re-exported** in the PEP 484 `as` form so every name
 # `varbind_profile` exported at v0.7.3 still resolves from here: `severity.py` reads
@@ -61,8 +63,15 @@ ProfileRow = tuple[int, int, str, int, int, int, int, int, float, str | None, fl
 class VarbindProfiler:
     """In-memory accumulators plus scoring; persistence and pruning are driven by the store."""
 
+    per_class = MAX_TRACKED_VARBINDS_PER_CLASS  # the rows `load_rows` wants per (NE, class)
+
     def __init__(self) -> None:
+        # Read freely; change only through `_put` and `_drop`, which keep `_by_ne` in step.
         self.profiles: dict[Key, Accumulator] = {}
+        # ne_id -> varbind_oid -> class_id -> accumulator: scoring a varbind reads its own classes
+        # instead of every accumulator. Scanning them all made each flush quadratic, and a new
+        # leader that reloaded thousands of rows held its event loop 2.2 s in every 7.9 (ADR #542).
+        self._by_ne: dict[int, dict[str, dict[int, Accumulator]]] = {}
         self.roles: dict[tuple[int, str], str] = {}  # (ne_id, varbind_oid) -> entity|severity|state
         self.cooccur: dict[tuple[int, str, str], _CoOccur] = {}  # (ne, oid_x<oid_y) -> FD evidence
 
@@ -74,11 +83,31 @@ class VarbindProfiler:
         for key in [k for k in self.roles if k[0] == ne_id]:
             del self.roles[key]
 
+    def _put(self, key: Key, accum: Accumulator) -> None:
+        ne_id, class_id, oid = key
+        self.profiles[key] = accum
+        self._by_ne.setdefault(ne_id, {}).setdefault(oid, {})[class_id] = accum
+
+    def _drop(self, key: Key) -> None:
+        ne_id, class_id, oid = key
+        del self.profiles[key]
+        oids = self._by_ne[ne_id]
+        del oids[oid][class_id]
+        if not oids[oid]:
+            del oids[oid]
+            if not oids:
+                del self._by_ne[ne_id]
+
+    def oids(self, ne_id: int) -> list[str]:
+        """Every varbind OID tracked on the NE, under any class."""
+        return list(self._by_ne.get(ne_id, ()))
+
     def drop_ne(self, ne_id: int) -> None:
         """Drop all in-memory profiler state for an NE — accumulators, co-occurrence, and
         roles — so identity/severity re-measure from scratch (S11 profile reset)."""
-        for pkey in [k for k in self.profiles if k[0] == ne_id]:
-            del self.profiles[pkey]
+        for oid, classes in list(self._by_ne.get(ne_id, {}).items()):
+            for class_id in list(classes):
+                self._drop((ne_id, class_id, oid))
         for ckey in [k for k in self.cooccur if k[0] == ne_id]:
             del self.cooccur[ckey]
         self.clear_roles(ne_id)
@@ -97,7 +126,7 @@ class VarbindProfiler:
             if accum is None:
                 self._enforce_varbind_cap(ne_id, class_id)
                 accum = Accumulator()
-                self.profiles[key] = accum
+                self._put(key, accum)
             accum.observe(value, now)
             present.append((oid, value_hash(value)))
         self._observe_cooccurrence(ne_id, present)
@@ -226,20 +255,20 @@ class VarbindProfiler:
 
     def _enforce_varbind_cap(self, ne_id: int, class_id: int) -> None:
         """MAX_TRACKED_VARBINDS_PER_CLASS with LRU-by-n_obs eviction (§6 profiler DoS)."""
-        keys = [k for k in self.profiles if k[0] == ne_id and k[1] == class_id]
+        oids = self._by_ne.get(ne_id, {})
+        keys = [(ne_id, class_id, oid) for oid, classes in oids.items() if class_id in classes]
         if len(keys) < MAX_TRACKED_VARBINDS_PER_CLASS:
             return
-        victim = min(keys, key=lambda k: self.profiles[k].n_obs)
-        del self.profiles[victim]
+        self._drop(min(keys, key=lambda k: self.profiles[k].n_obs))
 
     # -- scoring -------------------------------------------------------------------------
 
     def _accums_for(self, ne_id: int, varbind_oid: str) -> list[Accumulator]:
-        return [a for (n, _c, o), a in self.profiles.items() if n == ne_id and o == varbind_oid]
+        return list(self._by_ne.get(ne_id, {}).get(varbind_oid, {}).values())
 
     def class_count(self, ne_id: int, varbind_oid: str) -> int:
         """Distinct alarm classes the varbind was seen under (severity is cross-class, S8)."""
-        return len({c for (n, c, o) in self.profiles if n == ne_id and o == varbind_oid})
+        return len(self._by_ne.get(ne_id, {}).get(varbind_oid, ()))
 
     def display_values(self, ne_id: int, varbind_oid: str) -> dict[str, int] | None:
         """Readable value -> count across classes, or None if any accumulator exceeded the
@@ -270,7 +299,9 @@ class VarbindProfiler:
         return total / pairs if pairs else 0.0
 
     def score(self, ne_id: int, varbind_oid: str) -> Candidate:
-        accums = self._accums_for(ne_id, varbind_oid)
+        return self._score(varbind_oid, self._accums_for(ne_id, varbind_oid))
+
+    def _score(self, varbind_oid: str, accums: list[Accumulator]) -> Candidate:
         n_obs = sum(a.n_obs for a in accums)
         n_repeat = sum(a.n_repeat for a in accums)
         n_monotonic = sum(a.n_monotonic for a in accums)
@@ -284,8 +315,7 @@ class VarbindProfiler:
 
     def candidates(self, ne_id: int) -> list[Candidate]:
         """Every varbind seen on the NE, scored, best first (for inspection and promotion)."""
-        oids = {o for (n, _c, o) in self.profiles if n == ne_id}
-        scored = [self.score(ne_id, oid) for oid in oids]
+        scored = [self.score(ne_id, oid) for oid in self.oids(ne_id)]
         return sorted(scored, key=lambda c: c.score, reverse=True)
 
     def best_promotable(self, ne_id: int) -> Candidate | None:
@@ -312,55 +342,35 @@ class VarbindProfiler:
     def flush_rows(self, now: float) -> list[ProfileRow]:
         """One row per accumulator for the varbind_profile table; the score is the NE-level
         entity-candidate score for the varbind (denormalised across its class rows)."""
-        by_varbind: dict[tuple[int, str], float] = {}
         rows: list[ProfileRow] = []
-        for (ne_id, class_id, oid), accum in self.profiles.items():
-            score = by_varbind.get((ne_id, oid))
-            if score is None:
-                score = by_varbind[(ne_id, oid)] = self.score(ne_id, oid).score
-            rows.append(
-                (
-                    ne_id,
-                    class_id,
-                    oid,
-                    accum.n_obs,
-                    accum.n_repeat,
-                    accum.n_monotonic,
-                    accum.n_numeric,
-                    accum.n_distinct,
-                    score,
-                    self.roles.get((ne_id, oid)),
-                    accum.updated_at,
-                )
-            )
+        for ne_id, oids in self._by_ne.items():
+            for oid, classes in oids.items():
+                score = self._score(oid, list(classes.values())).score
+                role = self.roles.get((ne_id, oid))
+                for class_id, a in classes.items():
+                    counts = (a.n_obs, a.n_repeat, a.n_monotonic, a.n_numeric, a.n_distinct)
+                    rows.append((ne_id, class_id, oid, *counts, score, role, a.updated_at))
         return rows
 
     def prune_stale(self, cutoff: float) -> int:
         """Drop accumulators untouched since ``cutoff`` (maintenance-side, bounds memory)."""
         stale = [k for k, a in self.profiles.items() if a.updated_at < cutoff]
         for key in stale:
-            del self.profiles[key]
+            self._drop(key)
         return len(stale)
 
-    def load_row(
-        self,
-        ne_id: int,
-        class_id: int,
-        oid: str,
-        n_obs: int,
-        n_repeat: int,
-        n_monotonic: int,
-        n_numeric: int,
-        updated_at: float,
-    ) -> None:
-        """Restore an accumulator's summary counts after a restart. Value sets are rebuilt
-        from live traffic (they are not persisted), so X recovers conservatively — a late
-        promotion is cheaper than an early wrong one."""
-        self.profiles[(ne_id, class_id, oid)] = replace(
-            Accumulator(),
-            n_obs=n_obs,
-            n_repeat=n_repeat,
-            n_monotonic=n_monotonic,
-            n_numeric=n_numeric,
-            updated_at=updated_at,
-        )
+    def load_rows(self, rows: Iterable[Mapping[str, Any]]) -> None:
+        """Restore accumulators' summary counts after a restart. Value sets are rebuilt from
+        live traffic (they are not persisted), so X recovers conservatively — a late promotion
+        is cheaper than an early wrong one. Ask the store for `per_class` rows per (NE, class),
+        the busiest, so a restart keeps the cap that live traffic keeps."""
+        for row in rows:
+            accum = replace(
+                Accumulator(),
+                n_obs=int(row["n_obs"]),
+                n_repeat=int(row["n_repeat"]),
+                n_monotonic=int(row["n_monotonic"]),
+                n_numeric=int(row["n_numeric"]),
+                updated_at=float(row["updated_at"]),
+            )
+            self._put((int(row["ne_id"]), int(row["class_id"]), str(row["varbind_oid"])), accum)

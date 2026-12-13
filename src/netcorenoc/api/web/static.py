@@ -226,9 +226,9 @@ _UI_MODULES = (
     "app/views/admin/parts/email.js",
     "app/views/admin/parts/system.js",  # ADR #516
     "app/views/admin/parts/setrows.js",  # ADR #526
-    # ADR #540: Settings → System → Availability, and each broker's Availability.
-    "app/views/admin/parts/availability.js",
+    "app/views/admin/parts/availability.js",  # ADR #540: System → Availability, a broker's own
     "app/views/admin/parts/availrecords.js",
+    "app/views/admin/parts/availcluster.js",  # ADR #542: instances, hand-over, pod size
     "app/views/broker/parts/brokeravail.js",
     "app/views/admin/parts/apiref.js",
     "app/views/admin/parts/scopeexamples.js",
@@ -356,14 +356,14 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         readiness stops sending traffic, and for an appliance fed by UDP that means traps lost in
         front of it — the opposite of what a backlog needs. Being behind is a KPI, on the
         Overview and in the warnings; only a spool that refuses writes is a refusal of load. **Nor
-        is a standby ready** (ADR #540): it refuses every write, so nothing can be classified.
+        is a standby ready**, the database's or a stepping-down appliance (ADRs #540, #542).
         """
         probes.saw(request)
         ready = True
         try:
             async with store.reading():
                 applied = await store.schema_version() == store.latest_schema_version()
-                ready = applied and not await store.in_recovery()
+                ready = applied and not await store.in_recovery() and not store.instance_lost
         except Exception:  # DB unreachable => not ready, never a 500
             ready = False
         feed = engine.feed

@@ -188,8 +188,12 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 
 ## 6. Upgrade
 
-* **The appliance**: a dump, then `git pull && docker compose up -d --build`. Migrations run once,
-  by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version needs.
+* **The appliance on Kubernetes**: an on-demand `Backup` (§8), then `helm upgrade` with your
+  values; the migration Job runs first, then the standby is replaced and the leader hands over
+  ([`install.md`](install.md#upgrading)).
+* **The appliance with Compose**: a dump, then `git pull && docker compose up -d --build`.
+  Migrations run once, by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version
+  needs.
 * **PostgreSQL, a minor version** (18.7 → 18.8): rebuild the image with the new tag and recreate
   it; a minute of downtime the spool absorbs.
 * **PostgreSQL, a major version**: a dump restored into the new version (or `pg_upgrade`).
@@ -202,4 +206,230 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 | A service token (the monitor's, a client's) | People & access → Service tokens: issue the new one, switch the client, revoke the old | none |
 | A proxy's token | the broker's **New token…**: the old one stops at once, so put the new one in the proxy's token file right after | the proxy buffers meanwhile |
 | The console's TLS certificate | replace `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, restart | seconds |
-| `secret.key`, `secrets.key` | **not supported yet**: every sealed value and password hash is bound to them. If a copy leaked, restrict access to the database and its backups — the keys are useless without them — and see the open decision in ADR #540 | — |
+| `secret.key`, `secrets.key` | a new key on the first line, the old one kept on the second; restart; `admin rekey`; later remove the old line and restart again — below (ADR #544) | two restarts (Kubernetes: two hand-overs) |
+
+### Rotate `secret.key` or `secrets.key`
+
+A key file holds **one key per line**: the first is the key in use, the lines after it previous
+keys, read-only (at most four in all; a line beginning with `#` is a comment). Everything new is
+sealed under the first key; a value sealed under a previous one still opens. Rotate when a copy of
+a key may have leaked, when someone who held it leaves, or on your own schedule (NIST SP 800-57
+calls it the key's cryptoperiod). Rotate one file or both; the steps are the same.
+
+1. **Back up** the database and both key files, as in §2 — the backup made before the rotation
+   needs the old keys, so they stay with it.
+2. **Put a new key on the first line**, the old key on the second. A new key is 32 random bytes in
+   base64: `head -c 32 /dev/urandom | base64`.
+
+   *Compose*, inside the appliance's volume (`secret.key` here; `secrets.key` is
+   `/var/lib/netcorenoc-vault/secrets.key`):
+
+   ```sh
+   docker compose exec netcorenoc sh -c 'f=/home/netcorenoc/secret.key; umask 077;
+     { head -c 32 /dev/urandom | base64; cat "$f"; } > "$f.new" && mv "$f.new" "$f"'
+   ```
+
+   *Kubernetes*: the same two lines in the vault's entries the chart's ExternalSecret reads — the
+   new key first. The keys Secret is **immutable**, so a changed key never reaches a pod unasked:
+   delete it, and External Secrets writes it again from the vault (running pods keep the files
+   they started with):
+
+   ```sh
+   kubectl -n noc delete secret netcorenoc-keys
+   kubectl -n noc annotate externalsecret netcorenoc-keys force-sync=$(date +%s) --overwrite
+   ```
+
+   With `keys.existingSecret`, replace that Secret the same way.
+3. **Restart every appliance process** with the new files: `docker compose up -d --force-recreate
+   netcorenoc` (and the backup service, if it reads them), or `kubectl -n noc rollout restart
+   statefulset/netcorenoc` (the standby first, then a hand-over). The appliance logs `previous key(s)
+   held` and notes when the new key took over. Until it has, `admin rekey` refuses.
+4. **Re-seal** what the old key sealed, beside the running appliance:
+
+   ```sh
+   docker compose exec netcorenoc python -m netcorenoc admin rekey
+   kubectl -n noc exec <leader> -- python -m netcorenoc admin rekey
+   ```
+
+   It checks the audit chain first and stops on a break; re-seals personal data, authenticators,
+   the settings' secrets and the NOC's credentials, a batch at a time; appends a checkpoint to the
+   audit log, sealed under the new key (`vault.rekey`); and prints what still needs the old key.
+   Run it again if it says anything is left; `--status` only counts. It is safe while people work:
+   a value changed meanwhile is already under the new key and is left as it is.
+5. **Two things cannot be re-sealed**, and the report counts them. A **password** is keyed with
+   the secret key: the owner's next sign-in rewrites it. A **recovery code** is a digest of a code
+   nobody stored: its owner makes a new set (Your account → Two-factor sign-in → *New recovery
+   codes*). Both work while the old key is in the file.
+6. **Remove the old line** when `admin rekey --status` says nothing sealed needs it and the
+   passwords and codes it lists are rewritten, or you accept issuing `admin reset-password` to
+   those people (on Kubernetes, in the vault, then the Secret as in step 2). Restart again (step
+   3). Keep the retired key **with the backups made before the rotation** until they age out of
+   retention: a restore to a moment before step 4 needs it.
+
+`availability check-key` accepts a file in the middle of a rotation: it passes when any of its keys
+is this database's.
+
+## 8. Kubernetes
+
+The chart's shape (ADR #542): two appliance pods, one **leader** holding the schema's instance lock
+and one **standby** waiting for it; a CloudNativePG cluster of three instances, one replica
+synchronous; backups through the Barman Cloud plugin. Which pod leads:
+
+```sh
+kubectl -n noc get pods -l app.kubernetes.io/component=appliance -L netcorenoc-role
+```
+
+Settings → System → Availability shows the same, with the database cluster, the last backup and
+the last restore drill.
+
+### When the leader stops
+
+Nothing to do. Measured in the lab ([`deploy/helm/lab`](../deploy/helm/lab/README.md)):
+
+| What happened | The standby leads after | Traps lost |
+|---|---|---|
+| the leader's pod deleted or restarted (an upgrade, a drain) | about 1.5 s | direct UDP: a fraction of a second while the load balancer's address moves; through a broker proxy: none |
+| the leader's node lost abruptly | about 2 s | direct UDP: about 2.5 s |
+| the leader's node **frozen** (hung, or powered off without closing its connections) | `appliance.watchdogSeconds` (60 s) | direct UDP: that long; through a broker proxy: none |
+| the database's primary lost | no switch: the leader reconnects (8 s) | none: the spool holds them |
+
+The old leader keeps receiving until its successor holds the trap Service, then lets go; what it
+received and never classified is handed over through the database and classified once. A frozen
+leader stays silent, so the database ends its session after `watchdogSeconds` and the lock goes with
+it; if it wakes, it finds the lock taken and restarts as the standby. A trap that arrives late — a
+proxy's spool, a hand-over — never reopens an alarm a later clear closed, and a clear that arrives
+before its raise closes it when the raise comes.
+
+**Hand over on purpose** (before maintenance on the leader's node): Settings → System →
+Availability → *Hand over*, behind a step-up, or `kubectl -n noc delete pod <leader>`. A
+`kubectl drain` does the same, one pod at a time (the PodDisruptionBudget keeps one).
+
+### A node that is gone for good
+
+The standby leads without help, but the pods the dead node held — the old leader, a database
+instance — stay `Terminating` with their volumes attached, so neither comes back elsewhere. Only
+once the node is **really off** (powered down, or its VM deleted; a frozen node may wake):
+
+```sh
+kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+```
+
+Kubernetes then deletes those pods and detaches their volumes (non-graceful node shutdown, GA since
+1.28). Remove the taint once the node is back or replaced. A pod whose volume is local to that node
+stays `Pending` until the node returns: for the database, `kubectl cnpg destroy <cluster> <instance>`
+lets CloudNativePG rebuild the instance on another node from the primary.
+Source: [Kubernetes, node shutdowns](https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/).
+
+### Upgrading the nodes, one zone at a time
+
+`kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`, upgrade it, `kubectl uncordon
+<node>`, and the next zone only once every pod is ready again. The PodDisruptionBudgets keep one
+appliance pod and the database's quorum; a drain of the primary's node waits for CloudNativePG's
+switchover. In the lab, each of three zones drained under 5 traps a second: the appliance led
+throughout (one hand-over per zone that held the leader), the primary moved once.
+
+**Keep the object store off the nodes you drain with the database**, or outside the cluster. A
+switchover waits for the old primary's last WAL to reach the archive; in the lab the store's only
+pod sat on the primary's node with a local volume, was evicted, could not start elsewhere, and the
+drain waited for a switchover that waited for the archive — until the node was uncordoned. If a
+drain of the primary's node hangs, `kubectl -n noc get pods` shows the store's pod `Pending`:
+uncordon the node, move the store, then drain again.
+
+### The database fails over
+
+CloudNativePG promotes the synchronous replica, so no committed trap is lost, and moves its `-rw`
+Service; the appliance follows it. Check afterwards: `kubectl -n noc get cluster` shows every
+instance ready, and Settings → Availability's *Database failover* says how many standbys a commit
+waits for. `kubectl cnpg promote` switches over on purpose.
+
+### Kubernetes: the backup archive
+
+The plugin archives every WAL segment to the bucket and takes a base backup every night
+(`ScheduledBackup`). Alert `NetCoreNOCWALArchiveFailing` means segments are not reaching it: a
+restore would stop at the last one that did. Look at the plugin's sidecar in the primary's pod
+(`kubectl -n noc logs <primary> -c plugin-barman-cloud`) — usually credentials, the endpoint's CA or
+a full bucket — and at `kubectl -n noc get objectstore -o yaml` (`status`).
+
+**After re-creating the database cluster**, give its archive a new name — the plugin refuses a
+folder that holds another cluster's WAL (*Expected empty archive*) — and back up at once:
+
+```sh
+helm upgrade netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml \
+  --set database.cnpg.backup.serverName=netcorenoc-db-2
+kubectl -n noc create -f - <<'YAML'
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: {generateName: netcorenoc-db-now-}
+spec:
+  cluster: {name: netcorenoc-db}
+  method: plugin
+  pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+YAML
+```
+
+**The key files are not in the archive.** `secret.key` and `secrets.key` live in the vault (or the
+Secret `netcorenoc-keys`); keep a copy apart from the bucket, and check it opens the database:
+`kubectl -n noc exec <leader> -- python -m netcorenoc availability check-key secret <copy>`.
+
+### Restore drill, and a real restore
+
+Restore into a **new** cluster beside the running one, to a moment, from the archive:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: netcorenoc-db-drill, namespace: noc}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie   # the cluster's own
+  storage: {size: 10Gi}
+  bootstrap:
+    recovery:
+      source: origin
+      recoveryTarget: {targetTime: "2026-12-13 11:32:10+00"}   # omit for the latest
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: netcorenoc-db-backup, serverName: netcorenoc-db}
+```
+
+Time it from `kubectl apply` until `kubectl -n noc get cluster netcorenoc-db-drill` is healthy,
+compare what matters (`SELECT count(*) FROM netcorenoc.alarm`, the schema's version), then record it
+and delete the drill:
+
+```sh
+kubectl -n noc exec <leader> -- python -m netcorenoc availability record restore-drill \
+  --tool cloudnative-pg --started <epoch> --finished <epoch> --detail 'PITR to <target>, new cluster'
+kubectl -n noc delete cluster netcorenoc-db-drill
+```
+
+In the lab a point-in-time restore was healthy in 61 s and matched its target.
+
+**A real restore** (the database lost or damaged) is a new install whose cluster the chart builds
+from the archive (`database.cnpg.restore`). Write down the folder it restores from (the old
+`database.cnpg.backup.serverName`, or the cluster's name when it was empty) and the moment, then:
+
+```sh
+helm uninstall netcorenoc -n noc        # the cluster and its volumes go; the bucket and your Secrets stay
+helm install netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml --wait --timeout 20m \
+  --set database.cnpg.restore.enabled=true \
+  --set database.cnpg.restore.serverName=netcorenoc-db \
+  --set database.cnpg.restore.targetTime='2026-12-13 11:32:10+00' \
+  --set database.cnpg.backup.serverName=netcorenoc-db-2
+```
+
+The chart refuses a `backup.serverName` equal to the folder restored from: the new cluster would
+write over the archive it came from. The owner gets a new generated password (`<cluster>-app`), the
+runtime role keeps its password (the same Secret or vault entry), and the same key files open the
+restored rows. Keep the four values in `values.yaml` afterwards: CloudNativePG reads the bootstrap
+only once, and leaving them keeps the spec unchanged. Through the chart, the lab's restore was
+healthy in 70 s with its replica.
+
+### Resize the pods
+
+Settings → System → Availability → *Pod size*: CPU and memory, saved behind a step-up and applied
+to both pods in place (`pods/resize`), with no restart; the leader re-applies them every 10 s, and a
+pod created later starts at the chart's `resources` and is resized at once. Requests equal limits,
+so the pods stay in the Guaranteed QoS class. Raise the chart's value too, so a new node's pod
+starts the right size.

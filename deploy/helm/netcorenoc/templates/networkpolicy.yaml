@@ -1,0 +1,102 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $name := include "netcorenoc.fullname" . -}}
+# Who may reach the appliance's pods: the Gateway's proxies and Prometheus on the console's port,
+# the devices on the trap ports. Nothing else — not another workload of the cluster, not the other
+# appliance pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "netcorenoc.selector" . | nindent 6 }}
+  policyTypes: [Ingress{{ if .Values.networkPolicy.egress.restrict }}, Egress{{ end }}]
+  ingress:
+    - from:
+        {{- range concat .Values.networkPolicy.gatewayNamespaces .Values.networkPolicy.monitoringNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - {port: http, protocol: TCP}
+    - {{- with .Values.networkPolicy.trapSources }}
+      from:
+        {{- range . }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+      {{- end }}
+      ports:
+        - {port: traps, protocol: UDP}
+        {{- range .Values.traps.brokerPorts }}
+        - {port: {{ .port }}, protocol: UDP}
+        {{- end }}
+  {{- if .Values.networkPolicy.egress.restrict }}
+  egress:
+    - to:  # the cluster's DNS
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- if eq .Values.database.mode "cnpg" }}
+    - to:  # the database's instances
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    - ports:  # the API server, for the role label and the size (its address is the cluster's)
+        - {port: 443, protocol: TCP}
+        - {port: 6443, protocol: TCP}
+    {{- with .Values.networkPolicy.egress.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- if eq .Values.database.mode "cnpg" }}
+---
+# The database's instances: the appliance, the migration Job, each other and the operator.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "netcorenoc.cluster" . }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
+        - namespaceSelector: {}  # the operator, from its own namespace (status on 8000)
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg
+      ports:
+        - {port: 5432, protocol: TCP}
+        - {port: 8000, protocol: TCP}
+    {{- with .Values.networkPolicy.monitoringNamespaces }}
+    - from:
+        {{- range . }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - {port: 9187, protocol: TCP}
+    {{- end }}
+{{- end }}
+{{- end }}

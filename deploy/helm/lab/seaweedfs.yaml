@@ -1,0 +1,116 @@
+# Object storage on your own servers, for the database's backups (the Barman Cloud plugin's S3
+# protocol): SeaweedFS (Apache-2.0), one process, served over TLS with a certificate from the lab's
+# internal CA. A lab shape only: production runs SeaweedFS's own chart with replicated volumes,
+# away from the cluster it backs up (a backup on the same disks is no backup).
+#
+# The access key is not here: `seaweedfs-s3` (the identities file) is created at install time from
+# random bytes (deploy/helm/lab/README.md), and the same pair goes to the database's namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: storage
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: seaweedfs-s3-tls
+  namespace: storage
+spec:
+  secretName: seaweedfs-s3-tls
+  duration: 2160h
+  renewBefore: 720h
+  dnsNames:
+    - seaweedfs-s3.storage.svc
+    - seaweedfs-s3.storage.svc.cluster.local
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seaweedfs-data
+  namespace: storage
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweedfs
+  namespace: storage
+  labels: {app.kubernetes.io/name: seaweedfs}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: seaweedfs}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: seaweedfs}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000             # the image's `seaweed` user: its entrypoint skips the chown
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: seaweedfs
+          image: docker.io/chrislusf/seaweedfs:4.57
+          imagePullPolicy: IfNotPresent
+          args:
+            - server
+            - -dir=/data
+            - -ip.bind=0.0.0.0
+            - -volume.max=0
+            - -master.volumeSizeLimitMB=256
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/seaweedfs-s3/s3.json
+            - -s3.cert.file=/etc/seaweedfs-tls/tls.crt
+            - -s3.key.file=/etc/seaweedfs-tls/tls.key
+          ports:
+            - {name: s3, containerPort: 8333}
+          readinessProbe:
+            tcpSocket: {port: s3}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: identities, mountPath: /etc/seaweedfs-s3, readOnly: true}
+            - {name: tls, mountPath: /etc/seaweedfs-tls, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: seaweedfs-data}
+        - name: identities
+          secret:
+            secretName: seaweedfs-s3
+            items: [{key: s3.json, path: s3.json}]
+        - name: tls
+          secret: {secretName: seaweedfs-s3-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweedfs-s3
+  namespace: storage
+spec:
+  selector: {app.kubernetes.io/name: seaweedfs}
+  ports:
+    - {name: s3, port: 8333, targetPort: s3}

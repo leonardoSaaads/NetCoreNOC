@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
-import binascii
 import time
 from datetime import datetime
 from pathlib import Path
@@ -74,17 +73,18 @@ async def record(
         await store.close()
 
 
-def _key_id(path: Path, which: str) -> str:
-    """The identifier of the key in ``path`` — never the key — or a reason it is not one."""
+def _key_ids(path: Path, which: str) -> list[str]:
+    """The identifiers of the keys in ``path``, the one in use first — never a key — or a reason
+    it holds none. A file in the middle of a rotation holds two (ADR #544)."""
     try:
-        raw = base64.b64decode(path.read_text(encoding="ascii").strip(), validate=True)
-    except (OSError, UnicodeDecodeError, binascii.Error) as exc:
+        keys = vault.parse_keys(path.read_text(encoding="ascii"), str(path))
+    except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"{path}: not a readable base64 key file ({type(exc).__name__})") from exc
-    if len(raw) != vault.KEY_BYTES:
-        raise ValueError(f"{path}: a key is {vault.KEY_BYTES} bytes; this one is {len(raw)}")
+    except vault.VaultError as exc:
+        raise ValueError(f"not a readable base64 key file: {exc}") from exc
     if which == "secret":
-        return vault.Vault.from_key(raw).kid.hex()
-    return secretbox.SecretBox.from_key(raw).kid.hex()
+        return [kid.hex() for kid in vault.Vault.from_keys(keys).kids]
+    return [kid.hex() for kid in secretbox.SecretBox.from_keys(keys).kids]
 
 
 async def _recorded_id(settings: Settings, which: str, size: int) -> str | None:
@@ -109,11 +109,11 @@ async def check_key(settings: Settings, path: Path, which: str) -> tuple[bool, s
     data and passwords; ``secrets``: the NOC vault); and the sentence that says so. Recorded."""
     started = time.time()
     try:
-        found = _key_id(path, which)
+        held = _key_ids(path, which)
     except ValueError as exc:
         ok, message = False, str(exc)
     else:
-        expected = await _recorded_id(settings, which, len(bytes.fromhex(found)))
+        expected = await _recorded_id(settings, which, len(bytes.fromhex(held[0])))
         if expected is None:
             ok = False
             message = (
@@ -123,9 +123,10 @@ async def check_key(settings: Settings, path: Path, which: str) -> tuple[bool, s
                 else "this database has recorded no secret key yet: start the appliance once"
             )
         else:
-            ok = found == expected
+            ok = expected in held
+            found = ", ".join(held)
             message = (
-                f"{path} is this database's {which} key (key {found})"
+                f"{path} holds this database's {which} key (key {expected})"
                 if ok
                 else f"{path} is NOT this database's {which} key (key {found}; it needs {expected})"
             )

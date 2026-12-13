@@ -1,0 +1,203 @@
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $scheme := ternary "HTTPS" "HTTP" .Values.backendTLS.enabled -}}
+# The appliance (ADR #542): both pods start at once; the one that takes the schema's instance lock
+# leads, labels itself netcorenoc-role=leader and receives traffic, and the other waits as a standby,
+# answering its probes, until the lock is free. Both are Ready while healthy: a rolling update then
+# replaces one pod at a time, and the PodDisruptionBudget lets a drain take the leader only while a
+# standby is up.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: appliance
+spec:
+  replicas: {{ .Values.replicas }}
+  serviceName: {{ $name }}-pods
+  # Parallel: the standby must not wait for the leader to be created first.
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+  # A pod's volume holds its spool: kept when the StatefulSet is scaled down or deleted.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      {{- include "netcorenoc.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "netcorenoc.selector" . | nindent 8 }}
+        app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+      {{- with .Values.appliance.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      # The pod's token reaches the API only for what the Role grants: its own label and size.
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.appliance.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduling.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        sysctls:
+          # A routine's ping and trace use the kernel's unprivileged ICMP socket (ADR #533): no
+          # capability and no binary. A safe, namespaced sysctl.
+          - name: net.ipv4.ping_group_range
+            value: "0 2147483647"
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "netcorenoc.selector" . | nindent 18 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.scheduling.zoneSpread }}
+          labelSelector:
+            matchLabels:
+              {{- include "netcorenoc.selector" . | nindent 14 }}
+      {{- with .Values.scheduling.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduling.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: netcorenoc
+          image: {{ include "netcorenoc.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "netcorenoc.containerSecurity" . | nindent 12 }}
+          ports:
+            - {name: http, containerPort: {{ .Values.appliance.httpPort }}, protocol: TCP}
+            - {name: traps, containerPort: {{ .Values.appliance.trapPort }}, protocol: UDP}
+            {{- range .Values.traps.brokerPorts }}
+            - {name: {{ .name | trunc 15 }}, containerPort: {{ .port }}, protocol: UDP}
+            {{- end }}
+          env:
+            {{- include "netcorenoc.dbEnv" (dict "root" . "owner" false) | nindent 12 }}
+            - {name: NETCORENOC_DB_SCHEMA, value: netcorenoc}
+            - {name: NETCORENOC_DATA_DIR, value: /var/lib/netcorenoc}
+            - {name: NETCORENOC_SECRET_KEY_FILE, value: /run/netcorenoc-key/secret.key}
+            - {name: NETCORENOC_SECRETS_KEY_FILE, value: /run/netcorenoc-vault/secrets.key}
+            - {name: NETCORENOC_STANDBY, value: "1"}
+            - {name: NETCORENOC_WATCHDOG_S, value: {{ .Values.appliance.watchdogSeconds | quote }}}
+            - {name: NETCORENOC_KUBE_PODS, value: {{ include "netcorenoc.pods" . | quote }}}
+            {{- if eq .Values.database.mode "cnpg" }}
+            - {name: NETCORENOC_KUBE_DATABASE, value: {{ include "netcorenoc.cluster" . | quote }}}
+            {{- end }}
+            - {name: NETCORENOC_TRUSTED_PROXIES, value: {{ join "," .Values.appliance.trustedProxies | quote }}}
+            - {name: NETCORENOC_TRAP_PORT, value: {{ .Values.appliance.trapPort | quote }}}
+            - {name: NETCORENOC_HTTP_PORT, value: {{ .Values.appliance.httpPort | quote }}}
+            - {name: NETCORENOC_ALLOWLIST, value: {{ .Values.appliance.allowlist | quote }}}
+            - {name: NETCORENOC_RETENTION_DAYS, value: {{ .Values.appliance.retentionDays | quote }}}
+            - {name: NETCORENOC_AUDIT_RETENTION_DAYS, value: {{ .Values.appliance.auditRetentionDays | quote }}}
+            - {name: NETCORENOC_SPOOL_MAX_MB, value: {{ .Values.persistence.spoolMaxMB | quote }}}
+            - {name: NETCORENOC_LOG_JSON, value: {{ ternary "1" "" .Values.appliance.logJson | quote }}}
+            {{- if .Values.backendTLS.enabled }}
+            - {name: NETCORENOC_TLS_CERT, value: /run/netcorenoc-tls/tls.crt}
+            - {name: NETCORENOC_TLS_KEY, value: /run/netcorenoc-tls/tls.key}
+            {{- end }}
+            {{- with .Values.appliance.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:  # requests = limits: the Guaranteed QoS class, evicted last
+            requests:
+              cpu: {{ .Values.resources.cpu | quote }}
+              memory: {{ .Values.resources.memory | quote }}
+            limits:
+              cpu: {{ .Values.resources.cpu | quote }}
+              memory: {{ .Values.resources.memory | quote }}
+          # Settings → System → Availability resizes the pod in place, without a restart (ADR #542).
+          resizePolicy:
+            - {resourceName: cpu, restartPolicy: NotRequired}
+            - {resourceName: memory, restartPolicy: NotRequired}
+          # /healthz answers 200 from a leader, from a waiting standby, and from a new leader for up
+          # to five minutes while it warms up; the leader label, not readiness, decides which pod
+          # receives traffic. Five minutes to start: a leader replays its spool before it serves.
+          startupProbe:
+            httpGet: {path: /healthz, port: http, scheme: {{ $scheme }}}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: http, scheme: {{ $scheme }}}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: {path: /healthz, port: http, scheme: {{ $scheme }}}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/netcorenoc}
+            - {name: tmp, mountPath: /tmp}
+            - {name: key, mountPath: /run/netcorenoc-key, readOnly: true}
+            - {name: vault, mountPath: /run/netcorenoc-vault, readOnly: true}
+            - {name: db-ca, mountPath: /run/netcorenoc-db, readOnly: true}
+            - {name: db-password, mountPath: /run/netcorenoc-db-password, readOnly: true}
+            {{- if .Values.backendTLS.enabled }}
+            - {name: tls, mountPath: /run/netcorenoc-tls, readOnly: true}
+            {{- end }}
+            {{- with .Values.appliance.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 64Mi}
+        # The two keys in two directories: the appliance refuses them side by side (ADR #455).
+        # 0440 with the pod's group: the appliance refuses a key file other users may read.
+        - name: key
+          secret:
+            secretName: {{ include "netcorenoc.keysSecret" . }}
+            defaultMode: 0440
+            items: [{key: secret.key, path: secret.key}]
+        - name: vault
+          secret:
+            secretName: {{ include "netcorenoc.keysSecret" . }}
+            defaultMode: 0440
+            items: [{key: secrets.key, path: secrets.key}]
+        {{- include "netcorenoc.dbVolumes" (dict "root" . "owner" false) | nindent 8 }}
+        {{- if .Values.backendTLS.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ $name }}-tls
+            defaultMode: 0440
+            items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]
+        {{- end }}
+        {{- with .Values.appliance.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}

@@ -34,7 +34,7 @@ development folder explains itself: [`tests/`](../tests/README.md), [`eval/`](..
 |---|---|
 | [`adr/DECISIONS.md`](adr/DECISIONS.md) | Every design decision, numbered, with its reason ([format](adr/README.md)) |
 | [`findings.md`](findings.md) | Defects found, each with its reproduction |
-| [`plans/kubernetes.md`](plans/kubernetes.md) | The next stage: Kubernetes, CloudNativePG and an active-passive appliance for 99.9 %; what is still open |
+| [`plans/kubernetes.md`](plans/kubernetes.md) | Kubernetes, the default installation: CloudNativePG and an active-passive appliance for 99.9 %; what is still open |
 | [`analysis/`](analysis/) | Pre-registered analysis plans: written before the data, hash-guarded, never edited |
 | [`record.md`](record.md) | Where removed documents and files went, and how to read an old citation |
 

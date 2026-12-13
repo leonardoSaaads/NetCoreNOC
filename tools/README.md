@@ -13,7 +13,7 @@ Each tool runs with the project's virtual environment and needs no extra depende
 | `storm_check.py` | Sends a storm of distinct alarms over UDP through the real path — receiver, raw spool, decoder, engine — and reports each trap's decision latency against the KPI; `--restart-at` restarts the engine mid-storm; exits 1 if any trap was not kept (kernel drops included), or past the limit with `--require-kpi`. `make storm`. | Sizing a host for the per-trap KPI and proving nothing is lost (#447-#451). |
 | `pgtemp.py` | Finds a PostgreSQL for the suite (`NETCORENOC_TEST_DATABASE_URL`, else a private cluster from the local binaries) and makes throwaway databases on it from a migrated template; drops them at exit. | Imported by `tests/conftest.py`, the evaluation and the benchmarks; `python tools/pgtemp.py` prints the server it uses. |
 | `db_bench.py` | The database benchmark (ADR #452): host-sample writes, a storm of distinct alarms classified by the real engine while console clients poll the API, every route again at rest, and the bytes on disk. `make db-bench`. | Comparing database changes on one host; `--json` keeps the report. |
-| `release_check.py` | Checks that the version agrees in `pyproject.toml`, the package and `CHANGELOG.md`. | `make release-check`; the release workflow. |
+| `release_check.py` | Checks that the version agrees in `pyproject.toml`, the package, `CHANGELOG.md` and the Helm chart. | `make release-check`; the release workflow. |
 
 ## Sending traps without equipment
 

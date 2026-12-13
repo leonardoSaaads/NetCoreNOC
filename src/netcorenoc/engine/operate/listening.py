@@ -4,7 +4,8 @@ The engine rebuilds its routing snapshot at the reload point (`lanes.Lanes.refre
 the ingest process to listen on exactly the ports that snapshot names, and gives the engine the
 ingest process's ``append``, through which a broker's remote proxy's records reach the spool. A port
 that could not be opened (in use, refused) is tried again on every pass and reported in the
-operator's warnings until it opens.
+operator's warnings until it opens. It also gives the engine ``handoff``, through which the records
+a standby handed over reach the spool (ADR #542).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ EVERY_S = 2.0
 async def loop(engine: Engine, transport: Any) -> None:
     if not isinstance(transport, IngestProcess):
         return  # the in-process receiver has one socket and no spool: no broker ports, no proxies
-    engine.proxy_spool = transport.append
+    engine.proxy_spool, engine.handoff_spool = transport.append, transport.handoff
     while True:
         wanted = engine.lanes.routing.ports()
         if wanted != transport.ports or transport.port_errors:

@@ -321,7 +321,7 @@ async def test_an_admin_replaces_a_password_and_never_reads_one(store: Store) ->
                     (str(uid),),
                 )
                 details = str((await cur.fetchone())[0])  # type: ignore[index]
-            assert stored.startswith("scrypt-p1$") and temporary not in stored
+            assert stored.startswith("scrypt-p2$") and temporary not in stored
             assert '"password"' in details and temporary not in details
         finally:
             await admin.aclose()

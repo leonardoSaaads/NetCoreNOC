@@ -1,0 +1,236 @@
+{{- if eq .Values.database.mode "cnpg" }}
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $cluster := include "netcorenoc.cluster" . -}}
+{{- $db := .Values.database.cnpg -}}
+{{- $backup := $db.backup -}}
+{{- $restore := $db.restore -}}
+{{- if $restore.enabled }}
+{{- if not $backup.enabled }}
+{{- fail "database.cnpg.restore reads the backup store: set database.cnpg.backup (enabled, its bucket and keys)" }}
+{{- end }}
+{{- $from := required "database.cnpg.restore.serverName: the folder to restore from" $restore.serverName }}
+{{- if eq $from ($backup.serverName | default $cluster) }}
+{{- fail "database.cnpg.backup.serverName must name a new folder: an archive takes one database, and the restored one would write over the archive it came from" }}
+{{- end }}
+{{- end }}
+# The database (CloudNativePG): a primary and two replicas on three nodes, one replica synchronous,
+# so a failover loses no committed trap. The operator promotes a replica in about 30 s; the
+# appliance's watchdog (appliance.watchdogSeconds) is longer, so the leader rides it out. A primary
+# cut off from the API server and from the other instances stops itself (the operator's isolation
+# check): it cannot go on accepting writes nobody replicates.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $cluster }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  instances: {{ $db.instances }}
+  imageName: {{ $db.imageName }}
+  # No superuser over the network, and none in a Secret: the owner runs migrations, the runtime
+  # role everything else.
+  enableSuperuserAccess: false
+  # An upgrade restarts the replicas first, then moves the primary by a switchover.
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+  storage:
+    size: {{ $db.storage.size }}
+    {{- with $db.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  {{- if $db.walStorage.size }}
+  walStorage:
+    size: {{ $db.walStorage.size }}
+    {{- with $db.walStorage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  {{- end }}
+  resources:  # requests = limits: Guaranteed, evicted last
+    requests: {cpu: {{ $db.resources.cpu | quote }}, memory: {{ $db.resources.memory | quote }}}
+    limits: {cpu: {{ $db.resources.cpu | quote }}, memory: {{ $db.resources.memory | quote }}}
+  postgresql:
+    synchronous:
+      method: any
+      number: {{ $db.synchronous.number }}
+      dataDurability: {{ $db.synchronous.dataDurability }}
+    parameters:
+      # A client that vanished (its pod's node lost) is noticed in seconds, not two hours.
+      tcp_keepalives_idle: "10"
+      tcp_keepalives_interval: "5"
+      tcp_keepalives_count: "3"
+      {{- range $key, $value := $db.parameters }}
+      {{ $key }}: {{ $value | quote }}
+      {{- end }}
+    # TLS for every network connection: the appliance verifies the server (sslmode=verify-full),
+    # and the server refuses a client that did not ask for TLS at all.
+    pg_hba:
+      - hostnossl all all all reject
+  bootstrap:
+    {{- if $restore.enabled }}
+    # From the archive (database.cnpg.restore): the owner keeps its name and gets a new generated
+    # password in the Secret {{ $cluster }}-app; the managed role below gets its Secret's.
+    recovery:
+      source: archive
+      database: netcorenoc
+      owner: netcorenoc
+      {{- with $restore.targetTime }}
+      recoveryTarget:
+        targetTime: {{ . | quote }}
+      {{- end }}
+    {{- else }}
+    initdb:
+      database: netcorenoc
+      owner: netcorenoc         # its generated password: the Secret {{ $cluster }}-app
+    {{- end }}
+  {{- if $restore.enabled }}
+  externalClusters:
+    - name: archive
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ $cluster }}-backup
+          serverName: {{ $restore.serverName }}
+  {{- end }}
+  managed:
+    roles:
+      # The appliance's runtime role (ADR #453): rows only; the migration Job grants it the tables.
+      - name: netcorenoc_app
+        ensure: present
+        login: true
+        superuser: false
+        createdb: false
+        createrole: false
+        replication: false
+        bypassrls: false
+        passwordSecret:
+          name: {{ include "netcorenoc.appRoleSecret" . }}
+        {{- if $db.appRole.monitor }}
+        inRoles: [pg_monitor]
+        {{- end }}
+  {{- if $backup.enabled }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $cluster }}-backup
+        serverName: {{ .Values.database.cnpg.backup.serverName | default $cluster }}
+  {{- end }}
+  affinity:
+    # Never two instances on one node: a node lost must not take the primary and its synchronous
+    # replica together.
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+    {{- with .Values.scheduling.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.scheduling.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: {{ .Values.scheduling.zoneSpread }}
+      labelSelector:
+        matchLabels:
+          cnpg.io/cluster: {{ $cluster }}
+  {{- with .Values.scheduling.priorityClassName }}
+  priorityClassName: {{ . }}
+  {{- end }}
+{{- if $backup.enabled }}
+---
+# Where the backups go (the Barman Cloud plugin's ObjectStore): the WAL as it is written and a base
+# backup on schedule, kept for the retention window, so the database can be restored to any moment
+# inside it. On your own servers, an S3-compatible store (SeaweedFS, Ceph RGW, Garage) with an
+# endpointURL; keep it on other hardware than the cluster's.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $cluster }}-backup
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  retentionPolicy: {{ $backup.retention | quote }}
+  instanceSidecarConfiguration:
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: "1", memory: 512Mi}
+  configuration:
+    destinationPath: {{ required "database.cnpg.backup.destinationPath" $backup.destinationPath }}
+    {{- with $backup.endpointURL }}
+    endpointURL: {{ . }}
+    {{- end }}
+    {{- if $backup.endpointCA.name }}
+    endpointCA:
+      name: {{ $backup.endpointCA.name }}
+      key: {{ $backup.endpointCA.key }}
+    {{- end }}
+    {{- if eq $backup.provider "s3" }}
+    s3Credentials:
+      {{- if $backup.s3.inheritFromIAMRole }}
+      inheritFromIAMRole: true
+      {{- else }}
+      {{- $secret := required "database.cnpg.backup.s3.credentialsSecret (or inheritFromIAMRole)" $backup.s3.credentialsSecret }}
+      accessKeyId: {name: {{ $secret }}, key: {{ $backup.s3.accessKeyIdKey }}}
+      secretAccessKey: {name: {{ $secret }}, key: {{ $backup.s3.secretAccessKeyKey }}}
+      {{- with $backup.s3.regionKey }}
+      region: {name: {{ $secret }}, key: {{ . }}}
+      {{- end }}
+      {{- end }}
+    {{- else if eq $backup.provider "azure" }}
+    azureCredentials:
+      {{- if $backup.azure.inheritFromAzureAD }}
+      inheritFromAzureAD: true
+      {{- else }}
+      connectionString:
+        name: {{ required "database.cnpg.backup.azure.credentialsSecret (or inheritFromAzureAD)" $backup.azure.credentialsSecret }}
+        key: {{ $backup.azure.connectionStringKey }}
+      {{- end }}
+    {{- else if eq $backup.provider "google" }}
+    googleCredentials:
+      {{- if $backup.google.gkeEnvironment }}
+      gkeEnvironment: true
+      {{- else }}
+      applicationCredentials:
+        name: {{ required "database.cnpg.backup.google.credentialsSecret (or gkeEnvironment)" $backup.google.credentialsSecret }}
+        key: {{ $backup.google.applicationCredentialsKey }}
+      {{- end }}
+    {{- else }}
+    {{- fail "database.cnpg.backup.provider: one of s3, azure, google" }}
+    {{- end }}
+    wal:
+      compression: {{ $backup.walCompression }}
+      maxParallel: 4
+      {{- if and (eq $backup.provider "s3") $backup.s3.serverSideEncryption }}
+      encryption: {{ $backup.s3.serverSideEncryption }}
+      {{- end }}
+    data:
+      compression: {{ $backup.dataCompression }}
+      jobs: 2
+      {{- if and (eq $backup.provider "s3") $backup.s3.serverSideEncryption }}
+      encryption: {{ $backup.s3.serverSideEncryption }}
+      {{- end }}
+---
+# A base backup every night (and one as soon as the cluster exists).
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $cluster }}-nightly
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  schedule: {{ $backup.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: {{ $cluster }}
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+{{- end }}
+{{- end }}

@@ -1,7 +1,8 @@
 """Pre-tag release check: the version must agree across the places that declare it.
 
 Verifies that ``[project].version`` in ``pyproject.toml``, ``__version__`` in
-``src/netcorenoc/__init__.py`` and the top version heading in ``CHANGELOG.md`` are identical, so a
+``src/netcorenoc/__init__.py``, the top version heading in ``CHANGELOG.md`` and the Helm chart's
+``version`` and ``appVersion`` (``deploy/helm/netcorenoc/Chart.yaml``, ADR #542) are identical, so a
 release can never be tagged with a mismatched version. Exits non-zero (naming the mismatch) if they
 disagree.
 ``tests/repo/test_structure.py::test_every_declared_version_is_one_the_release_check_reads``
@@ -19,6 +20,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+CHART = "deploy/helm/netcorenoc/Chart.yaml"
 
 
 def pyproject_version() -> str:
@@ -43,14 +45,30 @@ def changelog_version() -> str:
     raise SystemExit("could not find a '## [X.Y.Z]' heading in CHANGELOG.md")
 
 
+def chart_versions() -> tuple[str, str]:
+    """The chart's ``version`` and ``appVersion``: top-level keys of ``Chart.yaml``, read without
+    a YAML parser (this check runs on a bare Python, before the project is installed)."""
+    text = (ROOT / CHART).read_text(encoding="utf-8")
+    found = {}
+    for key in ("version", "appVersion"):
+        match = re.search(rf'^{key}:\s*["\']?([^"\'\s#]+)["\']?\s*(?:#.*)?$', text, re.MULTILINE)
+        if match is None:
+            raise SystemExit(f"could not find a top-level {key} in {CHART}")
+        found[key] = match.group(1)
+    return found["version"], found["appVersion"]
+
+
 def main() -> int:
     if {"-h", "--help"} & set(sys.argv[1:]):
         print(__doc__)
         return 0
+    chart, app = chart_versions()
     versions = {
         "pyproject.toml": pyproject_version(),
         "src/netcorenoc/__init__.py": package_version(),
         "CHANGELOG.md": changelog_version(),
+        f"{CHART} version": chart,
+        f"{CHART} appVersion": app,
     }
     unique = set(versions.values())
     if len(unique) == 1:

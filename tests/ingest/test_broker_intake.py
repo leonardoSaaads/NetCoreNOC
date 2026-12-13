@@ -117,6 +117,30 @@ async def test_a_proxys_records_are_acknowledged_once_durable(tmp_path: Path) ->
         await ingest.wait_closed()
 
 
+async def test_a_standbys_records_of_every_kind_are_spooled_once_durable(tmp_path: Path) -> None:
+    """ADR #542, found on the lab's cluster: the records a standby hands over are raw records as
+    its spool holds them — most from the standard port, with no envelope — and the proxy's door
+    refused each batch whole, so they waited in the database forever. ``handoff`` takes them."""
+    ingest, sender, _standard, _heads = await harness._started(tmp_path)
+    try:
+        raw = [records.raw("10.0.0.1", 40000 + i, 100.0 + i, harness._wire(i)) for i in range(3)]
+        handed = [raw[0], records.on_port(16200, raw[1]), records.for_broker(7, raw[2])]
+        assert await ingest.append(handed) is False, (
+            "the proxy's door takes a broker's records only"
+        )
+        assert await ingest.handoff(handed) is True
+        got = harness._spooled(tmp_path)
+        assert got == handed
+        decoded = await ingest.decoder.decode(got)
+        assert len([e for e in decoded if isinstance(e, TrapEvent)]) == 3
+        assert await ingest.handoff([*handed, b"not a record"]) is False, "refused whole"
+        assert len(harness._spooled(tmp_path)) == 3
+    finally:
+        sender.close()
+        ingest.close()
+        await ingest.wait_closed()
+
+
 def test_routing_follows_port_proxy_and_longest_prefix() -> None:
     snapshot = routing.build(
         [

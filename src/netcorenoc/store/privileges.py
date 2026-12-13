@@ -7,10 +7,11 @@ schema is therefore owned by one role and used by another:
 * the **owner** (``NETCORENOC_DATABASE_OWNER_URL``, or ``db migrate`` run as it) creates the schema,
   applies the migrations and grants;
 * the **runtime role** (``NETCORENOC_DATABASE_URL``) gets ``SELECT, INSERT, UPDATE, DELETE`` on the
-  tables, and nothing more: no ``TRUNCATE``, ``REFERENCES`` or ``TRIGGER``, no DDL (it owns
-  nothing), no write to ``schema_migrations``, and no ``UPDATE`` or ``DELETE`` on the twelve
-  append-only tables — the triggers stay as a second wall, and the audit log is pruned only
-  through ``prune_audit_log``, which runs as the owner and refuses the recent past.
+  tables (and ``CONNECT`` where ``PUBLIC`` lacks it), and nothing more: no ``TRUNCATE``,
+  ``REFERENCES`` or ``TRIGGER``, no DDL (it owns nothing), no write to ``schema_migrations``, and
+  no ``UPDATE`` or ``DELETE`` on the twelve append-only tables — the triggers stay as a second
+  wall, and the audit log is pruned only through ``prune_audit_log``, which runs as the owner and
+  refuses the recent past.
 
 :func:`grant_runtime` is idempotent and re-run after every migration, so a table a later release
 adds is granted the same way. One role doing both (no owner URL) still works, and is reported.
@@ -48,7 +49,8 @@ async def grant_runtime(owner: asyncpg.Connection, schema: str, role: str) -> bo
         return False
     quoted_schema = await owner.fetchval("SELECT quote_ident($1)", schema)
     quoted_role = await owner.fetchval("SELECT quote_ident($1)", role)
-    statements = [
+    statements = await _connect_grant(owner, role, quoted_role)
+    statements += [
         f"GRANT USAGE ON SCHEMA {quoted_schema} TO {quoted_role}",
         f"REVOKE ALL ON ALL TABLES IN SCHEMA {quoted_schema} FROM {quoted_role}",
         f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {quoted_schema} "
@@ -66,6 +68,22 @@ async def grant_runtime(owner: asyncpg.Connection, schema: str, role: str) -> bo
         for statement in statements:
             await owner.execute(statement)  # nosec B608 - identifiers quoted by the server
     return True
+
+
+async def _connect_grant(owner: asyncpg.Connection, role: str, quoted_role: str) -> list[str]:
+    """``CONNECT`` on the database, when ``PUBLIC`` no longer has it (ADR #542): CloudNativePG, and
+    any server hardened the same way, revokes it, and the runtime role could not even log in. Only
+    the database's owner (or a holder of the grant option) can give it; anyone else leaves it to the
+    DBA, and the appliance's start names the missing privilege."""
+    if await owner.fetchval(
+        "SELECT has_database_privilege($1, current_database(), 'CONNECT')", role
+    ) or not await owner.fetchval(
+        "SELECT has_database_privilege(current_user, current_database(), "
+        "'CONNECT WITH GRANT OPTION')"
+    ):
+        return []
+    quoted_db = await owner.fetchval("SELECT quote_ident(current_database())")
+    return [f"GRANT CONNECT ON DATABASE {quoted_db} TO {quoted_role}"]
 
 
 #: The backup service's one write (migration 0058), by its full signature.

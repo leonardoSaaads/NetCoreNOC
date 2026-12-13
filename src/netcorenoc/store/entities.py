@@ -176,10 +176,15 @@ class EntityMixin(StoreBase):
             rows,
         )
 
-    async def load_varbind_profiles(self) -> list[dict[str, Any]]:
+    async def load_varbind_profiles(self, per_class: int) -> list[dict[str, Any]]:
+        """The busiest ``per_class`` rows of each (NE, class): the profiler's own cap. Rows it
+        evicted stay until they go stale, and reloading them all made every takeover slow."""
         cur = await self.conn.execute(
             "SELECT ne_id, class_id, varbind_oid, n_obs, n_repeat, n_monotonic, n_numeric, "
-            "updated_at FROM varbind_profile"
+            "updated_at FROM (SELECT *, row_number() OVER (PARTITION BY ne_id, class_id "
+            "ORDER BY n_obs DESC, updated_at DESC, varbind_oid) AS rank FROM varbind_profile) "
+            "AS ranked WHERE rank <= ?",
+            (per_class,),
         )
         return [dict(r) for r in await cur.fetchall()]
 

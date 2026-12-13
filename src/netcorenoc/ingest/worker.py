@@ -27,10 +27,11 @@ Both spend their time in system calls, which release the interpreter lock to the
 From the parent, on a second pipe: ``["allowlist", "cidr,cidr"]``, ``["stop"]``, and (ADR #494)
 ``["append", id, [base64 record, ...]]`` — records a broker's remote proxy forwarded, which this
 process spools like its own and acknowledges with ``["a", id, ok]`` once they are durable, so the
-central server answers the proxy only when nothing it sent can be lost. The bootstrap — which
-descriptor is which (the standard port's socket, and one per broker with a port of its own), the
-allowlist, the spool's directory and size — is one JSON line on stdin. No key and no SNMP secret
-reaches this process: it never parses a datagram.
+central server answers the proxy only when nothing it sent can be lost; and (ADR #542)
+``["handoff", id, [...]]`` — raw records of any kind that a standby found in its own spool.
+The bootstrap — which descriptor is which (the standard port's socket, and one per broker with a
+port of its own), the allowlist, the spool's directory and size — is one JSON line on stdin. No
+key and no SNMP secret reaches this process: it never parses a datagram.
 
 **The one place a trap can still be refused for lack of room** is the outbox, and only when the
 spool cannot take it: the disk refuses, or the spool holds its configured maximum. Then the outbox
@@ -231,12 +232,13 @@ class Worker:
                 return
             self.receive(data, addr, arrival(ancillary, time.time()), local_port)
 
-    def append(self, request: int, encoded: list[object]) -> None:
+    def append(self, request: int, encoded: list[object], handed: bool = False) -> None:
         """A proxy's records (ADR #494), spooled like the socket's and acknowledged once written.
 
-        Every one must be a raw record in a broker's envelope; a batch with anything else, or one
-        the outbox has no room for, is refused whole with ``["a", id, false]`` and nothing of it is
-        kept — the proxy keeps it and sends it again.
+        Every one must be a raw record in a broker's envelope — or, ``handed`` over by a standby
+        (ADR #542), a raw record as any spool holds one: from the standard port, a broker's own
+        port or a proxy. A batch with anything else, or one the outbox has no room for, is refused
+        whole with ``["a", id, false]`` and nothing of it is kept — the sender sends it again.
         """
         batch: list[bytes] = []
         try:
@@ -244,7 +246,7 @@ class Worker:
                 if not isinstance(item, str):
                     raise ValueError("not a string")
                 payload = base64.b64decode(item, validate=True)
-                if payload[:1] != b"X" or records.envelope(payload)[1] <= 0:
+                if not handed and (payload[:1] != b"X" or records.envelope(payload)[1] <= 0):
                     raise ValueError("not a broker's record")
                 records.unraw(payload)
                 batch.append(payload)
@@ -283,12 +285,12 @@ class Worker:
         if kind == "stop":
             self.stopping.set()
         elif (
-            kind == "append"
+            kind in ("append", "handoff")
             and len(message) == 3
             and isinstance(message[1], int)
             and isinstance(message[2], list)
         ):
-            self.append(message[1], message[2])
+            self.append(message[1], message[2], handed=kind == "handoff")
         elif kind == "allowlist" and len(message) == 2 and isinstance(message[1], str):
             try:
                 self.networks = parse_allowlist(message[1])

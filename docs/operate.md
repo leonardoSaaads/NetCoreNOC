@@ -1,7 +1,9 @@
 # Operating NetCoreNOC
 
-From the first sign-in to closing a situation, and the NOC's cases and agents. Commands assume Docker Compose. Elsewhere, replace the
-`docker compose exec netcorenoc` prefix and point the command at the database — with the bundled
+From the first sign-in to closing a situation, and the NOC's cases and agents. Commands are written
+for Docker Compose; on Kubernetes (the default installation) replace `docker compose exec
+netcorenoc` with `kubectl -n noc exec <leader>` (`kubectl -n noc get pods -L netcorenoc-role`
+names it). Elsewhere, replace the prefix and point the command at the database — with the bundled
 systemd unit, whose database URL is the default:
 `sudo NETCORENOC_DATABASE_PASSWORD_FILE=/etc/netcorenoc/db_password /opt/netcorenoc/.venv/bin/python -m netcorenoc …`.
 
@@ -19,6 +21,7 @@ On its first start the appliance creates the user `admin` and prints its passwor
 ```
 
 ```sh
+kubectl -n noc logs -l app.kubernetes.io/instance=netcorenoc,netcorenoc-role=leader | grep -A4 "bootstrap admin"   # Kubernetes
 docker compose logs netcorenoc | grep -A4 "bootstrap admin"    # Compose
 journalctl -u netcorenoc | grep -A4 "bootstrap admin"          # systemd
 ```

@@ -17,10 +17,11 @@ concurrency:
 permissions:
   contents: read
 
-# Five parallel jobs (DECISIONS #335), each an independent answer: `static` reads files, `tests`
+# Seven parallel jobs (DECISIONS #335), each an independent answer: `static` reads files, `tests`
 # runs the suite once on every CPU with its coverage as the report (ADR #534), `console` runs the
 # DOM tests with Node present and fails if they skip, `appliance` installs the wheel and boots it,
-# and `compose` brings up `docker-compose.yml` as an operator would.
+# `compose` brings up `docker-compose.yml` as an operator would, `chart` renders the Helm chart,
+# and `kind` installs it in a three-zone cluster and deletes the leader's pod (ADR #543).
 #
 # **One runtime, one database.** Python 3.14 and PostgreSQL 18 — what the image ships — are the
 # only versions tested (ADR #532). The runner's own PostgreSQL is older, so the jobs that need one
@@ -226,10 +227,10 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/styles/core/tokens.css
           # The schema version, as a literal: a release that adds a migration changes this line in
           # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
-          # the same pin). 58: availability — backup records and a broker's silence (ADR #540).
+          # the same pin). 60: a standby and the clears that came before their raise (ADR #542).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
-          test "$v" = 58 || { echo "::error::the appliance booted at schema $v, not 58"; exit 1; }
+          test "$v" = 60 || { echo "::error::the appliance booted at schema $v, not 60"; exit 1; }
           echo "schema version $v, all migrations applied"
           # The key was created owner-only beside the spool, and the runtime role owns no table.
           test "$(stat -c %a /tmp/ci-data/secret.key)" = 600
@@ -387,10 +388,10 @@ jobs:
       - name: The database is PostgreSQL, migrated, and not reachable from the host
         run: |
           docker compose exec -T netcorenoc python -m netcorenoc db status | tee status.txt
-          grep -q '^version *58 ' status.txt
+          grep -q '^version *60 ' status.txt
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
           ! grep -E '^postgres .*->5432' ports.txt  # exposed on the network, published nowhere
-          docker compose logs db-migrate | grep -q 'at version 58: migrations applied'
+          docker compose logs db-migrate | grep -q 'at version 60: migrations applied'
           # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
           docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
             | tee pg.txt
@@ -469,3 +470,80 @@ jobs:
       - name: Down
         if: always()
         run: docker compose down --volumes
+
+  # 6. The Helm chart (ADR #542): it lints, renders in each mode an operator picks — the lab's
+  #    values, CloudNativePG with Secrets you made, a database you run, a restore — against its
+  #    `values.schema.json`, and refuses what it must: no key files, a restore with nothing to read
+  #    from, a restore into the archive it came from. Helm is built from its module with the Go
+  #    checksum database verifying it, at the version the lab ran (deploy/helm/lab/README.md).
+  chart:
+    name: chart (helm lint, every mode renders, the guards refuse)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - name: Helm 4.3.3
+        run: |
+          GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Lint
+        run: helm lint --strict deploy/helm/netcorenoc -f deploy/helm/lab/values-kind.yaml
+      - name: Every mode renders
+        run: |
+          set -euo pipefail
+          C=deploy/helm/netcorenoc
+          SECRETS=(--set keys.existingSecret=k --set database.cnpg.appRole.passwordSecret=r
+                   --set database.cnpg.backup.s3.credentialsSecret=s)
+          helm template t "$C" -f deploy/helm/lab/values-kind.yaml > lab.yaml
+          helm template t "$C" "${SECRETS[@]}" > cnpg.yaml
+          helm template t "$C" "${SECRETS[@]}" --set database.cnpg.restore.enabled=true \
+            --set database.cnpg.restore.serverName=t-netcorenoc-db \
+            --set database.cnpg.backup.serverName=t-netcorenoc-db-2 > restore.yaml
+          helm template t "$C" --set keys.existingSecret=k --set database.mode=external \
+            --set database.external.url='postgresql://netcorenoc_app@db.example:5432/netcorenoc?sslmode=verify-full' \
+            --set database.external.passwordSecret.name=p \
+            --set database.external.ownerUrl='postgresql://netcorenoc@db.example:5432/netcorenoc?sslmode=verify-full' \
+            --set database.external.ownerPasswordSecret.name=o \
+            --set database.external.caSecret.name=ca > external.yaml
+          grep -q '^kind: Cluster$' cnpg.yaml
+          grep -q '^    recovery:$' restore.yaml && ! grep -q '^    initdb:$' restore.yaml
+          ! grep -q '^kind: Cluster$' external.yaml
+          # No Secret carries a value the chart made up (ADR #542: never generated by the chart).
+          ! grep -q '^kind: Secret$' lab.yaml cnpg.yaml restore.yaml external.yaml
+      - name: The guards refuse
+        run: |
+          C=deploy/helm/netcorenoc
+          SECRETS="--set keys.existingSecret=k --set database.cnpg.appRole.passwordSecret=r --set database.cnpg.backup.s3.credentialsSecret=s"
+          refuses() { if helm template t "$C" "$@" >/dev/null 2>err.txt; then echo "::error::rendered: $*"; exit 1; fi; grep -q "$REASON" err.txt || { cat err.txt; exit 1; }; }
+          REASON='never generated by the chart' refuses
+          REASON='database.cnpg.restore reads the backup store' refuses $SECRETS \
+            --set database.cnpg.restore.enabled=true --set database.cnpg.backup.enabled=false
+          REASON='must name a new folder' refuses $SECRETS --set database.cnpg.restore.enabled=true \
+            --set database.cnpg.restore.serverName=t-netcorenoc-db
+          REASON='restore.serverName' refuses $SECRETS --set database.cnpg.restore.enabled=true \
+            --set database.cnpg.backup.serverName=new
+          REASON='additional properties' refuses $SECRETS --set database.cnpg.misspelt=1
+
+  # 7. The chart in a real cluster (ADR #543): kind with three zones, Calico enforcing the chart's
+  #    NetworkPolicy, CloudNativePG, the image built from this tree; the leader serves, the policies
+  #    refuse and let through what they must, and the standby leads once the leader's pod is gone.
+  #    The tools at the lab's versions: kind and Helm from their modules (Go checksum database),
+  #    kubectl checked against the release's published digest.
+  kind:
+    name: kind (the chart installed, policies enforced, the leader's pod deleted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - name: kind 0.33.0, Helm 4.3.3, kubectl 1.37.4
+        run: |
+          set -euo pipefail
+          GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install sigs.k8s.io/kind@v0.33.0
+          GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
+          cd "$RUNNER_TEMP/bin"
+          curl -fsSLO https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl
+          echo "$(curl -fsSL https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kubectl.sha256)  kubectl" \
+            | sha256sum --check
+          chmod +x kubectl
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install and drill
+        run: deploy/helm/lab/ci.sh

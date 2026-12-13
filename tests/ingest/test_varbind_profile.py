@@ -110,6 +110,61 @@ def test_prune_stale_bounds_memory() -> None:
     assert (1, 1, "1.3.new") in profiler.profiles
 
 
+def _scanned(profiler: VarbindProfiler) -> dict[tuple[int, str], dict[int, int]]:
+    """(NE, varbind) -> class -> n_obs, read the slow way: every accumulator."""
+    out: dict[tuple[int, str], dict[int, int]] = {}
+    for (ne_id, class_id, oid), accum in profiler.profiles.items():
+        out.setdefault((ne_id, oid), {})[class_id] = accum.n_obs
+    return out
+
+
+def test_the_index_scoring_reads_stays_in_step_with_every_change() -> None:
+    """ADR #542: scoring reads an index instead of scanning every accumulator, so the index must
+    follow each way one is added or removed: observe, the per-class cap, prune and reset."""
+    profiler = VarbindProfiler()
+    for i in range(MAX_TRACKED_VARBINDS_PER_CLASS + 8):  # past the cap: evictions
+        profiler.observe(1, i % 3, [(f"1.3.v{i % 40}", f"x{i}"), ("1.3.common", "c")], float(i))
+    profiler.observe(2, 1, [("1.3.common", "c")], 1.0)
+    profiler.prune_stale(cutoff=5.0)
+    profiler.drop_ne(2)
+    expected = _scanned(profiler)
+    indexed = {
+        (ne_id, oid): {c: a.n_obs for c, a in profiler._by_ne[ne_id][oid].items()}
+        for ne_id in profiler._by_ne
+        for oid in profiler.oids(ne_id)
+    }
+    assert indexed == expected and 2 not in profiler._by_ne
+    for (ne_id, oid), classes in expected.items():
+        assert profiler.class_count(ne_id, oid) == len(classes)
+        assert profiler.score(ne_id, oid).n_obs == sum(classes.values())
+    rows = profiler.flush_rows(100.0)
+    assert sorted((r[0], r[1], r[2]) for r in rows) == sorted(profiler.profiles)
+
+
+async def test_a_restart_reloads_only_the_busiest_rows_the_cap_allows(store: Store) -> None:
+    """ADR #542: evicted rows stay in the table until they go stale. A new leader that reloaded
+    all of them (thousands, in the lab) flushed them every pass and held its event loop."""
+    engine, _queue, _app = await authutil.make_env(store)
+    cold = [(f"1.3.cold.{i}", "y") for i in range(MAX_TRACKED_VARBINDS_PER_CLASS * 3)]
+    for i, varbind in enumerate(cold):  # one at a time: the cap evicts, the table keeps them
+        engine.profiler.observe(1, 1, [varbind], float(i))
+        async with store.lock:
+            await engine._flush_profiler(now=float(i))
+    for _ in range(5):
+        engine.profiler.observe(1, 1, [("1.3.hot", "x")], 500.0)
+    async with store.lock:
+        await engine._flush_profiler(now=500.0)
+        await store.commit()
+    assert len(await store.varbind_profiles_for_ne(1)) > MAX_TRACKED_VARBINDS_PER_CLASS
+
+    fresh = type(engine)(store, asyncio.Queue())
+    await fresh.start()
+    assert len(fresh.profiler.profiles) == MAX_TRACKED_VARBINDS_PER_CLASS
+    assert fresh.profiler.profiles[(1, 1, "1.3.hot")].n_obs == 5  # the busiest is kept
+    newest = f"1.3.cold.{len(cold) - 1}"  # ties on n_obs keep the most recently seen
+    assert (1, 1, newest) in fresh.profiler.profiles
+
+
 async def test_profiler_persists_and_reloads_summary_counts(store: Store) -> None:
     engine, _queue, _app = await authutil.make_env(store)
     profiler = engine.profiler

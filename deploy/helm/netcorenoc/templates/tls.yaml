@@ -1,0 +1,94 @@
+{{- if .Values.backendTLS.enabled }}
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $ns := .Release.Namespace -}}
+{{- $issuer := .Values.backendTLS.issuerRef -}}
+{{- $own := not $issuer.name -}}
+{{- if $own }}
+# The release's own CA, for the appliance's certificate only: a self-signed issuer makes the CA, and
+# the CA signs the appliance's certificate. Nothing else trusts it; the Gateway is told to.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-selfsigned
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-backend-ca
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  commonName: {{ $name }} backend CA
+  secretName: {{ $name }}-backend-ca
+  duration: 43800h      # five years
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: {{ $name }}-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $name }}-backend-ca
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $name }}-backend-ca
+---
+{{- end }}
+# The appliance's own certificate, for its Service's name: the Gateway verifies it. A year long and
+# renewed a month early; the appliance reads it at start (appliance.podAnnotations: Reloader).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}-tls
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  secretName: {{ $name }}-tls
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - {{ $name }}
+    - {{ $name }}.{{ $ns }}
+    - {{ $name }}.{{ $ns }}.svc
+    - {{ $name }}.{{ $ns }}.svc.cluster.local
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+  issuerRef:
+    group: cert-manager.io
+    kind: {{ ternary "Issuer" $issuer.kind $own }}
+    name: {{ ternary (printf "%s-backend-ca" $name) $issuer.name $own }}
+{{- if or .Values.gateway.internal.enabled .Values.gateway.external.enabled }}
+---
+# The Gateway speaks TLS to the appliance and checks its certificate: the hostname, and the CA.
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - {group: "", kind: Service, name: {{ $name }}, sectionName: https}
+  validation:
+    hostname: {{ $name }}.{{ $ns }}.svc
+    caCertificateRefs:
+      - group: ""
+        kind: {{ .Values.backendTLS.caCertificateRef.kind }}
+        name: {{ .Values.backendTLS.caCertificateRef.name | default (printf "%s-tls" $name) }}
+{{- end }}
+{{- end }}

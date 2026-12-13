@@ -1,0 +1,225 @@
+{{- /*
+The console through Gateway API (ADR #542). Two ways in, each optional and each its own Gateway, load
+balancer, address, hostname and certificate: the internal one, on the network the NOC watches, and
+the external one, from outside it. Either keeps working when the other's network is cut off.
+
+Per way in:
+  Certificate   the listener's, from cert-manager (only when the chart creates the Gateway);
+  Gateway       one HTTPS listener (no plain-HTTP port at all), routes from this namespace only;
+  HTTPRoute     /api/events (the live view: a stream, no time limit) and everything else (cut at
+                gateway.timeouts.request), HSTS on every answer, to the leader's Service;
+and, with Envoy Gateway:
+  ClientTrafficPolicy   TLS 1.2 or later, encoded slashes refused, slow requests cut;
+  SecurityPolicy        only the networks listed reach the route (required for the external one);
+  BackendTrafficPolicy  the appliance's keep-alive outlived, a connection refused retried (a request
+                        that never reached the pod is safe to send again), the external rate limit.
+The Gateway verifies the appliance's own certificate: tls.yaml.
+*/ -}}
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $gw := .Values.gateway -}}
+{{- $backendPort := .Values.appliance.httpPort -}}
+{{- $created := false -}}
+{{- range $way := list "internal" "external" }}
+{{- $cfg := index $gw $way }}
+{{- if $cfg.enabled }}
+{{- if and (eq $way "external") (not $cfg.allowedCIDRs) }}
+{{- fail "gateway.external.allowedCIDRs: the console is never open to the whole Internet; list the networks that may reach it (an office, a VPN's egress)" }}
+{{- end }}
+{{- $route := printf "%s-%s" $name $way }}
+{{- if $cfg.create }}
+{{- $created = true }}
+---
+# The {{ $way }} way in's certificate: renewed by cert-manager, picked up by Envoy without a restart.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ $route }}-tls
+  dnsNames: [{{ required (printf "gateway.%s.hostname" $way) $cfg.hostname | quote }}]
+  issuerRef:
+    group: cert-manager.io
+    kind: {{ $cfg.certificate.issuerRef.kind }}
+    name: {{ required (printf "gateway.%s.certificate.issuerRef.name" $way) $cfg.certificate.issuerRef.name }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages: [digital signature, server auth]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  gatewayClassName: {{ $cfg.className }}
+  {{- if or $cfg.infrastructureAnnotations $gw.envoy.enabled }}
+  infrastructure:
+    {{- with $cfg.infrastructureAnnotations }}
+    annotations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- if $gw.envoy.enabled }}
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ $name }}-proxy
+    {{- end }}
+  {{- end }}
+  {{- with $cfg.addresses }}
+  addresses:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: {{ $cfg.port }}
+      hostname: {{ $cfg.hostname | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - {kind: Secret, name: {{ $route }}-tls}
+      allowedRoutes:
+        namespaces: {from: Same}
+        kinds: [{kind: HTTPRoute}]
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    {{- if $cfg.create }}
+    - {name: {{ $route }}, sectionName: https}
+    {{- else }}
+    {{- toYaml (required (printf "gateway.%s.parentRefs: the Gateway to attach to, with create: false" $way) $cfg.parentRefs) | nindent 4 }}
+    {{- end }}
+  hostnames: [{{ $cfg.hostname | quote }}]
+  rules:
+    # The live view: one long response, a heartbeat every 15 s; never cut by the Gateway.
+    - matches: [{path: {type: Exact, value: /api/events}}]
+      timeouts: {request: "0s"}
+      {{- include "netcorenoc.routeTail" (dict "gw" $gw "name" $name "port" $backendPort) | nindent 6 }}
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      timeouts: {request: {{ $gw.timeouts.request }}}
+      {{- include "netcorenoc.routeTail" (dict "gw" $gw "name" $name "port" $backendPort) | nindent 6 }}
+{{- if $gw.envoy.enabled }}
+{{- if $cfg.create }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: {{ $route }}}
+  tls:
+    minVersion: {{ $gw.envoy.minTLSVersion | quote }}
+    alpnProtocols: [h2, http/1.1]
+  path:
+    # %2F in a path is refused, not decoded: no route of the console's carries one, and decoding
+    # is how a path slips past a rule written for another.
+    escapedSlashesAction: RejectRequest
+  headers:
+    withUnderscoresAction: RejectRequest
+  timeout:
+    http:
+      requestReceivedTimeout: 60s   # a request sent slowly on purpose holds no connection open
+{{- end }}
+{{- with $cfg.allowedCIDRs }}
+---
+# Only these client networks reach the console through the {{ $way }} way in.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $route }}}
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: allowed-networks
+        action: Allow
+        principal:
+          clientCIDRs:
+            {{- toYaml . | nindent 12 }}
+{{- end }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $route }}
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $route }}}
+  timeout:
+    tcp:
+      connectTimeout: 5s
+    http:
+      # Shorter than the appliance's keep-alive (75 s): Envoy, not uvicorn, closes an idle
+      # connection, so no request is ever sent down one that is closing.
+      connectionIdleTimeout: 60s
+  retry:
+    numRetries: 2
+    retryOn:
+      # Only failures before the request reached the appliance: safe for a POST too.
+      triggers: [connect-failure, refused-stream]
+    perRetry:
+      backOff: {baseInterval: 250ms, maxInterval: 1s}
+  {{- if and (eq $way "external") (gt (int $cfg.rateLimitPerMinute) 0) }}
+  rateLimit:
+    local:
+      rules:
+        - limit: {requests: {{ $cfg.rateLimitPerMinute }}, unit: Minute}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and $created $gw.envoy.enabled }}
+---
+# The proxies' shape, shared by both Gateways (each still gets its own Deployment and Service):
+# the client's address kept, two replicas on two nodes, one always up through a drain.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ $name }}-proxy
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: {{ $gw.envoy.proxyReplicas }}
+        pod:
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: envoy
+                    matchLabelKeys: [gateway.envoyproxy.io/owning-gateway-name]
+      envoyService:
+        # Local: the client's own address reaches Envoy, so the SecurityPolicy's networks and the
+        # appliance's login throttle see who is really connecting.
+        externalTrafficPolicy: Local
+      envoyPDB:
+        minAvailable: 1
+{{- end }}

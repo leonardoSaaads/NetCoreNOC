@@ -1,5 +1,6 @@
 """The v0.30.0 request surface: the SNMP receiver, outgoing email, and recovery by email; and
-ADR #540's availability thresholds, backup records and a broker's silence alert.
+ADR #540's availability thresholds, backup records and a broker's silence alert; and ADR #542's
+size for the appliance's pods.
 
 Split out of `models.py` at the 400-line module guard, as `models_decider.py` was; `models.py`
 re-exports every name here by identity, so what a caller can send is still one import list (ADR
@@ -13,7 +14,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from netcorenoc.api.models.noc import StepUpIn
 from netcorenoc.crosscutting import auth
+from netcorenoc.engine.operate.pods import CPU_M, MEMORY_MIB
 from netcorenoc.ingest.snmpconf import MAX_PASSPHRASE, MIN_PASSPHRASE
 from netcorenoc.store.availability import BOUNDS
 
@@ -24,6 +27,7 @@ __all__ = [
     "CommunitiesIn",
     "EmailIn",
     "EmailTestIn",
+    "PodSizeIn",
     "ResetConfirmIn",
     "ResetRequestIn",
     "SnmpIn",
@@ -152,3 +156,20 @@ class BrokerAvailabilityIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     silence_alert_s: int | None = Field(default=None, ge=300, le=604_800)
+
+
+class PodSizeIn(BaseModel):
+    """ADR #542: the size the leader keeps every appliance pod at, after a step-up. Both values,
+    or neither: neither clears the saved size and hands it back to the chart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cpu_m: int | None = Field(default=None, ge=CPU_M[0], le=CPU_M[1])
+    memory_mib: int | None = Field(default=None, ge=MEMORY_MIB[0], le=MEMORY_MIB[1])
+    stepup: StepUpIn
+
+    @model_validator(mode="after")
+    def _both_or_neither(self) -> PodSizeIn:
+        if (self.cpu_m is None) != (self.memory_mib is None):
+            raise ValueError("give both cpu_m and memory_mib, or neither to clear the saved size")
+        return self

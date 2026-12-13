@@ -790,7 +790,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #540: 455 -> 464 — availability: its read, thresholds and records, a broker's part (read
     # and set), `/api/metrics`, and three console modules (`availability`, `availrecords`,
     # `brokeravail`)
-    assert len(served) == 464, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #542: 464 -> 467 — the hand-over to a standby, the pods' size, and their console
+    # module (`availcluster`)
+    assert len(served) == 467, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -798,7 +800,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
     # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
     # ADR #540: 231 -> 237, availability, its thresholds and records, a broker's, the metrics.
-    assert len(api_pairs) == 237, (
+    # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
+    assert len(api_pairs) == 239, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1042,7 +1045,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #540: 455 -> 464 — availability: its read, thresholds and records, a broker's part (read
     # and set), `/api/metrics`, and three console modules (`availability`, `availrecords`,
     # `brokeravail`)
-    assert len(served) == 464, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #542: 464 -> 467 — the hand-over to a standby, the pods' size, and their console
+    # module (`availcluster`)
+    assert len(served) == 467, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1050,7 +1055,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # Unreleased: 227 -> 230, a routine's guide, a draft's check and a person's profile (#533).
     # ADR #535: 230 -> 231, the schema for a signed-in caller (`GET /api/openapi.json`).
     # ADR #540: 231 -> 237, availability, its thresholds and records, a broker's, the metrics.
-    assert len(api_pairs) == 237, (
+    # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
+    assert len(api_pairs) == 239, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1340,7 +1346,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # Unreleased: 61 -> 64, a broker's own SNMP policy: read, save, follow the Default (ADR #525).
     # ADR #540: 64 -> 69. Availability read, its thresholds and records, a broker's silence alert
     # read and set: `config.*`, admin.
-    assert len(ADMIN_ONLY) == 69, len(ADMIN_ONLY)
+    # ADR #542: 69 -> 71. The hand-over to a standby and the pods' size: `config.write`, admin.
+    assert len(ADMIN_ONLY) == 71, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).

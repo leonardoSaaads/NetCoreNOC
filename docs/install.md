@@ -1,7 +1,9 @@
 # Installing NetCoreNOC
 
 Every route gives you the same thing: **one appliance, one PostgreSQL schema, one static web
-console**, with no build step. Pick by what you already run.
+console**, with no build step. **Kubernetes is the default**: it is the route for production (two
+appliance pods, a database in three zones, 99.9 %). Docker Compose is the route for one host — a
+trial, a lab, development, or a small network where 99 % is enough.
 
 The appliance runs on **Python 3.14** and **PostgreSQL 18** — the versions the image ships and CI
 tests. PostgreSQL 17 is accepted, for a managed service a release behind. Docker Compose brings its
@@ -10,13 +12,104 @@ your own cluster, or a managed one such as Supabase ([`configure.md`](configure.
 
 | Route | Use it when | Availability |
 |---|---|---|
+| [Kubernetes](#kubernetes) — **the default** | production: several nodes in three zones; managed from inside and outside the network it watches | 99.9 % (ADR #542) |
 | [Docker Compose](#docker-compose) | one host; the shortest path to a running appliance, hardened, with backups | 99 % (ADR #540) |
 | [Docker](#docker) | you bring the database and the orchestration | yours |
 | [pip and systemd](#pip) | no containers; your own PostgreSQL | yours |
-| Kubernetes | several nodes, 99.9 % | planned: [`plans/kubernetes.md`](plans/kubernetes.md) |
 
 Then read [`operate.md`](operate.md) — the first-boot password is printed once and there is one
 detail about signing in that will otherwise look like a bug.
+
+## Kubernetes
+
+The chart [`deploy/helm/netcorenoc`](../deploy/helm/netcorenoc/README.md) (Helm 4) runs two
+appliance pods — a **leader** and a **standby** that takes over when it stops — a CloudNativePG
+cluster of three instances with a synchronous replica and continuous backups, traps through a UDP
+load balancer that keeps each device's address, and the console through Gateway API by an
+**internal** and an **external** way in. Every value, with the situation it is for, is in its
+[`values.yaml`](../deploy/helm/netcorenoc/values.yaml); `values.schema.json` refuses a misspelt one.
+
+**What the cluster needs first** (a platform team's, usually):
+
+| Need | Tested with (December 2026) | Why |
+|---|---|---|
+| Kubernetes 1.35+, nodes on **cgroup v2**, three zones | 1.37 | in-place resize of the pods (`pods/resize`, GA in 1.35); the kubelet refuses cgroup v1 by default (KEP-5573); a zone lost is not an outage |
+| [CloudNativePG](https://cloudnative-pg.io/) and its **Barman Cloud plugin** | 1.31.0, plugin v0.16.0 | the database's failover, WAL archive and base backups; the operator's built-in Barman support is deprecated |
+| Object storage | S3, GCS, Azure Blob; on your own servers any S3-compatible store (the lab: SeaweedFS) | backups and point-in-time recovery, **away from the cluster they protect** |
+| cert-manager and a Gateway API controller | cert-manager v1.21.3, Gateway API v1.6.0, Envoy Gateway v1.9.0 | the console's certificates and both ways in; ingress-nginx was retired in March 2026 |
+| A UDP load balancer that keeps the source address | the cloud's, or MetalLB v0.16.2 on own servers | `externalTrafficPolicy: Local`: the allowlist and each element's identity are the device's address |
+| Secrets from the organization's vault | External Secrets Operator 2.x; or Secrets made with SOPS or Sealed Secrets | **the chart never generates a secret** |
+
+**Managed from inside and from outside.** Run the cluster where an attack on the network the NOC
+watches cannot also take the NOC away, and keep two ways in: `gateway.internal` for the operators'
+network and `gateway.external` for the provider's way in from outside, each with its own address,
+hostname, certificate and allowed networks (`allowedCIDRs`, required on the external one).
+
+**Install** (the release's namespace labelled `pod-security.kubernetes.io/enforce=restricted`):
+
+1. Put `secret.key` and `secrets.key` (32 random bytes each, base64) and the runtime role's
+   password in the vault, and name them in `keys.externalSecret` and
+   `database.cnpg.appRole.externalSecret` — or create the Secrets yourself (`keys.existingSecret`).
+   **Keep a copy of both key files apart from the database**: without them a restored database's
+   sealed values cannot be read.
+2. Point `database.cnpg.backup` at the bucket (`destinationPath`, `endpointURL`, credentials, and
+   `endpointCA` for a private CA).
+3. Set the image (by digest), `gateway.internal.hostname`, `gateway.external.hostname` and their
+   networks, `traps.service.loadBalancerSourceRanges`, and `appliance.trustedProxies` (the
+   Gateway's proxies' network).
+4. `helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m`.
+   The migration Job runs as the schema's owner; the notes say where the bootstrap administrator's
+   one-time password is printed, once.
+
+**From a registry, by digest.** Helm 4 keeps charts in any OCI registry (Harbor, zot, GHCR, ECR,
+Artifact Registry, ACR). Package the chart once, push it to your organization's registry, and
+install it by the digest `helm push` prints, so what runs is exactly what was reviewed — a tag can
+be moved, a digest cannot:
+
+```sh
+helm package deploy/helm/netcorenoc                     # netcorenoc-<version>.tgz
+helm push netcorenoc-<version>.tgz oci://registry.example/charts
+helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest> \
+  -n noc -f your-values.yaml --wait --timeout 20m
+```
+
+`helm upgrade` takes the same reference. The lab installed and upgraded from a local registry this
+way; a wrong digest is refused before anything is applied. Each release's GitHub page carries the
+packaged chart.
+
+Then point the devices at the trap Service's address (`kubectl -n noc get svc netcorenoc-traps`) —
+or, for a remote network, at a **broker proxy**: it resends what a switch between pods would lose.
+Settings → System → Availability shows both pods, the database cluster and the last backup.
+
+### In production, on three nodes
+
+One node in each zone holds one appliance pod at most and one database instance. Beyond the table
+above, the platform gives every node four things (December 2026):
+
+| Need | How | Why |
+|---|---|---|
+| etcd with mutual TLS | the default of kubeadm, k3s, RKE2 and Talos (`--client-cert-auth` and `--peer-client-cert-auth`, checked in the lab's kind); a managed cluster's provider runs etcd itself | etcd holds every Secret, the key files among them |
+| Secrets encrypted at rest | an `EncryptionConfiguration` with a **KMS v2** provider (the default on EKS); `aescbc` or `secretbox` leave the key on the control plane's disk; KMS v1 is disabled since 1.29 | the key files open every sealed value; with External Secrets the vault keeps the original |
+| A hardware watchdog | Talos `WatchdogTimerConfig` (`/dev/watchdog0`, 10 s at least); elsewhere systemd's `RuntimeWatchdogSec` | a hung kernel reboots instead of holding the leader's lock or the primary's volume |
+| The kubelet's own watchdog | `WatchdogSec` in its systemd unit (beta, on by default since 1.32) | a hung kubelet is restarted |
+
+CloudNativePG guards the database by itself: since 1.27 a primary that reaches neither the API
+server nor another instance shuts down within its liveness timeout (30 s), and `failoverDelay`
+stays 0, so a replica is promoted at once. The appliance's watchdog (`appliance.watchdogSeconds`,
+60 s) is longer, so a partitioned leader stops after its database has. A node powered off for good
+needs one command from an operator ([`runbook.md`](runbook.md#a-node-that-is-gone-for-good)).
+
+Sources: Kubernetes, [Encrypting confidential data at rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)
+and [Using a KMS provider](https://kubernetes.io/docs/tasks/administer-cluster/kms-provider/);
+[AWS EKS envelope encryption](https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html);
+[kubelet systemd watchdog](https://kubernetes.io/docs/reference/node/systemd-watchdog/);
+[Talos WatchdogTimerConfig](https://www.talos.dev/v1.12/reference/configuration/runtime/watchdogtimerconfig);
+CloudNativePG, [Failover](https://cloudnative-pg.io/docs/1.30/failover) and
+[Instance manager](https://cloudnative-pg.io/docs/1.30/instance_manager).
+
+**A laptop rehearsal**, with every dependency and the failover drills measured:
+[`deploy/helm/lab`](../deploy/helm/lab/README.md). Failover, restore and resizing:
+[`runbook.md`](runbook.md#8-kubernetes).
 
 ## Docker Compose
 
@@ -205,7 +298,20 @@ appliance's own work.
 Take a backup, then install the new version and start it again. Schema migrations are
 **forward-only, idempotent, and applied at startup** — `python -m netcorenoc db migrate`
 (`make migrate`) applies them beforehand if you prefer, and is a no-op otherwise. There is no
-downgrade path, so the backup is the rollback. With Compose
+downgrade path, so the backup is the rollback.
+
+**With Kubernetes**, take an on-demand `Backup` of the database cluster
+([`runbook.md`](runbook.md#kubernetes-the-backup-archive)), then:
+
+```sh
+helm upgrade netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m
+```
+
+The migration Job runs first, as the schema's owner; then the standby is replaced, and the leader
+hands over to it before it is replaced in turn. Measured in the lab under 5 traps a second through
+a broker proxy, three times: nothing lost (ADR #543).
+
+With Compose
 ([`operate.md`](operate.md#8-backups-upgrades-and-checks) explains the command):
 
 ```sh

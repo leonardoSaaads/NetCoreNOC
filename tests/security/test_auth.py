@@ -14,8 +14,8 @@ import authutil
 
 def test_password_hash_roundtrip_and_format() -> None:
     stored = auth.hash_password("correct horse battery staple")
-    assert stored.startswith("scrypt-p1$")
-    assert stored.count("$") == 5
+    assert stored.startswith("scrypt-p2$")
+    assert stored.count("$") == 6, "scheme, key, n, r, p, salt, hash"
     assert auth.verify_password("correct horse battery staple", stored)
     assert not auth.verify_password("wrong password here", stored)
 
@@ -60,7 +60,7 @@ async def test_an_unkeyed_hash_still_signs_in_and_is_rewritten_keyed(store: Stor
         await store.commit()
     assert outcome.status == "second_factor", "a right password; the code comes next"
     user = await store.get_user(uid)
-    assert user is not None and str(user["password_hash"]).startswith("scrypt-p1$")
+    assert user is not None and str(user["password_hash"]).startswith("scrypt-p2$")
     assert auth.verify_password(authutil.PW, str(user["password_hash"]))
 
 

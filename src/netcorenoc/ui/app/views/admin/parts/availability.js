@@ -6,6 +6,7 @@
  *   * **Checks** — each with one state: *OK*, *Act now* (also on the banner), *Not set up* (a gap,
  *     named, never shown as healthy) and *Unknown* (the database did not answer);
  *   * **Database failover** — the hosts in the URL, the one written to, its role and standbys;
+ *   * **Appliance instances** and, on Kubernetes, **Pod size** (ADR #542, `availcluster.js`);
  *   * **Backups and drills** — the newest good of each kind, the recent runs, and a record of one
  *     run outside (`availrecords.js`); the thresholds that decide *overdue* sit beside them;
  *   * **Outside monitors** — which probe an outside system called last, and from where;
@@ -23,20 +24,9 @@ import { count, plural, relative, timeTitle } from "../../../format.js";
 import { partHref } from "../../../brokers.js";
 import { SetCard, SetRow, Value } from "./setrows.js";
 import { BackupRecords, Thresholds } from "./availrecords.js";
+import { Instances, PodSize, STATES, StateChip, seconds } from "./availcluster.js";
 
-/** A check's state: tone, words, icon. */
-export const STATES = {
-  ok: ["ok", "OK", "check"],
-  warn: ["warn", "Act now", "warn"],
-  off: ["off", "Not set up", "info"],
-  unknown: ["unknown", "Unknown", "info"],
-};
-
-/** One state, as words with a dot — never colour alone. */
-export function StateChip({ state }) {
-  const [tone, words] = STATES[state] || STATES.unknown;
-  return html`<span class=${`avl-state avl-${tone}`}><span class="agent-dot" aria-hidden="true"></span>${words}</span>`;
-}
+export { STATES, StateChip };
 
 /** Checks as a list: the state, what is checked, and the sentence that says what to do. */
 export function CheckList({ checks, label = "Availability checks", empty = "Nothing to check here." }) {
@@ -54,8 +44,6 @@ function Tally({ checks }) {
     class=${`avl-tally avl-${STATES[s][0]}`}>${count(by(s))} ${STATES[s][1].toLowerCase()}</span>`);
   return html`<p class="avl-summary" role="status">${parts}</p>`;
 }
-
-const seconds = (s) => (s == null ? "—" : s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`);
 
 function Failover({ database }) {
   const failover = database.failover || {};
@@ -163,6 +151,9 @@ export class AvailabilitySettings extends Component {
         <${CheckList} checks=${data.checks} />
       <//>
       <${Failover} database=${data.database} />
+      ${data.cluster ? html`<${Instances} cluster=${data.cluster} writable=${writable} />` : null}
+      ${data.cluster?.resources?.available ? html`<${PodSize} resources=${data.cluster.resources}
+        writable=${writable} onSaved=${this.reload} />` : null}
       <${BackupRecords} backups=${data.backups} writable=${writable} onSaved=${this.reload} />
       <${Thresholds} thresholds=${data.thresholds} defaults=${data.defaults} bounds=${data.bounds}
         writable=${writable} onDirty=${onDirty} onSaved=${this.reload} />

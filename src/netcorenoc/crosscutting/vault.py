@@ -22,6 +22,14 @@ spool, never in the database, so the two are stolen separately or not at all. Ea
 subkey (HKDF-SHA256). **Losing the key loses every sealed value and every password**: back it up
 apart from the database; ``python -m netcorenoc admin reset-password`` issues new passwords.
 
+**Rotation** (ADR #544): the file may hold up to `MAX_KEYS` keys, one a line. The first is the
+key in use — every new seal, index and pepper; the others are **previous** keys, read only: a value
+opens under the key its identifier names, a lookup matches a digest made under any of them. A new
+key goes on the first line, the old one moves to the second, the appliance restarts, and
+``python -m netcorenoc admin rekey`` re-seals what the old key sealed; once its ``--status`` says
+nothing needs the old key, its line is removed. As Django's ``SECRET_KEY_FALLBACKS`` and Laravel's
+``APP_PREVIOUS_KEYS`` do.
+
 The process configures one vault (:func:`configure`) before it touches a sealed value; using one
 unconfigured raises rather than inventing a key that the next start would not have.
 """
@@ -35,7 +43,7 @@ import logging
 import os
 import secrets
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -47,6 +55,7 @@ from netcorenoc.crosscutting.settings import SettingsError
 
 __all__ = [
     "KEY_BYTES",
+    "MAX_KEYS",
     "PREFIX",
     "Vault",
     "VaultError",
@@ -55,12 +64,17 @@ __all__ = [
     "install",
     "is_sealed",
     "load_or_create",
+    "parse_keys",
     "read_key",
+    "read_keys",
+    "token_kid",
 ]
 
 log = logging.getLogger("netcorenoc")
 
 KEY_BYTES = 32
+#: ADR #544: the key in use and up to three previous ones — a rotation needs two.
+MAX_KEYS = 4
 PREFIX = "nc1:"
 _NONCE = 12
 _KID = 4
@@ -85,6 +99,8 @@ class Vault:
     _pepper_key: bytes
     _wrap_key: bytes
     kid: bytes
+    #: ADR #544: the previous keys, read only — newest first.
+    previous: tuple[Vault, ...] = ()
 
     @classmethod
     def from_key(cls, key: bytes) -> Vault:
@@ -98,6 +114,34 @@ class Vault:
             kid=_subkey(key, b"netcorenoc key id v1")[:_KID],
         )
 
+    @classmethod
+    def from_keys(cls, keys: list[bytes]) -> Vault:
+        """The first key in use, the others previous (ADR #544)."""
+        if not keys:
+            raise VaultError("a key file holds at least one key")
+        first, *rest = [cls.from_key(k) for k in keys]
+        if len({v.kid for v in (first, *rest)}) != len(keys):
+            raise VaultError("a key file names the same key twice")
+        return replace(first, previous=tuple(rest))
+
+    @property
+    def kids(self) -> tuple[bytes, ...]:
+        """Every key's identifier: the key in use first."""
+        return (self.kid, *(v.kid for v in self.previous))
+
+    def keyed(self, kid: bytes) -> Vault | None:
+        """The key ``kid`` names — this one or a previous one — or None."""
+        return next((v for v in (self, *self.previous) if hmac.compare_digest(v.kid, kid)), None)
+
+    def _named(self, place: str, kid: bytes, what: str) -> Vault:
+        found = self.keyed(kid)
+        if found is None:
+            raise VaultError(
+                f"{place}: {what} with another secret key (key {kid.hex()}) — "
+                "NETCORENOC_SECRET_KEY_FILE does not hold the key this database was written with"
+            )
+        return found
+
     def wrap(self, place: str, data: bytes) -> bytes:
         """``data`` encrypted and authenticated for ``place``: ``kid ‖ nonce ‖ ciphertext‖tag``."""
         nonce = secrets.token_bytes(_NONCE)
@@ -105,13 +149,13 @@ class Vault:
         return self.kid + nonce + sealed
 
     def unwrap(self, place: str, blob: bytes) -> bytes:
-        """The bytes :meth:`wrap` sealed for ``place``. Raises :class:`VaultError` otherwise."""
+        """The bytes :meth:`wrap` sealed for ``place``, under whichever key wrapped them. Raises
+        :class:`VaultError` otherwise."""
         if len(blob) < _KID + _NONCE + 16:
             raise VaultError(f"{place}: a wrapped value is truncated")
-        if not hmac.compare_digest(blob[:_KID], self.kid):
-            raise VaultError(f"{place}: wrapped with another secret key")
+        key = self._named(place, blob[:_KID], "wrapped")._wrap_key
         try:
-            return AESGCM(self._wrap_key).decrypt(
+            return AESGCM(key).decrypt(
                 blob[_KID : _KID + _NONCE], blob[_KID + _NONCE :], place.encode("utf-8")
             )
         except InvalidTag as exc:
@@ -134,14 +178,10 @@ class Vault:
             raise VaultError(f"{place}: a sealed value is malformed") from exc
         if len(raw) < _KID + _NONCE + 16:
             raise VaultError(f"{place}: a sealed value is truncated")
-        if not hmac.compare_digest(raw[:_KID], self.kid):
-            raise VaultError(
-                f"{place}: sealed with another secret key — NETCORENOC_SECRET_KEY_FILE does not "
-                "hold the key this database was written with"
-            )
+        key = self._named(place, raw[:_KID], "sealed")._seal_key
         nonce, sealed = raw[_KID : _KID + _NONCE], raw[_KID + _NONCE :]
         try:
-            return AESGCM(self._seal_key).decrypt(nonce, sealed, place.encode("utf-8"))
+            return AESGCM(key).decrypt(nonce, sealed, place.encode("utf-8"))
         except InvalidTag as exc:
             raise VaultError(f"{place}: a sealed value failed authentication") from exc
 
@@ -153,6 +193,11 @@ class Vault:
         message = place.encode("utf-8") + b"\x00" + value.encode("utf-8")
         return hmac.new(self._index_key, message, hashlib.sha256).hexdigest()
 
+    def indexes(self, place: str, value: str) -> list[str]:
+        """:meth:`index` under every key, the one in use first: what a lookup matches while a
+        rotation is under way (ADR #544)."""
+        return [v.index(place, value) for v in (self, *self.previous)]
+
     def pepper(self, password: str) -> bytes:
         """The password as scrypt receives it: keyed, so a dump alone cannot test guesses."""
         return hmac.new(self._pepper_key, password.encode("utf-8"), hashlib.sha256).digest()
@@ -160,6 +205,17 @@ class Vault:
 
 def is_sealed(value: object) -> bool:
     return isinstance(value, str) and value.startswith(PREFIX)
+
+
+def token_kid(token: str) -> bytes | None:
+    """The identifier of the key that sealed ``token`` — read, not checked — or None."""
+    if not is_sealed(token):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(token[len(PREFIX) :].encode("ascii"))
+    except ValueError, UnicodeEncodeError:
+        return None
+    return raw[:_KID] if len(raw) >= _KID else None
 
 
 _current: Vault | None = None
@@ -186,13 +242,20 @@ def load_or_create(path: Path) -> tuple[Vault, bool]:
     Returns ``(vault, created)``. A key file any user may read is refused: whoever reads it reads
     every sealed value. A group bit is allowed, for a secret mounted with a group (``0440``).
     """
-    key, created = read_key(path)
-    return Vault.from_key(key), created
+    keys, created = read_keys(path)
+    return Vault.from_keys(keys), created
 
 
 def read_key(path: Path) -> tuple[bytes, bool]:
-    """The 32 bytes in the key file at ``path``, created (owner-only) when there is none; and
-    whether it was. The rules of :func:`load_or_create`, for any key file (ADR #455)."""
+    """The key in use in the key file at ``path`` — its first — and whether the file was created."""
+    keys, created = read_keys(path)
+    return keys[0], created
+
+
+def read_keys(path: Path) -> tuple[list[bytes], bool]:
+    """The keys in the key file at ``path``, one a line, the one in use first (ADR #544); the file
+    created (owner-only, one key) when there is none; and whether it was. The rules of
+    :func:`load_or_create`, for any key file (ADR #455)."""
     created = False
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -208,14 +271,30 @@ def read_key(path: Path) -> tuple[bytes, bool]:
             f"{path} may be read by other users (mode {stat.S_IMODE(mode):o}); "
             f"chmod 600 (or 440) it — whoever reads it reads every sealed value"
         )
-    text = path.read_text(encoding="ascii").strip()
-    try:
-        key = base64.b64decode(text, validate=True)
-    except ValueError as exc:
-        raise VaultError(f"{path} does not hold a base64 secret key") from exc
-    if len(key) != KEY_BYTES:
-        raise VaultError(f"{path}: a key is {KEY_BYTES} bytes; this one is {len(key)}")
-    return key, created
+    return parse_keys(path.read_text(encoding="ascii"), str(path)), created
+
+
+def parse_keys(text: str, where: str) -> list[bytes]:
+    """The keys in a key file's ``text``, one a line, the one in use first; ``#`` lines and blank
+    lines ignored (ADR #544). ``where`` names the file in a :class:`VaultError`."""
+    lines = [line.strip() for line in text.splitlines()]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    if not lines:
+        raise VaultError(f"{where} holds no key")
+    if len(lines) > MAX_KEYS:
+        raise VaultError(
+            f"{where} holds {len(lines)} keys; at most {MAX_KEYS} — remove retired ones"
+        )
+    keys = []
+    for number, line in enumerate(lines, 1):
+        try:
+            key = base64.b64decode(line, validate=True)
+        except ValueError as exc:
+            raise VaultError(f"{where}: key {number} is not a base64 secret key") from exc
+        if len(key) != KEY_BYTES:
+            raise VaultError(f"{where}: a key is {KEY_BYTES} bytes; key {number} is {len(key)}")
+        keys.append(key)
+    return keys
 
 
 def install(path: Path) -> Vault:
@@ -241,4 +320,12 @@ def install(path: Path) -> Vault:
         )
     else:
         log.info("secret key %s (key %s)", path, keyring.kid.hex())
+    if keyring.previous:  # ADR #544
+        log.warning(
+            "secret key %s also holds %d previous key(s) (%s), read only: once "
+            "`python -m netcorenoc admin rekey --status` says nothing needs them, remove them",
+            path,
+            len(keyring.previous),
+            ", ".join(v.kid.hex() for v in keyring.previous),
+        )
     return keyring

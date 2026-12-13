@@ -57,22 +57,32 @@ _DUMMY_SALT = b"\x00" * 16
 
 
 #: The current scheme: scrypt over the password keyed with the secret key's pepper (ADR #453), so
-#: the hashes in a copy of the database cannot be tested offline without the key file. Hashes in the
-#: unkeyed `scrypt` scheme (v0.31.0 and earlier) still verify, and a successful sign-in rewrites
-#: them in this one.
-SCHEME = "scrypt-p1"
+#: the hashes in a copy of the database cannot be tested offline without the key file, and naming
+#: that key (ADR #544), so a rotation knows which hashes still need the previous one. Hashes in the
+#: earlier schemes still verify — `scrypt-p1` (keyed, no key named: tried under each key) and
+#: `scrypt` (unkeyed, v0.31.0 and earlier) — and a successful sign-in rewrites them in this one.
+SCHEME = "scrypt-p2"
+KEYED_SCHEME = "scrypt-p1"
 LEGACY_SCHEME = "scrypt"
 
 
-def _scrypt_input(password: str, scheme: str) -> bytes:
-    return vault.current().pepper(password) if scheme == SCHEME else password.encode("utf-8")
+def _inputs(password: str, scheme: str, kid: str) -> list[bytes]:
+    """What scrypt is given, under each key the hash may have been made with."""
+    if scheme == LEGACY_SCHEME:
+        return [password.encode("utf-8")]
+    keyring = vault.current()
+    if scheme == SCHEME:
+        keyed = keyring.keyed(bytes.fromhex(kid))
+        return [] if keyed is None else [keyed.pepper(password)]
+    return [v.pepper(password) for v in (keyring, *keyring.previous)]
 
 
 def hash_password(password: str) -> str:
-    """scrypt-p1$<n>$<r>$<p>$<salt_b64>$<hash_b64> using the current cost parameters."""
+    """scrypt-p2$<kid>$<n>$<r>$<p>$<salt_b64>$<hash_b64> using the current cost parameters."""
     salt = os.urandom(16)
+    keyring = vault.current()
     derived = hashlib.scrypt(
-        _scrypt_input(password, SCHEME),
+        keyring.pepper(password),
         salt=salt,
         n=SCRYPT_N,
         r=SCRYPT_R,
@@ -82,35 +92,37 @@ def hash_password(password: str) -> str:
     )
     salt_b64 = base64.b64encode(salt).decode("ascii")
     hash_b64 = base64.b64encode(derived).decode("ascii")
-    return f"{SCHEME}${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt_b64}${hash_b64}"
+    kid = keyring.kid.hex()
+    return f"{SCHEME}${kid}${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt_b64}${hash_b64}"
 
 
 def verify_password(password: str, stored: str) -> bool:
-    """Constant-time verify against a stored hash, reading its scheme and parameters."""
+    """Constant-time verify against a stored hash, reading its scheme, key and parameters."""
     try:
-        scheme, n_s, r_s, p_s, salt_b64, hash_b64 = stored.split("$")
-        if scheme not in (SCHEME, LEGACY_SCHEME):
+        parts = stored.split("$")
+        scheme, kid = parts[0], (parts.pop(1) if parts[0] == SCHEME else "")
+        _, n_s, r_s, p_s, salt_b64, hash_b64 = parts
+        if scheme not in (SCHEME, KEYED_SCHEME, LEGACY_SCHEME):
             return False
         n, r, p = int(n_s), int(r_s), int(p_s)
         salt = base64.b64decode(salt_b64)
         expected = base64.b64decode(hash_b64)
-    except ValueError, TypeError:
+        inputs = _inputs(password, scheme, kid)
+    except ValueError, TypeError, IndexError:
         return False
-    derived = hashlib.scrypt(
-        _scrypt_input(password, scheme),
-        salt=salt,
-        n=n,
-        r=r,
-        p=p,
-        dklen=len(expected),
-        maxmem=SCRYPT_MAXMEM,
-    )
-    return hmac.compare_digest(derived, expected)
+    for given in inputs:  # one, except a `scrypt-p1` hash while a rotation is under way
+        derived = hashlib.scrypt(
+            given, salt=salt, n=n, r=r, p=p, dklen=len(expected), maxmem=SCRYPT_MAXMEM
+        )
+        if hmac.compare_digest(derived, expected):
+            return True
+    return False
 
 
 def needs_rehash(stored: str) -> bool:
-    """True for a hash an earlier release wrote: unkeyed (ADR #453)."""
-    return not stored.startswith(SCHEME + "$")
+    """True for a hash not made with the key in use: unkeyed (ADR #453), or keyed under no named
+    key or a previous one (ADR #544)."""
+    return not stored.startswith(f"{SCHEME}${vault.current().kid.hex()}$")
 
 
 def dummy_verify(password: str) -> bool:

@@ -17,7 +17,6 @@ cryptographic contract and the offline tooling.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -25,13 +24,12 @@ from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting import vault
 from netcorenoc.crosscutting.audit_noc import NOC_ACTIONS
+from netcorenoc.crosscutting.audit_seal import entry_mac, mac_ok, rekey_anchor
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
 GENESIS_HASH = "0" * 64
-#: Where an audit row's seal is placed in the vault's keyed digests.
-MAC_PLACE = "audit_log.mac"
 
 # Fields that make up the canonical form, in the exact key set the hash commits to.
 CANONICAL_KEYS = (
@@ -83,6 +81,9 @@ ACTIONS: frozenset[str] = frozenset(
         "email.test",
         "availability.change",  # ADR #540: a threshold, or a broker's silence alert
         "backup.record",  # ADR #540: a backup, restore drill or key check recorded
+        "instance.handover",  # ADR #542: the leader stopped, after a step-up, for its standby
+        "instance.resize",  # ADR #542: the pods' saved size, after a step-up
+        "vault.rekey",  # ADR #544: a key rotation's checkpoint (`audit_seal.REKEY_ACTION`)
         # v0.31.0 (ADR #452): a SQLite history imported into PostgreSQL by the CLI, once.
         "db.import",
         # operation
@@ -336,11 +337,6 @@ async def write_event(
     return entry_hash
 
 
-def entry_mac(entry_hash: str) -> str:
-    """A row's seal: its hash, keyed. Needs the process's secret key."""
-    return vault.current().index(MAC_PLACE, entry_hash)
-
-
 async def verify_chain(store: Store) -> VerifyResult:
     """Walk the chain in id order; report the first row whose hash, linkage or seal is wrong."""
     try:
@@ -359,6 +355,7 @@ def verify_rows(
     prev_hash = GENESIS_HASH
     final_hash = GENESIS_HASH
     sealed = False
+    anchor = rekey_anchor(rows)  # ADR #544: rows before it are vouched for by the chain
     for row in rows:
         entry = _row_entry(row)
         stored_prev = row["prev_hash"]
@@ -382,7 +379,7 @@ def verify_rows(
             )
         mac = row.get("mac")
         if mac is not None or sealed or (sealed_from is not None and rid >= sealed_from):
-            if mac is None or not hmac.compare_digest(str(mac), entry_mac(stored_entry)):
+            if mac is None or not (rid < anchor or mac_ok(str(mac), stored_entry)):
                 reason = "seal missing or wrong (row written without the secret key)"
                 return VerifyResult(False, checked, rid, reason, final_hash)
             sealed = True

@@ -133,7 +133,7 @@ async def _accepts(store: Store, row: dict[str, Any], code: str, now: float) -> 
         used = await store.second_factor_use(uid, step, now)
         return "totp" if used or not totp.REPLAY_GUARD else None
     if totp.is_recovery_shape(code) and await store.take_recovery_code(
-        uid, totp.recovery_digest(code), now
+        uid, totp.recovery_digests(code), now
     ):
         return "recovery"
     return None

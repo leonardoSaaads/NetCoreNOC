@@ -60,9 +60,11 @@ from netcorenoc.engine.operate.flap import FlapDetector
 from netcorenoc.engine.operate.gaps import GapMixin, GapTracker
 from netcorenoc.engine.operate.lanes import Lane, Lanes, LanesMixin
 from netcorenoc.engine.operate.maintenance import MaintenanceMixin
+from netcorenoc.engine.operate.pruning import PRUNE_EVERY_TICKS
 from netcorenoc.ingest import known_oids
 from netcorenoc.ingest.events import Fingerprint, QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.receiver import MAX_INSTANCE_CHARS, QueueItem
+from netcorenoc.ingest.instance import MAX_INSTANCE_CHARS
+from netcorenoc.ingest.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, FeedbackResult, Store
 
 log = logging.getLogger("netcorenoc")
@@ -73,7 +75,6 @@ LEARN_CAP = 20  # window members observed per activation (bounded work per event
 IDLE_CLOSE_S = 3600.0  # open situations idle this long are closed by maintenance
 CLEAR_HOLD_S = 300.0  # an all-cleared situation stays live this long for a bounce to rejoin (#410)
 MAINT_INTERVAL_S = 5.0
-PRUNE_EVERY_TICKS = 12  # prune once a minute
 PROFILE_STALE_S = 7 * 86400.0  # profiler accumulators untouched this long are pruned (§6)
 
 
@@ -143,17 +144,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         await self.lanes.restore(self.store)  # ADR #495: each broker's learned state
         await self.load_scorer_config()
         await self._capture_run(time.time())
-        for row in await self.store.load_varbind_profiles():
-            self.profiler.load_row(
-                int(row["ne_id"]),
-                int(row["class_id"]),
-                str(row["varbind_oid"]),
-                int(row["n_obs"]),
-                int(row["n_repeat"]),
-                int(row["n_monotonic"]),
-                int(row["n_numeric"]),
-                float(row["updated_at"]),
-            )
+        self.profiler.load_rows(await self.store.load_varbind_profiles(self.profiler.per_class))
         reset_nes = await self.store.reset_ne_ids()  # discriminators forgotten by an admin (S11)
         for row in await self.store.promoted_discriminators():
             ne_id, oid = int(row["ne_id"]), str(row["varbind_oid"])
@@ -467,7 +458,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
     ) -> None:
         cleared = await self.store.clear_alarm(device_id, raise_class, instance, event.ts)
         # Clear-class events seen before the pair was learned left stale alarms; retire them.
-        stale = await self.store.clear_alarm(device_id, clear_class, instance, event.ts)
+        stale = await self.store.clear_alarm(device_id, clear_class, instance, event.ts, False)
         for alarm_id in (cleared, stale):
             if alarm_id is None:
                 continue  # a clear with no matching raise is only alternation evidence
@@ -625,7 +616,6 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
                 await self._record_ingest_gaps(now)
                 await self.store.purge_expired_sessions(now)  # expired auth sessions
                 if tick % PRUNE_EVERY_TICKS == 0:
-                    await self.store.prune(now, retention_days * 86400.0)
                     self.profiler.prune_stale(now - PROFILE_STALE_S)
                     await self.store.delete_stale_varbind_profiles(now - PROFILE_STALE_S)
                     await self.capture.prune(self.store, now, self.retention)

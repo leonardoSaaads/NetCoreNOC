@@ -7,7 +7,9 @@ served a missing app.js / style.css / d3 — every UI file must stay covered by 
 
 from __future__ import annotations
 
+import ast
 import hashlib
+import re
 import tomllib
 from pathlib import Path
 
@@ -504,3 +506,77 @@ def test_the_mib_detector_does_not_fire_on_prose_about_mibs() -> None:
         "the ASN.1 signature alone was read as a MIB; an X.509 or LDAP schema is ASN.1 too and is "
         "not what #339 is about"
     )
+
+
+def _runtime_closure() -> set[str]:
+    """The distributions a plain ``pip install netcorenoc`` brings: the declared dependencies and
+    theirs, without any extra."""
+    from importlib import metadata
+
+    def canonical(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    stack = [re.match(r"[A-Za-z0-9._-]+", d)[0] for d in pyproject["project"]["dependencies"]]  # type: ignore[index]
+    seen: set[str] = set()
+    while stack:
+        name = canonical(stack.pop())
+        if name in seen:
+            continue
+        seen.add(name)
+        try:
+            requirements = metadata.requires(name) or []
+        except metadata.PackageNotFoundError:  # a marker this interpreter does not meet
+            continue
+        for requirement in requirements:
+            if "extra ==" not in requirement:
+                stack.append(re.match(r"[A-Za-z0-9._-]+", requirement)[0])  # type: ignore[index]
+    return seen
+
+
+def _module_level_imports(tree: ast.Module) -> list[tuple[str, int]]:
+    """Top-level imports that run when the module is imported: not inside a function, not under
+    ``TYPE_CHECKING``, not in a ``try`` that handles ``ImportError`` (an optional extra's guard)."""
+    found: list[tuple[str, int]] = []
+
+    def walk(body: list[ast.stmt]) -> None:
+        for node in body:
+            if isinstance(node, ast.Import):
+                found.extend((alias.name.split(".")[0], node.lineno) for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                found.append((node.module.split(".")[0], node.lineno))
+            elif isinstance(node, ast.If) and "TYPE_CHECKING" not in ast.unparse(node.test):
+                walk(node.body)
+                walk(node.orelse)
+            elif isinstance(node, ast.Try):
+                guarded = any(
+                    "ImportError" in ast.unparse(h.type or ast.Name("BaseException"))
+                    for h in node.handlers
+                )
+                if not guarded:
+                    walk(node.body)
+
+    walk(tree.body)
+    return found
+
+
+def test_the_appliance_imports_only_what_a_plain_install_brings() -> None:
+    """ADR #542: `crosscutting/kube.py` once imported httpx, a test dependency — every test passed,
+    and the image would not have started. Each module-level import of a third-party package must
+    be a runtime dependency or one of theirs; an optional extra is imported where it is used, or
+    under a guard."""
+    import sys
+    from importlib import metadata
+
+    closure = _runtime_closure()
+    providers = metadata.packages_distributions()
+    missing = []
+    for path in sorted((REPO_ROOT / "src" / "netcorenoc").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for top, line in _module_level_imports(tree):
+            if top in sys.stdlib_module_names or top in ("netcorenoc", "__future__"):
+                continue
+            dists = {re.sub(r"[-_.]+", "-", d).lower() for d in providers.get(top, [top])}
+            if not dists & closure:
+                missing.append(f"{path.relative_to(REPO_ROOT)}:{line} imports {top}")
+    assert not missing, "not brought by a plain install: " + "; ".join(missing)

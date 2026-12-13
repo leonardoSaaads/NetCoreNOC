@@ -74,6 +74,7 @@ from netcorenoc.api.models.settings import BrokerAvailabilityIn as BrokerAvailab
 from netcorenoc.api.models.settings import CommunitiesIn as CommunitiesIn
 from netcorenoc.api.models.settings import EmailIn as EmailIn
 from netcorenoc.api.models.settings import EmailTestIn as EmailTestIn
+from netcorenoc.api.models.settings import PodSizeIn as PodSizeIn
 from netcorenoc.api.models.settings import ResetConfirmIn as ResetConfirmIn
 from netcorenoc.api.models.settings import ResetRequestIn as ResetRequestIn
 from netcorenoc.api.models.settings import SnmpIn as SnmpIn

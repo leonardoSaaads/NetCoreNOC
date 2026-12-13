@@ -1,0 +1,377 @@
+# NetCoreNOC on Kubernetes (ADR #542; docs/install.md, "Kubernetes").
+#
+# What this chart runs: the appliance as a StatefulSet of two pods — the one holding the schema's
+# instance lock leads, the other waits as a standby and takes over when the leader stops — and,
+# unless you bring your own database, a CloudNativePG cluster of three instances with a synchronous
+# replica, backed up to object storage. The console is reached through Gateway API (an internal and
+# an external way in, each optional) and traps through a UDP load balancer.
+#
+# Every value below says the situation it is for. The defaults are a production shape; the lab
+# values (deploy/helm/lab/values-kind.yaml) show the smallest changes for a laptop.
+#
+# Secrets are never generated here: the two key files and the database role's password come from
+# your vault through External Secrets, or from Secrets you create (SOPS, Sealed Secrets, kubectl).
+# A chart that generated them would generate new ones on every GitOps sync, and delete them on
+# uninstall — and without the key files every sealed value in the database is unreadable.
+
+# -- The appliance's image: built from this repository's Dockerfile and pushed to your registry
+# (no image is published for you: .github/workflows/release.yml leaves publishing opt-in). Install
+# by digest in production: a tag can be moved, a digest cannot.
+image:
+  repository: netcorenoc      # e.g. registry.example.com/noc/netcorenoc
+  tag: ""          # empty: the chart's appVersion
+  digest: ""       # sha256:…; when set, the tag is ignored
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# -- 2: a leader and a standby (the 99.9 % shape). 1: no standby; a pod lost is an outage until it
+# is rescheduled. More than 2 adds nothing: only one pod can hold the lock.
+replicas: 2
+
+appliance:
+  # A leader that has not reached the database for this long stops itself, so a pod cut off from
+  # the database stops receiving traps it cannot classify (NETCORENOC_WATCHDOG_S). Longer than a
+  # CloudNativePG failover (about 30 s); 0 turns it off.
+  watchdogSeconds: 60
+  # The trap port inside the container: above 1024, so the container needs no capability. The
+  # trap Service maps the devices' port (traps.service.port, 162) to it.
+  trapPort: 1162
+  httpPort: 8080
+  # Who may send traps (NETCORENOC_ALLOWLIST): CIDRs, comma-separated. Empty accepts any source the
+  # load balancer lets through — set traps.service.loadBalancerSourceRanges as well.
+  allowlist: ""
+  retentionDays: 7
+  auditRetentionDays: 365
+  logJson: true
+  # The networks the Gateway's proxies connect from (NETCORENOC_TRUSTED_PROXIES): their
+  # X-Forwarded-For and X-Forwarded-Proto are believed, so a login is throttled and audited by the
+  # client's address and the session cookie is Secure behind TLS. Usually the pod network's CIDR.
+  # Empty: no forwarded header is believed (every client looks like the proxy).
+  trustedProxies: []
+  # A stop drains what is queued and flushes learned state (about 15 s under a storm), cut at 60 s
+  # by the process itself (ADR #498).
+  terminationGracePeriodSeconds: 75
+  # More environment, for what has no value of its own (docs/configure.md). Never a secret here:
+  # mount it from a Secret and use a *_FILE variable.
+  extraEnv: []
+  # - name: NETCORENOC_REARM_S
+  #   value: "3600"
+  # More volumes, and where the container mounts them: e.g. the CA of an egress HTTPS proxy that
+  # inspects TLS, for the AI providers behind it (`SSL_CERT_FILE` and `HTTPS_PROXY` in extraEnv;
+  # the Kubernetes API is never reached through a proxy). Never a key file: `keys` mounts those.
+  extraVolumes: []
+  # - name: egress-ca
+  #   configMap: {name: egress-ca}
+  extraVolumeMounts: []
+  # - {name: egress-ca, mountPath: /run/egress-ca, readOnly: true}
+  # The appliance reads its TLS certificate at start: cert-manager renews it 30 days before it
+  # expires, and a restart in those 30 days serves the new one. Stakater Reloader does that for
+  # you (each restart is a hand-over to the standby, seconds long):
+  #   secret.reloader.stakater.com/reload: "<release>-netcorenoc-tls"
+  podAnnotations: {}
+
+# -- Requests equal limits: the pod's QoS class is Guaranteed, so the kubelet evicts it last when a
+# node runs short. Settings → System → Availability resizes the running pods in place, without a
+# restart (ADR #542); this is the size a new pod starts at. Two CPUs are one for correlation and one
+# for receiving; memory does not grow with a backlog (the spool is on disk).
+resources:
+  cpu: "2"
+  memory: 1Gi
+
+persistence:
+  # Each pod's own volume: its trap spool and data. A standby hands what its spool still holds to
+  # the leader through the database (ADR #542), so the volume never needs to move between pods.
+  size: 10Gi
+  storageClass: ""        # empty: the cluster's default
+  spoolMaxMB: 2048        # NETCORENOC_SPOOL_MAX_MB: keep it under the volume's size
+
+# -- secret.key and secrets.key (ADRs #453, #455): personal data, passwords and device credentials
+# are sealed under them. Both pods mount the same two files, read-only, as files (never
+# environment). Back them up apart from the database. Exactly one of the two sources:
+keys:
+  # A Secret you created, with the entries `secret.key` and `secrets.key` (each a base64 32-byte
+  # key: `head -c 32 /dev/urandom | base64`). Encrypt it in Git with SOPS or Sealed Secrets.
+  existingSecret: ""
+  # Or External Secrets Operator, from the organization's vault (Vault, AWS/GCP/Azure secret
+  # managers, 1Password …). The SecretStore is yours; this creates only the ExternalSecret.
+  externalSecret:
+    enabled: false
+    secretStoreRef:
+      kind: SecretStore           # namespaced: the least privilege; ClusterSecretStore if shared
+      name: vault
+    refreshInterval: 1h
+    secretKey:                    # where secret.key is in the vault
+      key: netcorenoc/keys
+      property: secret.key
+    secretsKey:                   # where secrets.key is: ideally another path, another policy
+      key: netcorenoc/keys
+      property: secrets.key
+
+database:
+  # cnpg: this chart creates a CloudNativePG cluster. external: a database you run (a managed
+  # service, Patroni …); see database.external.
+  mode: cnpg
+  cnpg:
+    # Three instances: the primary, a synchronous replica (no committed trap is lost in a
+    # failover) and an asynchronous one, each on its own node and, where there are zones, its own.
+    instances: 3
+    # The operand image: CloudNativePG's "standard" image (the Barman Cloud plugin brings its own
+    # tools). Pin it by digest, or use an ImageCatalog.
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+    storage:
+      size: 20Gi
+      storageClass: ""
+    walStorage:                   # WAL on its own volume: a full data volume cannot stop WAL
+      size: 10Gi
+      storageClass: ""
+    synchronous:
+      number: 1                   # one of the two replicas confirms every commit
+      # required: a commit waits for that replica (no data lost, but writes stop if both replicas
+      # are down). preferred: writes go on alone then, and a failover may lose the last commits.
+      dataDurability: required
+    resources:
+      cpu: "1"
+      memory: 2Gi
+    # The runtime role the appliance connects as (netcorenoc_app): it may read and write rows and
+    # may not alter, drop or truncate anything. The owner (netcorenoc), which runs migrations, is
+    # created by CloudNativePG with a generated password in the Secret <cluster>-app.
+    appRole:
+      # A kubernetes.io/basic-auth Secret: username netcorenoc_app, password.
+      passwordSecret: ""
+      # Or External Secrets (a Password generator or your vault); the target gets the right type.
+      externalSecret:
+        enabled: false
+        secretStoreRef:
+          kind: SecretStore
+          name: vault
+        remoteRef:
+          key: netcorenoc/database
+          property: app-password
+      # Member of pg_monitor, so Settings → System → Availability shows each replica's lag. It
+      # also lets the role read other sessions' queries in pg_stat_activity.
+      monitor: false
+    # Backups through the Barman Cloud plugin (CNPG-I): the WAL archived continuously and a base
+    # backup on schedule, so the database can be restored to any moment (PITR).
+    backup:
+      enabled: true
+      schedule: "0 0 2 * * *"     # six fields, seconds first (CloudNativePG's cron)
+      retention: 30d
+      # One of s3, azure, google. S3-compatible stores on your own servers (SeaweedFS, Ceph RGW,
+      # Garage …) are s3 with an endpointURL.
+      provider: s3
+      destinationPath: s3://netcorenoc-backups/
+      # The folder under destinationPath this database archives to (empty: the cluster's name). An
+      # archive takes one database only: after a restore, or a new install into the same bucket,
+      # give a new name (netcorenoc-db-2 …) — the old one stays, as the backup of what came before.
+      serverName: ""
+      endpointURL: ""             # e.g. https://seaweedfs-s3.storage.svc:8333
+      endpointCA:                 # a Secret holding the store's CA, when it is a private one
+        name: ""
+        key: ca.crt
+      walCompression: gzip
+      dataCompression: gzip
+      s3:
+        credentialsSecret: ""     # keys below; leave empty with inheritFromIAMRole
+        accessKeyIdKey: ACCESS_KEY_ID
+        secretAccessKeyKey: ACCESS_SECRET_KEY
+        regionKey: ""             # an entry of the same Secret holding the region, if needed
+        inheritFromIAMRole: false # EKS Pod Identity / IRSA: no key at all
+        serverSideEncryption: AES256  # "" for stores that do not support it
+      azure:
+        credentialsSecret: ""
+        connectionStringKey: AZURE_CONNECTION_STRING
+        inheritFromAzureAD: false # AKS workload identity
+      google:
+        credentialsSecret: ""
+        applicationCredentialsKey: credentials.json
+        gkeEnvironment: false     # GKE workload identity
+    # Build the database from the backup archive instead of an empty one: a real restore, or the
+    # move to a new cluster. Read only when the cluster is created (CloudNativePG ignores a changed
+    # bootstrap later), so a restore is a new install: `helm uninstall`, keep the bucket, install
+    # with this. It reads the store above; backup.serverName must then name a new folder.
+    restore:
+      enabled: false
+      serverName: ""              # the folder to restore from: the old cluster's serverName
+      targetTime: ""              # PITR, e.g. "2026-12-13 11:32:10+00"; empty: the end of the WAL
+    # PostgreSQL parameters beyond the chart's (each failover-related one is set already).
+    parameters: {}
+  external:
+    # The runtime role's URL WITHOUT its password; with TLS verified against the server's CA.
+    url: ""                       # postgresql://netcorenoc_app@db.example:5432/netcorenoc?sslmode=verify-full&sslrootcert=/run/netcorenoc-db/ca.crt
+    passwordSecret:
+      name: ""
+      key: password
+    # The owner's URL and password, for the migration Job.
+    ownerUrl: ""
+    ownerPasswordSecret:
+      name: ""
+      key: password
+    caSecret:                     # mounted at /run/netcorenoc-db/ca.crt
+      name: ""
+      key: ca.crt
+
+# -- Migrations run once per install and upgrade, as the schema's owner, in a Helm hook Job, before
+# the pods start: the appliance itself never alters the schema.
+migrations:
+  enabled: true
+  backoffLimit: 3
+  activeDeadlineSeconds: 900
+
+# -- Traps. UDP cannot be proxied by Gateway API without losing the device's address (the allowlist
+# and each element's identity depend on it), so traps reach the leader through a LoadBalancer
+# Service with externalTrafficPolicy Local: the address is kept, and only the node running the
+# leader answers the load balancer's health check. On your own servers, MetalLB gives the address.
+#
+# A trap sent straight over UDP during the seconds of a failover is lost — including a *clear*,
+# which would leave an alarm up. Remote networks should send through a broker proxy, which spools
+# and resends both raises and clears until the appliance has them; and the appliance orders what
+# arrives late by the device's time, so a resent raise never reopens a cleared alarm (ADR #542).
+traps:
+  service:
+    type: LoadBalancer
+    port: 162
+    externalTrafficPolicy: Local
+    loadBalancerClass: ""         # e.g. a cloud's NLB controller, or MetalLB's
+    loadBalancerIP: ""            # a fixed address, where the implementation allows it
+    # The networks devices send from: the cloud's firewall drops everything else before the pod.
+    loadBalancerSourceRanges: []
+    # e.g. metallb.io/address-pool: noc-traps
+    #      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    annotations: {}
+  # Brokers on their own UDP ports (Brokers → Add a broker → its port): each is published on the
+  # same Service.
+  brokerPorts: []
+  # - name: broker-north
+  #   port: 1163
+
+# -- The console and the API, through Gateway API. Two ways in, each its own Gateway, address and
+# hostname, so the NOC is managed from inside the network it watches even when the way in from
+# outside is down — and from outside when the inside is cut off. The Gateway's listener holds the
+# certificate (cert-manager); the appliance serves TLS too (backendTLS), so nothing is in clear.
+gateway:
+  internal:
+    enabled: true
+    # true: the chart creates the Gateway. false: attach the route to a Gateway the platform team
+    # runs (parentRefs).
+    create: true
+    className: envoy
+    hostname: noc.internal.example
+    port: 443
+    # The load balancer's address on the internal network: an annotation or a fixed address.
+    infrastructureAnnotations: {}
+    # service.beta.kubernetes.io/aws-load-balancer-scheme: internal
+    # networking.gke.io/load-balancer-type: Internal
+    # service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    addresses: []                 # - {type: IPAddress, value: 10.20.0.10}
+    certificate:
+      issuerRef:                  # cert-manager: the organization's internal CA
+        kind: ClusterIssuer
+        name: internal-ca
+    parentRefs: []                # with create: false
+    # Only these client networks reach the console (Envoy Gateway's SecurityPolicy). Empty: any
+    # address that reaches the internal load balancer.
+    allowedCIDRs: []
+  external:
+    enabled: false
+    create: true
+    className: envoy
+    hostname: noc.example.com
+    port: 443
+    infrastructureAnnotations: {}
+    addresses: []
+    certificate:
+      issuerRef:                  # a public ACME issuer; DNS-01, since no plain-HTTP port is opened
+        kind: ClusterIssuer
+        name: letsencrypt-dns
+    parentRefs: []
+    # Required when enabled: the console is never open to the whole Internet. The NOC's own
+    # offices, a VPN's egress, the on-call's provider …
+    allowedCIDRs: []
+    # Requests per minute through this way in, per proxy replica, all clients together (Envoy's
+    # local rate limit): a backstop in front of the appliance's own login throttle. 0: none.
+    rateLimitPerMinute: 600
+  # Both ways in. The console's live view (/api/events) is a stream with no time limit; every
+  # other request is cut at `request` (an AI routine's run is the longest the console waits for).
+  timeouts:
+    request: 300s
+  # Strict-Transport-Security on every answer: a browser that has seen it never tries plain HTTP
+  # for this hostname again. Empty: not sent.
+  hsts: "max-age=31536000; includeSubDomains"
+  # Render Envoy Gateway's policies (allowlist, rate limit, client limits, an EnvoyProxy that keeps
+  # the client's address). false with another Gateway implementation: set its equivalents yourself.
+  envoy:
+    enabled: true
+    minTLSVersion: "1.2"
+    proxyReplicas: 2
+
+# -- The appliance serves TLS itself, with a certificate for its Service's name from cert-manager:
+# the Gateway verifies it (BackendTLSPolicy), traffic is encrypted to the pod, and the session
+# cookie is always Secure. Empty issuerRef.name: the chart creates a CA for this release.
+backendTLS:
+  enabled: true
+  issuerRef:
+    kind: Issuer
+    name: ""
+  # The CA the Gateway verifies the appliance's certificate against (BackendTLSPolicy). Empty name:
+  # the `ca.crt` of the appliance's own certificate Secret (Envoy Gateway reads a Secret). With
+  # trust-manager, or an issuer that leaves `ca.crt` empty, a ConfigMap holding the CA.
+  caCertificateRef:
+    kind: Secret
+    name: ""
+
+# -- At least one appliance pod stays up through a voluntary disruption (a node drain, an upgrade).
+# Both pods count as healthy — the standby is Ready while it waits — so evicting the leader is
+# allowed only while a standby is up to take over; the eviction is the same graceful stop as a
+# hand-over.
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# -- Where the pods run. The two appliance pods never share a node, and are spread across zones
+# where the nodes have zones. Keep the NOC off the infrastructure it monitors: a node pool of its
+# own (nodeSelector, tolerations) in a cluster reachable from inside and outside the network.
+scheduling:
+  zoneSpread: ScheduleAnyway      # DoNotSchedule with three zones and enough nodes
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+
+# -- NetworkPolicy: who may reach the pods. Egress stays open by default: the NOC's checks reach
+# devices (ICMP, SSH, HTTPS), mail and AI providers, which only you can list.
+networkPolicy:
+  enabled: true
+  # Namespaces whose pods may open the console's port: the Gateway's proxies, and Prometheus.
+  gatewayNamespaces: [envoy-gateway-system]
+  monitoringNamespaces: [monitoring]
+  # Sources allowed to send traps, as the pod sees them (the device's address: traffic policy
+  # Local). Empty: any, and the appliance's allowlist decides.
+  trapSources: []
+  egress:
+    restrict: false               # true: DNS, the database, the API server and extra below only
+    extra: []                     # NetworkPolicyEgressRule objects
+
+# -- Prometheus Operator objects. /api/metrics needs a viewer service token (People & access →
+# Service tokens), kept in a Secret you create.
+monitoring:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    tokenSecret:
+      name: ""
+      key: token
+    labels: {}
+  prometheusRule:
+    enabled: false
+    # The target the burn-rate alerts are computed for (deploy/monitoring/alerts.yml).
+    slo: 0.999
+    labels: {}
+  # A Blackbox exporter probing /readyz through the internal way in: the availability the SLO is
+  # measured by, as a user would see it.
+  probe:
+    enabled: false
+    proberUrl: blackbox-exporter.monitoring.svc:9115
+    module: netcorenoc_ready
+    # Empty: https://<gateway.internal.hostname>/readyz, or the Service when there is no internal
+    # way in. The exporter must resolve and reach it (and be inside gateway.internal.allowedCIDRs).
+    target: ""
+    labels: {}

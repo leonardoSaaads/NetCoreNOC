@@ -247,6 +247,7 @@ class Database:
         read_timeout_s: float = 30.0,
         connect_timeout_s: float = 10.0,
         tcp_user_timeout_s: float = 30.0,
+        fence_s: float = 0.0,
     ) -> None:
         if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", schema):
             raise ValueError(f"schema {schema!r}: lower-case letters, digits and _ only")
@@ -255,6 +256,7 @@ class Database:
         self.readers = readers
         self.statement_cache_size = statement_cache_size
         self.read_timeout_s = read_timeout_s
+        self.fence_s = fence_s
         self.writer: Connection | None = None
         self.pool: asyncpg.Pool | None = None
         # ADR #540: each host of the URL in turn, and which of them the writer is on.
@@ -263,11 +265,8 @@ class Database:
         )
 
     def _settings(self, *, reader: bool) -> dict[str, str]:
-        settings = {
-            "application_name": "netcorenoc-reader" if reader else "netcorenoc",
-            "search_path": self.schema,
-            "timezone": "UTC",
-        }
+        name = "netcorenoc-reader" if reader else "netcorenoc"
+        settings = {"application_name": name, "search_path": self.schema, "timezone": "UTC"}
         if reader:  # a console read that runs away is cancelled, never left holding a snapshot
             settings["statement_timeout"] = str(int(self.read_timeout_s * 1000))
             settings["idle_in_transaction_session_timeout"] = str(int(self.read_timeout_s * 2000))
@@ -275,6 +274,9 @@ class Database:
             # that loses one shortens an idle session and never lengthens it, so those commits do
             # not wait for the WAL flush: one fsync less on every API request.
             settings["synchronous_commit"] = "off"
+        elif self.fence_s:  # ADR #542: a hung leader's session ends, and its lock with it
+            ms = str(int(self.fence_s * 1000))
+            settings["idle_session_timeout"] = settings["idle_in_transaction_session_timeout"] = ms
         return settings
 
     async def connect(self, dsn: str | None = None) -> asyncpg.Connection:

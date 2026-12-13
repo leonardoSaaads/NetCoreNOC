@@ -1,0 +1,34 @@
+apiVersion: v2
+name: netcorenoc
+description: >-
+  NetCoreNOC on Kubernetes (ADR #542): the appliance as a leader and a standby, CloudNativePG with
+  a synchronous replica and backups through the Barman Cloud plugin, Gateway API for the console
+  (an internal and an external way in) and a UDP load balancer for traps.
+type: application
+# Released with the appliance, so the chart's version is the appliance's: `tools/release_check.py`
+# fails a tag where either disagrees with the package. Published as an OCI artifact and installed
+# by digest (docs/install.md).
+version: 0.30.0
+appVersion: "0.30.0"
+# In-place pod resize (`pods/resize`) is GA in 1.35, and 1.35's kubelet refuses cgroup v1 by
+# default (KEP-5573): both are assumed.
+kubeVersion: ">=1.35.0-0"
+home: https://github.com/leonardosaaads/netcorenoc
+sources:
+  - https://github.com/leonardosaaads/netcorenoc
+keywords:
+  - snmp
+  - noc
+  - traps
+  - cloudnative-pg
+  - gateway-api
+annotations:
+  # The operators and APIs the templates use, and the versions they were written against
+  # (December 2026). Each is optional and switched by a value; none is a chart dependency, because
+  # each is cluster-wide infrastructure that one application must not install.
+  requires: |
+    - CloudNativePG 1.30 or 1.31 (database.mode=cnpg) and its Barman Cloud plugin 0.16 (backups)
+    - cert-manager 1.21 (Gateway and backend certificates; the Barman Cloud plugin needs it too)
+    - Gateway API 1.6 standard channel, and Envoy Gateway 1.9 for its policies (gateway.envoy)
+    - External Secrets Operator 2.x (keys.externalSecret, database.cnpg.appRole.externalSecret)
+    - Prometheus Operator (monitoring.*)
