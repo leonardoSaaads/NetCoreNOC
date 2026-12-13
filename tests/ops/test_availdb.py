@@ -48,7 +48,9 @@ def _store(server: str = "noc-db") -> dict[str, Any]:
     return {"status": {"serverRecoveryWindow": {server: window}}}
 
 
-def _api(tmp_path: Path, cluster: dict[str, Any], store: dict[str, Any] | None = None):
+def _api(
+    tmp_path: Path, cluster: dict[str, Any], store: dict[str, Any] | None = None
+) -> tuple[FakeApi, availdb.CloudNativePG]:
     api = FakeApi()
     api.objects[CLUSTER] = cluster
     if store is not None:

@@ -329,7 +329,7 @@ async def test_a_uvicorn_startup_failure_becomes_an_ordinary_exception() -> None
     class Exiting:
         started = False
 
-        async def serve(self) -> None:
+        async def serve(self, sockets: object = None) -> None:  # the probes' socket, if any
             raise SystemExit(3)
 
     with pytest.raises(HttpServerStartError):
@@ -344,7 +344,7 @@ async def test_a_server_that_returns_without_starting_is_a_failure() -> None:
     class NeverStarted:
         started = False
 
-        async def serve(self) -> None:
+        async def serve(self, sockets: object = None) -> None:  # the probes' socket, if any
             return None
 
     with pytest.raises(HttpServerStartError):
@@ -358,7 +358,7 @@ async def test_the_control_a_server_that_started_is_not_a_failure() -> None:
     class Started:
         started = True
 
-        async def serve(self) -> None:
+        async def serve(self, sockets: object = None) -> None:  # the probes' socket, if any
             return None
 
     await _serve_http(Started(), "http://127.0.0.1:8080/")  # type: ignore[arg-type]

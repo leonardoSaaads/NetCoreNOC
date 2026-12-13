@@ -96,6 +96,6 @@ async def test_a_one_row_cursor_beyond_the_spool_is_another_spools_and_not_adopt
     assert cursor == 0
     async with store.lock:
         assert await store.get_meta(spoolid.LEGACY_KEY) == "9000"
-    assert (tmp_path / "empty").mkdir() is None
+    (tmp_path / "empty").mkdir()
     _id, cursor = await spoolid.resume(store, tmp_path / "empty")
     assert cursor == 0, "a spool with no segment holds no position"

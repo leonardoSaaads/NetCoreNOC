@@ -440,7 +440,10 @@ def test_the_severity_gates_are_unchanged_by_this_release() -> None:
             inspect.getsource(sev.severity_candidate) + inspect.getsource(sev.confirm_ordinality)
         ).encode()
     ).hexdigest()
-    assert digest == "55da9f5fede252e17595156c2a9d9cb0ddaa796c278156e538d1c90e3e9a7969", (
+    # ADR #542 moved this hash: `severity_candidate` walks one element's varbinds through the
+    # profiler's index instead of scanning every profile; no threshold or comparison changed, and
+    # `make eval` stayed byte-identical.
+    assert digest == "b2916f923a7170c3a05d85eefb5c2a8526dcb14a14bc41e25653a82b4b1c2722", (
         "the two gate functions changed. A declaration is a separate source of severity, not a "
         "reason to lower the evidence the appliance requires of itself."
     )

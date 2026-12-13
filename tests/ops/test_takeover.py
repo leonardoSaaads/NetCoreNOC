@@ -21,9 +21,11 @@ import pytest
 
 import kubefake
 from netcorenoc.crosscutting import standby_http
+from netcorenoc.crosscutting.kube import Kube
 from netcorenoc.crosscutting.settings import Settings, SettingsError
 from netcorenoc.engine.operate import spoolid, takeover
 from netcorenoc.ingest import records, spool
+from netcorenoc.ingest.process import IngestProcess
 from netcorenoc.store import Store
 
 import util
@@ -293,7 +295,7 @@ async def test_a_new_leader_is_labelled_once_its_receiver_is_bound_and_its_peers
     api = kubefake.FakeApi(kubefake.pod(takeover.INSTANCE), old)
     pods = (takeover.INSTANCE, "netcorenoc-1", "netcorenoc-2")  # -2: scaled down, a 404
     client = kubefake.kube(api, tmp_path, pods=pods)
-    monkeypatch.setattr(takeover.Kube, "from_environment", lambda *_: client)
+    monkeypatch.setattr(Kube, "from_environment", lambda *_: client)
     standby = dataclasses.replace(
         Settings(), http_host="127.0.0.1", http_port=_free_port(), standby=True
     )
@@ -313,7 +315,7 @@ async def test_a_new_leader_is_labelled_once_its_receiver_is_bound_and_its_peers
     await takeover.lead()  # refused: logged, and the leader's loop tries again
 
 
-class _Receiver(takeover.IngestProcess):
+class _Receiver(IngestProcess):
     def __init__(self) -> None:  # no process: only when it is closed matters here
         self.closed_at: float | None = None
 
@@ -333,7 +335,7 @@ async def test_a_leader_that_stops_receives_until_its_successor_holds_the_traps_
     me = kubefake.pod(takeover.INSTANCE)
     me["metadata"]["labels"] = {"netcorenoc-role": "leader"}
     api = kubefake.FakeApi(me)
-    monkeypatch.setattr(takeover.Kube, "from_environment", lambda *_: kubefake.kube(api, tmp_path))
+    monkeypatch.setattr(Kube, "from_environment", lambda *_: kubefake.kube(api, tmp_path))
     monkeypatch.setattr(takeover, "LINGER_AFTER_S", 0.1)
     leader = dataclasses.replace(Settings(), standby=True)
 
@@ -356,7 +358,7 @@ async def test_a_leader_that_stops_receives_until_its_successor_holds_the_traps_
     assert stuck.closed_at is not None
 
     for alone in (Settings(), leader):  # no standby to follow it; then not on Kubernetes
-        monkeypatch.setattr(takeover.Kube, "from_environment", lambda *_: None)
+        monkeypatch.setattr(Kube, "from_environment", lambda *_: None)
         at_once = _Receiver()
         await takeover.close_receiver(at_once, alone)
         assert at_once.closed_at is not None

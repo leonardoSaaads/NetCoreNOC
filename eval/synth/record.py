@@ -246,9 +246,9 @@ async def _record(stream: Stream) -> StreamLog:
         original_clear = store.clear_alarm
 
         async def listening_clear(
-            device_id: int, raise_class_id: int, instance: str, ts: float
+            device_id: int, raise_class_id: int, instance: str, ts: float, keep: bool = True
         ) -> int | None:
-            cleared = await original_clear(device_id, raise_class_id, instance, ts)
+            cleared = await original_clear(device_id, raise_class_id, instance, ts, keep)
             if cleared is not None:
                 log.ops.append(("c", (cleared, ts)))
             return cleared
