@@ -67,6 +67,8 @@ class IngestResult:
     # v0.28.0: the alarm's `last_seen` BEFORE this trap — `None` for a first sighting. How long a
     # repeat was silent is what tells a re-notification from a new occurrence (ADR #431).
     previous_seen: float | None = None
+    # ADR #542: a trap older than what the alarm already knows — counted, and nothing else.
+    stale: bool = False
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,7 @@ from netcorenoc.crosscutting.settings import (
 from netcorenoc.engine.operate.engine import IDLE_CLOSE_S, Engine
 from netcorenoc.engine.operate.flap import FlapDetector
 from netcorenoc.engine.operate.gaps import GAP_CLOSE_S, GapTracker
+from netcorenoc.engine.operate.takeover import StepDownError
 from netcorenoc.runner import HttpServerStartError, Supervisor, operator_warnings, run
 
 # The re-export surface, written down rather than inherited by accident: `mypy --strict` forbids
@@ -65,7 +66,7 @@ __all__ = [
 #: printing the sentence and exiting 2 is more useful than twenty frames of traceback above it
 #: (F69). Anything not listed here still gets its full traceback, deliberately: an unexpected
 #: exception is a defect and the frames are the report.
-_OPERATOR_ERRORS = (SettingsError, HttpServerStartError)
+_OPERATOR_ERRORS = (SettingsError, HttpServerStartError, StepDownError)
 
 
 #: What `--help` prints. The server takes no arguments: every setting is an environment variable,

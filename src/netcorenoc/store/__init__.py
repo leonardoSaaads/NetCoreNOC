@@ -50,7 +50,12 @@ from netcorenoc.store.ingest_gaps import IngestGapMixin
 from netcorenoc.store.inventory import InventoryMixin
 from netcorenoc.store.league import LeagueMixin
 from netcorenoc.store.learned import LearnedMixin
-from netcorenoc.store.lifecycle import LifecycleMixin, MissingSchemaError, StoreRefusedError
+from netcorenoc.store.lifecycle import (
+    LifecycleMixin,
+    MissingSchemaError,
+    PendingMigrationsError,
+    StoreRefusedError,
+)
 from netcorenoc.store.maintenance_windows import MaintenanceWindowMixin
 from netcorenoc.store.mw_compile import MaintenanceCompileMixin
 from netcorenoc.store.mw_ledger import MaintenanceLedgerMixin
@@ -83,6 +88,7 @@ from netcorenoc.store.sealing import SealingMixin
 from netcorenoc.store.second_factor import SecondFactorMixin
 from netcorenoc.store.shadow import ShadowMixin
 from netcorenoc.store.situation_reads import SituationReadsMixin
+from netcorenoc.store.standby import StandbyMixin
 from netcorenoc.store.state_clears import StateClearMixin
 from netcorenoc.store.timeline_models import TimelineMixin
 from netcorenoc.store.types import (
@@ -107,6 +113,7 @@ __all__ = [
     "LinkRow",
     "MissingSchemaError",
     "OutOfRangeError",
+    "PendingMigrationsError",
     "Store",
     "StoreBase",
     "StoreRefusedError",
@@ -187,6 +194,9 @@ class Store(
     # v0.28.0: an alarm's occurrences — when a repeat starts a new one, when one with no clear
     # ends (ADRs #431, #433). Plain `StoreBase`; it overrides nothing.
     OccurrenceMixin,
+    # ADR #542: a standby's spool handed to the leader, and each process on the schema. Plain
+    # `StoreBase`; it overrides nothing.
+    StandbyMixin,
     # v0.21.0, the maintenance window. Four mixins on the seam this package already uses: the
     # writes and the state machine, the projections, the state ledger, and the organization an
     # element and a window belong to. `MaintenanceLedgerMixin` is listed above `AlarmMixin`
@@ -217,6 +227,7 @@ class Store(
         grant_to: str | None = None,
         connect_timeout_s: float = 10.0,
         tcp_user_timeout_s: float = 30.0,
+        fence_s: float = 0.0,
     ) -> None:
         """A store for the PostgreSQL database at ``dsn``, in ``schema`` (ADR #452).
 
@@ -231,6 +242,9 @@ class Store(
         ``grant_to`` names one more role to grant them to (``db migrate``, ADR #453).
         ``connect_timeout_s`` is each host's, and ``tcp_user_timeout_s`` how long a silent server
         is waited for before its connection is given up (ADR #540, `failover.py`).
+        ``fence_s`` (exclusive stores only; ``0`` never) is how long the server lets the writer's
+        session sit silent before it ends it, and the instance lock with it: a leader whose node
+        froze still answers TCP keepalives from its kernel, and held the lock for good (ADR #542).
         """
         self._db = Database(
             dsn,
@@ -239,12 +253,16 @@ class Store(
             statement_cache_size=statement_cache_size,
             connect_timeout_s=connect_timeout_s,
             tcp_user_timeout_s=tcp_user_timeout_s,
+            fence_s=fence_s if exclusive else 0.0,
         )
         self._exclusive = exclusive
         self._create = create
         self._owner_dsn = owner_dsn
         self._grant_to = grant_to
         self._guard: asyncio.Task[None] | None = None  # `Follower.guard`, the appliance's (#540)
+        self.standby = None  # ADR #542: set by the runner when NETCORENOC_STANDBY=1
+        self.led_since: float | None = None
+        self.instance_lost = False
         # Whether the role this store runs as owns its schema (ADR #453): set by `open()`.
         self.owns_schema = True
         self._ne_ids: dict[tuple[int, str], int] = {}  # (broker, address) -> element (ADR #494)

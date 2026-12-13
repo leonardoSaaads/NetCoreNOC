@@ -7,7 +7,6 @@ import base64
 import json
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import asyncpg
@@ -17,6 +16,7 @@ import pytest
 import walls
 from netcorenoc.api import create_app
 from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.engine.operate import availdb
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.ingest.receiver import QueueItem
 from netcorenoc.main import Engine
@@ -371,12 +371,11 @@ def _key_file(tmp_path: Path, key: bytes, name: str = "kept-apart.key") -> Path:
 def test_only_a_wal_receiver_counts_toward_point_in_time_recovery() -> None:
     """A standby's slot keeps WAL for the standby, not for a restore. A receiver's slot with nothing
     streaming from it is set up but stopped, not "not set up" (seen after a lab failover, #540)."""
-    watch = Availability(SimpleNamespace(store=None))  # type: ignore[arg-type]  # the check reads the role only
 
     def check(*slots: dict[str, Any], **role: Any) -> tuple[str, str]:
         given = {"archive_mode": "off", "archiver": {}, **role}
         given["slots"] = [{"type": "physical", "wal_status": "reserved", **s} for s in slots]
-        out = watch._archive(given, None)
+        out = availdb.archive(given, None)
         return out["state"], out["detail"]
 
     standby = {"name": "pg2", "active": True, "receiver": False}
@@ -389,19 +388,18 @@ def test_only_a_wal_receiver_counts_toward_point_in_time_recovery() -> None:
     assert check(archive_mode="on") == ("ok", "WAL is kept (archive_command).")
     failing = {"last_archived_at": 10.0, "last_failed_at": 20.0}
     assert check(receiver, archive_mode="on", archiver=failing)[0] == "warn"
-    assert watch._archive(None, "gone")["state"] == "unknown"
+    assert availdb.archive(None, "gone")["state"] == "unknown"
 
 
 def test_a_wal_receiver_is_no_standby_to_fail_over_to() -> None:
     """The backup's `pg_receivewal` streams from the primary as a standby does, but a failover
     cannot go to it: two hosts and only a receiver is a pair with nowhere to go (#540)."""
-    watch = Availability(SimpleNamespace(store=None))  # type: ignore[arg-type]  # reads the role only
     receiver = {"name": "netcorenoc-backup", "sync_state": "async", "replays": False}
     standby = {"name": "pg2", "sync_state": "sync", "replays": True}
     hosts = {"hosts": ["pg1:5432", "pg2:5432"]}
-    alone = watch._failover(hosts, {"replicas": [receiver], "monitor": True}, None, 0.0)
+    alone = availdb.failover(hosts, {"replicas": [receiver], "monitor": True}, None, 0.0)
     assert alone["state"] == "warn" and "no standby is streaming" in alone["detail"]
-    paired = watch._failover(hosts, {"replicas": [receiver, standby], "monitor": True}, None, 0.0)
+    paired = availdb.failover(hosts, {"replicas": [receiver, standby], "monitor": True}, None, 0.0)
     assert paired == {**paired, "state": "ok", "detail": "1 standby(s) streaming, 1 synchronous."}
 
 
@@ -482,3 +480,118 @@ async def test_the_schema_explains_the_records_and_bounds_a_silence_alert(
     finally:
         await raw.close()
     assert comment and "append-only" in comment
+
+
+async def test_the_cluster_is_shown_and_a_hand_over_needs_a_waiting_standby_and_a_step_up(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #542: Settings → Availability names this process and the other; *Hand over to the
+    standby* stops this leader — never with no standby waiting, never without a step-up."""
+    from netcorenoc.api.settings import availability as api
+    from netcorenoc.engine.operate import takeover
+
+    stopped: list[bool] = []
+    monkeypatch.setattr(api, "_stop_this_process", lambda: stopped.append(True))
+    app, _watch = await _env(store)
+    admin = await authutil.client_as(app, "admin")
+    step = {"stepup": {"username": "adm", "password": authutil.PW, "otp": authutil.OTP}}
+    try:
+        cluster = (await admin.get("/api/availability")).json()["cluster"]
+        assert cluster["this"] == takeover.INSTANCE and cluster["led_since"] is not None
+        assert cluster["standby_waiting"] is False and cluster["handoff_waiting"] == 0
+        refused = await admin.post("/api/availability/handover", json=step)
+        assert refused.status_code == 409 and "only stop" in refused.json()["detail"]
+        async with store.lock:
+            await store.report_instance("netcorenoc-1", "standby", time.time(), "0.30.0")
+            await store.commit()
+        cluster = (await admin.get("/api/availability")).json()["cluster"]
+        assert cluster["standby_waiting"] is True
+        assert [i["name"] for i in cluster["instances"]] == ["netcorenoc-1"]
+        assert (await admin.post("/api/availability/handover", json={})).status_code == 422
+        wrong = {"stepup": {**step["stepup"], "password": "not-the-password!"}}
+        assert (await admin.post("/api/availability/handover", json=wrong)).status_code == 403
+        await asyncio.sleep(1.2)
+        assert stopped == [], "a refused step-up stops nothing"
+        done = await admin.post("/api/availability/handover", json=step)
+        assert done.status_code == 200 and done.json() == {"stopping": takeover.INSTANCE}
+        await asyncio.sleep(1.2)  # after the answer has gone
+        assert stopped == [True]
+        viewer = await authutil.client_as(app, "viewer")
+        try:
+            assert (await viewer.post("/api/availability/handover", json=step)).status_code == 403
+        finally:
+            await viewer.aclose()
+    finally:
+        await admin.aclose()
+    rows = [r for r in await store.list_audit(20) if r["action"] == "instance.handover"]
+    assert sorted(r["outcome"] for r in rows) == ["denied", "ok"]  # newest first or not
+    ok = next(r for r in rows if r["outcome"] == "ok")
+    assert json.loads(ok["details"])["standby"] == ["netcorenoc-1"]
+    assert authutil.PW not in str(rows)
+
+
+async def test_the_pods_size_needs_kubernetes_a_step_up_and_both_values(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #542: the size every appliance pod is resized to in place — refused off Kubernetes
+    before any step-up, bounded, audited with the size before and after, and cleared by neither."""
+    from kubefake import FakeApi, kube, pod
+    from netcorenoc.engine.operate import pods, takeover
+
+    monkeypatch.setattr(takeover, "INSTANCE", "netcorenoc-0")
+    step = {"stepup": {"username": "adm", "password": authutil.PW, "otp": authutil.OTP}}
+    size = {"cpu_m": 2000, "memory_mib": 4096, **step}
+    app, _watch = await _env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        shown = (await admin.get("/api/availability")).json()["cluster"]["resources"]
+        assert shown["available"] is False and shown["saved"] is None
+        off = await admin.post("/api/availability/resources", json=size)
+        assert off.status_code == 409 and "container runtime" in off.json()["detail"]
+    finally:
+        await admin.aclose()
+    api = FakeApi(pod("netcorenoc-0"))
+    queue: asyncio.Queue[QueueItem] = asyncio.Queue()
+    engine = Engine(store, queue)
+    await engine.start()
+    keeper = pods.Pods(store, kube(api, tmp_path / "sa"))
+    app = create_app(engine, rate_capacity=100000.0, pods=keeper)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        for wrong in (
+            {"cpu_m": 2000, **step},
+            {"cpu_m": 100, "memory_mib": 4096, **step},
+            {"cpu_m": 2000, "memory_mib": 999_999, **step},
+            {"cpu_m": 2000, "memory_mib": 4096},
+        ):
+            assert (await admin.post("/api/availability/resources", json=wrong)).status_code == 422
+        bad = {**size, "stepup": {**step["stepup"], "password": "not-the-password!"}}
+        assert (await admin.post("/api/availability/resources", json=bad)).status_code == 403
+        patches = [r for r in api.requests if r.method == "PATCH"]
+        assert not patches, "a refused step-up resizes nothing"
+        done = await admin.post("/api/availability/resources", json=size)
+        assert done.status_code == 200
+        shown = done.json()["resources"]
+        assert shown["saved"]["cpu_m"] == 2000 and shown["saved"]["set_by"] == "adm"
+        assert shown["pods"][0]["spec"] == {"cpu_m": 2000, "memory_mib": 4096}
+        assert [r.method for r in api.requests][-1] == "PATCH"
+        cleared = await admin.post("/api/availability/resources", json=step)
+        assert cleared.status_code == 200 and cleared.json()["resources"]["saved"] is None
+        viewer = await authutil.client_as(app, "viewer")
+        try:
+            assert (await viewer.post("/api/availability/resources", json=size)).status_code == 403
+        finally:
+            await viewer.aclose()
+    finally:
+        await admin.aclose()
+    async with store.reading():
+        assert await store.get_meta(pods.META_KEY) is None
+    rows = [r for r in await store.list_audit(30) if r["action"] == "instance.resize"]
+    details: dict[str, list[dict[str, Any]]] = {"ok": [], "denied": []}
+    for r in rows:
+        details[r["outcome"]].append(json.loads(r["details"]))
+    assert len(details["denied"]) == 1
+    changes = [(d["before"], d["after"]) for d in details["ok"]]
+    assert (None, {"cpu_m": 2000, "memory_mib": 4096}) in changes
+    assert ({"cpu_m": 2000, "memory_mib": 4096}, None) in changes
+    assert authutil.PW not in str(rows)

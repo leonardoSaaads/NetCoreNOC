@@ -121,6 +121,23 @@ async def test_the_runtime_role_cannot_undo_the_append_only_rules(roles: Roles) 
         await raw.close()
 
 
+async def test_the_runtime_role_is_given_connect_where_public_lost_it(roles: Roles) -> None:
+    """ADR #542: CloudNativePG revokes CONNECT from PUBLIC on the database it creates; the first
+    install on Kubernetes migrated the schema and both pods then waited forever, refused at login.
+    (The suite connects as a superuser, so the grant itself is what is checked.)"""
+    raw = await asyncpg.connect(roles.owner_url)
+    try:
+        name = await raw.fetchval("SELECT quote_ident(current_database())")
+        await raw.execute(f"REVOKE CONNECT ON DATABASE {name} FROM PUBLIC")
+        store = await _migrated(roles)
+        await store.close()
+        assert await raw.fetchval(
+            "SELECT has_database_privilege($1, current_database(), 'CONNECT')", roles.app
+        )
+    finally:
+        await raw.close()
+
+
 async def test_the_runtime_role_still_does_everything_the_appliance_does(roles: Roles) -> None:
     store = await _migrated(roles)
     try:

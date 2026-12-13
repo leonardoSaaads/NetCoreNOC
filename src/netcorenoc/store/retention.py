@@ -84,6 +84,8 @@ class RetentionMixin(StoreBase):
             (cutoff,),
         )
         counts["alarms"] = cur.rowcount
+        # ADR #542: a clear that ended no alarm, kept for a raise arriving late; as long as alarms.
+        await self.conn.execute("DELETE FROM alarm_early_clear WHERE cleared_at < ?", (cutoff,))
         cur = await self.conn.execute("DELETE FROM quarantine WHERE received_at < ?", (cutoff,))
         counts["quarantine"] = cur.rowcount
         return counts

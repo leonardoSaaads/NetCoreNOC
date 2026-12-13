@@ -118,7 +118,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             httponly=True,
             samesite="strict",
             path="/",
-            secure=tls_enabled,
+            # ADR #542: also behind a Gateway that ended TLS, as its trusted X-Forwarded-Proto says.
+            secure=tls_enabled or request.url.scheme == "https",
         )
         return {
             "user": done.principal.actor,

@@ -65,8 +65,8 @@ async def rearm(engine: Engine, result: IngestResult, event: TrapEvent, instance
     A fingerprint the flap detector is suppressing stays suppressed: re-arming it would turn every
     repeat into an activation and undo the demotion.
     """
-    if (event.device, event.trap_oid, instance) in engine.flapping:
-        return False
+    if result.stale or (event.device, event.trap_oid, instance) in engine.flapping:
+        return False  # older than the alarm knew (ADR #542), or a fingerprint being suppressed
     sid = engine.sit_of.get(result.alarm_id)
     if sid is None:
         engine.lanes.remove(result.alarm_id)

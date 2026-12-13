@@ -143,17 +143,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         await self.lanes.restore(self.store)  # ADR #495: each broker's learned state
         await self.load_scorer_config()
         await self._capture_run(time.time())
-        for row in await self.store.load_varbind_profiles():
-            self.profiler.load_row(
-                int(row["ne_id"]),
-                int(row["class_id"]),
-                str(row["varbind_oid"]),
-                int(row["n_obs"]),
-                int(row["n_repeat"]),
-                int(row["n_monotonic"]),
-                int(row["n_numeric"]),
-                float(row["updated_at"]),
-            )
+        self.profiler.load_rows(await self.store.load_varbind_profiles(self.profiler.per_class))
         reset_nes = await self.store.reset_ne_ids()  # discriminators forgotten by an admin (S11)
         for row in await self.store.promoted_discriminators():
             ne_id, oid = int(row["ne_id"]), str(row["varbind_oid"])
@@ -467,7 +457,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
     ) -> None:
         cleared = await self.store.clear_alarm(device_id, raise_class, instance, event.ts)
         # Clear-class events seen before the pair was learned left stale alarms; retire them.
-        stale = await self.store.clear_alarm(device_id, clear_class, instance, event.ts)
+        stale = await self.store.clear_alarm(device_id, clear_class, instance, event.ts, False)
         for alarm_id in (cleared, stale):
             if alarm_id is None:
                 continue  # a clear with no matching raise is only alternation evidence

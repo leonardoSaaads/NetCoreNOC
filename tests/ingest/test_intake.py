@@ -26,7 +26,8 @@ import pytest
 
 from netcorenoc.crosscutting.supervisor import Supervisor
 from netcorenoc.engine.operate import engine as engine_module
-from netcorenoc.engine.operate.intake import CURSOR_KEY, SpoolFeed
+from netcorenoc.engine.operate import spoolid
+from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.ingest import records, spool
 from netcorenoc.ingest.events import TrapEvent
 from netcorenoc.ingest.receiver import QueueItem
@@ -97,9 +98,10 @@ async def _alarms(store: Store) -> int:
     return int(row[0])
 
 
-async def _cursor(store: Store) -> int:
+async def _cursor(store: Store, directory: Path) -> int:
+    """The cursor the database holds for the spool in ``directory`` (ADR #542: one per spool)."""
     async with store.lock:
-        return int(await store.get_meta(CURSOR_KEY) or 0)
+        return int(await store.get_meta(spoolid.cursor_key(spoolid.identity(directory))) or 0)
 
 
 async def test_a_slow_engine_makes_reading_wait_and_drops_nothing(
@@ -112,7 +114,7 @@ async def test_a_slow_engine_makes_reading_wait_and_drops_nothing(
         await _wait(lambda: run.feed.cursor == head)
         assert run.engine.deadlines.classified == 400
         assert run.feed.peak >= 395 or run.feed.take_peak() >= 0  # the backlog was measured
-    assert await _alarms(store) == 400 and await _cursor(store) == 400
+    assert await _alarms(store) == 400 and await _cursor(store, directory) == 400
 
 
 async def test_the_cursor_is_committed_with_the_batch_and_a_restart_resumes_after_it(
@@ -122,7 +124,7 @@ async def test_the_cursor_is_committed_with_the_batch_and_a_restart_resumes_afte
     _spool(directory, _events(50))
     async with Running(store, directory) as run:
         await _wait(lambda: run.feed.cursor == 50)
-    assert await _cursor(store) == 50
+    assert await _cursor(store, directory) == 50
     _spool(directory, _events(30, 50))  # more arrive while the engine is down
     async with Running(store, directory) as run:
         assert run.feed.cursor == 50, "resumes after the stored cursor"
@@ -238,7 +240,7 @@ async def test_commits_the_server_lost_in_a_failover_are_classified_again(
         other = await asyncpg.connect(db_url)
         try:
             await other.execute(
-                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", CURSOR_KEY
+                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", run.feed.key
             )
         finally:
             await other.close()
@@ -248,7 +250,7 @@ async def test_commits_the_server_lost_in_a_failover_are_classified_again(
         await _wait(lambda: run.feed.cursor == 50)
         assert store.reconnects == 1 and run.feed.replayed == 15
         assert run.engine.deadlines.classified == 40 + 15 + 10, "records 26-40 classified again"
-    assert await _cursor(store) == 50
+    assert await _cursor(store, directory) == 50
 
 
 async def test_commits_lost_behind_another_tasks_reconnect_are_classified_again(
@@ -266,7 +268,7 @@ async def test_commits_lost_behind_another_tasks_reconnect_are_classified_again(
         other = await asyncpg.connect(db_url)
         try:  # the promoted server's cursor: the commits after record 25 never reached it
             await other.execute(
-                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", CURSOR_KEY
+                "UPDATE netcorenoc.meta SET value = '25' WHERE key = $1", run.feed.key
             )
         finally:
             await other.close()
@@ -278,7 +280,7 @@ async def test_commits_lost_behind_another_tasks_reconnect_are_classified_again(
         assert store.reconnects == 1 and run.feed.replayed == 15
         assert run.engine.db_errors == 0, "the engine's own batches never failed"
         assert run.engine.deadlines.classified == 40 + 15 + 10, "records 26-40 classified again"
-    assert await _cursor(store) == 50
+    assert await _cursor(store, directory) == 50
 
 
 async def test_an_engine_stopped_by_a_lost_database_sets_no_trap_aside(

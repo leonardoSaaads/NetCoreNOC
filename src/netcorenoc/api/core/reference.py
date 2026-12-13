@@ -121,6 +121,12 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/availability/records"): Entry(
         SETTINGS, "Record a backup, restore drill or key check run outside"
     ),
+    ("POST", "/api/availability/handover"): Entry(
+        SETTINGS, "Stop this leader so that its waiting standby leads (step-up)"
+    ),
+    ("POST", "/api/availability/resources"): Entry(
+        SETTINGS, "Save the size every appliance pod is resized to in place (step-up)"
+    ),
     ("GET", "/api/scorer"): Entry(MODELS, "The link scorer's parameters and history"),
     ("GET", "/api/correlation"): Entry(MODELS, "How the running scorer is behaving"),
     ("GET", "/api/models"): Entry(MODELS, "Model learning progress and evidence floors"),

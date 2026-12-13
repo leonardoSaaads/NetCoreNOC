@@ -83,6 +83,8 @@ ACTIONS: frozenset[str] = frozenset(
         "email.test",
         "availability.change",  # ADR #540: a threshold, or a broker's silence alert
         "backup.record",  # ADR #540: a backup, restore drill or key check recorded
+        "instance.handover",  # ADR #542: the leader stopped, after a step-up, for its standby
+        "instance.resize",  # ADR #542: the pods' saved size, after a step-up
         # v0.31.0 (ADR #452): a SQLite history imported into PostgreSQL by the CLI, once.
         "db.import",
         # operation

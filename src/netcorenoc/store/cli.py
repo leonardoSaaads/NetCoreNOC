@@ -59,6 +59,7 @@ def store_for(settings: Settings, *, readers: int, **options: Any) -> Store:
         statement_cache_size=settings.db_statement_cache,
         connect_timeout_s=settings.db_connect_timeout_s,
         tcp_user_timeout_s=settings.db_tcp_user_timeout_s,
+        fence_s=settings.watchdog_s,  # ADR #542: the appliance's lock; `Store` skips the CLI's
         **options,
     )
 

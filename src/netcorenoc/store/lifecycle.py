@@ -18,6 +18,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -38,8 +39,11 @@ log = logging.getLogger("netcorenoc")
 __all__ = [
     "MIGRATIONS_DIR",
     "MINIMUM_SERVER",
+    "STANDBY_GRACE_S",
+    "STANDBY_RETRY_S",
     "LifecycleMixin",
     "MissingSchemaError",
+    "PendingMigrationsError",
     "StoreRefusedError",
 ]
 
@@ -47,6 +51,11 @@ __all__ = [
 #: NOT DISTINCT`, SQL-standard function bodies). 18 is what the images ship and CI tests; 17 is
 #: accepted for a managed service a release behind.
 MINIMUM_SERVER = 170000
+
+#: ADR #542: how often a standby tries again after its connection failed, and how long after a new
+#: connection it leaves the instance lock to the leader (`_take_instance`).
+STANDBY_RETRY_S = 2.0
+STANDBY_GRACE_S = 30.0
 
 
 class StoreRefusedError(RuntimeError):
@@ -56,6 +65,10 @@ class StoreRefusedError(RuntimeError):
 
 class MissingSchemaError(StoreRefusedError):
     """The schema is not there, and the store was opened not to create it (the CLI's tools)."""
+
+
+class PendingMigrationsError(StoreRefusedError):
+    """The schema is behind this version and this role may not migrate it (ADR #453)."""
 
 
 def _lock_key(schema: str, purpose: str) -> int:
@@ -86,14 +99,9 @@ class LifecycleMixin(StoreBase):
                 f"PostgreSQL {server // 10000} is too old: "
                 "NetCoreNOC needs 17 or newer (18 is tested)"
             )
-        if self._exclusive and not await raw.fetchval(
-            "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
-        ):
-            await self._db.close()
-            raise StoreRefusedError(
-                f"another NetCoreNOC is already using schema {self._db.schema!r} of this "
-                "database: one appliance per schema (stop it, or set NETCORENOC_DB_SCHEMA)"
-            )
+        if self._exclusive:
+            await self._take_instance()
+            raw = self._db.writer_raw()  # a standby's wait may have replaced the connection
         if not self._create and not await raw.fetchval(
             "SELECT 1 FROM pg_namespace n JOIN pg_class c ON c.relnamespace = n.oid "
             "WHERE n.nspname = $1 AND c.relname = 'schema_migrations'",
@@ -132,6 +140,45 @@ class LifecycleMixin(StoreBase):
         if self._exclusive:  # ADR #540: the appliance's writer, on a primary that may freeze
             self._guard = asyncio.create_task(self._db.follow.guard(self._db.in_flight))
 
+    async def _take_instance(self) -> None:
+        """The schema's instance lock: taken, refused, or **waited for** (ADR #542).
+
+        Without a ``standby`` hook a held lock is refused, as it always was. With one, this
+        appliance is a standby: the hook runs between two tries (it waits, hands its spool over,
+        reports itself) until the leader's session ends — stopped, or gone with its node — and the
+        server frees the lock. A lost connection is replaced and the wait goes on; for
+        `STANDBY_GRACE_S` after that **the standby does not try**: a database failover breaks the
+        leader's connection too, and an advisory lock is not replicated, so the first to reach
+        the new primary would win it. The grace gives it to the leader, which reconnects within
+        seconds (`Supervisor.transient_max`), instead of turning every database failover into an
+        appliance failover.
+        """
+        key = _lock_key(self._db.schema, "instance")
+        seen, grace = self._db.follow.reconnects, 0.0
+        while True:
+            if self._db.follow.reconnects != seen:  # here or in the hook's own rollback
+                seen, grace = self._db.follow.reconnects, time.monotonic() + STANDBY_GRACE_S
+            try:
+                if time.monotonic() >= grace and await self._db.writer_raw().fetchval(
+                    "SELECT pg_try_advisory_lock($1)", key
+                ):
+                    self.led_since, self.instance_lost = time.time(), False
+                    return
+                if self.standby is None:
+                    await self._db.close()
+                    raise StoreRefusedError(
+                        f"another NetCoreNOC is already using schema {self._db.schema!r} of this "
+                        "database: one appliance per schema (stop it, set NETCORENOC_DB_SCHEMA, "
+                        "or NETCORENOC_STANDBY=1 to wait for it as a standby)"
+                    )
+                await self.standby()
+            except STORAGE_ERRORS:
+                if self.standby is None:
+                    raise
+                await asyncio.sleep(STANDBY_RETRY_S)
+                with contextlib.suppress(*STORAGE_ERRORS):
+                    await self._db.reconnect()
+
     async def _migrate(self, raw: asyncpg.Connection) -> None:
         """Apply the pending scripts, each in one transaction, and **say which** (DECISIONS #227).
 
@@ -148,7 +195,7 @@ class LifecycleMixin(StoreBase):
             asyncpg.exceptions.InsufficientPrivilegeError,
             asyncpg.exceptions.InvalidSchemaNameError,  # no USAGE on a schema the owner made
         ) as exc:
-            raise StoreRefusedError(
+            raise PendingMigrationsError(
                 f"schema {self._db.schema!r} needs migrations this role may not apply ({exc}): "
                 "run `python -m netcorenoc db migrate` as the schema's owner, or set "
                 "NETCORENOC_DATABASE_OWNER_URL"
@@ -233,6 +280,13 @@ class LifecycleMixin(StoreBase):
             with contextlib.suppress(asyncio.CancelledError):
                 await self._guard
             self._guard = None
+        self.led_since = None
+        if self.instance_lost:  # ADR #542: stepping down — nothing more is written or waited for
+            if self._db.pool is not None:
+                self._db.pool.terminate()
+                self._db.pool = None
+            if self._db.writer is not None:
+                self._db.writer.raw.terminate()
         await self._db.close()
 
     @property
@@ -272,10 +326,18 @@ class LifecycleMixin(StoreBase):
             if writer is None or writer.raw.is_closed() or writer.demoted:
                 await self._db.reconnect()
                 # If another appliance took the schema while this one was disconnected, two
-                # writers would interleave one history: stop instead (ADR #453).
-                if self._exclusive and not await self._db.writer_raw().fetchval(
-                    "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
+                # writers would interleave one history: stop instead (ADR #453). ADR #542: and
+                # leave the connection cut, so that no later statement writes on it unlocked —
+                # the next rollback found it open and rolled back, and the writer carried on.
+                if (
+                    self._exclusive
+                    and self.led_since is not None
+                    and not await self._db.writer_raw().fetchval(
+                        "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
+                    )
                 ):
+                    self.instance_lost = True
+                    self._db.writer_raw().terminate()
                     raise StoreRefusedError(
                         f"lost schema {self._db.schema!r} to another NetCoreNOC while "
                         "reconnecting; stopping rather than writing beside it"

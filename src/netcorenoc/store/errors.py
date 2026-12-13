@@ -22,9 +22,16 @@ class OutOfRangeError(ValueError):
 #: Errors a retry can outlive: the connection dropped, the server is restarting or failing over,
 #: the disk or the connection slots are full, a deadlock or a serialisation conflict. Anything else
 #: — a constraint violation, a syntax error — is a defect and is raised, never retried.
+#: ``InternalClientError`` (ADR #542): asyncpg 0.32 raises it — *"cannot switch to state 12; another
+#: operation (2) is in progress"* — for a statement sent on a connection the server has just ended
+#: while it was idle (``pg_terminate_backend``, a switchover's shutdown); about one ending in eight
+#: in the lab, the others raising ``ConnectionDoesNotExistError`` or ``InterfaceError``. The
+#: connection is closed after it every time. Not counted here, it was a crash: the engine's
+#: supervisor backed off as for a defect and the spool set aside the trap in flight.
 STORAGE_ERRORS: tuple[type[BaseException], ...] = (
     asyncpg.PostgresConnectionError,
     asyncpg.InterfaceError,
+    asyncpg.exceptions.InternalClientError,
     asyncpg.exceptions.InsufficientResourcesError,
     asyncpg.exceptions.OperatorInterventionError,
     asyncpg.exceptions.TransactionRollbackError,

@@ -8,12 +8,17 @@ Settings → System shows both, and where each value came from.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 from pathlib import Path
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
+
+# Moved to `dburl` at the 400-line module guard (ADR #542); re-exported by identity.
+from netcorenoc.crosscutting.dburl import redact_url as redact_url
+from netcorenoc.crosscutting.dburl import split_password as split_password
 
 ENV_PREFIX = "NETCORENOC_"
 
@@ -163,6 +168,31 @@ def _database_url(url: str, password_file: str, name: str = "DATABASE") -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
+def _pod_name(text: str) -> str | None:
+    return text if re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", text) else None
+
+
+def _cidr(text: str) -> str | None:
+    """An address or network, written as `ipaddress` normalises it (uvicorn refuses host bits)."""
+    try:
+        return str(ipaddress.ip_network(text, strict=False))
+    except ValueError:
+        return None
+
+
+def _listed(suffix: str, value: str, valid: Callable[[str], str | None], what: str) -> str:
+    """A comma-separated list, each item checked and normalised; refused by name at the first that
+    is not one."""
+    items = []
+    for item in filter(None, (part.strip() for part in value.split(","))):
+        if (normal := valid(item)) is None:
+            raise SettingsError(
+                f"{ENV_PREFIX}{suffix}: {item!r} is not {what}. See docs/configure.md."
+            )
+        items.append(normal)
+    return ",".join(items)
+
+
 def _identifier(suffix: str, value: str) -> str:
     """A role or schema name: lower-case letters, digits and _, or empty."""
     if value and not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", value):
@@ -171,43 +201,6 @@ def _identifier(suffix: str, value: str) -> str:
             "starting with a letter or _. See docs/configure.md."
         )
     return value
-
-
-def _without_query_password(query: str) -> tuple[str, str | None]:
-    """``query`` without a ``password=`` parameter (libpq and the driver both accept one), and its
-    value. Untouched, byte for byte, when there is none."""
-    pairs = parse_qsl(query, keep_blank_values=True)
-    found = [value for key, value in pairs if key == "password"]
-    if not found:
-        return query, None
-    return urlencode([(key, value) for key, value in pairs if key != "password"]), found[-1]
-
-
-def split_password(url: str) -> tuple[str, str | None]:
-    """``(url_without_password, password)``: for a child process that takes the password in its
-    environment (``PGPASSWORD``) rather than on a command line ``ps`` can read. Either place a
-    URL may carry it — before the host, or as ``?password=`` — is emptied."""
-    parts = urlsplit(url)
-    query, from_query = _without_query_password(parts.query)
-    password = unquote(parts.password) if parts.password is not None else from_query
-    if password is None:
-        return url, None
-    host = parts.netloc.rsplit("@", 1)[-1]
-    user = f"{parts.username}@" if parts.username else ""
-    return urlunsplit((parts.scheme, f"{user}{host}", parts.path, query, parts.fragment)), password
-
-
-def redact_url(url: str) -> str:
-    """A database URL fit for a log line or a settings screen: the password replaced by ***."""
-    parts = urlsplit(url)
-    query, from_query = _without_query_password(parts.query)
-    if parts.password is None and from_query is None:
-        return url
-    host = parts.netloc.rsplit("@", 1)[-1]
-    user = f"{parts.username}@" if parts.username else ""
-    user = f"{parts.username}:***@" if parts.password is not None else user
-    query = "&".join(filter(None, [query, "password=***" if from_query is not None else ""]))
-    return urlunsplit((parts.scheme, f"{user}{host}", parts.path, query, parts.fragment))
 
 
 def _count(suffix: str, default: int, low: int, high: int) -> int:
@@ -239,6 +232,19 @@ class Settings:
     # went silent is given up after this long, so a failover is followed in seconds, not minutes.
     db_connect_timeout_s: float = 10.0
     db_tcp_user_timeout_s: float = 30.0
+    # ADR #542: a second appliance on the schema waits for it as a standby instead of refusing;
+    # a leader that has not reached the database for `watchdog_s` steps down (0: never), and the
+    # database ends a leader's session silent that long, so a frozen leader loses the lock.
+    standby: bool = False
+    watchdog_s: float = 0.0
+    # ADR #542, on Kubernetes: the StatefulSet's pods the leader labels and resizes (the chart
+    # names them, as its Role's resourceNames do); and the proxies (CIDRs) whose X-Forwarded-For
+    # and X-Forwarded-Proto are believed, so a login is throttled and audited by the client's
+    # address, not the Gateway's.
+    kube_pods: str = ""
+    trusted_proxies: str = ""
+    # ADR #542: the CloudNativePG cluster the chart made, read for the failover and backup checks.
+    kube_database: str = ""
     # ADR #453: the schema owner, when it is not the role the appliance runs as. Set, migrations
     # run as this role at start and the appliance runs as `database_url`'s, which may not alter,
     # drop or truncate anything; unset, one role does both.
@@ -320,6 +326,13 @@ class Settings:
             db_statement_cache=_count("DB_STATEMENT_CACHE", cls.db_statement_cache, 0, 100_000),
             db_connect_timeout_s=_positive("DB_CONNECT_TIMEOUT_S", cls.db_connect_timeout_s),
             db_tcp_user_timeout_s=_positive("DB_TCP_USER_TIMEOUT_S", cls.db_tcp_user_timeout_s),
+            standby=bool(_choice("STANDBY", int(cls.standby), (0, 1))),
+            watchdog_s=_non_negative("WATCHDOG_S", cls.watchdog_s),
+            kube_pods=_listed("KUBE_PODS", s("KUBE_PODS", ""), _pod_name, "a pod name"),
+            kube_database=_listed("KUBE_DATABASE", s("KUBE_DATABASE", ""), _pod_name, "a name"),
+            trusted_proxies=_listed(
+                "TRUSTED_PROXIES", s("TRUSTED_PROXIES", ""), _cidr, "an address or CIDR"
+            ),
             data_dir=s("DATA_DIR", cls.data_dir),
             secret_key_file=s("SECRET_KEY_FILE", cls.secret_key_file),
             secrets_key_file=s("SECRETS_KEY_FILE", cls.secrets_key_file),
@@ -360,6 +373,11 @@ class Settings:
     def secrets_key_path(self) -> Path:
         """`NETCORENOC_SECRETS_KEY_FILE`, or ``secrets.key`` in `NETCORENOC_DATA_DIR` (ADR #455)."""
         return Path(self.secrets_key_file or Path(self.data_dir) / "secrets.key").resolve()
+
+    @property
+    def proxies(self) -> list[str]:
+        """`NETCORENOC_TRUSTED_PROXIES`, as uvicorn's ``forwarded_allow_ips`` (ADR #542)."""
+        return self.trusted_proxies.split(",") if self.trusted_proxies else []
 
     @property
     def tls_enabled(self) -> bool:

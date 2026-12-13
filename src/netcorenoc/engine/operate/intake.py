@@ -37,19 +37,18 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
+from netcorenoc.engine.operate import spoolid
 from netcorenoc.ingest import decoder, records, spool
 from netcorenoc.ingest.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, Store
 
-__all__ = ["CURSOR_KEY", "QUEUE_SIZE", "Feed", "NullFeed", "SpoolFeed"]
+__all__ = ["QUEUE_SIZE", "Feed", "NullFeed", "SpoolFeed"]
 
 log = logging.getLogger("netcorenoc")
 
 #: With the spool the engine's queue only keeps the engine fed — twenty batches — and the spool on
 #: disk is the buffer, so a storm costs disk, not memory.
 QUEUE_SIZE = 10_000
-#: The ``meta`` row the cursor is committed in.
-CURSOR_KEY = "spool.cursor"
 #: Records read per pass.
 READ_BATCH = 2048
 #: How long reading waits for the writer's "written" notice before it looks anyway.
@@ -85,9 +84,16 @@ class SpoolFeed:
     """Reads the spool into the engine's queue. One per process; see the module docstring."""
 
     def __init__(
-        self, directory: Path, queue: asyncio.Queue[QueueItem], store: Store, cursor: int
+        self,
+        directory: Path,
+        queue: asyncio.Queue[QueueItem],
+        store: Store,
+        cursor: int,
+        spool_id: str = "0" * 32,
     ) -> None:
         self.directory = directory
+        self.spool_id = spool_id  # ADR #542: whose cursor, in a schema two appliances may share
+        self.key = spoolid.cursor_key(spool_id)  # the `meta` row the cursor is committed in
         self.queue = queue
         self.store = store
         self.cursor = cursor  # the last record classified, committed in the database
@@ -120,10 +126,9 @@ class SpoolFeed:
     async def open(
         cls, directory: Path, queue: asyncio.Queue[QueueItem], store: Store
     ) -> SpoolFeed:
-        """A feed that resumes after the cursor the database holds."""
-        async with store.lock:
-            stored = await store.get_meta(CURSOR_KEY)
-        return cls(directory, queue, store, int(stored) if stored else 0)
+        """A feed that resumes after the cursor the database holds for this spool (ADR #542)."""
+        spool_id, cursor = await spoolid.resume(store, directory)
+        return cls(directory, queue, store, cursor, spool_id)
 
     # -- what the engine calls, inside and after its transaction -------------------------------
 
@@ -139,7 +144,7 @@ class SpoolFeed:
         seq = self._seq_of.get(id(items[-1]))
         if seq is not None:
             await self.store.relax_durability()
-            await self.store.set_meta(CURSOR_KEY, str(seq))
+            await self.store.set_meta(self.key, str(seq))
         return seq
 
     def committed(self, position: int | None) -> None:
@@ -164,7 +169,7 @@ class SpoolFeed:
             return False
         try:
             async with self.store.lock:
-                stored = await self.store.get_meta(CURSOR_KEY)
+                stored = await self.store.get_meta(self.key)
         except STORAGE_ERRORS:
             return False
         self._reconnects = self.store.reconnects
@@ -363,7 +368,7 @@ class SpoolFeed:
         await asyncio.to_thread(spool.dead_letter, self.directory, seq, payload, reason)
         if advance:
             async with self.store.lock:
-                await self.store.set_meta(CURSOR_KEY, str(seq))
+                await self.store.set_meta(self.key, str(seq))
                 await self.store.commit()
             self.cursor = max(self.cursor, seq)
         log.error(
@@ -394,7 +399,7 @@ class SpoolFeed:
         async with self.store.lock:
             if not await self.store.checkpoint():
                 return 0
-            stored = await self.store.get_meta(CURSOR_KEY)
+            stored = await self.store.get_meta(self.key)
         doomed = spool.prunable(self.directory, min(self.cursor, int(stored) if stored else 0))
         for path in doomed:
             path.unlink(missing_ok=True)

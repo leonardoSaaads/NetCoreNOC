@@ -75,13 +75,21 @@ class BrokerPortsMixin:
         when they are on disk. False when it refused them (no room) or did not answer in time:
         the caller tells the proxy to send them again, and the proxy still has them.
         """
+        return await self._spool("append", payloads, timeout_s)
+
+    async def handoff(self, payloads: list[bytes], timeout_s: float = 10.0) -> bool:
+        """Spool raw records a standby handed over (ADR #542), whatever their envelope: a trap
+        received on the standard port has none, and `append` refuses it."""
+        return await self._spool("handoff", payloads, timeout_s)
+
+    async def _spool(self, kind: str, payloads: list[bytes], timeout_s: float) -> bool:
         if self._loop is None or self._control is None:
             return False
         self._request += 1
         request = self._request
         future: asyncio.Future[bool] = self._loop.create_future()
         self._pending[request] = future
-        self._send(["append", request, [base64.b64encode(p).decode("ascii") for p in payloads]])
+        self._send([kind, request, [base64.b64encode(p).decode("ascii") for p in payloads]])
         try:
             return await asyncio.wait_for(future, timeout_s)
         except TimeoutError:

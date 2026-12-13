@@ -28,6 +28,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from netcorenoc.engine.operate import availdb
+from netcorenoc.engine.operate.availdb import age as _age
+from netcorenoc.engine.operate.availdb import check as _check
 from netcorenoc.store import STORAGE_ERRORS
 from netcorenoc.store.availability import BOUNDS, DEFAULT_THRESHOLDS, THRESHOLDS_KEY
 from netcorenoc.store.availability import merged_thresholds as _merged
@@ -44,8 +47,6 @@ REFRESH_EVERY_S = 60.0
 #: What an outside monitor calls. A call from this host itself (the container's own health check)
 #: is not an outside view, and is not counted.
 PROBED = ("/healthz", "/readyz", "/api/metrics")
-#: A switch of primary is shown on the banner for a day, then only on the screen.
-SWITCH_SHOWN_S = 86_400.0
 
 
 async def thresholds(store: Any) -> dict[str, float]:
@@ -89,18 +90,6 @@ def _local(client: str) -> bool:
         return client in ("localhost", "testclient")
 
 
-def _check(key: str, state: str, label: str, detail: str, **extra: Any) -> dict[str, Any]:
-    return {"key": key, "state": state, "label": label, "detail": detail, **extra}
-
-
-def _age(seconds: float) -> str:
-    if seconds < 7200:
-        return f"{round(seconds / 60)} min"
-    if seconds < 172_800:
-        return f"{round(seconds / 3600)} h"
-    return f"{round(seconds / 86_400)} days"
-
-
 class Availability:
     """The checks, their last result, and the outside probes seen (one per process)."""
 
@@ -109,8 +98,9 @@ class Availability:
         engine: Engine,
         resources: ResourceSampler | None = None,
         clock: Callable[[], float] = lambda: time.time(),  # read per call: a frozen clock holds
+        database: availdb.CloudNativePG | None = None,  # on Kubernetes, the chart's (ADR #542)
     ) -> None:
-        self.engine = engine
+        self.engine, self.database = engine, database
         self.store = engine.store
         self.resources = resources
         self.clock = clock
@@ -142,13 +132,14 @@ class Availability:
         except STORAGE_ERRORS as exc:
             error = type(exc).__name__
         failover = self.store.failover_status()
+        cluster = await self.database.read() if self.database is not None else None
         checks = [
             self._probe(limits, now),
             self._disk(limits),
             self._spool(limits),
-            *self._backups(limits, good, now, error),
-            self._archive(role, error),
-            self._failover(failover, role, error, now),
+            *self._backups(limits, good, now, error, cluster),
+            availdb.archive(role, error),
+            availdb.failover(failover, role, error, now, cluster),
             *self._brokers(brokers, now),
         ]
         self.last = {
@@ -157,7 +148,7 @@ class Availability:
             "thresholds": limits,
             "defaults": DEFAULT_THRESHOLDS,
             "bounds": {k: list(v) for k, v in BOUNDS.items()},
-            "database": {"failover": failover, "server": role, "error": error},
+            "database": {"failover": failover, "server": role, "error": error, "cluster": cluster},
             "backups": {"last_good": good, "recent": runs},
             "probes": self.probes.seen,
             "brokers": brokers,
@@ -222,7 +213,12 @@ class Availability:
         return _check("spool", "ok", label, f"{pct:.1f}% of its limit.", value=pct)
 
     def _backups(
-        self, limits: dict[str, float], good: dict[str, Any], now: float, error: str | None
+        self,
+        limits: dict[str, float],
+        good: dict[str, Any],
+        now: float,
+        error: str | None,
+        cluster: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         if error:
             unknown = "The database did not answer."
@@ -231,9 +227,11 @@ class Availability:
                 _check("drill", "unknown", "Restore drill", unknown),
             ]
         out = []
+        # On Kubernetes, also the plugin's newest base backup of this cluster (availdb says why).
+        plugin = (cluster or {}).get("backup") or {}
+        stamps = [float(good[k]["finished_at"]) for k in ("backup", "base_backup") if k in good]
         newest = max(
-            (float(good[k]["finished_at"]) for k in ("backup", "base_backup") if k in good),
-            default=None,
+            [*stamps, *([plugin["last_at"]] if plugin.get("last_at") else [])], default=None
         )
         limit = limits["backup_max_age_h"] * 3600
         if not limit:
@@ -244,13 +242,15 @@ class Availability:
                 if newest is None
                 else (f"The last successful backup finished {_age(now - newest)} ago")
             )
+            hint = (
+                f"Check the ScheduledBackup and ObjectStore {plugin.get('store')} (server "
+                f"{plugin.get('server')}; docs/runbook.md, Kubernetes)."
+                if plugin
+                else "Run `netcorenoc backup`, or check the backup service (docs/runbook.md)."
+            )
             out.append(
                 _check(
-                    "backup",
-                    "warn",
-                    "Backups",
-                    f"{since} (expected every {_age(limit)}). Run `netcorenoc backup`, or check "
-                    "the backup service (docs/runbook.md).",
+                    "backup", "warn", "Backups", f"{since} (expected every {_age(limit)}). {hint}"
                 )
             )
         else:
@@ -288,100 +288,6 @@ class Availability:
                 )
             )
         return out
-
-    def _archive(self, role: dict[str, Any] | None, error: str | None) -> dict[str, Any]:
-        label = "Point-in-time recovery"
-        if role is None:
-            return _check("archive", "unknown", label, f"The database did not answer ({error}).")
-        archiver = role.get("archiver") or {}
-        slots = [s for s in role.get("slots") or [] if s.get("type") == "physical"]
-        lost = [s["name"] for s in slots if s.get("wal_status") == "lost"]
-        if lost:
-            return _check(
-                "archive",
-                "warn",
-                label,
-                f"Replication slot {', '.join(lost)} has lost WAL: the archive or standby it feeds "
-                "has a gap, and point-in-time recovery stops before it. Take a new base backup.",
-            )
-        archiving = role.get("archive_mode") in ("on", "always")
-        failing = (archiver.get("last_failed_at") or 0) > (archiver.get("last_archived_at") or 0)
-        if archiving and failing:
-            return _check(
-                "archive",
-                "warn",
-                label,
-                "WAL archiving is failing: the newest segments are not being kept, so a restore "
-                "would stop at the last archived one. Check archive_command and its storage.",
-            )
-        # A standby's slot keeps WAL for the standby, not for a restore: only a receiver's counts.
-        receiving = [s["name"] for s in slots if s.get("active") and s.get("receiver")]
-        if archiving or receiving:
-            how = "archive_command" if archiving else f"WAL receiver on slot {', '.join(receiving)}"
-            return _check("archive", "ok", label, f"WAL is kept ({how}).")
-        idle = [s["name"] for s in slots if not s.get("active")]
-        if idle:
-            return _check(
-                "archive",
-                "warn",
-                label,
-                f"Slot {', '.join(idle)} is kept but nothing streams from it: until the WAL "
-                "receiver is back, a restore stops at its last segment. Check the backup service.",
-            )
-        return _check(
-            "archive",
-            "off",
-            label,
-            "No WAL is archived and no WAL receiver is connected: a restore returns to the last "
-            "backup, not to a moment. Set up the backup service (deploy/backup).",
-        )
-
-    def _failover(
-        self, failover: dict[str, Any], role: dict[str, Any] | None, error: str | None, now: float
-    ) -> dict[str, Any]:
-        label, hosts = "Database failover", failover.get("hosts") or []
-        if role is None:
-            return _check("failover", "unknown", label, f"The database did not answer ({error}).")
-        if role.get("standby"):
-            return _check(
-                "failover",
-                "warn",
-                label,
-                f"The database server {failover.get('server')} is a standby (read-only): nothing "
-                "can be classified until the appliance reaches the primary.",
-            )
-        switched = failover.get("switched_at")
-        if switched and now - float(switched) < SWITCH_SHOWN_S:
-            return _check(
-                "failover",
-                "warn",
-                label,
-                f"The database primary changed to {failover.get('server')} (was "
-                f"{failover.get('previous')}) {_age(now - float(switched))} ago. Check the old "
-                "primary rejoined as a standby.",
-            )
-        replicas = [r for r in role.get("replicas") or [] if r.get("replays", True)]  # no receiver
-        if len(hosts) < 2:
-            return _check(
-                "failover",
-                "off",
-                label,
-                "One database host: a server lost is an outage until it is restored. A standby "
-                "and a multi-host URL let the appliance follow a failover (docs/configure.md).",
-            )
-        if not replicas:
-            return _check(
-                "failover",
-                "warn",
-                label,
-                f"{len(hosts)} database hosts are configured but no standby is streaming from the "
-                "primary: a failover now has nowhere to go.",
-            )
-        sync = [r for r in replicas if r.get("sync_state") in ("sync", "quorum")]
-        detail = f"{len(replicas)} standby(s) streaming, {len(sync)} synchronous."
-        if not sync and role.get("monitor"):
-            detail += " Without a synchronous standby a failover can lose the last commits."
-        return _check("failover", "ok", label, detail)
 
     def _brokers(self, brokers: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
         out = []

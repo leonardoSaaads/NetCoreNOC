@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Awaitable, Callable
 
 from netcorenoc.store.db import Connection, Database
 
@@ -36,6 +37,11 @@ class StoreBase:
     _owner_dsn: str | None  # the schema owner, when the store runs as another role (ADR #453)
     _grant_to: str | None
     _guard: asyncio.Task[None] | None  # `Follower.guard`, while the appliance's store is open
+    # ADR #542: awaited between two tries for a held instance lock, instead of refusing (None
+    # refuses); when this store took the lock; and whether it lost it to another appliance.
+    standby: Callable[[], Awaitable[None]] | None
+    led_since: float | None
+    instance_lost: bool
     owns_schema: bool
     _ne_ids: dict[tuple[int, str], int]
     _entity0_ids: dict[int, int]  # ne id -> its level-0 entity id

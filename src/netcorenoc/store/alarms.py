@@ -49,17 +49,21 @@ class AlarmMixin(DeviceMixin):
         existing = await cur.fetchone()
         varbinds = json.dumps([v.model_dump() for v in event.varbinds])
         if existing is None:
+            # ADR #542: its clear came first, by another path — stored as the fault that ended.
+            cleared = await self._cleared_early(ne_id, class_id, inst, event.ts)
             cur = await self.conn.execute(
-                "INSERT INTO alarm (ne_id, entity_id, class_id, instance, first_seen, last_seen, "
-                "varbinds, community_tag, severity, severity_rank, severity_source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                "INSERT INTO alarm (ne_id, entity_id, class_id, instance, status, first_seen, "
+                "last_seen, cleared_at, varbinds, community_tag, severity, severity_rank, "
+                "severity_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
                 (
                     ne_id,
                     entity_id,
                     class_id,
                     inst,
+                    "active" if cleared is None else "cleared",
                     event.ts,
-                    event.ts,
+                    event.ts if cleared is None else cleared,
+                    cleared,
                     varbinds,
                     event.community_tag or None,
                     severity,
@@ -69,7 +73,32 @@ class AlarmMixin(DeviceMixin):
             )
             row = await cur.fetchone()
             assert row is not None
-            return IngestResult(int(row[0]), device_id, class_id, True, 1, entity_id)
+            return IngestResult(
+                int(row[0]), device_id, class_id, cleared is None, 1, entity_id,
+                stale=cleared is not None,
+            )  # fmt: skip
+        # **A trap older than what the alarm already knows changes nothing but its count** (ADR
+        # #542). Traps can arrive out of order: a proxy's spool drained after its link came back, a
+        # standby's spool handed to the leader after a failover, a batch replayed after a database
+        # failover. A raise older than the clear that ended the alarm must not reopen it, and a
+        # repeat older than the last one must not move `last_seen` back or replace the newer
+        # varbinds and severity. A device's clear sets `last_seen` to its own time, so one
+        # comparison covers both. Both are the time the trap arrived, on the clock that received
+        # it: one device's raise and clear come through the same receiver. A hand-clear is never
+        # compared — its time is the appliance's clock, not the receiver's, and a skewed proxy clock
+        # must not swallow a real new fault: a raise newer than the last trap reopens the alarm.
+        known = float(existing["last_seen"])
+        if event.ts < known:
+            cur = await self.conn.execute(
+                "UPDATE alarm SET count=count+1 WHERE id=? RETURNING count",
+                (int(existing["id"]),),
+            )
+            row = await cur.fetchone()
+            assert row is not None
+            kept = int(existing["entity_id"]) if existing["entity_id"] is not None else entity_id
+            return IngestResult(
+                int(existing["id"]), device_id, class_id, False, int(row[0]), kept, known, True
+            )
         # A placed severity refreshes the active alarm's current severity; COALESCE keeps the last
         # known value when a later trap omits the field (never silently downgrades to NULL).
         #
@@ -105,16 +134,58 @@ class AlarmMixin(DeviceMixin):
         )
 
     async def clear_alarm(
-        self, device_id: int, raise_class_id: int, instance: str, ts: float
+        self, device_id: int, raise_class_id: int, instance: str, ts: float, keep: bool = True
     ) -> int | None:
-        """Mark the matching active alarm cleared; returns its id, or None if absent."""
+        """Mark the matching active alarm cleared; returns its id, or None if absent — or if the
+        clear is older than the alarm's last raise (ADR #542): a clear that arrives late, after a
+        newer raise, describes a fault that ended before the current one began.
+
+        A clear that ended nothing is kept (ADR #542) for a raise that arrives after it and is
+        older: a cleared alarm's ``last_seen`` moves up to it, so the guard in `ingest` stores that
+        raise as counted and still cleared; a key with no alarm yet keeps it in
+        ``alarm_early_clear``. A clear never moves a newer raise's ``last_seen``."""
         cur = await self.conn.execute(
             "UPDATE alarm SET status='cleared', cleared_at=?, last_seen=? "
-            "WHERE ne_id=? AND class_id=? AND instance=? AND status='active' RETURNING id",
-            (ts, ts, device_id, raise_class_id, instance),
+            "WHERE ne_id=? AND class_id=? AND instance=? AND status='active' AND last_seen <= ? "
+            "RETURNING id",
+            (ts, ts, device_id, raise_class_id, instance, ts),
         )
         row = await cur.fetchone()
-        return int(row[0]) if row else None
+        if row:
+            return int(row[0])
+        if keep:
+            key = (device_id, raise_class_id, instance)
+            cur = await self.conn.execute(
+                "SELECT status FROM alarm WHERE ne_id=? AND class_id=? AND instance=?", key
+            )
+            found = await cur.fetchone()
+            if found is None:
+                await self.conn.execute(
+                    "INSERT INTO alarm_early_clear (ne_id, class_id, instance, cleared_at) "
+                    "VALUES (?, ?, ?, ?) ON CONFLICT (ne_id, class_id, instance) DO UPDATE "
+                    "SET cleared_at=GREATEST(alarm_early_clear.cleared_at, EXCLUDED.cleared_at)",
+                    (*key, ts),
+                )
+            elif str(found["status"]) == "cleared":
+                await self.conn.execute(
+                    "UPDATE alarm SET last_seen=GREATEST(last_seen, ?) "
+                    "WHERE ne_id=? AND class_id=? AND instance=?",
+                    (ts, *key),
+                )
+        return None
+
+    async def _cleared_early(
+        self, ne_id: int, class_id: int, instance: str, ts: float
+    ) -> float | None:
+        """When a clear that came first ended the fault this raise reports, its time — the clear
+        kept by `clear_alarm`, then forgotten: the alarm row carries it from now on."""
+        cur = await self.conn.execute(
+            "DELETE FROM alarm_early_clear WHERE ne_id=? AND class_id=? AND instance=? "
+            "RETURNING cleared_at",
+            (ne_id, class_id, instance),
+        )
+        row = await cur.fetchone()
+        return float(row[0]) if row is not None and float(row[0]) >= ts else None
 
     async def set_flapping(self, alarm_id: int, flapping: bool) -> None:
         await self.conn.execute(

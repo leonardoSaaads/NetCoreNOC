@@ -228,6 +228,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # ADR #540: Settings → System → Availability, and each broker's Availability.
         "/app/views/admin/parts/availability.js",
         "/app/views/admin/parts/availrecords.js",
+        "/app/views/admin/parts/availcluster.js",
         "/app/views/broker/parts/brokeravail.js",
         "/app/views/admin/parts/apiref.js",
         "/app/views/admin/parts/scopeexamples.js",

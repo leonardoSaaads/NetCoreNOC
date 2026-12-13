@@ -55,6 +55,7 @@ from netcorenoc.api.core.perimeter import (
 )
 from netcorenoc.crosscutting import auth
 from netcorenoc.engine.operate.availability import Availability
+from netcorenoc.engine.operate.pods import Pods
 from netcorenoc.ingest import trappack
 from netcorenoc.store import OutOfRangeError
 
@@ -101,6 +102,7 @@ def create_app(
     preview_rate_capacity: float = PREVIEW_RATE_CAPACITY,
     preview_rate_refill: float = PREVIEW_RATE_REFILL,
     availability: Availability | None = None,
+    pods: Pods | None = None,
 ) -> FastAPI:
     # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
     # for an identity, and `/openapi.json` redirects there (`web/apidoc.py`).
@@ -146,6 +148,7 @@ def create_app(
         runtime=runtime,
         tls_enabled=tls_enabled,
         availability=availability or Availability(engine),
+        pods=pods or Pods(store, None),
     )
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
