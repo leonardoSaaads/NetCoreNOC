@@ -85,9 +85,16 @@ reaches() {
 }
 
 group "checks"
-leader=$(pod_of leader)
-standby=$(pod_of standby)
-[ -n "$leader" ] && [ -n "$standby" ] || fail "no leader and standby: ${leader:-none} ${standby:-none}"
+# Both pods are Ready as standbys before either leads: on a fresh cluster the lock is taken once
+# the database's instances are up, and the labels follow it by a few seconds.
+for _ in $(seq 1 36); do
+  leader=$(pod_of leader)
+  standby=$(pod_of standby)
+  if [ -n "$leader" ] && [ -n "$standby" ]; then break; fi
+  sleep 5
+done
+[ -n "$leader" ] && [ -n "$standby" ] ||
+  fail "no leader and standby within 3 minutes: ${leader:-none} ${standby:-none}"
 # Ready (`/healthz`) is not ready to serve: `/readyz` also wants the schema migrated and the
 # database writable, which a leader elected seconds ago may still be checking.
 ready=0
