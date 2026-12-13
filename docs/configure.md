@@ -87,7 +87,7 @@ database on a host.
 | `NETCORENOC_DATABASE_OWNER_URL` | *(unset)* | The **schema owner's** URL, when the appliance's own role (`NETCORENOC_DATABASE_URL`) is not the owner. Used at start, and by `db migrate`, to create and migrate the schema and grant the runtime role its privileges; then closed. Unset, the appliance's role must own the schema (it is then warned about) |
 | `NETCORENOC_DATABASE_OWNER_PASSWORD_FILE` | *(unset)* | The owner's password, from a file, as for the runtime role |
 | `NETCORENOC_DB_RUNTIME_ROLE` | *(unset)* | For `db migrate` run as the owner: the role to grant the runtime privileges to (Compose: `netcorenoc_app`) |
-| `NETCORENOC_SECRET_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secret.key` | The key that seals personal data and secrets in the database and keys the password hashes and the audit chain (ADR #453). Created owner-only (`0600`) on the first start; a file any user may read is refused. **Back it up apart from the database**: without it every sealed value and every password is unreadable |
+| `NETCORENOC_SECRET_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secret.key` | The key that seals personal data and secrets in the database and keys the password hashes and the audit chain (ADR #453). Created owner-only (`0600`) on the first start; a file any user may read is refused. **Back it up apart from the database**: without it every sealed value and every password is unreadable. One key per line, the one in use first: a rotation adds a line (ADR #544) |
 | `NETCORENOC_SECRETS_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secrets.key` (the image: `/var/lib/netcorenoc-vault/secrets.key`, on a volume of its own) | The **second** key the NOC's device credentials are sealed under (ADR #455): a credential opens only with the database row, `secret.key` **and** this file. Created owner-only on the first start; a file any user may read is refused. Keep it **apart** from `secret.key` — in one directory, a copy of that directory opens every credential, and the vault's screens say so. Back it up separately: without it every stored credential is lost (store them again) |
 | `NETCORENOC_DB_CONNECT_TIMEOUT_S` | `10` | How long each host of the URL is given to answer before the next is tried (ADR #540). With several hosts, a failover is followed within this per host that is down |
 | `NETCORENOC_DB_TCP_USER_TIMEOUT_S` | `30` | How long a connection whose server went silent — a host lost, a cable cut — is kept before it is given up (`TCP_USER_TIMEOUT`, with keepalives). Without it the kernel waits about 15 minutes, and so would the appliance |
@@ -158,6 +158,11 @@ snapshot holds sealed values, keyed password hashes and a keyed audit chain — 
 Keep it with the appliance and back it up **separately** from the database (`operate.md`). The
 appliance records which key sealed the database and refuses to start with another one. A key lost
 for good: see `troubleshoot.md`, "The secret key".
+
+A key file holds one key per line (ADR #544): the first is the key in use, the lines after it are
+**previous** keys — read, never written with — so a rotation is a new first line, a restart and
+`python -m netcorenoc admin rekey` (`runbook.md`, "Rotate `secret.key` or `secrets.key`"). At most
+four keys; blank lines and lines beginning with `#` are ignored. The same holds for `secrets.key`.
 
 What PostgreSQL does with the data — durability, vacuum, replication, point-in-time recovery — is
 the server's configuration, not the appliance's. The bundled server's settings are in

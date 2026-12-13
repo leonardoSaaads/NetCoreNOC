@@ -161,6 +161,9 @@ spec:
             {{- if .Values.backendTLS.enabled }}
             - {name: tls, mountPath: /run/netcorenoc-tls, readOnly: true}
             {{- end }}
+            {{- with .Values.appliance.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {medium: Memory, sizeLimit: 64Mi}
@@ -183,6 +186,9 @@ spec:
             secretName: {{ $name }}-tls
             defaultMode: 0440
             items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]
+        {{- end }}
+        {{- with .Values.appliance.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
   volumeClaimTemplates:
     - metadata:

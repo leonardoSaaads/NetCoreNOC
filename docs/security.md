@@ -178,8 +178,9 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
 
 ## Sessions, passwords, throttling
 
-* `scrypt` (n = 2¹⁷) over the password **keyed with the secret key** (`scrypt-p1`, ADR #453), so a
-  copy of the database alone cannot test a single guess. Policy is **length only**: 12–128
+* `scrypt` (n = 2¹⁷) over the password **keyed with the secret key** (`scrypt-p2`, ADRs #453 and
+  #544: the hash names the key it was made with), so a copy of the database alone cannot test a
+  single guess. Policy is **length only**: 12–128
   characters, no composition rules, no forced expiry — NIST SP 800-63B.
 * **No one reads a password — an administrator included.** No route returns a password or its
   hash. An admin **resets**: People & access → *Reset password…* issues a random one-time password,
@@ -486,6 +487,14 @@ so the two are stolen separately or not at all. Back it up **apart** from the da
 every sealed value and every password is lost with it (an admin then issues new passwords). The
 appliance refuses to start with a key that is not the one that sealed its database. Usernames stay
 plain: they are the sign-in name and the actor of every audit row.
+
+**Rotation** (ADR #544) follows the pattern of Django's `SECRET_KEY_FALLBACKS` and Laravel's
+`APP_PREVIOUS_KEYS`: the key file lists the key in use first and the previous keys after it, which
+only open, verify and match. `admin rekey` re-seals what the previous keys sealed and appends a
+checkpoint to the audit log under the new key: the log is append-only, so its older seals are never
+rewritten — the hash chain up to the checkpoint vouches for them. A password is keyed with a pepper
+(OWASP Password Storage Cheat Sheet): it moves to the new key at its owner's next sign-in, and the
+command counts those that have not.
 
 Your network's working data is not encrypted by the appliance: treat the database and every dump
 as sensitive, and use the server's storage encryption (managed providers encrypt at rest) or volume

@@ -48,6 +48,36 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — Kubernetes the default; the signal flow kept whole through failures (#543)
+
+- **Kubernetes is the default installation** ([`docs/install.md`](docs/install.md)); Compose
+  stays the single-host path. Production on three nodes is documented: etcd with mutual TLS,
+  Secrets encrypted through KMS v2, a hardware watchdog, and the `out-of-service` taint for a node
+  gone for good ([runbook](docs/runbook.md#a-node-that-is-gone-for-good)).
+- **An agent's run survives its appliance**: a run cut by the leader stopping is resumed on its
+  case by the next leader, a run the database's failover cut is recorded and resumed, and a
+  stopping appliance stops its runs before closing the store.
+- **The database away answers 503** with `Retry-After`, not a 500 and a traceback.
+- **A BGP session is its peer, an OSPF adjacency its neighbour**: three sessions down are three
+  alarms (they were one, cleared by the first recovery), and `bgpEstablished` clears
+  `bgpBackwardTransition`.
+- **The chart**: `extraVolumes` and `extraVolumeMounts` (an egress proxy's CA); the release
+  workflow packages it; installing from a registry by digest is documented; a CI job installs it
+  into kind with Calico and deletes the leader's pod.
+
+### Added — key rotation for `secret.key` and `secrets.key` (#544)
+
+- A key file holds the key in use and up to three previous ones, one a line; `python -m netcorenoc
+  admin rekey` re-seals what a previous key sealed and checkpoints the audit log; `--status`
+  counts what still needs it ([runbook §7](docs/runbook.md)). Passwords name their key
+  (`scrypt-p2`) and move to the new one at their owner's next sign-in.
+
+### Changed — the retention sweep in batches (#545)
+
+- At most 1 000 rows a statement, each batch its own transaction under a 5 s statement timeout, 5 s
+  of sweep a minute: a backlog no longer holds the store's lock, and the ingest path never waits
+  behind it.
+
 ### Added — Kubernetes: a leader and a standby, a Helm chart, 99.9 % (#542)
 
 - **A standby that waits for the lock** (`NETCORENOC_STANDBY=1`, migrations `0059` and `0060`):

@@ -2,8 +2,9 @@
 
 **Status:** stage 2 **built** (ADR #542, unreleased): the standby mode and its watchdog, the chart
 (`deploy/helm/netcorenoc`) and its three-zone lab (`deploy/helm/lab`), where the failovers below were
-measured. Stage 3 — review and deeper tests — is section 7. Compose (`docker-compose.yml`) stays the
-single-host path.
+measured. Since ADR #543 it is **the default installation** (`README.md`, `docs/install.md`);
+Compose (`docker-compose.yml`) stays the single-host path. Stage 3 — review and deeper tests — is
+section 7, with what each item became.
 
 ## 1. The target
 
@@ -101,14 +102,32 @@ remote networks; Gateway API with Envoy Gateway and cert-manager; the pods resiz
 
 ## 7. Stage 3: review and deeper tests
 
-- A managed cluster (EKS, GKE or AKS) with the two ways in: the external Gateway behind a public
-  ACME issuer, the internal one on the organization's network, each reachable when the other is cut.
-- The signal flow across a hand-over, end to end: trap → situation → NOC case → agent → customer
-  update, checking no case opens twice and no update is sent twice.
-- An upgrade under traffic (`helm upgrade` to a new image), and a Kubernetes minor upgrade of the
-  nodes, one zone at a time.
-- Site training and the offline reports as a Job (section 2), measured against the receiver.
-- The chart published as an OCI artifact and installed by digest; a CI job that installs it into
-  kind with an enforcing CNI (the lab's Calico) and runs one drill.
-- A longer soak: a day of traffic with a hand-over every hour, the profiler's and the spool's sizes
-  watched.
+What each item became (ADR #543; the lab's tables are in
+[`deploy/helm/lab/README.md`](../../deploy/helm/lab/README.md)):
+
+- **A managed cluster** (EKS, GKE or AKS) with the two ways in, each reachable when the other is
+  cut — **open**: it needs an account at a provider. Production on three nodes of your own is
+  documented ([`docs/install.md`](../install.md)).
+- **The signal flow across failures, end to end** — **done**: a fibre cut through a broker proxy,
+  the situation confirmed and escalated, the NOC's agent on Gemini 3.5 Flash-Lite working the
+  case while the leader's pod and the database's primary were deleted. It found and fixed: runs
+  cut by a stop never answered, a run's outcome lost in a database failover, a stopping appliance
+  closing the store under its runs, a 500 during a failover, three BGP sessions read as one
+  alarm. No case opened twice, no agent post repeated after a resume. The customer's email was not
+  part of the lab.
+- **An upgrade under traffic, and the nodes one zone at a time** — **done**: three `helm upgrade`s
+  under 5 traps a second, none dropped; each zone drained, its node restarted and uncordoned in
+  turn. The drain of the primary's zone found a deadlock with the object store on the same node
+  ([runbook §8](../runbook.md#upgrading-the-nodes-one-zone-at-a-time)), and 2 of 7 500 traps were
+  lost inside the appliance while the first zone drained — **open**, not explained yet. A real Kubernetes minor
+  version upgrade needs a cluster that offers one (kind's nodes are replaced, not upgraded).
+- **Site training and the offline reports as a Job** — **open**: it is a design, not a test —
+  what starts the Job, how the leader reloads the model it wrote, and the receiver's latency
+  during a fit measured before and after.
+- **The chart as an OCI artifact, installed by digest; a CI job in kind** — **done**: pushed to a
+  registry, installed and upgraded by digest, a wrong digest refused; the release workflow
+  packages the chart; the `kind` job (`deploy/helm/lab/ci.sh`) installs it with Calico, checks the
+  policies both ways and deletes the leader's pod.
+- **A longer soak** — **compressed**: an hour of traffic with a hand-over every 10 minutes and the
+  database's primary deleted once, memory and spool watched (the lab's README). A day with a
+  hand-over every hour remains for a machine that can run a day.

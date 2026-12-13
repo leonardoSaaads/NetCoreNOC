@@ -19,6 +19,25 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## Unreleased — Kubernetes the default, key rotation, the sweep in batches (#542-#545)
+
+**Migrations 0059 and 0060 apply at boot** (the standby's tables and the early clears, empty).
+Nothing else to do to upgrade; what changes under you:
+
+* **Kubernetes is the documented default** ([`docs/install.md`](docs/install.md)). A Compose
+  installation stays as it is and keeps being supported.
+* **BGP and OSPF alarms open at the upgrade keep their old instance** (a value, such as `1`, shared
+  by every session). New traps name the peer or the neighbour, so those old alarms are never
+  cleared by a trap: clear them by hand once the sessions are up. A `bgpEstablished` alarm opened
+  by a session coming back is the same: clear it by hand.
+* **Passwords move to the `scrypt-p2` scheme** at each person's next sign-in; nothing to do.
+* **Key files may hold more than one key**, one a line, the key in use first. `availability
+  check-key` passes when any of them is the database's. A rotation is
+  [runbook §7](docs/runbook.md); on Kubernetes the keys Secret is immutable, so the rotation
+  deletes it and External Secrets writes it again.
+* **The retention sweep runs a batch at a time**, once a minute: after an upgrade with a backlog,
+  old rows go over minutes, not in one pass.
+
 ## Unreleased — the pruning before Kubernetes
 
 A release that removes rather than adds. What you may have to do:

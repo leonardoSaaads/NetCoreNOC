@@ -188,8 +188,12 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 
 ## 6. Upgrade
 
-* **The appliance**: a dump, then `git pull && docker compose up -d --build`. Migrations run once,
-  by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version needs.
+* **The appliance on Kubernetes**: an on-demand `Backup` (§8), then `helm upgrade` with your
+  values; the migration Job runs first, then the standby is replaced and the leader hands over
+  ([`install.md`](install.md#upgrading)).
+* **The appliance with Compose**: a dump, then `git pull && docker compose up -d --build`.
+  Migrations run once, by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version
+  needs.
 * **PostgreSQL, a minor version** (18.7 → 18.8): rebuild the image with the new tag and recreate
   it; a minute of downtime the spool absorbs.
 * **PostgreSQL, a major version**: a dump restored into the new version (or `pg_upgrade`).
@@ -202,7 +206,68 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 | A service token (the monitor's, a client's) | People & access → Service tokens: issue the new one, switch the client, revoke the old | none |
 | A proxy's token | the broker's **New token…**: the old one stops at once, so put the new one in the proxy's token file right after | the proxy buffers meanwhile |
 | The console's TLS certificate | replace `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, restart | seconds |
-| `secret.key`, `secrets.key` | **not supported yet**: every sealed value and password hash is bound to them. If a copy leaked, restrict access to the database and its backups — the keys are useless without them — and see the open decision in ADR #540 | — |
+| `secret.key`, `secrets.key` | a new key on the first line, the old one kept on the second; restart; `admin rekey`; later remove the old line and restart again — below (ADR #544) | two restarts (Kubernetes: two hand-overs) |
+
+### Rotate `secret.key` or `secrets.key`
+
+A key file holds **one key per line**: the first is the key in use, the lines after it previous
+keys, read-only (at most four in all; a line beginning with `#` is a comment). Everything new is
+sealed under the first key; a value sealed under a previous one still opens. Rotate when a copy of
+a key may have leaked, when someone who held it leaves, or on your own schedule (NIST SP 800-57
+calls it the key's cryptoperiod). Rotate one file or both; the steps are the same.
+
+1. **Back up** the database and both key files, as in §2 — the backup made before the rotation
+   needs the old keys, so they stay with it.
+2. **Put a new key on the first line**, the old key on the second. A new key is 32 random bytes in
+   base64: `head -c 32 /dev/urandom | base64`.
+
+   *Compose*, inside the appliance's volume (`secret.key` here; `secrets.key` is
+   `/var/lib/netcorenoc-vault/secrets.key`):
+
+   ```sh
+   docker compose exec netcorenoc sh -c 'f=/home/netcorenoc/secret.key; umask 077;
+     { head -c 32 /dev/urandom | base64; cat "$f"; } > "$f.new" && mv "$f.new" "$f"'
+   ```
+
+   *Kubernetes*: the same two lines in the vault's entries the chart's ExternalSecret reads — the
+   new key first. The keys Secret is **immutable**, so a changed key never reaches a pod unasked:
+   delete it, and External Secrets writes it again from the vault (running pods keep the files
+   they started with):
+
+   ```sh
+   kubectl -n noc delete secret netcorenoc-keys
+   kubectl -n noc annotate externalsecret netcorenoc-keys force-sync=$(date +%s) --overwrite
+   ```
+
+   With `keys.existingSecret`, replace that Secret the same way.
+3. **Restart every appliance process** with the new files: `docker compose up -d --force-recreate
+   netcorenoc` (and the backup service, if it reads them), or `kubectl -n noc rollout restart
+   statefulset/netcorenoc` (the standby first, then a hand-over). The appliance logs `previous key(s)
+   held` and notes when the new key took over. Until it has, `admin rekey` refuses.
+4. **Re-seal** what the old key sealed, beside the running appliance:
+
+   ```sh
+   docker compose exec netcorenoc python -m netcorenoc admin rekey
+   kubectl -n noc exec <leader> -- python -m netcorenoc admin rekey
+   ```
+
+   It checks the audit chain first and stops on a break; re-seals personal data, authenticators,
+   the settings' secrets and the NOC's credentials, a batch at a time; appends a checkpoint to the
+   audit log, sealed under the new key (`vault.rekey`); and prints what still needs the old key.
+   Run it again if it says anything is left; `--status` only counts. It is safe while people work:
+   a value changed meanwhile is already under the new key and is left as it is.
+5. **Two things cannot be re-sealed**, and the report counts them. A **password** is keyed with
+   the secret key: the owner's next sign-in rewrites it. A **recovery code** is a digest of a code
+   nobody stored: its owner makes a new set (Your account → Two-factor sign-in → *New recovery
+   codes*). Both work while the old key is in the file.
+6. **Remove the old line** when `admin rekey --status` says nothing sealed needs it and the
+   passwords and codes it lists are rewritten, or you accept issuing `admin reset-password` to
+   those people (on Kubernetes, in the vault, then the Secret as in step 2). Restart again (step
+   3). Keep the retired key **with the backups made before the rotation** until they age out of
+   retention: a restore to a moment before step 4 needs it.
+
+`availability check-key` accepts a file in the middle of a rotation: it passes when any of its keys
+is this database's.
 
 ## 8. Kubernetes
 
@@ -238,6 +303,37 @@ before its raise closes it when the raise comes.
 **Hand over on purpose** (before maintenance on the leader's node): Settings → System →
 Availability → *Hand over*, behind a step-up, or `kubectl -n noc delete pod <leader>`. A
 `kubectl drain` does the same, one pod at a time (the PodDisruptionBudget keeps one).
+
+### A node that is gone for good
+
+The standby leads without help, but the pods the dead node held — the old leader, a database
+instance — stay `Terminating` with their volumes attached, so neither comes back elsewhere. Only
+once the node is **really off** (powered down, or its VM deleted; a frozen node may wake):
+
+```sh
+kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+```
+
+Kubernetes then deletes those pods and detaches their volumes (non-graceful node shutdown, GA since
+1.28). Remove the taint once the node is back or replaced. A pod whose volume is local to that node
+stays `Pending` until the node returns: for the database, `kubectl cnpg destroy <cluster> <instance>`
+lets CloudNativePG rebuild the instance on another node from the primary.
+Source: [Kubernetes, node shutdowns](https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/).
+
+### Upgrading the nodes, one zone at a time
+
+`kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`, upgrade it, `kubectl uncordon
+<node>`, and the next zone only once every pod is ready again. The PodDisruptionBudgets keep one
+appliance pod and the database's quorum; a drain of the primary's node waits for CloudNativePG's
+switchover. In the lab, each of three zones drained under 5 traps a second: the appliance led
+throughout (one hand-over per zone that held the leader), the primary moved once.
+
+**Keep the object store off the nodes you drain with the database**, or outside the cluster. A
+switchover waits for the old primary's last WAL to reach the archive; in the lab the store's only
+pod sat on the primary's node with a local volume, was evicted, could not start elsewhere, and the
+drain waited for a switchover that waited for the archive — until the node was uncordoned. If a
+drain of the primary's node hangs, `kubectl -n noc get pods` shows the store's pod `Pending`:
+uncordon the node, move the store, then drain again.
 
 ### The database fails over
 

@@ -12,6 +12,7 @@ measurements were taken (below). Nothing here is for production: the CA is self-
 | `platform.yaml` | what a platform team provides: an internal CA (`ClusterIssuer internal-ca`), the Envoy Gateway class, MetalLB addresses `172.21.255.200-250` |
 | `seaweedfs.yaml` | S3-compatible object storage on your own servers (SeaweedFS, TLS from the internal CA) |
 | `values-kind.yaml` | the chart's values for this lab: smallest sizes, External Secrets, backups to SeaweedFS |
+| `ci.sh`, `values-ci.yaml` | CI's smaller lab (ADR #543): kind, Calico, CloudNativePG and the chart with Secrets made on the spot, then the policies checked both ways and the leader's pod deleted — `deploy/helm/lab/ci.sh` on any machine with kind, kubectl, helm and docker |
 
 ## Versions it was tested with (December 2026)
 
@@ -126,3 +127,32 @@ path and was refused; a clear that arrived before its raise left the alarm activ
 profiler reloaded whole after a takeover blocked the new leader's event loop 2.2 s in every 7.9; and
 a frozen node kept the instance lock for good, because its kernel still answered TCP keepalives.
 Direct UDP loses the seconds of a switch and nothing else; a broker proxy loses nothing.
+
+### The signal flow through failures (ADR #543)
+
+A fibre cut at a customer — four devices, 36 raises (links and BGP sessions), then their clears —
+through a broker proxy; the situation confirmed and escalated to the NOC in the console; the NOC's
+agent on Gemini 3.5 Flash-Lite through the lab's egress proxy. Then each failure, while it ran:
+
+| Failure | While | Seen |
+|---|---|---|
+| `helm upgrade` to a new image, three times | 1200 traps over 240 s, 750 over 150 s, 1500 over 300 s, through the proxy | none dropped: the proxy held what each restarting pod refused (HTTP 503) and resent it |
+| leader pod deleted | the agent answering a mention | the new leader ended the run `interrupted` at its takeover (+7.6 s) and resumed it |
+| leader pod deleted, three more times | the agent answering a mention | no error in the stopping pod's log; each run cut was ended and resumed, the third not: three resumptions that hour (ADR #520). Before ADR #543's fix one run met the store already closed, recorded `AssertionError` as its failure and was never resumed |
+| leader pod deleted | the agent working an escalated case (8 tool calls made) | ended at the takeover, resumed 5 s later; the resumed run finished the case (10 calls) |
+| database primary deleted | the agent working an escalated case (6 calls made) | the run failed with the server's shutdown, was recorded, and resumed 10 s later; the resumed run finished the case (7 calls) |
+| database primary deleted | the console open on that case | each poll answered 503 for the seconds of the switch (a 500 and a traceback before ADR #543) |
+| both key files rotated (runbook §7) | the appliance running, the agent's Gemini key sealed | `admin rekey` re-sealed 5 values; the audit chain verified; sign-in, the agent and the console worked before and after the old line was removed. The keys Secret is immutable: External Secrets wrote the new one once it was deleted |
+| a worker node powered off (`docker kill`), then the `out-of-service` taint | the standby and a database replica on it | both pods deleted 10 s after the taint, `Pending` (local volumes) until the node came back; both ready 20 s after |
+| each zone drained, its node restarted, uncordoned, in turn (a node upgrade) | 5 traps a second for 25 min, through the proxy | the zones took 42 s, 150 s and 47 s; the leader moved twice, the primary once. The primary's zone hung until uncordoned by hand: see below. 7 498 of 7 500 traps counted: the proxy delivered all 7 500 and the leader's spool held every one from the 344th on, so two consecutive traps were lost inside the appliance in the first minute, while the first zone drained — not explained (the pods' logs went with the pods; the host's disk was also nearly full); open |
+| the chart pushed to a registry and installed by digest | — | `helm upgrade` from `oci://…@sha256:…` rendered what the local chart renders; a wrong digest was refused |
+
+**The archive deadlock.** The object store (SeaweedFS, one pod, a local volume) sat on the primary's
+node. Draining it evicted the store, which could not start elsewhere; CloudNativePG's switchover
+waits for the old primary's last WAL to reach the archive, so it waited for a store that could not
+come back, and the drain for the switchover. Uncordoning the node let the store return, and the
+drain finished. In production the store is outside the cluster or on nodes never drained with the
+database's ([runbook §8](../../../docs/runbook.md#upgrading-the-nodes-one-zone-at-a-time)).
+
+The run numbers jump after a database failover (CloudNativePG's promoted replica starts each
+sequence past what the old primary had cached); nothing reads them as consecutive.

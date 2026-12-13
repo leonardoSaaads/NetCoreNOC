@@ -1,0 +1,40 @@
+# The chart's values for the CI job (ADR #543, .github/workflows/ci.yml `kind`): the lab trimmed to
+# what one runner holds — three zones, Calico enforcing NetworkPolicy, CloudNativePG with three
+# instances, two appliance pods — with no Gateway, no backups and no External Secrets. `ci.sh`
+# makes the two Secrets named here from /dev/urandom; nothing in this file is a secret.
+image:
+  repository: netcorenoc
+  tag: ci                         # built from this tree by ci.sh and loaded into the nodes
+  pullPolicy: Never
+resources:
+  cpu: 500m
+  memory: 512Mi
+persistence:
+  size: 1Gi
+  spoolMaxMB: 64
+keys:
+  existingSecret: netcorenoc-keys
+database:
+  cnpg:
+    storage: {size: 1Gi}
+    walStorage: {size: 1Gi}
+    resources:
+      cpu: 250m
+      memory: 512Mi
+    appRole:
+      passwordSecret: netcorenoc-db-app-role
+    backup:
+      enabled: false              # no object store on a runner; the lab's drills cover backups
+traps:
+  service:
+    type: ClusterIP               # no load balancer on a runner
+gateway:
+  internal:
+    enabled: false
+backendTLS:
+  enabled: false                  # it needs cert-manager; the lab runs it
+scheduling:
+  zoneSpread: DoNotSchedule       # three zones, three workers, as in the lab
+networkPolicy:
+  egress:
+    restrict: true                # Calico enforces it; DNS, the database, the API server only

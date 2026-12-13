@@ -34,30 +34,51 @@
   comes back to the case. Agents lease short-lived tokens and never see a password.
 * **Secure by default**: two-factor sign-in (an authenticator app) for every person, credentials
   sealed twice, a hash-chained audit log you can search by period, person and section.
-* One appliance: three Python processes, PostgreSQL and a web console. No accepted trap is lost to a
-  slow model or a restart.
+* **Kubernetes by default**: a leader and a standby that takes over in seconds, PostgreSQL in three
+  zones with continuous backups, two ways in (inside and outside the network it watches). One host
+  instead: Docker Compose. No accepted trap is lost to a slow model, a restart or a failover.
 
 > **Early software.** It has not run in production yet. Run it beside your current NMS first: it
 > only needs a copy of the traps.
 
-## Quickstart (Linux, Docker Compose)
+## Install
+
+**Kubernetes is the default** (ADR #542): the chart [`deploy/helm/netcorenoc`](deploy/helm/netcorenoc/README.md)
+runs two appliance pods — a leader and a standby — and a CloudNativePG cluster of three instances,
+for 99.9 %. The cluster needs CloudNativePG and its Barman Cloud plugin, object storage for the
+backups, cert-manager, a Gateway API controller and a UDP load balancer; the list, with the versions
+tested, is in [`docs/install.md`](docs/install.md#kubernetes).
 
 ```sh
 git clone https://github.com/leonardoSaaads/NetCoreNOC.git && cd NetCoreNOC
+# your-values.yaml: the key files' and the database password's Secrets, the backup bucket, the image,
+# the console's hostnames and the networks allowed in — every value is in the chart's values.yaml
+helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m
+kubectl -n noc logs -l app.kubernetes.io/instance=netcorenoc,netcorenoc-role=leader | grep -i -A4 bootstrap
+```
+
+No cluster yet? [`deploy/helm/lab`](deploy/helm/lab/README.md) builds one on a laptop (kind, three
+zones, every dependency) and runs the failover drills.
+
+**One host** — a trial, a lab, development or a small network at 99 % — Docker Compose:
+
+```sh
 docker compose up -d --build
 docker compose logs netcorenoc | grep -A4 "bootstrap admin"   # the one-time password for `admin`
 ```
 
-1. Open `http://127.0.0.1:8080/` (or `http://<host>:8080/`), sign in as `admin`, choose a new
-   password and set up two-factor sign-in: scan the QR code with an authenticator app, keep the
-   recovery codes, type the code.
-2. Point the devices' **SNMP trap destination** at the host, UDP **162** (v1/v2c; SNMPv3 users go in
-   **Settings → SNMP**).
-3. Watch **Situations**.
+A managed PostgreSQL such as Supabase, TLS in the appliance, a port above 1023, brokers on their own
+ports: a few commented lines in `docker-compose.yml`, each tagged with the situation it is for.
 
-Another situation — a managed PostgreSQL such as Supabase, TLS in the appliance, a port above 1023,
-brokers on their own ports — is a few commented lines in `docker-compose.yml`, each tagged with the
-situation it is for. Several nodes and 99.9 %: Kubernetes ([`docs/plans/kubernetes.md`](docs/plans/kubernetes.md)).
+Then, either way:
+
+1. Open the console (Kubernetes: the hostname you gave the Gateway; Compose:
+   `http://<host>:8080/`), sign in as `admin`, choose a new password and set up two-factor
+   sign-in: scan the QR code with an authenticator app, keep the recovery codes, type the code.
+2. Point the devices' **SNMP trap destination** at the trap address, UDP **162** (Kubernetes:
+   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **Settings → SNMP**). For
+   a remote network, a **broker proxy** resends what a failover would lose.
+3. Watch **Situations**.
 
 AI agents (optional): switch the top bar to **NOC**. Its Overview lists what is missing, each item a
 link: connect a model under **Agents → AI providers** (a local Ollama is found by itself), hire an agent, and in each customer's
@@ -73,9 +94,9 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 
 | | |
 |---|---|
-| [`docs/install.md`](docs/install.md) | Every way to install it (Compose, Docker, pip and systemd; Kubernetes planned) and upgrades |
+| [`docs/install.md`](docs/install.md) | Every way to install it — Kubernetes (the default), Compose for one host, Docker, pip and systemd — and upgrades |
 | [`docs/operate.md`](docs/operate.md) | First sign-in, traps, situations, the NOC and its agents, backups, going to production |
-| [`docs/runbook.md`](docs/runbook.md) | Keeping it up: outside monitoring, backups to a moment, restore drills, the database pair |
+| [`docs/runbook.md`](docs/runbook.md) | Keeping it up: failover, backups to a moment, restore drills, key rotation, Kubernetes |
 | [`docs/console.md`](docs/console.md) | What each screen is for |
 | [`docs/configure.md`](docs/configure.md) | Every setting and its default; the database |
 | [`docs/security.md`](docs/security.md) | Accounts, roles, the credential vault, agents, TLS, the audit log |

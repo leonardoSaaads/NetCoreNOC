@@ -56,6 +56,14 @@ appliance:
   extraEnv: []
   # - name: NETCORENOC_REARM_S
   #   value: "3600"
+  # More volumes, and where the container mounts them: e.g. the CA of an egress HTTPS proxy that
+  # inspects TLS, for the AI providers behind it (`SSL_CERT_FILE` and `HTTPS_PROXY` in extraEnv;
+  # the Kubernetes API is never reached through a proxy). Never a key file: `keys` mounts those.
+  extraVolumes: []
+  # - name: egress-ca
+  #   configMap: {name: egress-ca}
+  extraVolumeMounts: []
+  # - {name: egress-ca, mountPath: /run/egress-ca, readOnly: true}
   # The appliance reads its TLS certificate at start: cert-manager renews it 30 days before it
   # expires, and a restart in those 30 days serves the new one. Stakater Reloader does that for
   # you (each restart is a hand-over to the standby, seconds long):

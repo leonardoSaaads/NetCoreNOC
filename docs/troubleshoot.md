@@ -309,10 +309,21 @@ new host, a changed `NETCORENOC_SECRET_KEY_FILE`. Restore the original `secret.k
 **"… may be read by other users; chmod 600"** — the key file's mode lets anyone on the host read
 it. `chmod 600` it (or `440` for a secret mounted with a group).
 
+**During a rotation** (ADR #544, `runbook.md` §7). *"the appliance has not started with these key
+files yet"* from `admin rekey`: some appliance process still runs with the old file — restart them
+all, then run it again. *"STILL under a previous key"* after a run: a value under a key the file no
+longer holds, or one that changed while the command ran; run it again, and if the count stays,
+the previous key that sealed it was removed too early — put its line back. *A person cannot sign
+in after the old line was removed*: their password was made with it and they had not signed in
+since; issue `admin reset-password`. *A recovery code is refused*: it was made under the removed
+key; the person signs in with the authenticator and makes a new set, or an admin uses
+`admin reset-two-factor`. *"holds N keys; at most 4"*: remove retired lines.
+
 **The key is lost for good.** Personal data and secrets in the database cannot be recovered, and no
 password signs in. Recover the appliance, not the values: stop it; move `meta` rows `vault.kid` and
 `audit.sealed_from` aside as the schema owner (`DELETE FROM netcorenoc.meta WHERE key IN
-('vault.kid', 'audit.sealed_from', 'config.email', 'config.snmp', 'community_hmac_key')`); clear the
+('vault.kid', 'vault.rotation', 'audit.sealed_from', 'config.email', 'config.snmp',
+'community_hmac_key')`); clear the
 sealed columns (`UPDATE netcorenoc.app_user SET email=NULL, email_index=NULL, display_name=NULL`;
 `DELETE FROM netcorenoc.user_avatar`); start it with a new key; then set each password with
 `python -m netcorenoc admin reset-password <user>`, and re-enter Settings → Email and SNMP. The
