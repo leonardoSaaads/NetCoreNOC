@@ -23,6 +23,10 @@ A third subkey of the secrets key signs the leases agents present instead of a c
 (:meth:`SecretBox.sign`, `engine/noc/lease.py`): a lease never carries secret material, and a forged
 one fails here.
 
+**Rotation** (ADR #544): ``secrets.key`` holds keys one a line as ``secret.key`` does — the first
+in use, the others read only; ``python -m netcorenoc admin rekey`` re-seals every credential under
+the keys in use. A lease signed under a previous key still verifies until that key is removed.
+
 Memory: Python cannot promise to erase a string, so a decrypted value lives only for the request
 that asked for it (a custodian's reveal), the data key in a ``bytearray`` overwritten after use. It
 is never logged, audited or returned to an agent.
@@ -36,7 +40,7 @@ import hmac
 import json
 import logging
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -54,6 +58,7 @@ __all__ = [
     "current",
     "install",
     "is_sealed",
+    "loaded",
     "warnings",
 ]
 
@@ -79,6 +84,8 @@ class SecretBox:
     _wrap_key: bytes
     _lease_key: bytes
     kid: bytes
+    #: ADR #544: the previous keys, read only — newest first.
+    previous: tuple[SecretBox, ...] = ()
 
     @classmethod
     def from_key(cls, key: bytes) -> SecretBox:
@@ -89,6 +96,34 @@ class SecretBox:
             _lease_key=_subkey(key, b"netcorenoc lease v1"),
             kid=_subkey(key, b"netcorenoc secrets key id v1")[:_KID],
         )
+
+    @classmethod
+    def from_keys(cls, keys: list[bytes]) -> SecretBox:
+        """The first key in use, the others previous (ADR #544)."""
+        if not keys:
+            raise VaultError("a key file holds at least one key")
+        first, *rest = [cls.from_key(k) for k in keys]
+        if len({b.kid for b in (first, *rest)}) != len(keys):
+            raise VaultError("a key file names the same key twice")
+        return replace(first, previous=tuple(rest))
+
+    @property
+    def kids(self) -> tuple[bytes, ...]:
+        return (self.kid, *(b.kid for b in self.previous))
+
+    def keyed(self, kid: bytes) -> SecretBox | None:
+        return next((b for b in (self, *self.previous) if hmac.compare_digest(b.kid, kid)), None)
+
+    @staticmethod
+    def token_kids(token: str) -> tuple[bytes, bytes] | None:
+        """``(secrets key id, secret key id)`` of a sealed credential — read, not checked."""
+        if not is_sealed(token):
+            return None
+        try:
+            raw = base64.urlsafe_b64decode(token[len(PREFIX) :].encode("ascii"))
+        except ValueError, UnicodeEncodeError:
+            return None
+        return (raw[:_KID], raw[_KID : 2 * _KID]) if len(raw) >= 2 * _KID else None
 
     def seal(self, binding: str, payload: dict[str, str]) -> str:
         """``payload`` sealed for ``binding`` under both keys, as ``ncs1:…`` text."""
@@ -116,7 +151,8 @@ class SecretBox:
             raw = base64.urlsafe_b64decode(token[len(PREFIX) :].encode("ascii"))
         except (ValueError, UnicodeEncodeError) as exc:
             raise VaultError("a sealed credential is malformed") from exc
-        if not hmac.compare_digest(raw[:_KID], self.kid):
+        box = self.keyed(raw[:_KID])
+        if box is None:
             raise VaultError(
                 "a credential sealed with another secrets key — NETCORENOC_SECRETS_KEY_FILE does "
                 "not hold the key this vault was written with"
@@ -128,7 +164,7 @@ class SecretBox:
         aad = binding.encode("utf-8")
         try:
             dek = bytearray(
-                AESGCM(self._wrap_key).decrypt(
+                AESGCM(box._wrap_key).decrypt(
                     envelope[:_NONCE], envelope[_NONCE:wrapped_end], b"dek|" + aad
                 )
             )
@@ -154,7 +190,8 @@ class SecretBox:
         return hmac.new(self._lease_key, message, hashlib.sha256).digest()
 
     def verify(self, message: bytes, signature: bytes) -> bool:
-        return hmac.compare_digest(self.sign(message), signature)
+        """Signed under the key in use or a previous one (ADR #544)."""
+        return any(hmac.compare_digest(b.sign(message), signature) for b in (self, *self.previous))
 
 
 def is_sealed(value: object) -> bool:
@@ -180,6 +217,11 @@ def current() -> SecretBox:
     return _current
 
 
+def loaded() -> SecretBox | None:
+    """The process's secrets key, or None before one is loaded."""
+    return _current
+
+
 def warnings() -> list[str]:
     """What an operator should know about where the two keys live. Empty when they are apart."""
     return list(_warnings)
@@ -193,8 +235,8 @@ def install(path: Path, *, secret_key: Path) -> SecretBox:
     """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        key, created = vault.read_key(path)
-        box = SecretBox.from_key(key)
+        keys, created = vault.read_keys(path)
+        box = SecretBox.from_keys(keys)
     except (OSError, VaultError) as exc:
         raise VaultError(
             f"NETCORENOC_SECRETS_KEY_FILE ({path}): {exc}. See docs/configure.md."
@@ -216,4 +258,11 @@ def install(path: Path, *, secret_key: Path) -> SecretBox:
         )
     else:
         log.info("secrets key %s (key %s)", path, box.kid.hex())
+    if box.previous:  # ADR #544
+        log.warning(
+            "secrets key %s also holds %d previous key(s), read only: once `python -m netcorenoc "
+            "admin rekey --status` says nothing needs them, remove them",
+            path,
+            len(box.previous),
+        )
     return box

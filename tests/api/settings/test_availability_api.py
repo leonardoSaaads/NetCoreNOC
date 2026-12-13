@@ -447,22 +447,28 @@ async def test_a_key_kept_apart_is_checked_by_its_identifier_never_its_value(
     wrong = _key_file(tmp_path, b"another key of thirty-two bytes!", "wrong.key")
     garbage = tmp_path / "garbage.key"
     garbage.write_text("not base64 at all!", encoding="ascii")
+    secret_text = base64.b64encode(TEST_KEY).decode()
 
     ok, message = await cli.check_key(settings, right, "secret")
-    assert ok and "is this database's secret key" in message
+    assert ok and "holds this database's secret key" in message
     refused, why = await cli.check_key(settings, wrong, "secret")
     assert not refused and "NOT" in why
     unreadable, reason = await cli.check_key(settings, garbage, "secret")
     assert not unreadable and "not a readable base64 key file" in reason
+    rotating = tmp_path / "rotating.key"  # ADR #544: the new key first, this database's second
+    rotating.write_text(f"{base64.b64encode(b'n' * 32).decode()}\n{secret_text}\n", "ascii")
+    held, said_held = await cli.check_key(settings, rotating, "secret")
+    assert held and "holds this database's secret key" in said_held
     nothing, said = await cli.check_key(settings, right, "secrets")  # no credential sealed yet
     assert not nothing and "no device credential is sealed yet" in said
     secret = base64.b64encode(TEST_KEY).decode()
-    for text in (message, why, reason, said):
+    for text in (message, why, reason, said, said_held):
         assert secret not in text and TEST_KEY.decode() not in text
     async with store.reading():
         runs = await store.backup_runs(10)
     assert [(r["kind"], r["ok"]) for r in runs] == [
         ("key_check", False),
+        ("key_check", True),
         ("key_check", False),
         ("key_check", False),
         ("key_check", True),

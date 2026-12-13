@@ -64,6 +64,55 @@ def test_a_scalar_number_is_a_reading_not_an_instance() -> None:
     assert parse_trap("10.0.0.1", slot, 1.0).instance == "3"
 
 
+BGP_DOWN, BGP_UP = "1.3.6.1.2.1.15.7.2", "1.3.6.1.2.1.15.7.1"
+
+
+def _bgp(trap: str, peer: str, state: str) -> bytes:
+    """RFC 4273's objects, in its order: `bgpPeerLastError`, then `bgpPeerState`."""
+    return encode(
+        trap,
+        [
+            {"oid": f"1.3.6.1.2.1.15.3.1.14.{peer}", "kind": "str", "value": "0x0604"},
+            {"oid": f"1.3.6.1.2.1.15.3.1.2.{peer}", "kind": "int", "value": state},
+        ],
+    )
+
+
+def test_a_bgp_session_is_its_peer_not_its_state() -> None:
+    """ADR #543, the Kubernetes lab: a core router lost three BGP sessions in one fibre cut. The
+    instance read `bgpPeerLastError` (the same for all three), so they were one alarm, and the first
+    session's `bgpEstablished` would have cleared it with two still down. Each raise and its clear
+    now name the same peer, and no other."""
+    peers = ("10.255.0.2", "10.255.0.3", "192.0.2.17")
+    down = {parse_trap("10.0.0.1", _bgp(BGP_DOWN, p, "1"), 1.0).instance for p in peers}
+    assert down == set(peers)
+    for peer in peers:
+        assert parse_trap("10.0.0.1", _bgp(BGP_UP, peer, "6"), 2.0).instance == peer
+
+
+def test_row_indexed_tables_name_the_row() -> None:
+    """Cisco's and Juniper's BGP tables and an OSPF neighbour name the row by index too; an OID of
+    the entry without an index, and any other table, keep the value rule."""
+    from netcorenoc.ingest import instance
+
+    cisco = "1.3.6.1.4.1.9.9.187.1.2.5.1.3.1.4.10.0.0.9"
+    assert instance.row_index(cisco) == "1.4.10.0.0.9"
+    juniper = "1.3.6.1.4.1.2636.5.1.1.2.1.1.1.2.0.1.4.10.0.0.1.1.4.10.0.0.2"
+    assert instance.row_index(juniper) == "0.1.4.10.0.0.1.1.4.10.0.0.2"
+    ospf = encode(
+        "1.3.6.1.2.1.14.16.2.2",
+        [
+            {"oid": "1.3.6.1.2.1.14.1.1.0", "kind": "str", "value": "10.0.0.1"},  # ospfRouterId
+            {"oid": "1.3.6.1.2.1.14.10.1.6.10.1.1.2.0", "kind": "int", "value": "1"},
+        ],
+    )
+    assert parse_trap("10.0.0.1", ospf, 1.0).instance == "10.1.1.2.0", "not the router id"
+    assert instance.row_index("1.3.6.1.2.1.15.3.1.2") is None
+    assert instance.row_index("1.3.6.1.4.1.1271.9.9") is None
+    other = encode(varbinds=[{"oid": "1.3.6.1.4.1.1271.9.9", "kind": "str", "value": "port-1"}])
+    assert parse_trap("10.0.0.1", other, 1.0).instance == "port-1"
+
+
 def test_garbage_is_ber_decode_failed() -> None:
     with pytest.raises(TrapParseError, match="ber-decode-failed"):
         parse_trap("10.0.0.1", b"\x99\x01\x02not-snmp", 1.0)

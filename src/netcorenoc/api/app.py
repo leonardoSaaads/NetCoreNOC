@@ -19,6 +19,7 @@ Two things in this file are load-bearing rather than cosmetic:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
@@ -57,11 +58,13 @@ from netcorenoc.crosscutting import auth
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.pods import Pods
 from netcorenoc.ingest import trappack
-from netcorenoc.store import OutOfRangeError
+from netcorenoc.store import STORAGE_ERRORS, OutOfRangeError
 
 if TYPE_CHECKING:
     from netcorenoc.crosscutting.runtime import RuntimeConfig
     from netcorenoc.main import Engine
+
+log = logging.getLogger("netcorenoc")
 
 
 async def _invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -80,6 +83,21 @@ async def _out_of_range(_request: Request, _exc: OutOfRangeError) -> JSONRespons
     return JSONResponse(
         status_code=422, content={"detail": "a number in the request is out of range"}
     )
+
+
+async def _database_away(request: Request, exc: Exception) -> JSONResponse:
+    """ADR #543: the database failing over under a request — CloudNativePG moving its primary, a
+    restart — answers 503 and when to try again, not a 500 and a traceback per request: the lab
+    logged one for each console poll during the seconds of a switch. The store reconnects alone."""
+    log.warning(
+        "%s %s: the database is unavailable (%s)",
+        request.method,
+        request.url.path,
+        type(exc).__name__,
+    )
+    headers = {**SECURITY_HEADERS, "Cache-Control": "no-store", "Retry-After": "5"}
+    detail = "the database is unavailable for a moment; try again"
+    return JSONResponse(status_code=503, content={"detail": detail}, headers=headers)
 
 
 async def _server_error(_request: Request, _exc: Exception) -> JSONResponse:
@@ -126,6 +144,8 @@ def create_app(
     app.middleware("http")(perimeter.security_headers)
     app.add_exception_handler(RequestValidationError, _invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(OutOfRangeError, _out_of_range)  # type: ignore[arg-type]
+    for away in STORAGE_ERRORS:
+        app.add_exception_handler(away, _database_away)
     app.add_exception_handler(Exception, _server_error)
 
     # Everything the route modules need, resolved once. Each `register()` rebinds the fields it

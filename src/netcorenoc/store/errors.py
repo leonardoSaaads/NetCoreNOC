@@ -28,7 +28,7 @@ class OutOfRangeError(ValueError):
 #: in the lab, the others raising ``ConnectionDoesNotExistError`` or ``InterfaceError``. The
 #: connection is closed after it every time. Not counted here, it was a crash: the engine's
 #: supervisor backed off as for a defect and the spool set aside the trap in flight.
-STORAGE_ERRORS: tuple[type[BaseException], ...] = (
+STORAGE_ERRORS: tuple[type[Exception], ...] = (
     asyncpg.PostgresConnectionError,
     asyncpg.InterfaceError,
     asyncpg.exceptions.InternalClientError,

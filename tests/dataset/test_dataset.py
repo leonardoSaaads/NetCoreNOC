@@ -25,7 +25,7 @@ from netcorenoc.engine.dataset.labels import (
     coverage,
     member_digest,
 )
-from netcorenoc.engine.operate import membership
+from netcorenoc.engine.operate import membership, pruning
 from netcorenoc.main import Engine
 from netcorenoc.store import MAX_CLIENT_MEMBERS, Store
 
@@ -1251,6 +1251,13 @@ async def test_lowering_the_training_window_destroys_nothing(store: Store) -> No
     assert int((await cur.fetchone())[0]) == 1, "narrowing the training window destroyed features"  # type: ignore[index]
 
 
+async def _tick(engine: Engine, now: float, tick: int = 0) -> None:
+    """A maintenance tick as the slow loop runs it: the pass, then the operational sweep, a batch
+    at a time (ADR #545)."""
+    await engine.maintenance(now=now, retention_days=7.0, tick=tick)
+    assert await pruning.Pruner().run(engine.store, now, 7.0 * 86400.0)
+
+
 async def test_the_whole_life_of_a_label(store: Store) -> None:
     """**One narrative: capture, verdict, close, and each boundary in turn.**
 
@@ -1302,7 +1309,7 @@ async def test_the_whole_life_of_a_label(store: Store) -> None:
             )
         await engine._close_situation(sid, TS + 20.0)
         await store.commit()
-    await engine.maintenance(now=TS + 20.0 + 30.0 * 86400.0, retention_days=7.0, tick=0)
+    await _tick(engine, TS + 20.0 + 30.0 * 86400.0)
 
     cur = await store.conn.execute("SELECT verdict FROM feedback WHERE id=?", (fid,))
     assert (await cur.fetchone()) is not None, "F44: the operational prune took the verdict"
@@ -1315,7 +1322,7 @@ async def test_the_whole_life_of_a_label(store: Store) -> None:
     # 4. Past the TRAINING boundary. It selects, so nothing dies — but the report now distinguishes
     #    what the corpus holds from what a model may read.
     for i in range(4):
-        await engine.maintenance(now=TS + (500.0 + i) * 86400.0, retention_days=7.0, tick=i)
+        await _tick(engine, TS + (500.0 + i) * 86400.0, i)
     cur = await store.conn.execute("SELECT COUNT(*) FROM dataset_pair WHERE lifecycle='dataset'")
     assert int((await cur.fetchone())[0]) == promoted, (  # type: ignore[index]
         "the training boundary deleted rows — it selects, it does not delete"
@@ -1325,7 +1332,7 @@ async def test_the_whole_life_of_a_label(store: Store) -> None:
 
     # 5. Past the AUDIT bound — the one background path that may destroy a label. Collected,
     #    counted, and the count is what the report reads.
-    await engine.maintenance(now=TS + 900.0 * 86400.0, retention_days=7.0, tick=0)
+    await _tick(engine, TS + 900.0 * 86400.0)
     cur = await store.conn.execute("SELECT COUNT(*) FROM feedback WHERE id=?", (fid,))
     assert int((await cur.fetchone())[0]) == 0, "the audit bound did not collect the label"  # type: ignore[index]
     cur = await store.conn.execute(
@@ -1338,7 +1345,7 @@ async def test_the_whole_life_of_a_label(store: Store) -> None:
     assert engine.capture.audit_swept["pairs"] == promoted, engine.capture.audit_swept
 
     # 6. And the retained situation shell is collected by the next ordinary operational pass.
-    await engine.maintenance(now=TS + 901.0 * 86400.0, retention_days=7.0, tick=0)
+    await _tick(engine, TS + 901.0 * 86400.0)
     cur = await store.conn.execute("SELECT COUNT(*) FROM situation WHERE id=?", (sid,))
     assert int((await cur.fetchone())[0]) == 0, (  # type: ignore[index]
         "the situation shell retained for the label was never collected after the label went"
@@ -1361,3 +1368,42 @@ async def test_a_capture_run_lost_to_a_rollback_is_reopened(store: Store) -> Non
     current = await store.latest_capture_run()
     assert current is not None and engine.capture.run_id == int(current["id"])
     assert engine.capture.run_id != lost
+
+
+async def test_a_bounded_audit_sweep_keeps_the_order_across_passes(store: Store) -> None:
+    """ADR #545: each tier deletes at most `limit` rows a pass, and a tier begins only once the one
+    before it is done — so however many passes a backlog takes, a label never goes before the
+    features it justifies."""
+    engine = Engine(store, asyncio.Queue())
+    await engine.start()
+    async with store.lock:
+        sid, fid, members = await _labelled_and_aged(store)
+        for n in range(3):
+            await store.conn.execute(
+                "INSERT INTO dataset_pair (capture_run_id, alarm_a, alarm_b, situation_id, "
+                "delta_t_s, class_affinity, entity_affinity, a_epoch, e_epoch, score, "
+                "incumbent_linked, storm, truncated, evaluated_at, lifecycle, promoted_at) "
+                "VALUES (?, ?, ?, ?, 1.0, 0.5, 0.5, 1, 1, 0.9, true, false, false, ?, "
+                "'dataset', ?)",
+                (engine.capture.run_id, members[0], members[1 + n], sid, TS, TS),
+            )
+        await store.commit()
+    pairs = 3
+    cutoff, passes = TS + 900.0 * 86400.0, 0
+    while True:
+        async with store.lock:
+            swept = await store.prune_dataset_audit(cutoff, limit=1)
+            await store.commit()
+        passes += 1
+        cur = await store.conn.execute("SELECT COUNT(*) FROM feedback WHERE id=?", (fid,))
+        label_left = int((await cur.fetchone())[0])  # type: ignore[index]
+        cur = await store.conn.execute(
+            "SELECT COUNT(*) FROM dataset_pair WHERE lifecycle='dataset'"
+        )
+        pairs_left = int((await cur.fetchone())[0])  # type: ignore[index]
+        assert label_left or not pairs_left, "the label went before its features"
+        assert all(n <= 1 for n in swept.values()), swept
+        if not any(swept.values()):
+            break
+        assert passes < 50
+    assert passes >= pairs + 1 and label_left == 0 and pairs_left == 0

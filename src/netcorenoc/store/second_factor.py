@@ -104,12 +104,13 @@ class SecondFactorMixin(StoreBase):
                 (user_id, digest, now),
             )
 
-    async def take_recovery_code(self, user_id: int, digest: str, now: float) -> bool:
-        """Use one recovery code: true once, false for an unknown or already used one."""
+    async def take_recovery_code(self, user_id: int, digests: list[str], now: float) -> bool:
+        """Use one recovery code — ``digests``: its digest under each key (ADR #544): true once,
+        false for an unknown or already used one."""
         cur = await self.conn.execute(
-            "UPDATE user_recovery_code SET used_at=? WHERE user_id=? AND digest=? "
+            "UPDATE user_recovery_code SET used_at=? WHERE user_id=? AND digest = ANY(?) "
             "AND used_at IS NULL RETURNING user_id",
-            (now, user_id, digest),
+            (now, user_id, digests),
         )
         return await cur.fetchone() is not None
 

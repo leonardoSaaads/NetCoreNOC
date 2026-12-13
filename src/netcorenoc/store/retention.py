@@ -8,7 +8,29 @@ shipped. The tiers that *do* govern a label are `capture.RetentionPolicy`'s, and
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from netcorenoc.store.base import StoreBase
+
+__all__ = ["PRUNE_BATCH", "PRUNE_STEPS", "PruneCursor", "RetentionMixin"]
+
+#: ADR #545: at most this many rows a statement — the situations a batch walks, the alarms or the
+#: quarantined packets it deletes — so no statement of the sweep runs long.
+PRUNE_BATCH = 1000
+#: The sweep's steps, in order: a situation's alarms go free only once its links are gone.
+PRUNE_STEPS = ("situations", "alarms", "early_clears", "quarantine")
+
+
+@dataclass
+class PruneCursor:
+    """Where a sweep run batch by batch has got to: the step, and the last situation walked."""
+
+    step: int = 0
+    after: int = 0
+
+    @property
+    def done(self) -> bool:
+        return self.step >= len(PRUNE_STEPS)
 
 
 class RetentionMixin(StoreBase):
@@ -39,25 +61,61 @@ class RetentionMixin(StoreBase):
         (`capture.prune`, via :meth:`prune_dataset_audit`) removes its label — the one background
         path that may.
         """
-        cutoff = now - retention_s
-        counts: dict[str, int] = {}
+        cursor, counts = PruneCursor(), dict.fromkeys(("situations", "alarms", "quarantine"), 0)
+        while not cursor.done:  # in the caller's transaction; the appliance commits each batch
+            for name, n in (await self.prune_batch(now - retention_s, cursor)).items():
+                counts[name] = counts.get(name, 0) + n
+        counts.pop("early_clears", None)
+        return counts
+
+    async def limit_statements(self, ms: int) -> None:
+        """Cancel any statement of the transaction under way that runs longer than ``ms``."""
+        await self.conn.execute(f"SET LOCAL statement_timeout = {int(ms)}")
+
+    async def prune_batch(
+        self, cutoff: float, cursor: PruneCursor, limit: int = PRUNE_BATCH
+    ) -> dict[str, int]:
+        """One batch of :meth:`prune`: at most ``limit`` rows a statement, the cursor moved on
+        (ADR #545). The caller commits; `engine/operate/pruning.py` does, batch by batch."""
+        step = PRUNE_STEPS[cursor.step]
+        if step == "situations":
+            return {"situations": await self._prune_situations(cutoff, cursor, limit)}
+        statement = {
+            "alarms": "DELETE FROM alarm WHERE id IN (SELECT a.id FROM alarm a "
+            "WHERE a.status='cleared' AND a.last_seen < ? AND NOT EXISTS "
+            "(SELECT 1 FROM situation_alarm sa WHERE sa.alarm_id = a.id) LIMIT ?)",
+            # ADR #542: a clear that ended no alarm, kept for a raise arriving late; as long as
+            # alarms. No key of its own: the row's address names it.
+            "early_clears": "DELETE FROM alarm_early_clear WHERE ctid = ANY(ARRAY("
+            "SELECT ctid FROM alarm_early_clear WHERE cleared_at < ? LIMIT ?))",
+            "quarantine": "DELETE FROM quarantine WHERE id IN "
+            "(SELECT id FROM quarantine WHERE received_at < ? LIMIT ?)",
+        }[step]
+        cur = await self.conn.execute(statement, (cutoff, limit))
+        if cur.rowcount < limit:
+            cursor.step += 1
+        return {step: cur.rowcount}
+
+    async def _prune_situations(self, cutoff: float, cursor: PruneCursor, limit: int) -> int:
+        """The next ``limit`` resolved situations past the cursor: their alarms' membership and
+        links collected, and each one that holds no label, gesture or case deleted."""
         # v0.16.0: `closed` and `merged` were two `status` values and are now one — `resolved`,
         # with the reason in `resolution`. The set this sweep collects is unchanged: everything
-        # that has left. Migration `0014` rewrote both values in place, so a database upgraded
-        # mid-retention-window is collected on the same schedule it would have been.
-        # ADR #453: the resolved set is a subquery, not a bound id list — asyncpg takes at most
-        # 32 767 arguments, and the first prune after an import or a long stop had more — and the
-        # exclusions are anti-joins, not `NOT IN (SELECT ...)`, which hashed whole tables per pass.
-        gone = "SELECT id FROM situation WHERE status='resolved' AND closed_at < ?"
-        await self.conn.execute(
-            f"DELETE FROM situation_alarm WHERE situation_id IN ({gone})",  # nosec B608
-            (cutoff,),
+        # that has left. ADR #545: walked by id, so the shells kept below are passed, not re-read.
+        cur = await self.conn.execute(
+            "SELECT id FROM situation WHERE status='resolved' AND closed_at < ? AND id > ? "
+            "ORDER BY id LIMIT ?",
+            (cutoff, cursor.after, limit),
         )
-        await self.conn.execute(
-            f"DELETE FROM link WHERE situation_id IN ({gone})",  # nosec B608
-            (cutoff,),
-        )
-        # No `DELETE FROM feedback` here. See the docstring: that line was F44.
+        ids = [int(r[0]) for r in await cur.fetchall()]
+        if len(ids) < limit:
+            cursor.step += 1
+        if not ids:
+            return 0
+        cursor.after = ids[-1]
+        await self.conn.execute("DELETE FROM situation_alarm WHERE situation_id = ANY(?)", (ids,))
+        await self.conn.execute("DELETE FROM link WHERE situation_id = ANY(?)", (ids,))
+        # No `DELETE FROM feedback` here. See `prune`'s docstring: that line was F44.
         #
         # **v0.16.0 adds the second shell-retaining reason, for F44's reason exactly.**
         # `situation_event` is the append-only record of every operator gesture and it carries
@@ -69,23 +127,12 @@ class RetentionMixin(StoreBase):
         # ADR #459: a situation the NOC worked keeps its row too — its case, cycles and feed are
         # the NOC's record, and they are keyed by it.
         cur = await self.conn.execute(
-            "DELETE FROM situation s WHERE s.status='resolved' AND s.closed_at < ? "
+            "DELETE FROM situation s WHERE s.id = ANY(?) "
             "AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.situation_id = s.id) "
             "AND NOT EXISTS (SELECT 1 FROM situation_event e WHERE e.situation_id = s.id) "
             "AND NOT EXISTS (SELECT 1 FROM noc_case c WHERE c.situation_id = s.id)",
-            (cutoff,),
+            (ids,),
         )
         # The count is what was actually collected, not what was eligible: a labelled
         # situation is retained, and reporting it as pruned would misdescribe the sweep.
-        counts["situations"] = cur.rowcount
-        cur = await self.conn.execute(
-            "DELETE FROM alarm a WHERE a.status='cleared' AND a.last_seen < ? "
-            "AND NOT EXISTS (SELECT 1 FROM situation_alarm sa WHERE sa.alarm_id = a.id)",
-            (cutoff,),
-        )
-        counts["alarms"] = cur.rowcount
-        # ADR #542: a clear that ended no alarm, kept for a raise arriving late; as long as alarms.
-        await self.conn.execute("DELETE FROM alarm_early_clear WHERE cleared_at < ?", (cutoff,))
-        cur = await self.conn.execute("DELETE FROM quarantine WHERE received_at < ?", (cutoff,))
-        counts["quarantine"] = cur.rowcount
-        return counts
+        return int(cur.rowcount)

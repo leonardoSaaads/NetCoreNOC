@@ -43,6 +43,7 @@ __all__ = [
     "normalise_recovery",
     "provisioning_uri",
     "recovery_digest",
+    "recovery_digests",
     "step_at",
 ]
 
@@ -139,5 +140,11 @@ def is_recovery_shape(code: str) -> bool:
 
 
 def recovery_digest(code: str) -> str:
-    """The keyed digest a recovery code is stored and looked up by."""
+    """The keyed digest a recovery code is stored by."""
     return vault.current().index(_RECOVERY_PLACE, normalise_recovery(code))
+
+
+def recovery_digests(code: str) -> list[str]:
+    """The digests a recovery code is looked up by: under the key in use, and under each previous
+    one while a rotation is under way (ADR #544)."""
+    return vault.current().indexes(_RECOVERY_PLACE, normalise_recovery(code))

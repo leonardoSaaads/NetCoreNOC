@@ -303,9 +303,9 @@ def first_message(
         )
     if run["trigger"] == "resume":  # ADR #520
         lines.append(
-            "Your last run on this case was cut short (its provider was busy, or it ran out of "
-            "turns): your own posts on the feed say how far you got — carry on from there; do not "
-            "post again what is already there."
+            "Your last run on this case was cut short (its provider was busy, it ran out of "
+            "turns, or the appliance running it stopped): your own posts on the feed say how far "
+            "you got — carry on from there; do not post again what is already there."
         )
     if run["trigger"] == "mention":  # ADR #518
         lines.append(

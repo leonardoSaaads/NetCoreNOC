@@ -32,6 +32,8 @@ Subcommands:
 - ``admin reset-two-factor <username>`` — forget an account's authenticator (ADR #482), for the
   only admin who lost both the phone and the recovery codes. Audited; every session is revoked and
   the next sign-in enrols a new authenticator.
+- ``admin rekey [--status]`` — after a key rotation, re-seal what the previous key sealed and
+  checkpoint the audit log; ``--status`` only says what still needs the previous key (ADR #544).
 - ``db status`` and ``db migrate`` — the server and the schema's version and size; create the schema
   and apply pending migrations (``make migrate``) (ADR #452).
 - ``openapi [--output FILE]`` — the OpenAPI schema `/api/openapi.json` serves, written with no
@@ -55,12 +57,14 @@ import sys
 import time
 from pathlib import Path
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting import audit, secretbox
 from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.crosscutting.vault import VaultError
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.dataset import seal
 from netcorenoc.engine.evaluation import promotion
 from netcorenoc.engine.model import model_version
+from netcorenoc.engine.operate import rekey
 from netcorenoc.engine.report import (
     agreement,
     agreement_report,
@@ -89,6 +93,31 @@ async def _verify(settings: Settings) -> int:
         await store.close()
     print(result.render())
     return 0 if result.ok else 1
+
+
+async def _rekey(settings: Settings, *, status_only: bool) -> int:
+    """``admin rekey [--status]`` (ADR #544): both key files loaded as the appliance loads them —
+    refused, never created, when missing — then the report. Exit status 0 once nothing sealed
+    needs a previous key (always, for ``--status``)."""
+    _key(settings)
+    if not settings.secrets_key_path.exists():
+        print(f"no secrets key at {settings.secrets_key_path}: run this beside the appliance")
+        return 2
+    try:
+        secretbox.install(settings.secrets_key_path, secret_key=settings.secret_key_path)
+    except VaultError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    store = await _open(settings)
+    try:
+        report = await (rekey.status(store) if status_only else rekey.rekey(store))
+    except rekey.RekeyError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    finally:
+        await store.close()
+    print(report.render())
+    return 0 if report.done or status_only else 1
 
 
 async def _bias(settings: Settings) -> int:
@@ -308,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     db_sub = db_parser.add_subparsers(dest="db_command", required=True)
     db_sub.add_parser("status", help="the server, and the schema's version and size")
     db_sub.add_parser("migrate", help="create the schema and apply pending migrations")
-    admin_parser = sub.add_parser("admin", help="account recovery (v0.28.0)")
+    admin_parser = sub.add_parser("admin", help="account recovery and key rotation")
     admin_sub = admin_parser.add_subparsers(dest="admin_command", required=True)
     reset = admin_sub.add_parser(
         "reset-password", help="print a one-time password for an account (audited)"
@@ -318,6 +347,10 @@ def main(argv: list[str] | None = None) -> int:
         "reset-two-factor", help="forget an account's authenticator; it enrols again (audited)"
     )
     forget.add_argument("username")
+    rekey_parser = admin_sub.add_parser(
+        "rekey", help="after a key rotation, re-seal what the previous key sealed (audited)"
+    )
+    rekey_parser.add_argument("--status", action="store_true", help="only count; write nothing")
     schema = sub.add_parser("openapi", help="write the OpenAPI schema; no database, no token")
     schema.add_argument("--output", help="the file to write (default: standard output)")
     sub.add_parser(
@@ -378,6 +411,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_reset_password(settings, args.username))
     if args.command == "admin" and args.admin_command == "reset-two-factor":
         return asyncio.run(_reset_two_factor(settings, args.username))
+    if args.command == "admin" and args.admin_command == "rekey":
+        return asyncio.run(_rekey(settings, status_only=args.status))
     parser.error("unknown command")
     return 2
 

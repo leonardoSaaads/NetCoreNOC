@@ -45,6 +45,8 @@ MAX_CLIENT_MEMBERS = 512
 # subquery and rescans it per candidate — one minute's prune measured 7.1 s under the store lock,
 # against 0.17 ms as an anti-join on the two partial indexes (ADR #453). Same rows: a NULL never
 # matches.
+#: ADR #545: at most this many rows a statement a maintenance pass; a backlog drains over passes.
+DATASET_BATCH = 5000
 _UNREFERENCED = (
     "NOT EXISTS (SELECT 1 FROM dataset_pair p WHERE p.observation_a = dataset_observation.id) "
     "AND NOT EXISTS (SELECT 1 FROM dataset_pair p WHERE p.observation_b = dataset_observation.id)"
@@ -171,7 +173,9 @@ class DatasetMixin(StoreBase):
         row = await cur.fetchone()
         return int(row[0]) if row else 0
 
-    async def prune_sink(self, cutoff: float, row_cap: int) -> dict[str, int]:
+    async def prune_sink(
+        self, cutoff: float, row_cap: int, limit: int = DATASET_BATCH
+    ) -> dict[str, int]:
         """The sink's **dual bound**: time, and a row cap, whichever binds first.
 
         Every statement carries ``lifecycle='sink'``. That clause is the whole separation between
@@ -183,10 +187,8 @@ class DatasetMixin(StoreBase):
         it deletes oldest-first — the same discipline as the correlator's window overflow.
         """
         counts = {"pairs_aged": 0, "pairs_capped": 0, "observations": 0}
-        cur = await self.conn.execute(
-            "DELETE FROM dataset_pair WHERE lifecycle='sink' AND evaluated_at < ?", (cutoff,)
-        )
-        counts["pairs_aged"] = cur.rowcount
+        aged = "lifecycle='sink' AND evaluated_at < ?"
+        counts["pairs_aged"] = await self._delete_some("dataset_pair", aged, (cutoff,), limit)
         # The exact count read two million rows every minute under the lock (200 ms). The
         # planner's estimate of the WHOLE table bounds the sink tier from above, and autovacuum
         # keeps it within ~10%: well under the cap, there is nothing to trim (ADR #453).
@@ -201,27 +203,21 @@ class DatasetMixin(StoreBase):
             )
             excess = int((await cur.fetchone())[0]) - row_cap  # type: ignore[index]
         if excess > 0:
-            cur = await self.conn.execute(
-                "DELETE FROM dataset_pair WHERE id IN ("
-                "  SELECT id FROM dataset_pair WHERE lifecycle='sink' "
-                "  ORDER BY evaluated_at, id LIMIT ?"
-                ")",
-                (excess,),
+            oldest = "lifecycle='sink' ORDER BY evaluated_at, id"
+            counts["pairs_capped"] = await self._delete_some(
+                "dataset_pair", oldest, (), min(excess, limit)
             )
-            counts["pairs_capped"] = cur.rowcount
         # An observation is dropped only once no sink pair references it. Promoted observations are
         # excluded by the lifecycle clause, so a promoted pair's raw material is never collected.
-        cur = await self.conn.execute(
-            # nosec B608 - `_UNREFERENCED` is a module constant of literal SQL; the only value
-            # that crosses the boundary is `cutoff`, which is a bound parameter.
-            "DELETE FROM dataset_observation WHERE lifecycle='sink' AND observed_at < ? "
-            f"AND {_UNREFERENCED}",  # nosec B608
-            (cutoff,),
+        unused = f"lifecycle='sink' AND observed_at < ? AND {_UNREFERENCED}"
+        counts["observations"] = await self._delete_some(
+            "dataset_observation", unused, (cutoff,), limit
         )
-        counts["observations"] = cur.rowcount
         return counts
 
-    async def prune_dataset_audit(self, cutoff: float) -> dict[str, int]:
+    async def prune_dataset_audit(
+        self, cutoff: float, limit: int = DATASET_BATCH
+    ) -> dict[str, int]:
         """The **audit tier**: the outer bound of the data's life.
 
         **This is the only path in the product that deletes a human label**, and there is no
@@ -247,29 +243,39 @@ class DatasetMixin(StoreBase):
         operational sweep, which is why nothing here touches `situation`.
         """
         counts = {"pairs": 0, "observations": 0, "labels": 0, "events": 0}
-        cur = await self.conn.execute(
-            "DELETE FROM dataset_pair WHERE lifecycle='dataset' AND evaluated_at < ?", (cutoff,)
+        # ADR #545: at most `limit` rows a tier a pass, and a tier only once the one before it is
+        # done — so the order below holds however many passes a backlog takes.
+        tiers = (
+            ("pairs", "dataset_pair", "lifecycle='dataset' AND evaluated_at < ?"),
+            (
+                "observations",
+                "dataset_observation",
+                f"lifecycle='dataset' AND observed_at < ? AND {_UNREFERENCED}",
+            ),
+            ("labels", "feedback", "created_at < ?"),
+            # **v0.16.0: the operator-gesture history, at the same bound and for the same reason.**
+            # `situation_event` is append-only *within its retention tier* — nothing edits a row
+            # and nothing deletes one on the operational schedule — and this is the outer bound of
+            # the data's life, the one path that may remove a human's record. It goes last, after
+            # the rows it justifies, exactly as `feedback` does. `situation_event_member` follows
+            # by `ON DELETE CASCADE`.
+            ("events", "situation_event", "at < ?"),
         )
-        counts["pairs"] = cur.rowcount
-        cur = await self.conn.execute(
-            # nosec B608 - as above: a literal module constant, and `cutoff` is bound.
-            "DELETE FROM dataset_observation WHERE lifecycle='dataset' AND observed_at < ? "
-            f"AND {_UNREFERENCED}",  # nosec B608
-            (cutoff,),
-        )
-        counts["observations"] = cur.rowcount
-        cur = await self.conn.execute("DELETE FROM feedback WHERE created_at < ?", (cutoff,))
-        counts["labels"] = cur.rowcount
-        # **v0.16.0: the operator-gesture history, at the same bound and for the same reason.**
-        # `situation_event` is append-only *within its retention tier* — nothing edits a row and
-        # nothing deletes one on the operational schedule — and this is the outer bound of the
-        # data's life, the one path that may remove a human's record. It goes last, after the rows
-        # it justifies, exactly as `feedback` does: a crash mid-sweep leaves features without their
-        # gesture, which the report already counts, rather than a gesture whose evidence is gone.
-        # `situation_event_member` follows by `ON DELETE CASCADE`.
-        cur = await self.conn.execute("DELETE FROM situation_event WHERE at < ?", (cutoff,))
-        counts["events"] = cur.rowcount
+        for name, table, where in tiers:
+            counts[name] = await self._delete_some(table, where, (cutoff,), limit)
+            if counts[name] >= limit:
+                break
         return counts
+
+    async def _delete_some(self, table: str, where: str, args: tuple[Any, ...], limit: int) -> int:
+        """At most ``limit`` rows of ``table`` matching ``where`` — both literals of this module,
+        never input — deleted (ADR #545)."""
+        cur = await self.conn.execute(
+            f"DELETE FROM {table} WHERE id IN "  # nosec B608 - literals of this module
+            f"(SELECT id FROM {table} WHERE {where} LIMIT ?)",  # nosec B608
+            (*args, limit),
+        )
+        return int(cur.rowcount)
 
     async def orphaned_promoted_pairs(self) -> int:
         """Promoted pairs whose label no longer exists — **features nothing can interpret**.

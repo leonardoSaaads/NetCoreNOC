@@ -23,19 +23,24 @@ and every sealed read one at a time.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
-from netcorenoc.crosscutting import vault
+from netcorenoc.crosscutting import secretbox, vault
 from netcorenoc.store.base import StoreBase
 
 __all__ = [
     "AVATAR",
     "DISPLAY_NAME",
     "EMAIL",
+    "KID_META",
+    "ROTATION_META",
+    "SECRETS_ROTATION_META",
     "SECRET_META",
     "SUMMARY",
     "SealingMixin",
     "email_index",
+    "email_indexes",
     "open_bytes",
     "open_person",
     "open_text",
@@ -50,6 +55,10 @@ AVATAR = "user_avatar.image"
 #: `meta` keys whose values are secrets.
 SECRET_META = frozenset({"config.email", "config.snmp", "community_hmac_key"})
 KID_META = "vault.kid"
+#: ADR #544: ``<key id>:<epoch>`` — the key in use, and when it took over from the recorded one.
+ROTATION_META = "vault.rotation"
+#: The same for the secrets key (`secretbox.py`): ``<key id>:<epoch>``, noted at start.
+SECRETS_ROTATION_META = "secretbox.rotation"
 #: The first audit id that had to be sealed (`crosscutting/audit.py`), itself sealed.
 AUDIT_ANCHOR_META = "audit.sealed_from"
 
@@ -81,6 +90,11 @@ def email_index(email: str | None) -> str | None:
     return None if email is None else vault.current().index(EMAIL, email.strip().lower())
 
 
+def email_indexes(email: str) -> list[str]:
+    """:func:`email_index` under every key, for a lookup while a rotation is under way (#544)."""
+    return vault.current().indexes(EMAIL, email.strip().lower())
+
+
 def open_person(row: dict[str, Any]) -> dict[str, Any]:
     """A row that carries a person's sealed columns, with them opened (in place, and returned)."""
     for key, place in (
@@ -99,17 +113,33 @@ class SealingMixin(StoreBase):
     async def open_vault(self) -> int:
         """At start and after an import: refuse a key that is not this database's, then seal what
         is still plain. The caller holds the lock and commits; returns how many it sealed."""
-        await self.check_vault()
+        await self.check_vault(starting=True)
+        await self._note_secrets_rotation()
         sealed = await self.seal_plaintext()
         if sealed:
             log.info("sealed %d personal value(s) and secret(s) left in plain text", sealed)
         return sealed
 
-    async def check_vault(self) -> bool:
-        """Refuse a key file that is not the one this database was sealed with.
+    async def _note_secrets_rotation(self) -> None:
+        """ADR #544: the secrets key's counterpart of the note `check_vault` takes at start."""
+        box = secretbox.loaded()
+        if box is None or not box.previous:
+            return
+        kid = box.kid.hex()
+        await self.conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE "
+            "SET value = excluded.value WHERE split_part(meta.value, ':', 1) <> ?",
+            (SECRETS_ROTATION_META, f"{kid}:{time.time():.3f}", kid),
+        )
+
+    async def check_vault(self, *, starting: bool = False) -> bool:
+        """Refuse a key file that is not the one this database was sealed with — or one that holds
+        it as a previous key (ADR #544).
 
         Records the key's identifier the first time; returns True when it did (the caller
-        commits). The identifier says which key, and nothing about it.
+        commits). The identifier says which key, and nothing about it. ``starting``: the appliance
+        is starting, and notes a rotation it starts under — `admin rekey` waits for that note, so
+        it never re-seals under a key the running appliance does not hold.
         """
         kid = vault.current().kid.hex()
         cur = await self.conn.execute("SELECT value FROM meta WHERE key=?", (KID_META,))
@@ -125,7 +155,18 @@ class SealingMixin(StoreBase):
                 "INSERT INTO meta (key, value) VALUES (?, ?)", (AUDIT_ANCHOR_META, anchor)
             )
             return True
-        if str(row[0]) != kid:
+        recorded = str(row[0])
+        if recorded != kid and recorded in {k.hex() for k in vault.current().kids}:
+            if not starting:
+                return False
+            # ADR #544: a rotation under way — when the key in use took over, for `admin rekey`
+            await self.conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE "
+                "SET value = excluded.value WHERE split_part(meta.value, ':', 1) <> ?",
+                (ROTATION_META, f"{kid}:{time.time():.3f}", kid),
+            )
+            return True
+        if recorded != kid:
             raise vault.VaultError(
                 f"this database was sealed with secret key {row[0]}, and the key file holds key "
                 f"{kid}: restore the key file the appliance was using (NETCORENOC_SECRET_KEY_FILE, "

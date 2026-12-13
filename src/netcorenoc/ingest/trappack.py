@@ -190,8 +190,13 @@ def object_name(oid: str) -> str | None:
 #: `hwPortPhysicalDown`, `cienaCesPortNotificationPortSignalDegradeClear` → `…Set`,
 #: `hwOpticalInvalidResume` → `hwOpticalInvalid`, `hwIfControlFlapResume` → `…Suppress`. Each is a
 #: `(recovery's last word, fault's last word)`; the first whose fault the module declares wins.
+#: The BGP session's pair (ADR #543) is RFC 4273's `bgpEstablished…`/`bgpBackwardTrans…`, which
+#: the vendors' BGP MIBs repeat — seen in the lab, a session coming back opened an alarm of its own.
 CLEAR_SWAPS: tuple[tuple[str, str], ...] = (
     ("Up", "Down"),
+    ("Established", "BackwardTransition"),
+    ("EstablishedNotification", "BackwardTransNotification"),
+    ("EstablishedNotification", "BackwardTransitionNotification"),
     ("Clear", "Set"),
     ("Clear", "Raise"),
     ("Resume", "Rising"),

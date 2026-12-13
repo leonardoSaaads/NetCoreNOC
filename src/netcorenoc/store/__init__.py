@@ -48,6 +48,7 @@ from netcorenoc.store.host_samples import HostSampleMixin
 from netcorenoc.store.idle import IdleMixin
 from netcorenoc.store.ingest_gaps import IngestGapMixin
 from netcorenoc.store.inventory import InventoryMixin
+from netcorenoc.store.keyring import KeyringMixin
 from netcorenoc.store.league import LeagueMixin
 from netcorenoc.store.learned import LearnedMixin
 from netcorenoc.store.lifecycle import (
@@ -197,6 +198,8 @@ class Store(
     # ADR #542: a standby's spool handed to the leader, and each process on the schema. Plain
     # `StoreBase`; it overrides nothing.
     StandbyMixin,
+    # ADR #544: what a key rotation reads and rewrites — plain `StoreBase` statements.
+    KeyringMixin,
     # v0.21.0, the maintenance window. Four mixins on the seam this package already uses: the
     # writes and the state machine, the projections, the state ledger, and the organization an
     # element and a window belong to. `MaintenanceLedgerMixin` is listed above `AlarmMixin`

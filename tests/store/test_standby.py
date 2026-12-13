@@ -255,9 +255,12 @@ async def test_takeover_ends_what_the_previous_leader_left_running(store: Store)
             runs.append(run)
         search = await store.open_search_run(by="t", seed=1, budget={}, at=now)
         await store.commit()
-        assert await store.end_interrupted(now + 1) == (1, 1)
+        assert await store.end_interrupted(now + 1) == (
+            [{"id": runs[0], "agent_id": inside, "situation_id": None}],
+            1,
+        ), "the runs it ended, for the caller to resume (ADR #543)"
         await store.commit()
-        assert await store.end_interrupted(now + 2) == (0, 0), "once"
+        assert await store.end_interrupted(now + 2) == ([], 0), "once"
         ended, kept = [await store.noc_agent_run(r) for r in runs]
         agents = {int(a["id"]): a for a in await store.noc_agents()}
         searches = await store.search_runs(10)

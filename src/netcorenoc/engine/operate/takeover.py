@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc import __version__
 from netcorenoc.crosscutting import standby_http
 from netcorenoc.crosscutting.kube import Kube, KubeError, summary
+from netcorenoc.engine.noc import agent_loop
 from netcorenoc.engine.operate import spoolid
 from netcorenoc.ingest.process import IngestProcess
 from netcorenoc.ingest.spool import SpoolReader
@@ -303,12 +304,15 @@ async def open_store(store: Store, settings: Settings) -> None:
 async def take_over(store: Store) -> None:
     """Takeover hygiene, before the loops start: end what the previous leader left running."""
     async with store.lock:
-        runs, searches = await store.end_interrupted(time.time())
+        now = time.time()
+        runs, searches = await store.end_interrupted(now)
+        resumed = await agent_loop.resume_interrupted(store, runs, now)  # ADR #543
         await store.commit()
     if runs or searches:
         log.warning(
-            "ended %d agent run(s) and %d model search(es) the previous process left running",
-            runs,
+            "takeover: ended %d agent run(s) (%d resumed) and %d search(es) left running",
+            len(runs),
+            resumed,
             searches,
         )
 

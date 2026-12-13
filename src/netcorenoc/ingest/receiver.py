@@ -25,13 +25,12 @@ from pysnmp.proto import api
 
 from netcorenoc.ingest import ber, known_oids, usm
 from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent, Varbind
+from netcorenoc.ingest.instance import instance_of
 from netcorenoc.ingest.snmpconf import DEFAULT_POLICY, SnmpPolicy
 
 _PMOD = api.PROTOCOL_MODULES[api.SNMP_VERSION_2C]
 _V1MOD = api.PROTOCOL_MODULES[api.SNMP_VERSION_1]
-_SKIP_FOR_INSTANCE = (known_oids.SYS_UPTIME_OID, known_oids.SNMP_TRAP_OID)
 MAX_QUARANTINE_BYTES = 4096
-MAX_INSTANCE_CHARS = 120
 COMMUNITY_TAG_HEX = 12  # first 12 hex chars of the HMAC (F4)
 #: Distinct refusal reasons counted per process: a cap, so hostile input cannot grow the counter.
 MAX_REASONS = 64
@@ -199,7 +198,7 @@ def _event_from_pdu(source: str, pdu: Any, ts: float, tag: str, snmp: str) -> Tr
     return TrapEvent(
         device=source,
         trap_oid=trap_oid,
-        instance=_instance_of(varbinds),
+        instance=instance_of(varbinds),
         ts=ts,
         varbinds=varbinds,
         community_tag=tag,
@@ -263,7 +262,7 @@ def _parse_v1(
     return TrapEvent(
         device=source,
         trap_oid=trap_oid,
-        instance=_instance_of(varbinds),
+        instance=instance_of(varbinds),
         ts=ts,
         varbinds=varbinds,
         community_tag=tag,
@@ -322,26 +321,6 @@ def quarantine_packet(source: str, data: bytes, reason: str, ts: float) -> Quara
         first8=(raw[:8] if sanitized else data[:4]).hex(),
         sanitized=sanitized,
     )
-
-
-def _instance_of(varbinds: list[Varbind]) -> str:
-    """Instance heuristic: ifIndex when present, else the first payload varbind value that is
-    neither an X.733 severity word nor a scalar's number.
-
-    A vendor that sends its severity first made its raise `major` and its clear `cleared`: two rows
-    for one fault (v0.28.0, ADR #432). A scalar (`.0`) holds the device's one value, and a number
-    there is a reading — MikroTik's `mtxrHlTemperature.0 = 810` made each temperature a new alarm
-    that no trap clears (ADR #476); a scalar's text (an address) still identifies.
-    """
-    for vb in varbinds:
-        if vb.oid.startswith(known_oids.IF_INDEX_PREFIX):
-            return vb.value[:MAX_INSTANCE_CHARS]
-    payload = [vb for vb in varbinds if vb.oid not in _SKIP_FOR_INSTANCE]
-    payload = [vb for vb in payload if not (vb.oid[-2:] == ".0" and vb.value.lstrip("-").isdigit())]
-    for vb in payload:
-        if known_oids.severity_rank(vb.value) is None:
-            return vb.value[:MAX_INSTANCE_CHARS]
-    return payload[0].value[:MAX_INSTANCE_CHARS] if payload else ""
 
 
 class TrapReceiver(asyncio.DatagramProtocol):

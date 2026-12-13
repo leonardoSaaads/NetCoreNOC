@@ -65,9 +65,10 @@ class StandbyMixin(StoreBase):
             (older_than_s, leader),
         )
 
-    async def end_interrupted(self, now: float) -> tuple[int, int]:
-        """Takeover hygiene (ADR #542): end what the previous leader left running, and say how
-        many — agent runs and model searches.
+    async def end_interrupted(self, now: float) -> tuple[list[dict[str, Any]], int]:
+        """Takeover hygiene (ADR #542): end what the previous leader left running — the agent runs
+        it ended (``id``, ``agent_id``, ``situation_id``, for the caller to resume, ADR #543) and
+        how many model searches.
 
         Called once, by the process that has just taken the instance lock, before its loops start:
         nothing of its own runs yet, and no other process can (the lock). An agent run of an
@@ -81,18 +82,18 @@ class StandbyMixin(StoreBase):
             "error = 'interrupted: the appliance that ran it stopped' FROM noc_agent a "
             "WHERE a.id = r.agent_id AND r.status = 'running' "
             "AND a.adapter IN ('claude', 'openai') "
-            "RETURNING r.agent_id), idle AS (UPDATE noc_agent SET status = 'idle' "
-            "WHERE status = 'running' AND id IN (SELECT agent_id FROM ended) RETURNING id) "
-            "SELECT count(*) FROM ended",
+            "RETURNING r.id, r.agent_id, r.situation_id), idle AS (UPDATE noc_agent "
+            "SET status = 'idle' WHERE status = 'running' AND id IN (SELECT agent_id FROM ended) "
+            "RETURNING id) SELECT id, agent_id, situation_id FROM ended ORDER BY id",
             (now,),
         )
-        row = await cur.fetchone()
+        ended = [dict(r) for r in await cur.fetchall()]
         searches = await self.conn.execute(
             "UPDATE search_run SET status = 'failed', finished_at = ?, "
             "note = 'interrupted: the appliance that ran it stopped' WHERE status = 'running'",
             (now,),
         )
-        return (int(row[0]) if row else 0), searches.rowcount
+        return ended, searches.rowcount
 
     async def instances(self) -> list[dict[str, Any]]:
         """Every process on this schema: name, role, since, seconds since it was seen, version."""

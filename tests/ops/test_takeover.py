@@ -182,7 +182,7 @@ async def test_takeover_hygiene_logs_what_it_ended(
         await store.open_search_run(by="t", seed=1, budget={}, at=time.time())
         await store.commit()
     await takeover.take_over(store)
-    assert any("1 model search(es)" in r.getMessage() for r in caplog.records)
+    assert any("and 1 search(es) left running" in r.getMessage() for r in caplog.records)
 
 
 # -- the standby's HTTP answers ------------------------------------------------------------------

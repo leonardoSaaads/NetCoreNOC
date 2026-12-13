@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import asyncpg
+import httpx
 import pytest
 
 from netcorenoc.api import create_app
@@ -434,3 +435,58 @@ async def test_a_stop_lets_the_http_server_shut_down(
     # F158: a request still in flight is cancelled by uvicorn before the stop stops waiting for it.
     stop_window = inspect.signature(QuietServer.stop).parameters["within_s"].default
     assert servers[0].config.timeout_graceful_shutdown == HTTP_STOP_S < stop_window
+
+
+# -- the database failing over under a request (ADR #543) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        asyncpg.exceptions.CannotConnectNowError("the database system is shutting down"),
+        asyncpg.exceptions.ConnectionDoesNotExistError("connection was closed"),
+        TimeoutError(),
+    ],
+    ids=["shutting-down", "connection-lost", "no-primary-yet"],
+)
+async def test_a_database_failing_over_answers_503_not_a_500(
+    store: Store, monkeypatch: pytest.MonkeyPatch, error: BaseException
+) -> None:
+    """The lab logged a 500 and a traceback for each console poll while CloudNativePG moved its
+    primary. The answer is 503 with when to try again, and nothing about the error."""
+    _engine, _queue, app = await authutil.make_env(store)
+    client = await authutil.client_as(app, "admin")
+
+    async def away(*_args: Any, **_kwargs: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(store, "list_situations", away)
+    try:
+        resp = await client.get("/api/situations")
+    finally:
+        await client.aclose()
+    assert resp.status_code == 503
+    assert resp.headers["retry-after"] == "5"
+    assert resp.headers["cache-control"] == "no-store"
+    assert resp.json() == {"detail": "the database is unavailable for a moment; try again"}
+
+
+async def test_the_control_any_other_error_is_still_a_500(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _engine, _queue, app = await authutil.make_env(store)
+    client = await authutil.client_as(app, "admin")
+
+    async def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("a defect")
+
+    transport = client._transport
+    assert isinstance(transport, httpx.ASGITransport)
+    transport.raise_app_exceptions = False  # Starlette re-raises after answering a 500
+    monkeypatch.setattr(store, "list_situations", broken)
+    try:
+        resp = await client.get("/api/situations")
+    finally:
+        await client.aclose()
+    assert resp.status_code == 500
+    assert resp.json() == {"detail": "internal error"}

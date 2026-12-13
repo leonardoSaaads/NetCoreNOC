@@ -41,6 +41,7 @@ SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
             "availability",
             "backup",
             "instance",
+            "vault",  # ADR #544: a key rotation's checkpoint
         ),
     ),
     "noc": ("NOC", ("noc",)),

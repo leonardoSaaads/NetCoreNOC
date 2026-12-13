@@ -14,7 +14,8 @@ then start the runs that are ready, each in a task of its own with nothing held 
 * a run past its time limit is ended `timed_out`;
 * a run its provider cut short (busy, rate-limited) or that ran out of turns is **resumed**
   (ADR #520): queued again on the same case, not before the pause the provider asked for, at most
-  `MAX_RESUMES` times an hour — so a free tier's per-minute limit never leaves a case half worked;
+  `MAX_RESUMES` times an hour — so a free tier's per-minute limit never leaves a case half worked.
+  So is one the previous leader was running when it stopped (`resume_interrupted`, ADR #543);
 * a **queued run** starts: a `webhook` agent is sent its signed wake-up and works over MCP until it
   reports the run finished; a `claude` or `openai` agent is run by the appliance (the runners are
   injected — they call this appliance's API in process, which this domain may not import).
@@ -23,6 +24,7 @@ then start the runs that are ready, each in a task of its own with nothing held 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -33,11 +35,21 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc.crosscutting import secretbox
 from netcorenoc.engine.noc import agents, routing, webhook
 from netcorenoc.engine.noc.case_ops import SYSTEM
+from netcorenoc.store.errors import STORAGE_ERRORS
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["LOOK_EVERY_S", "Outcome", "Runner", "agent_loop", "start_ready", "tick"]
+__all__ = [
+    "LOOK_EVERY_S",
+    "Outcome",
+    "Runner",
+    "agent_loop",
+    "resume_interrupted",
+    "start_ready",
+    "stop_runs",
+    "tick",
+]
 
 log = logging.getLogger("netcorenoc")
 
@@ -45,6 +57,15 @@ LOOK_EVERY_S = 5.0
 #: ADR #520: how many times an hour one agent's runs on one case are resumed before a person or
 #: the escalation clock must step in.
 MAX_RESUMES = 3
+#: ADR #543: how long after a takeover a run the previous leader was running starts again — the
+#: new leader's loops are up by then.
+TAKEOVER_RESUME_S = 5.0
+#: ADR #543: a run the database's failover cut short starts again after this long; its outcome
+#: waits up to `RECORD_PATIENCE_S` for a writable primary — a CNPG failover ends well inside it.
+DB_RESUME_S = 10.0
+RECORD_PATIENCE_S = 120.0
+#: ADR #543: how long a stopping appliance waits for its cancelled runs to unwind.
+STOP_WAIT_S = 5.0
 #: HTTP statuses an SDK error may carry that mean "busy, try later" (529: Anthropic overloaded).
 _BUSY = frozenset({429, 500, 502, 503, 504, 529})
 #: SDK errors that mean "no answer at all" — the connection refused, reset or timed out (ADR #533).
@@ -209,10 +230,31 @@ async def _run_in_process(
 ) -> None:
     try:
         outcome = await runner(run, agent)
+    except STORAGE_ERRORS as exc:  # ADR #543: the database failing over under the run
+        log.warning("agent %s run %s: the database went away (%s)", agent["id"], run["id"], exc)
+        outcome = Outcome("failed", error=type(exc).__name__, resume_after=DB_RESUME_S)
     except Exception as exc:  # a failed run is recorded, never a stuck agent
         log.exception("agent %s run %s failed", agent["id"], run["id"])
         again = 60.0 if _transient(exc) else None
         outcome = Outcome("failed", error=type(exc).__name__, resume_after=again)
+    pause, deadline = 1.0, time.monotonic() + RECORD_PATIENCE_S
+    while True:  # ADR #543: left unrecorded, the run stayed `running` until its time limit
+        try:
+            return await _record(store, run, agent, outcome)
+        except STORAGE_ERRORS as exc:
+            if time.monotonic() + pause > deadline:
+                log.warning("agent %s run %s: not recorded (%s)", agent["id"], run["id"], exc)
+                return
+            await asyncio.sleep(pause)
+            pause = min(pause * 2, 8.0)
+            async with store.lock:
+                with contextlib.suppress(*STORAGE_ERRORS):
+                    await store.rollback()  # replaces a lost connection
+
+
+async def _record(
+    store: Store, run: Mapping[str, Any], agent: Mapping[str, Any], outcome: Outcome
+) -> None:
     async with store.lock:
         at = time.time()
         usage = (outcome.input_tokens, outcome.output_tokens, outcome.cost_cents)
@@ -240,20 +282,34 @@ async def _run_in_process(
 
 async def _resume(
     store: Store, run: Mapping[str, Any], agent: Mapping[str, Any], after: float, at: float
-) -> None:
+) -> bool:
     """ADR #520: queue the run's case again for its agent, after ``after`` seconds — while the case
-    is live and it has not been resumed `MAX_RESUMES` times this hour."""
+    is live and it has not been resumed `MAX_RESUMES` times this hour. Whether a run was queued."""
     sid, aid = int(run["situation_id"]), int(agent["id"])
     case = await store.noc_case(sid)
     if case is None or str(case["status"]) in ("resolved", "closed"):
-        return
+        return False
     if await store.noc_agent_resumes(aid, sid, at - 3600) >= MAX_RESUMES:
         note = f"not resumed: {MAX_RESUMES} resumptions this hour — escalation or a person next"
         await store.noc_agent_run_step(int(run["id"]), "error", "resume", False, note, at)
-        return
+        return False
     queued = await store.noc_agent_resume(aid, sid, at + after, at)
     note = f"resumes in {after:.0f} s (run {queued})" if queued else "a queued run will resume it"
     await store.noc_agent_run_step(int(run["id"]), "wake", "resume", True, note, at)
+    return queued is not None
+
+
+async def resume_interrupted(store: Store, ended: list[dict[str, Any]], at: float) -> int:
+    """ADR #543: resume on its case each run a takeover ended (`Store.end_interrupted`) — seen in
+    the lab, a mention's run cut by the leader's pod going away was never answered. Under
+    ``store.lock``, as `_resume` is; how many were queued again."""
+    queued = 0
+    for run in ended:
+        agent = await store.noc_agent(int(run["agent_id"]))
+        if agent is None or not run["situation_id"]:
+            continue
+        queued += await _resume(store, run, agent, TAKEOVER_RESUME_S, at)
+    return queued
 
 
 async def start_ready(
@@ -302,9 +358,27 @@ async def agent_loop(
 ) -> None:
     """The supervised loop (a crash is the supervisor's to count and restart)."""
     running: dict[int, asyncio.Task[None]] = {}
-    while True:
-        await tick(store)
-        await start_ready(store, running, claude, openai)
-        for run_id in [r for r, task in running.items() if task.done()]:
-            running.pop(run_id)
-        await asyncio.sleep(LOOK_EVERY_S)
+    try:
+        while True:
+            await tick(store)
+            await start_ready(store, running, claude, openai)
+            for run_id in [r for r, task in running.items() if task.done()]:
+                running.pop(run_id)
+            await asyncio.sleep(LOOK_EVERY_S)
+    except asyncio.CancelledError:
+        await stop_runs(running)
+        raise
+
+
+async def stop_runs(running: Mapping[int, asyncio.Task[None]]) -> None:
+    """ADR #543: the appliance is stopping — its pod deleted, an upgrade, a hand-over — so its
+    runs end before the store closes under them. Left going, a run met the closed store, and one
+    in the lab recorded that as its failure, so the leader after it never resumed the run and a
+    person's mention went unanswered. Cancelled, a run stays `running` in the database; the next
+    leader's takeover ends it and resumes it on its case. Only a stop does this: a loop the
+    database's failover restarts leaves its runs going, and they record their own outcome."""
+    live = [task for task in running.values() if not task.done()]
+    for task in live:
+        task.cancel()
+    if live:
+        await asyncio.wait(live, timeout=STOP_WAIT_S)
