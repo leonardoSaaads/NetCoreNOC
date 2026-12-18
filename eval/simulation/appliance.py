@@ -292,8 +292,9 @@ class Appliance:
         """Sign in as the bootstrap admin, **rotating the one-time password the banner demands.**
 
         Two calls, because that is the contract: a first-boot admin is `must_change_password`, so
-        `POST /api/login` carries `new_password`, and then — ADR #482 — the authenticator is
-        enrolled by answering `POST /api/login/code`. The returned client holds the session cookie.
+        `POST /api/login` carries `new_password` and — ADR #551 — the admin's own recovery
+        `email`, and then — ADR #482 — the authenticator is enrolled by answering
+        `POST /api/login/code`. The returned client holds the session cookie.
         """
         assert self.bootstrap_password is not None, "start() first"
         client = Http(self.base, console=True)
@@ -303,6 +304,7 @@ class Appliance:
                 "username": "admin",
                 "password": self.bootstrap_password,
                 "new_password": DEMO_PASSWORD,
+                "email": "admin@example.com",
             },
         )
         assert not first.get("must_change_password"), first

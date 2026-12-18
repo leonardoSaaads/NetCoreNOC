@@ -26,6 +26,10 @@
  *
  * The forced change keeps its three affordances from `password.js` (V.2): a confirmation, the
  * server's length rule shown as it is typed, and reveal — a typo committed there is unrecoverable.
+ *
+ * ADR #551: and, for an account with no recovery address, it asks for one — required of an admin
+ * (`recovery_email: "required"`), offered to anyone else. It is the person's own address, where a
+ * reset link goes, never the appliance's sender in Settings → Email.
  */
 
 import { html, Component, cx } from "./dom.js";
@@ -43,7 +47,7 @@ export class Login extends Component {
     const token = props.mustChange ? null : resetToken();
     this.state = {
       username: "", password: "", newPassword: "", confirmPassword: "",
-      mustChange: !!props.mustChange, error: "", notice: "", busy: false,
+      mustChange: !!props.mustChange, error: "", notice: "", busy: false, email: "", askEmail: null,
       mode: token ? "reset" : "signin", token, recovery: false, second: null,
     };
     this.submit = this.submit.bind(this);
@@ -66,12 +70,15 @@ export class Login extends Component {
     this.setState({ busy: true, error: "", notice: "" });
     const body = { username: this.state.username, password: this.state.password };
     if (this.state.mustChange) body.new_password = this.state.newPassword;
+    if (this.state.mustChange && this.state.askEmail && this.state.email.trim()) body.email = this.state.email.trim();
     try {
       const out = await post("/api/login", body);
       if (out.must_change_password) {
         // The policy travels with the demand: there is no session yet to ask /api/me for.
         setPasswordPolicy(out.password_policy);
-        this.setState({ mustChange: true, busy: false, error: "", notice: "Choose your own password to continue." });
+        this.setState({ mustChange: true, busy: false, error: "", askEmail: out.recovery_email || null,
+          notice: out.recovery_email === "required" ? "Choose your own password, and give your own email for recovery."
+            : "Choose your own password to continue." });
         return;
       }
       // ADR #482: a right password opens no session — the second step does. A forced change is
@@ -129,6 +136,13 @@ export class Login extends Component {
         <${PasswordInput} id="lp3" label="New password again" autocomplete="new-password"
           value=${this.state.confirmPassword}
           onInput=${(v) => this.setState({ confirmPassword: v })} />
+        ${this.state.askEmail ? html`
+          <label for="le">Your recovery email${this.state.askEmail === "required" ? "" : " (optional)"}</label>
+          <input id="le" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck=${false}
+            required=${this.state.askEmail === "required"} aria-describedby="le-hint" value=${this.state.email}
+            onInput=${(e) => this.setState({ email: e.target.value })} />
+          <p class="hint" id="le-hint">Where a reset link goes if you lose this password: your own address, not the
+            appliance's sender (Settings → Email).</p>` : null}
       ` : null}
       ${second ? null : html`<button type="submit" id="loginBtn" class="primary" disabled=${busy}>
         ${busy ? "Signing in…" : mustChange ? "Set password and continue" : "Continue"}

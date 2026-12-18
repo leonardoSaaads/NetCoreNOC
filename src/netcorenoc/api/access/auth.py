@@ -7,6 +7,10 @@ once the authenticator code is right. Everything else here is `self.read` — it
 caller's own session or account and names no network element, which is why three of the four are
 declared `unscoped` in `rbac.ROUTE_SCOPE` and `/api/me` is not (it reports the caller's own
 scope).
+
+ADR #551: the forced first change also asks for the person's **own recovery address** when the
+account has none — required of an admin, who otherwise has nobody to send a reset link to them.
+It is never the appliance's sender (Settings → Email), which only sends.
 """
 
 from __future__ import annotations
@@ -20,7 +24,22 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
 from netcorenoc.api.models import LoginIn, PasswordIn
-from netcorenoc.crosscutting import auth, twostep
+from netcorenoc.crosscutting import auth, mail, twostep
+
+#: ADR #551: why an admin's first sign-in will not finish without an address of their own.
+RECOVERY_NEEDED = (
+    "your own recovery email is needed: an admin who loses this password has nobody to send a "
+    "reset link to them (it is not the appliance's sender in Settings → Email)"
+)
+
+
+def _recovery_ask(user: dict[str, Any] | None) -> str | None:
+    """Whether the forced first change asks for a recovery address (ADR #551): ``required`` of an
+    admin with none, ``offered`` to anyone else with none, None when one is set or no change is
+    due. Said only after the password is verified, so it is no account oracle."""
+    if user is None or not user["must_change_password"] or user["email"]:
+        return None
+    return "required" if user["role"] == "admin" else "offered"
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -33,7 +52,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     @route.post("/api/login")
     async def login(body: LoginIn, request: Request) -> dict[str, Any]:
         source_ip = _client_ip(request)
+        address = (body.email or "").strip()
         async with write_txn():
+            ask = _recovery_ask(await store.get_user_by_name(body.username))
             outcome = await auth.perform_login(
                 store,
                 throttle,
@@ -78,8 +99,27 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 return {
                     "must_change_password": True,  # nosec B105 - response flag, not a secret
                     "password_policy": auth.password_policy(),
+                    "recovery_email": ask,
                 }
             assert outcome.principal is not None and outcome.principal.user_id is not None
+            if ask and body.new_password:
+                # Refused here, the password change just made is rolled back with it.
+                if address and not mail.valid_address(address):
+                    raise HTTPException(status_code=400, detail="that is not an email address")
+                if ask == "required" and not address:
+                    raise HTTPException(status_code=400, detail=RECOVERY_NEEDED)
+                if address:
+                    uid = int(outcome.principal.user_id)
+                    await store.set_user_email(uid, address, time.time())
+                    await audit_row(
+                        request,
+                        outcome.principal,
+                        "profile.update",
+                        "ok",
+                        object_type="user",
+                        object_id=str(uid),
+                        details={"field": "email", "email_set": True, "at": "first sign-in"},
+                    )
             if body.new_password:
                 await audit_row(
                     request,

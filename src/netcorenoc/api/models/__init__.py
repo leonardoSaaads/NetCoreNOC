@@ -263,6 +263,8 @@ class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
     new_password: str | None = Field(default=None, max_length=auth.MAX_PASSWORD)
+    #: ADR #551: the person's own recovery address, given with the forced first change.
+    email: str | None = Field(default=None, max_length=254)
 
 
 class PasswordIn(BaseModel):

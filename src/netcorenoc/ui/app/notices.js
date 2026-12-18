@@ -13,6 +13,7 @@ import { absolute, count, plural } from "./format.js";
 import { get, post, del } from "./api.js";
 import { warningTarget } from "./parameters.js";
 import { MentionList, watchMentions } from "./mentions.js";
+import { can, session } from "./session.js";
 
 /**
  * One word for the whole appliance, **derived from the numbers beside it and never from a fourth**.
@@ -56,6 +57,12 @@ export function notices(stats) {
   }
   for (const text of stats?.warnings ?? []) {
     out.push({ urgent: false, text, href: warningTarget(text) });
+  }
+  // ADR #551: whoever manages people, with no recovery address, has no one to send them a link.
+  const me = session();
+  if (me && can("users.manage") && !me.email) {
+    out.push({ urgent: false, href: "#/account",
+      text: "Your account has no recovery email: if you lose your password, no reset link can reach you. Add yours under Your account." });
   }
   return out;
 }

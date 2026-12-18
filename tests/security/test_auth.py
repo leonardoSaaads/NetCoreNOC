@@ -320,6 +320,7 @@ async def test_bootstrap_login_requires_password_change_then_grants_access(store
         # v0.15.3 adds the password policy beside the demand, because this is the one moment the
         # console needs the bounds and has no session to ask `/api/me` for them (#240). Asserted
         # in full rather than by `.get(...)`, so a third key could not appear here unreviewed.
+        # ADR #551: and, the account having no recovery address, the admin's own is required.
         assert first.json() == {
             "must_change_password": True,
             "password_policy": {
@@ -327,16 +328,21 @@ async def test_bootstrap_login_requires_password_change_then_grants_access(store
                 "max": auth.MAX_PASSWORD,
                 "rule": "length",
             },
+            "recovery_email": "required",
         }
         assert "Set-Cookie" not in first.headers, "a session was minted before the change"
-        changed = await c.post(
-            "/api/login",
-            json={
-                "username": "admin",
-                "password": bootstrap_pw,
-                "new_password": "a-good-new-pw-1234",
-            },
-        )
+        change = {
+            "username": "admin",
+            "password": bootstrap_pw,
+            "new_password": "a-good-new-pw-1234",
+        }
+        missing = await c.post("/api/login", json=change)
+        assert missing.status_code == 400 and "recovery email" in missing.text, missing.text
+        bad = await c.post("/api/login", json={**change, "email": "not an address"})
+        assert bad.status_code == 400 and "not an email address" in bad.text
+        again = await c.post("/api/login", json={"username": "admin", "password": bootstrap_pw})
+        assert again.json()["must_change_password"] is True, "a refused change changed nothing"
+        changed = await c.post("/api/login", json={**change, "email": " owner@example.com "})
         # ADR #482: the change is made, and the second step begins — enrolling the authenticator.
         # Still no session: the code from the app is what opens one.
         assert changed.status_code == 200, changed.text
@@ -351,6 +357,7 @@ async def test_bootstrap_login_requires_password_change_then_grants_access(store
             "/api/login/code", json={"challenge": step["challenge"], "code": authutil.code(secret)}
         )
         assert done.status_code == 200 and done.json()["role"] == "admin"
+        assert (await c.get("/api/me")).json()["email"] == "owner@example.com"
         assert done.json()["second_factor"] == "enrolled"
         assert (await c.get("/api/stats")).status_code == 200  # unlocked
 
@@ -403,3 +410,42 @@ async def test_a_session_and_a_token_are_touched_at_most_every_touch_interval(st
         assert await auth.resolve_bearer(store, "t" * 43, now=at) is not None
         assert await idle_expiry() == expiry + auth.IDLE_TIMEOUT_S
         assert await last_used() == used
+
+
+async def test_a_recovery_address_is_offered_to_others_and_never_asked_twice(store: Store) -> None:
+    """ADR #551: a person with a temporary password and no address is offered the field and may
+    leave it empty; one who has an address is not asked; what is given is theirs from then on."""
+    _engine, _queue, app = await authutil.make_env(store)
+    async with store.lock:
+        quiet = await store.create_user(
+            "quiet", auth.hash_password(authutil.PW), "viewer", True, 0.0
+        )
+        given = await store.create_user(
+            "given", auth.hash_password(authutil.PW), "editor", True, 0.0
+        )
+        known = await store.create_user(
+            "known", auth.hash_password(authutil.PW), "admin", True, 0.0
+        )
+        await store.set_user_email(known, "known@example.com", 0.0)
+        await store.commit()
+    async with authutil.new_client(app) as c:
+        for name, ask in (("quiet", "offered"), ("given", "offered"), ("known", None)):
+            first = await c.post("/api/login", json={"username": name, "password": authutil.PW})
+            assert first.json()["recovery_email"] == ask, (name, first.json())
+        new = {"password": authutil.PW, "new_password": "a-good-new-pw-1234"}
+        assert (await c.post("/api/login", json={"username": "quiet", **new})).status_code == 200
+        kept = await c.post(
+            "/api/login", json={"username": "given", **new, "email": "g@example.com"}
+        )
+        assert kept.status_code == 200, kept.text
+        ignored = await c.post(
+            "/api/login", json={"username": "known", **new, "email": "other@example.com"}
+        )
+        assert ignored.status_code == 200, "an address already set is changed under Your account"
+    async with store.reading():
+        emails = {
+            uid: (await store.get_user(uid) or {}).get("email") for uid in (quiet, given, known)
+        }
+        audit = [r for r in await store.audit_all() if r["action"] == "profile.update"]
+    assert emails == {quiet: None, given: "g@example.com", known: "known@example.com"}
+    assert len(audit) == 1 and "g@example.com" not in str(audit), "set, never what it is"
