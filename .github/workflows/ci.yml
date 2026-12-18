@@ -230,7 +230,7 @@ jobs:
           # the same pin). 60: a standby and the clears that came before their raise (ADR #542).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
-          test "$v" = 60 || { echo "::error::the appliance booted at schema $v, not 60"; exit 1; }
+          test "$v" = 61 || { echo "::error::the appliance booted at schema $v, not 61"; exit 1; }
           echo "schema version $v, all migrations applied"
           # The key was created owner-only beside the spool, and the runtime role owns no table.
           test "$(stat -c %a /tmp/ci-data/secret.key)" = 600
@@ -391,7 +391,7 @@ jobs:
           grep -q '^version *60 ' status.txt
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
           ! grep -E '^postgres .*->5432' ports.txt  # exposed on the network, published nowhere
-          docker compose logs db-migrate | grep -q 'at version 60: migrations applied'
+          docker compose logs db-migrate | grep -q 'at version 61: migrations applied'
           # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
           docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
             | tee pg.txt
