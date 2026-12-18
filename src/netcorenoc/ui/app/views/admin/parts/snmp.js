@@ -36,6 +36,7 @@ const REASONS = {
 function draft(data) {
   return {
     v1: data.v1, v2c: data.v2c, v3: data.v3, time_window: data.time_window,
+    forwarders: (data.forwarders || []).join("\n"),
     any: data.communities.any, keep: data.communities.entries.map((e) => e.id), add: [],
     users: data.users.map((u) => ({ ...u, saved: true })),
   };
@@ -70,6 +71,7 @@ export class SnmpPanel extends Component {
     try {
       await post(this.url(), {
         v1: form.v1, v2c: form.v2c, v3: form.v3, time_window: form.time_window,
+        forwarders: form.forwarders.split(/[\s,]+/).filter(Boolean),
         communities: { any: form.any, keep: form.keep, add: form.add },
         users: form.users.map(({ name, auth, priv, engine_id: engine, auth_passphrase: a,
           priv_passphrase: p }) => ({ name, auth, priv, engine_id: engine || null,
@@ -200,6 +202,18 @@ export class SnmpPanel extends Component {
             engine boots counter does not survive a reboot looks like a replay after it restarts.
             Switch this off for such equipment, or fix its engine boots persistence.<//></span></label>
         ${data.is_default ? html`<p class="hint">It protects every broker, so it is set here only.</p>` : null}
+      </section>`}
+
+      ${shared ? null : html`<section class="panel-block">
+        <${SectionHeading} title="Trap forwarders"
+          hint="Relays whose traps name the device they forward (snmpTrapAddress, RFC 3584). One address or network per line." />
+        <textarea class="mono snmp-forwarders" rows="3" value=${form.forwarders} disabled=${!writable}
+          aria-label="Trap forwarders" placeholder="10.20.0.5&#10;10.20.1.0/24"
+          onInput=${(e) => this.set({ forwarders: e.currentTarget.value })}></textarea>
+        <p class="hint">A trap's device is the address it came from. From a forwarder listed here — an
+          SNMP aggregator, another NMS — it is the device the trap names instead. A load balancer that
+          rewrites addresses is not a forwarder: keep the source on the way in, or use a broker proxy
+          (docs/troubleshoot.md).</p>
       </section>`}
 
       ${refusals.length ? html`<section class="panel-block">

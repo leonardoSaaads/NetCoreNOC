@@ -55,14 +55,19 @@ export class BrokerWizard extends Component {
     }
   }
 
-  ready(step) {
+  ready(step) { return !this.missing(step); }
+
+  /** What still stops the step, in words — a disabled button says nothing by itself. */
+  missing(step) {
     const s = this.state;
-    if (step === 1) {
-      if (!s.name.trim() || !s.customer) return false;
-      if (s.intake === "port" && !(Number(s.port) >= 1024 && Number(s.port) <= 65535)) return false;
-      if (s.intake === "cidr" && !ranges(s.networks).length) return false;
+    if (step !== 1) return "";
+    if (!s.name.trim()) return "Give it a name.";
+    if (!s.customer) return "Choose its customer.";
+    if (s.intake === "port" && !(Number(s.port) >= 1024 && Number(s.port) <= 65535)) {
+      return "Its own UDP port: 1024 to 65535 (below 1024 needs privileges; 162 is the standard port's).";
     }
-    return true;
+    if (s.intake === "cidr" && !ranges(s.networks).length) return "At least one range, such as 10.20.0.0/16.";
+    return "";
   }
 
   body() {
@@ -101,6 +106,7 @@ export class BrokerWizard extends Component {
       ${s.error ? html`<p class="err" role="alert">${s.error.message || String(s.error)}</p>` : null}
       <div class="brk-nav">
         ${s.step > 0 ? html`<button type="button" onClick=${() => this.setState({ step: s.step - 1 })}>Back</button>` : null}
+        ${s.step < 2 && this.missing(s.step) ? html`<span class="hint brk-missing" role="status">${this.missing(s.step)}</span>` : null}
         ${s.step < 2
           ? html`<button type="button" class="primary" disabled=${!this.ready(s.step)}
               onClick=${() => this.setState({ step: s.step + 1, error: null })}>Next</button>`

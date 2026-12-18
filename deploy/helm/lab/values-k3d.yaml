@@ -1,0 +1,24 @@
+# The chart's values for the k3d lab (k3d.yaml): the CI lab's sizes, the internal Gateway (with its
+# port-80 redirect) through k3s's ServiceLB, and the two Secrets named here made as ci.sh makes them.
+image:
+  repository: netcorenoc
+  tag: lab                        # docker build -t netcorenoc:lab . && k3d image import -c noc3 netcorenoc:lab
+  pullPolicy: Never
+resources: {cpu: 500m, memory: 512Mi}
+persistence: {size: 1Gi, spoolMaxMB: 64}
+keys: {existingSecret: netcorenoc-keys}
+database:
+  cnpg:
+    storage: {size: 1Gi}
+    walStorage: {size: 1Gi}
+    resources: {cpu: 250m, memory: 512Mi}
+    appRole: {passwordSecret: netcorenoc-db-app-role}
+    backup: {enabled: false}
+gateway:
+  internal:
+    hostname: noc.lab.internal    # 127.0.0.1 in /etc/hosts; https://noc.lab.internal:8443/
+scheduling:
+  zoneSpread: DoNotSchedule
+networkPolicy:
+  egress:
+    restrict: true                # k3s enforces NetworkPolicy itself (its kube-router controller)

@@ -63,6 +63,8 @@ class SnmpIn(BaseModel):
     v2c: bool = True
     v3: bool = True
     time_window: bool = True
+    #: ADR #546: networks whose traps name the device they relay (snmpTrapAddress.0).
+    forwarders: list[str] = Field(default_factory=list, max_length=64)
     communities: CommunitiesIn = Field(default_factory=CommunitiesIn)
     users: list[SnmpUserIn] = Field(default_factory=list, max_length=64)
 

@@ -122,6 +122,16 @@ class AvailabilityMixin(StoreBase):
         )
         return [dict(r) for r in await cur.fetchall()]
 
+    async def recent_trap_sources(self, since: float, limit: int = 500) -> list[dict[str, Any]]:
+        """The elements heard from since ``since``, newest first: their address and broker."""
+        cur = await self.conn.execute(
+            "SELECT host(n.ip) AS ip, b.name AS broker FROM ne n "
+            "JOIN broker b ON b.id = n.broker_id WHERE n.last_seen >= ? "
+            "ORDER BY n.last_seen DESC LIMIT ?",
+            (since, limit),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
     async def database_role(self) -> dict[str, Any]:
         """The server this store writes to: its role, its standbys, its archiving, its slots.
 

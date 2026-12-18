@@ -368,7 +368,10 @@ changed only by a custodian, stepped up and audited. The rules, each a test in
   agents use one and naming a custodian or an agent each ask again for the person's username and
   password **and a current authenticator code** (ADR #482), in the same request. A wrong answer is
   audited and counts against the sign-in throttle; a code already used is refused, and the audit
-  row records `second_factor: verified` or why not.
+  row records `second_factor: verified` or why not. Outside the vault the same step-up guards the
+  acts that cannot be taken back: removing a broker or issuing its proxy a new token (ADR #511),
+  and deleting a person's account (ADR #548). A service token cannot step up, so none of these is
+  open to automation.
 * **Agents get leases, never secrets.** Agent access is off per credential until a custodian
   switches it on. A service token an admin named an agent may then lease a credential: a signed
   (HS256), short-lived (15 min, at most 1 h) token bound to that agent and that credential, holding

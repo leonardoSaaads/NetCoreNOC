@@ -400,3 +400,47 @@ async def test_a_batch_cancelled_mid_flight_finishes_and_the_writer_stays_usable
     counted = await (await probe).fetchone()
     assert counted is not None and counted[0] == len(rows)
     await store.rollback()
+
+
+@pytest.mark.parametrize("block", ["reading", "side_write"])
+@pytest.mark.parametrize("by", ["anyio", "asyncio"])
+async def test_a_block_cancelled_mid_query_goes_back_to_the_pool_clean(
+    store: Store, block: str, by: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Round 4's QA: a live-events stream whose client hung up while its snapshot query was on the
+    wire. asyncpg answers the cancellation by asking the server to cancel the query, and until the
+    server acknowledges it every new statement fails at once — the cleanup's ``ROLLBACK`` included,
+    which was suppressed as a storage error. The connection went back to the pool mid-transaction
+    and asyncpg logged *Resetting connection with an active transaction*. Now an unfinished
+    rollback discards the connection instead: nothing is logged, and the pool still serves."""
+    import anyio
+
+    on_the_wire = anyio.Event()
+
+    async def request() -> None:
+        async with getattr(store, block)():
+            on_the_wire.set()
+            await store.conn.execute("SELECT pg_sleep(30)")
+
+    with caplog.at_level("ERROR", logger="asyncio"):
+        if by == "anyio":
+            async with anyio.create_task_group() as group:
+                group.start_soon(request)
+                await on_the_wire.wait()
+                await asyncio.sleep(0.1)
+                group.cancel_scope.cancel()
+        else:
+            task = asyncio.create_task(request())
+            await on_the_wire.wait()
+            await asyncio.sleep(0.1)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        await asyncio.sleep(0.3)  # the pool's release runs shielded, after the task ends
+    assert "active transaction" not in caplog.text
+    pool = store._db.pool
+    assert pool is not None
+    async with pool.acquire() as raw:
+        assert not raw.is_in_transaction()
+    async with store.reading():
+        assert await (await store.conn.execute("SELECT 1")).fetchone() == (1,)

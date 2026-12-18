@@ -22,6 +22,7 @@ import { Destructive } from "../../../destructive.js";
 import { session, can, passwordPolicy } from "../../../session.js";
 import { CapGrid, sameSet, isFixed } from "./capgrid.js";
 import { PasswordReset, TwoFactorReset } from "./personsecurity.js";
+import { StepUpFields, stepupBody } from "../../../stepup.js";
 import { AccessScope, AccessBadge } from "./custscope.js";
 
 export const ROLES = [["viewer", "Viewer"], ["editor", "Editor"], ["admin", "Admin"]];
@@ -54,6 +55,9 @@ export function RoleSwitch({ value, onChange, disabled, name }) {
       disabled=${disabled} onClick=${() => onChange(key)}>${word}</button>`)}
   </div>`;
 }
+
+/** Whether the admin at the keyboard has an authenticator: the step-up asks for its code. */
+const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 function sameList(a, b) {
   return (a == null && b == null) || (a != null && b != null && a.join(",") === b.join(","));
@@ -242,9 +246,13 @@ export class PersonEditor extends Component {
           <h3><${Icon} name="warn" /> Delete this account</h3>
           <${Destructive} compact title=${`Delete ${user.username}`} previewLabel="Delete…"
             confirmLabel=${`Delete ${user.username}`}
-            consequence=${"The account and its sessions are removed now. Its audit history is kept."}
-            preview=${async () => ({ measured: false, message: "Exactly this account." })}
-            apply=${async () => del(`/api/users/${user.id}`)} onDone=${onSaved} />
+            consequence=${"The account and its sessions are removed now. Its audit history is kept. Confirm it is you: your username, password and authenticator code."}
+            preview=${async () => ({ measured: true })}
+            renderPreview=${() => html`<${StepUpFields} secondFactor=${enrolment()}
+              onChange=${(v) => { this.deleting = v; }} />`}
+            apply=${async () => post(`/api/users/${user.id}/delete`,
+              { stepup: stepupBody(this.deleting || { username: "", password: "", otp: "" }) })}
+            onDone=${onSaved} />
         </section>` : null}
       </div>` : null}
 

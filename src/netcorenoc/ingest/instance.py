@@ -14,6 +14,10 @@ __all__ = ["MAX_INSTANCE_CHARS", "ROW_INDEXED_ENTRIES", "instance_of", "row_inde
 
 MAX_INSTANCE_CHARS = 120
 _SKIP = (known_oids.SYS_UPTIME_OID, known_oids.SNMP_TRAP_OID)
+#: What a forwarder appends (RFC 3584 §3.1): the agent's address, community and enterprise. Never
+#: the instance while the trap carries anything of its own (ADR #546): a forwarded trap named its
+#: device first, and every event of one class on that device became one alarm.
+_FRAMING = ("1.3.6.1.6.3.18.1.3.0", "1.3.6.1.6.3.18.1.4.0", "1.3.6.1.6.3.1.1.4.3.0")
 #: Tables whose rows a trap names by their **index**, never by a column's value (ADR #543). A BGP
 #: session is its peer's address and an OSPF adjacency its neighbour's: the value of
 #: `bgpPeerState` (idle, 1) or `bgpPeerLastError` is the same for every session, and as the
@@ -54,6 +58,7 @@ def instance_of(varbinds: list[Varbind]) -> str:
         if (row := row_index(vb.oid)) is not None:
             return row[:MAX_INSTANCE_CHARS]
     payload = [vb for vb in varbinds if vb.oid not in _SKIP]
+    payload = [vb for vb in payload if vb.oid not in _FRAMING] or payload
     payload = [vb for vb in payload if not (vb.oid[-2:] == ".0" and vb.value.lstrip("-").isdigit())]
     for vb in payload:
         if known_oids.severity_rank(vb.value) is None:

@@ -40,6 +40,14 @@ jobs:
           GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
           "$RUNNER_TEMP/bin/helm" lint --strict deploy/helm/netcorenoc -f deploy/helm/lab/values-kind.yaml
           "$RUNNER_TEMP/bin/helm" package deploy/helm/netcorenoc -d dist
+      # The source the installer fetches (install.sh, ADR #547), and the checksums it verifies
+      # every download against: one file of `sha256sum` lines for everything attached.
+      - name: Source archive and SHA256SUMS
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          git archive --format=tar.gz --prefix="netcorenoc-$version/" -o "dist/netcorenoc-$version-src.tar.gz" HEAD
+          cp install.sh dist/install.sh
+          (cd dist && sha256sum -- * > SHA256SUMS)
       - name: Attach artifacts to the GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:

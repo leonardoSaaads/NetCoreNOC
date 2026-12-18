@@ -30,6 +30,8 @@ def code(secret: str = TOTP_SECRET) -> str:
 #: The 30-second step every authenticator in the suite lives at (`conftest._frozen_authenticator`).
 FROZEN_TOTP_STEP = 59_091_840
 OTP = totp.code_at(TOTP_SECRET, FROZEN_TOTP_STEP)
+#: The admin's step-up as a request body (ADRs #456, #482): what deleting a person sends.
+STEP_UP = {"stepup": {"username": ROLE_USER["admin"], "password": PW, "otp": OTP}}
 
 
 async def make_users(store: Store) -> None:

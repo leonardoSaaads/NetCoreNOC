@@ -100,3 +100,24 @@ metrics moved.
   - dwdm_staged_fibre_cut_slow/pairwise_f1: None -> 0.388235
   - dwdm_staged_fibre_cut_slow/ari: None -> 0.102815
   - dwdm_staged_fibre_cut_slow/entity_accuracy: None -> 0.368421
+
+## 0.30.0 — current.json
+
+- **Reason**: ADR #546: snmpTrapAddress.0, snmpTrapCommunity.0 and snmpTrapEnterprise.0 are a forwarder's framing and no longer an alarm's instance. In the two DWDM scenarios every trap carries snmpTrapAddress.0 equal to its device, which made the device's own address the instance: two raises of one class on one node were merged into one alarm. They are two alarms now (distinct_alarms 19 -> 21, one per raise), pairwise_f1 and ARI rise, root_top1 (slow) rises; entity_accuracy falls 0.3684 -> 0.3333 only because its purity counts the same 7 correct alarms over 21 instead of 19 (the predicted entity, the node, is unchanged). No other scenario moved.
+- **Replaced digest**: `f0fb86527f168682ad365bf0b9cea2671038b9e25fd41d97675feb3774af5489`
+- **New digest**: `0c08a12464149ee1b151981594c87ddfafef02ccab2704d0fff0112cbf9ac2dd`
+- **Aggregate metrics that moved** (14):
+  - ari: 0.999877 -> 0.999866
+  - dedup_ratio: 0.719501 -> 0.720749
+  - distinct_alarms: 2306 -> 2310
+  - entity_accuracy: 0.450564 -> 0.449784
+  - over_merge_rate: 0.4375 -> 0.454545
+  - pairwise_f1: 0.999912 -> 0.999904
+  - root_top1: 0.857143 -> 0.866667
+  - under_merge_rate: 0.02381 -> 0.022727
+  - dwdm_staged_fibre_cut/pairwise_f1: 0.941176 -> 0.941538
+  - dwdm_staged_fibre_cut/ari: 0.627451 -> 0.744526
+  - dwdm_staged_fibre_cut/entity_accuracy: 0.368421 -> 0.333333
+  - dwdm_staged_fibre_cut_slow/pairwise_f1: 0.388235 -> 0.412371
+  - dwdm_staged_fibre_cut_slow/ari: 0.102815 -> 0.150883
+  - dwdm_staged_fibre_cut_slow/entity_accuracy: 0.368421 -> 0.333333

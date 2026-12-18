@@ -501,6 +501,17 @@ class Recorder:
             )
             return
         body = dynamic_body(path, targets) or REQUEST_BODIES.get((method, path))
+        if path == "/api/users/{uid}/delete" and self.role in authutil.ROLE_USER:
+            # Round 4: deleting a person takes a step-up — this principal's own username, its
+            # password as the walk has left it, and the code its authenticator shows at the frozen
+            # clock. Without it the record would pin a 422 and never reach the handler.
+            body = {
+                "stepup": {
+                    "username": authutil.ROLE_USER[self.role],
+                    "password": self._password,
+                    "otp": authutil.code(),
+                }
+            }
         if (method, path) in NOT_DRIVEN:
             self.lines.append(f"{self.role:9} {method:6} {path:34} not-driven (see NOT_DRIVEN)")
             return

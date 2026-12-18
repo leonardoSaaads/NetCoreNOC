@@ -148,7 +148,8 @@ async def test_an_admin_token_cannot_delete_the_last_admin_account(store: Store)
     self-deletion first, and any other target leaves the caller. A **service token** with role
     `admin` has no `user_id`, so it can delete the last account that can sign in, and then the
     appliance is one `DELETE /api/tokens/{id}` from having no administrator at all. That is why
-    `would_remove_last_admin` counts `user` rows and not principals.
+    `would_remove_last_admin` counts `user` rows and not principals — and why it answers before
+    the step-up (round 4), which a token can never pass.
     """
     _engine, _queue, app = await authutil.make_env(store)
     admin = await authutil.client_as(app, "admin")
@@ -164,17 +165,18 @@ async def test_an_admin_token_cannot_delete_the_last_admin_account(store: Store)
     bearer.headers["Authorization"] = f"Bearer {token}"
     try:
         adm = await _uid(store, "adm")
-        refused = await bearer.request("DELETE", f"/api/users/{adm}")
+        refused = await bearer.post(f"/api/users/{adm}/delete", json=authutil.STEP_UP)
         assert refused.status_code == 400, refused.text
         assert "only enabled admin" in refused.json()["detail"]
         assert "adm" in await _roles(store), "the row was deleted despite the refusal"
 
-        # THE CONTROL, through the same principal: a non-admin deletes normally, so the 400 above
-        # is the guard rather than a token that may not delete anything.
+        # THE CONTROL, through the same principal. Since round 4 a deletion takes a step-up, which
+        # only a person can give: the token's attempt on a viewer is refused by the step-up (403),
+        # so the 400 above is the guard — it answers first — and not the step-up.
         vwr = await _uid(store, "vwr")
-        allowed = await bearer.request("DELETE", f"/api/users/{vwr}")
-        assert allowed.status_code == 200, allowed.text
-        assert "vwr" not in await _roles(store)
+        stepped = await bearer.post(f"/api/users/{vwr}/delete", json=authutil.STEP_UP)
+        assert stepped.status_code == 403, stepped.text
+        assert "vwr" in await _roles(store), "a token cannot step up, so it deletes no one"
     finally:
         await bearer.aclose()
 

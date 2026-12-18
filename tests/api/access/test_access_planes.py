@@ -164,7 +164,8 @@ async def test_the_super_admin_reaches_everything_and_nobody_can_take_it(store: 
     assert raw.status_code == 400, "the raw policy cannot name the super admin either"
     demoted = await admin.post(f"/api/users/{uid}/role", json={"role": "viewer"})
     assert demoted.status_code == 400 and "super admin" in demoted.json()["detail"]
-    assert (await admin.delete(f"/api/users/{uid}")).status_code == 400
+    owner = await admin.post(f"/api/users/{uid}/delete", json=authutil.STEP_UP)
+    assert owner.status_code == 400
     async with store.lock:
         try:
             await store.conn.execute("UPDATE app_user SET disabled=true WHERE id=?", (uid,))

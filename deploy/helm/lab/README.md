@@ -13,6 +13,7 @@ measurements were taken (below). Nothing here is for production: the CA is self-
 | `seaweedfs.yaml` | S3-compatible object storage on your own servers (SeaweedFS, TLS from the internal CA) |
 | `values-kind.yaml` | the chart's values for this lab: smallest sizes, External Secrets, backups to SeaweedFS |
 | `ci.sh`, `values-ci.yaml` | CI's smaller lab (ADR #543): kind, Calico, CloudNativePG and the chart with Secrets made on the spot, then the policies checked both ways and the leader's pod deleted — `deploy/helm/lab/ci.sh` on any machine with kind, kubectl, helm and docker |
+| `k3d.yaml`, `values-k3d.yaml` | the same chart on **k3s** (k3d: three k3s servers, embedded etcd, zones `zone-a`..`zone-c`): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in, NetworkPolicy enforced by k3s itself (ADR #546, #547; results below) |
 
 ## Versions it was tested with (December 2026)
 
@@ -157,3 +158,29 @@ database's ([runbook §8](../../../docs/runbook.md#upgrading-the-nodes-one-zone-
 
 The run numbers jump after a database failover (CloudNativePG's promoted replica starts each
 sequence past what the old primary had cached); nothing reads them as consecutive.
+
+### k3s: three servers on k3d (ADR #546, #547)
+
+The owner's own test on k3d found two things this lab then reproduced: nginx log lines on port 80,
+and traps stored under the wrong addresses. Both came from the path in front of the cluster, not
+from the appliance; what changed for them is in ADR #546 and #547.
+
+| Seen | Why | Now |
+|---|---|---|
+| `connect() failed (111: Connection refused) while connecting to upstream`, `server: 0.0.0.0:80` | k3d's load balancer (`k3d-<name>-serverlb`) **is an nginx**; it forwarded port 80 to nodes where nothing listened, because the chart's Gateway had an HTTPS listener only | the Gateway answers port 80 with a redirect to HTTPS (`gateway.internal.httpRedirect`); `http://…:8080/settings` → 301 `https://noc.lab.internal/settings`, then 200 on every node |
+| traps from `10.42.0.6`, `10.42.1.4` (pods) and `172.30.0.5` | k3s's ServiceLB (klipper-lb) and k3d's nginx both rewrite a UDP datagram's source, so the devices became the platform's own addresses | Settings → Availability → *Trap sources* warns about it, naming the address and the fix. Through the broker proxy each device keeps its address; a relay that sends from its own names the device in `snmpTrapAddress.0`, and with the relay's address listed as a **trap forwarder** the devices were `10.10.10.101` and `.102`, as sent |
+| k3s's Gateway API CRDs (v1.7.0, standard channel) refused by Envoy Gateway's install (v1.6.1, experimental) | k3s v1.37 ships its own copy of the CRDs | `--disable=gateway-api-crd` (and `--disable=traefik`): Envoy Gateway installs the CRDs it was built for |
+
+A 15-minute run, 5 traps a second through the broker proxy, while the servers went:
+
+| Failure | Console | Traps |
+|---|---|---|
+| the leader's server killed (`docker kill`) | about 10 s away, then blips of about 1 s | none lost |
+| the database primary's server killed | 28 s away (CloudNativePG promoted a replica) | none lost |
+| **all three servers killed for 61 s** (a site's power) | 109 s in all: back about 50 s after they started | none lost: the proxy held 283 traps and sent them when the appliance answered |
+| the run | — | **4 500 sent, 4 500 counted** (225 for each of 20 `ifIndex`), 0 dropped |
+
+The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then cleared with
+`status` `ACTIVE`/`RESOLVED`) left its 17 alarms active before ADR #546; they clear now, on a
+broker by range (Docker Compose) and through the proxy on k3d.
+

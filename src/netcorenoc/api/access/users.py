@@ -18,9 +18,11 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.access import scope_subject
+from netcorenoc.api.core import stepup_gate
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import RoleIn, UserIn
+from netcorenoc.api.models.noc import StepUpOnly
 from netcorenoc.crosscutting import administration, auth
 
 
@@ -166,25 +168,56 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
         return {"status": "role changed"}
 
-    @route.delete("/api/users/{uid}")
+    @route.post("/api/users/{uid}/delete")
     async def delete_user(
-        uid: int, request: Request, principal: auth.Principal = Depends(security)
+        uid: int,
+        body: StepUpOnly,
+        request: Request,
+        principal: auth.Principal = Depends(security),
     ) -> dict[str, str]:
+        """Delete another person's account, after a step-up (round 4, as a broker's removal, ADR
+        #511): it cannot be taken back, so the admin proves who they are first. A request the
+        appliance would refuse anyway is refused before the step-up is asked for."""
         if principal.user_id == uid:
             raise HTTPException(status_code=400, detail="cannot delete your own account")
+        last = False
+        async with store.reading():
+            user = await store.get_user(uid)
+            if user is not None and not user.get("is_owner"):
+                last = await administration.would_remove_last_admin(store, user, deleting=True)
+        if user is None:
+            raise HTTPException(status_code=404, detail="no such user")
+        if user.get("is_owner"):
+            raise HTTPException(status_code=400, detail=administration.OWNER_REFUSAL)
+        if last:
+            raise HTTPException(status_code=400, detail=administration.LAST_ADMIN_REFUSAL)
+        outcome = await stepup_gate.confirm(
+            ctx,
+            request,
+            principal,
+            body.stepup,
+            action="user.delete",
+            object_type="user",
+            object_id=str(uid),
+        )
         async with write_txn():
             user = await store.get_user(uid)
             if user is None:
                 raise HTTPException(status_code=404, detail="no such user")
-            if user.get("is_owner"):
-                raise HTTPException(status_code=400, detail=administration.OWNER_REFUSAL)
             # Self-deletion is already refused above; this is the case where an admin deletes
-            # ANOTHER admin that happens to be the last enabled one (F79).
+            # ANOTHER admin that happens to be the last enabled one (F79) — checked again under
+            # the lock, as a role may have changed during the step-up.
             if await administration.would_remove_last_admin(store, user, deleting=True):
                 raise HTTPException(status_code=400, detail=administration.LAST_ADMIN_REFUSAL)
             await store.revoke_user_sessions(uid)
             await store.delete_user(uid)
             await audit_row(
-                request, principal, "user.delete", "ok", object_type="user", object_id=str(uid)
+                request,
+                principal,
+                "user.delete",
+                "ok",
+                object_type="user",
+                object_id=str(uid),
+                details=outcome.audit(),
             )
         return {"status": "deleted"}

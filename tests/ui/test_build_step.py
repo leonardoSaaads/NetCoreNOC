@@ -437,7 +437,7 @@ UI_HASHES: dict[str, str] = {
         "1b8a20b305bd0e069fa19c8af2910017547f1e51601ceced6574b83731efff30"
     ),
     "app/views/admin/parts/people.js": (
-        "51afb099221e59f955178cf4918140ffc8f285bbc5f29d2d3edcf396bd92a223"
+        "a1154512e25864cc12a62fb242c35e75f8f1568ea10efe4e8b4e79801ecbf096"
     ),
     "app/views/admin/parts/peoplelist.js": (
         "3e484131e85058beb9324f1555bbefaebdb4148e38f81aa1925a36948f877b28"
@@ -458,7 +458,7 @@ UI_HASHES: dict[str, str] = {
         "1ae52bc001a3d934e8dd42d204d98e1e1df3c3e0165271d0cb2c42894da5e7b6"
     ),
     "app/views/admin/parts/snmp.js": (
-        "20b1284279da1b7ed3b1a63c51abaa5daf02386bdaf0944e1448f880916f3284"
+        "60585c855a2b257e6aa9fc2b3adaac5bcf872c556fb8196f439f77772e9e2b6c"
     ),
     "app/views/admin/parts/snmpuser.js": (
         "d15719064bb784f146075c281dc202f816f5d2c494708047c9c2a031c5155bae"
@@ -513,7 +513,7 @@ UI_HASHES: dict[str, str] = {
         "f268896b7559db6b4c18082e3179c8c73eb03b4ba9b1b0fc0af7984fb14e78d4"
     ),
     "app/views/broker/parts/brokerwizard.js": (
-        "8e4a711c0cdccea5e59848d1caa231c395c3a5883c71f9399d869854618c4505"
+        "f7fc2001f97c6e008b2e18dd8cccc052c4922f7e8f1e7ddc85d7ce3bc950ed61"
     ),
     "app/views/broker/parts/bulkclear.js": (
         "706de71d2f33743ceb46b6ffb6cf7296bcd09f84fd09ff24b6890c613e3f4ae6"
@@ -923,14 +923,14 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/custscope.js": 5_835,
     "app/views/admin/parts/email.js": 7_034,
     "app/views/admin/parts/facts.js": 7_198,
-    "app/views/admin/parts/people.js": 14_846,
+    "app/views/admin/parts/people.js": 15_397,
     "app/views/admin/parts/peoplelist.js": 4_350,
     "app/views/admin/parts/personsecurity.js": 4_856,
     "app/views/admin/parts/retention.js": 7_142,
     "app/views/admin/parts/roles.js": 4_990,
     "app/views/admin/parts/scopeexamples.js": 4_748,
     "app/views/admin/parts/setrows.js": 5_767,
-    "app/views/admin/parts/snmp.js": 12_930,
+    "app/views/admin/parts/snmp.js": 13_932,
     "app/views/admin/parts/snmpuser.js": 7_664,
     "app/views/admin/parts/system.js": 15_425,
     "app/views/admin/parts/tokenspanel.js": 7_695,
@@ -949,7 +949,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/broker/parts/brokerhome.js": 11_459,
     "app/views/broker/parts/brokerlearn.js": 3_086,
     "app/views/broker/parts/brokerpick.js": 1_964,
-    "app/views/broker/parts/brokerwizard.js": 9_418,
+    "app/views/broker/parts/brokerwizard.js": 9_878,
     "app/views/broker/parts/bulkclear.js": 3_383,
     "app/views/broker/parts/card.js": 10_175,
     "app/views/broker/parts/correlation.js": 7_801,

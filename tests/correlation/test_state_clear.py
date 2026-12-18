@@ -204,3 +204,49 @@ async def test_a_clear_that_arrived_first_closes_the_raise_that_arrives_after_it
         cur = await store.conn.execute("SELECT id FROM alarm WHERE instance=?", ("eth-5",))
         row = await cur.fetchone()
     assert row is not None and int(row["id"]) not in engine.sit_of
+
+
+# --- ADR #546: a field that names its states is learned on its first raise/clear ---------------
+
+STATUS_CLS = "1.3.6.1.4.1.8072.9999.0.2"  # one incident's events, each raised and resolved once
+STATUS_OID = "1.3.6.1.4.1.8072.9999.1.2"  # ACTIVE / RESOLVED
+
+
+def _status_event(event_id: str, status: str, ts: float) -> TrapEvent:
+    return TrapEvent(
+        device=DEV,
+        trap_oid=STATUS_CLS,
+        instance=event_id,
+        ts=ts,
+        varbinds=[Varbind(oid=STATUS_OID, kind="str", value=status)],
+    )
+
+
+def test_learner_learns_a_named_lifecycle_on_the_first_cycle() -> None:
+    learner = StateClearLearner()
+    learner.observe(1, "1004", 7, [(STATUS_OID, "ACTIVE")])
+    learner.observe(1, "1004", 7, [(STATUS_OID, "RESOLVED")])
+    assert learner.clear_value[(7, STATUS_OID)] == "RESOLVED"
+    assert learner.is_clear(7, [(STATUS_OID, "RESOLVED")])
+
+
+def test_learner_wants_whole_words_on_both_sides() -> None:
+    learner = StateClearLearner()
+    learner.observe(1, "a", 7, [(STATUS_OID, "ACTIVE")])
+    learner.observe(1, "a", 7, [(STATUS_OID, "resolved by NOC")])  # a sentence, not a state
+    learner.observe(1, "b", 7, [(STATE_OID, "down")])
+    learner.observe(1, "b", 7, [(STATE_OID, "up")])  # unnamed states: two cycles, as before
+    assert (7, STATUS_OID) not in learner.clear_value
+    assert (7, STATE_OID) not in learner.clear_value
+
+
+async def test_the_first_resolved_closes_its_alarm_and_the_class_learns_it(store: Store) -> None:
+    engine, _queue, _app = await authutil.make_env(store)
+    await _process_all(engine, store, [_status_event("1004", "ACTIVE", BASE)])
+    assert await _status(store, "1004") == "active"
+    await _process_all(engine, store, [_status_event("1004", "RESOLVED", BASE + 1)])
+    assert await _status(store, "1004") == "cleared"
+    # Another event of the same class: its own first RESOLVED closes it too.
+    await _process_all(engine, store, [_status_event("1005", "ACTIVE", BASE + 2)])
+    await _process_all(engine, store, [_status_event("1005", "RESOLVED", BASE + 3)])
+    assert await _status(store, "1005") == "cleared"

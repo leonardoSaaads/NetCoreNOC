@@ -19,6 +19,27 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## Unreleased — the installer, port 80 a redirect, where a trap came from (#546-#548)
+
+**No migration.** Nothing to do to upgrade, unless a script deletes accounts; what changes under you:
+
+* **Deleting a person takes a step-up** (ADR #548): `DELETE /api/users/{uid}` is replaced by
+  `POST /api/users/{uid}/delete` with `{"stepup": {"username", "password", "otp"}}` — the
+  admin's own. A script that deleted accounts with a service token can no longer: a token cannot
+  step up. Delete accounts in the console, or as a person through the API.
+* **The chart's internal Gateway gains a port-80 listener** that only redirects to HTTPS
+  (`gateway.internal.httpRedirect: true`). If something else answers port 80 on that address, or
+  your load balancer must not open it, set it to `false`. The external way in is unchanged
+  (`httpRedirect: false`).
+* **The Compose healthcheck follows TLS**: with `NETCORENOC_TLS_CERT` set it now asks over HTTPS.
+  A TLS installation that showed *unhealthy* becomes healthy; nothing to change.
+* **Trap forwarders are empty**: every trap's device is its UDP source, as before. List a relay's
+  address only if it names the device in `snmpTrapAddress.0`.
+* **Alarms of a trap carrying `snmpTrapAddress.0` take their instance from the rest of the trap**:
+  one such alarm open at the upgrade is not cleared by the new form of its clear; clear it by hand.
+* **A state varbind named in words** (`ACTIVE`/`RESOLVED` and the like) now clears on the first
+  cycle; alarms such a device left active before the upgrade stay until cleared by hand.
+
 ## Unreleased — Kubernetes the default, key rotation, the sweep in batches (#542-#545)
 
 **Migrations 0059 and 0060 apply at boot** (the standby's tables and the early clears, empty).

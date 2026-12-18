@@ -20,6 +20,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -255,7 +256,7 @@ async def chat(
     )
 
 
-async def _patiently(call: Any, *args: Any) -> dict[str, Any]:
+async def _patiently(call: Callable[..., dict[str, Any]], *args: Any) -> dict[str, Any]:
     """`call` in a worker thread, tried again after a pause while the provider says it is busy
     (`TRANSIENT`) — a rate limit longer than a busy server (ADR #520); any other refusal, a quota
     spent for the day, and the last busy one, are raised as they came."""

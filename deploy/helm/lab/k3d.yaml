@@ -1,0 +1,47 @@
+# The chart's lab on k3d (k3s in Docker): three k3s servers with embedded etcd, so one server can be
+# lost and the control plane stays. k3s's Traefik, metrics-server and Gateway API CRDs are switched
+# off: Envoy Gateway serves Gateway API with the CRDs it was built for (ADR #547).
+#
+#   k3d cluster create --config deploy/helm/lab/k3d.yaml
+#
+# k3d puts its own load balancer in front (the `k3d-noc3-serverlb` container, an nginx): the ports
+# below reach the nodes through it. Two things it does that a production load balancer must not:
+#   * it rewrites a trap's source address: every device would look like it. Send the lab's traps
+#     through a broker proxy, or straight to a node (`docker inspect k3d-noc3-server-0`), and see
+#     Settings → Availability → "Trap sources" (ADR #546);
+#   * it logs "connect() failed (111: Connection refused) while connecting to upstream" for a port
+#     no node serves: that is k3d's nginx, not NetCoreNOC. Port 80 answers once the chart's Gateway
+#     has its redirect listener (gateway.internal.httpRedirect, on by default).
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: noc3
+servers: 3
+agents: 0
+image: rancher/k3s:v1.37.4-k3s1
+ports:
+  - port: 8443:443
+    nodeFilters: [loadbalancer]
+  - port: 8080:80
+    nodeFilters: [loadbalancer]
+  - port: 1162:162/udp
+    nodeFilters: [loadbalancer]
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters: [server:*]
+      - arg: --disable=metrics-server
+        nodeFilters: [server:*]
+      - arg: --disable=gateway-api-crd
+        nodeFilters: [server:*]
+    nodeLabels:
+      - label: topology.kubernetes.io/zone=zone-a
+        nodeFilters: [server:0]
+      - label: topology.kubernetes.io/zone=zone-b
+        nodeFilters: [server:1]
+      - label: topology.kubernetes.io/zone=zone-c
+        nodeFilters: [server:2]
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true

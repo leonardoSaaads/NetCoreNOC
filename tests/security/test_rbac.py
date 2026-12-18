@@ -166,9 +166,10 @@ async def test_403_precedes_404_no_existence_oracle(store: Store) -> None:
     editor = await authutil.client_as(app, "editor")
     admin = await authutil.client_as(app, "admin")
     try:
-        # DELETE /api/users/{uid} requires admin. uid 999999 does not exist.
-        assert (await editor.delete("/api/users/999999")).status_code == 403
-        assert (await admin.delete("/api/users/999999")).status_code == 404
+        # Deleting a person requires admin (and a step-up). uid 999999 does not exist.
+        url = "/api/users/999999/delete"
+        assert (await editor.post(url, json=authutil.STEP_UP)).status_code == 403
+        assert (await admin.post(url, json=authutil.STEP_UP)).status_code == 404
     finally:
         await editor.aclose()
         await admin.aclose()

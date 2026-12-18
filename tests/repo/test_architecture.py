@@ -661,7 +661,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/users"),
     ("POST", "/api/users"),
     ("POST", "/api/users/{uid}/role"),
-    ("DELETE", "/api/users/{uid}"),
+    ("POST", "/api/users/{uid}/delete"),
     ("GET", "/api/tokens"),
     ("POST", "/api/tokens"),
     ("DELETE", "/api/tokens/{tid}"),
@@ -1687,8 +1687,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "c3ea205005b195d3662ca0e4a8bb463675cc34c53931725ad3b468322ae89c6e"
-SRC_FILE_COUNT = 705
+SRC_TREE_DIGEST = "93d64db7c5c4011228d0b0de0a03ad62db919afe005973efb32f018d19322fef"
+SRC_FILE_COUNT = 709
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 
