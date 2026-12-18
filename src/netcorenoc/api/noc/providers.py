@@ -80,11 +80,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if not await gate.is_custodian(ctx, request, principal):
             return {"custodian": False, "explanation": gate.NOT_CUSTODIAN, "found": [], "tried": []}
         candidates = providers.ollama_candidates()
-        found = await llm_http.ollama_probe(candidates)
+        found, missed = await llm_http.ollama_probe(candidates)
         return {
             "custodian": True,
             "found": found,
             "tried": [f"{h}:{p}" for h, p in candidates],
+            # ADR #550: why each address did not answer, and what that means as a whole.
+            "missed": [{"at": m["at"], "why": m["why"]} for m in missed],
+            "cause": providers.ollama_cause(missed) if not found else None,
+            "bridge": providers.COMPOSE_BRIDGE,
             "in_container": providers.in_container(),
         }
 

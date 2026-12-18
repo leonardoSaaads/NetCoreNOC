@@ -174,8 +174,7 @@ _UI_MODULES = (
     "app/views/broker/parts/marks.js",
     # v0.16.6: evidence over time, and the three things nothing measures (DECISIONS #308).
     "app/views/broker/parts/evidence.js",
-    # v0.16.4: the two disclosures in the top bar — the bell and the health control — split out
-    # of `shell.js` (DECISIONS #288, #289).
+    # v0.16.4: the top bar's bell and health control, split out of `shell.js` (DECISIONS #288-#289).
     "app/notices.js",
     # ADR #518: mentions in a case's feed — the composer's `@`, the chips, the bell's list.
     "app/mentions.js",
@@ -277,8 +276,9 @@ _UI_MODULES = (
     "app/views/noc/parts/custroutines.js",  # ADR #501
     "app/views/noc/parts/custhead.js",  # ADR #507
     "app/views/noc/parts/agentrun.js",
-    # ADR #477: what a local Ollama has, and moving an agent in the chart.
+    # ADRs #477, #550: what a local Ollama has or why none answered; moving an agent in the chart.
     "app/views/noc/parts/ollamamodels.js",
+    "app/views/noc/parts/ollamahelp.js",
     "app/views/noc/parts/orgmove.js",
     # ADR #483: the Overview before the first trap — three pictures of what to do.
     "app/views/broker/parts/firstrun.js",

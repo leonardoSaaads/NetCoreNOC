@@ -50,6 +50,7 @@ __all__ = [
     "in_container",
     "loopback_hint",
     "ollama_candidates",
+    "ollama_cause",
 ]
 
 
@@ -252,6 +253,25 @@ def ollama_candidates() -> list[tuple[str, int]]:
     if gateway and gateway not in hosts:
         hosts.append(gateway)
     return [(h, OLLAMA_PORT) for h in hosts]
+
+
+#: The bridge `docker-compose.yml` names (ADR #550), so a host firewall rule can name it: a
+#: user-defined network is otherwise ``br-`` and twelve characters that change when it is made.
+COMPOSE_BRIDGE = "netcorenoc0"
+
+
+def ollama_cause(missed: list[dict[str, str]]) -> str:
+    """Why no Ollama answered, from why each address did not (`llm_http.ollama_probe`): ``firewall``
+    when the host — through ``host.docker.internal``, the Docker bridge or the container's gateway —
+    dropped the connection, ``loopback`` when it refused it (Ollama listens on 127.0.0.1 only, or
+    is not running), else ``absent``. The console says what to change for each (ADR #550)."""
+    host_side = {HOST_FROM_CONTAINER, "172.17.0.1", _default_gateway() or ""} - {""}
+    whys = {m["why"] for m in missed if m.get("host") in host_side}
+    if "timeout" in whys:
+        return "firewall"
+    if "refused" in whys:
+        return "loopback"
+    return "absent"
 
 
 def by_kind(kind: str) -> Provider | None:

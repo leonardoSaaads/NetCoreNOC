@@ -276,6 +276,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/parts/agentrun.js",
         # ADR #477: what a local Ollama has, and moving an agent in the chart.
         "/app/views/noc/parts/ollamamodels.js",
+        "/app/views/noc/parts/ollamahelp.js",
         "/app/views/noc/parts/orgmove.js",
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/parts/firstrun.js",

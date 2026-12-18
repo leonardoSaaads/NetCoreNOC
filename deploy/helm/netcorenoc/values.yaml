@@ -357,6 +357,17 @@ networkPolicy:
     restrict: false               # true: DNS, the database, the API server and extra below only
     extra: []                     # NetworkPolicyEgressRule objects
 
+# -- A local Ollama outside the cluster, for the AI agents (ADR #550). A pod has no
+# host.docker.internal; set the address of the machine Ollama runs on (on k3s, the node's own
+# address: `kubectl get node -o wide`) and the chart makes a Service `ollama` in this namespace that
+# leads there — the name Agents → AI providers → Connect Ollama looks for. Ollama must listen
+# beyond loopback (OLLAMA_HOST=0.0.0.0) and the host's firewall let the pods' network in on its port.
+# With networkPolicy.egress.restrict, the pods may reach it. An Ollama in the cluster instead: name
+# its Service `ollama`, in this namespace, and leave this empty.
+ollama:
+  address: ""
+  port: 11434
+
 # -- Prometheus Operator objects. /api/metrics needs a viewer service token (People & access →
 # Service tokens), kept in a Secret you create.
 monitoring:
