@@ -149,7 +149,10 @@ k8s::_secrets() {
   local ns=${CFG[namespace]} work
   work=$(mktemp -d)
   chmod 700 "$work"
-  sys::run kubectl create namespace "$ns" --dry-run=client -o yaml | sys::run kubectl apply -f -
+  # Written, then applied: a pipe into a printed command (--dry-run) could end its writer early.
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: %s\n' "$ns" |
+    sys::write "${CFG[state]}/namespace.yaml" 0644
+  sys::run kubectl apply -f "${CFG[state]}/namespace.yaml"
   sys::run kubectl label namespace "$ns" pod-security.kubernetes.io/enforce=restricted --overwrite
   if [ "${DRY_RUN:-0}" = 1 ] || ! kubectl -n "$ns" get secret netcorenoc-keys >/dev/null 2>&1; then
     # The two key files: what makes a restored database readable. Kept apart from it (runbook).

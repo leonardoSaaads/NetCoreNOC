@@ -129,6 +129,16 @@ def test_k3s_switches_off_traefik_and_its_gateway_crds_and_takes_the_proxy(tmp_p
     assert "http01:" in out and "sectionName: http" in out and "httpRedirect: true" in out
     assert "type: ClusterIP" in out  # traps come through the broker proxy, addresses kept
     assert "instances: 1" in out and "replicas: 1" in out
+    assert "kind: Namespace" in out and "pod-security.kubernetes.io/enforce=restricted" in out
+
+
+def test_nothing_is_piped_into_a_command_the_dry_run_only_prints() -> None:
+    """Under --dry-run `sys::run` prints its command and reads nothing, so a command piped into it
+    could die of SIGPIPE before writing — `pipefail` then stopped the installer at random, under
+    load (the k3s dry run, found by the suite). A manifest is written, then applied."""
+    for script in (INSTALLER, *INSTALLER.parent.glob("lib/*.sh")):
+        for number, line in enumerate(script.read_text().splitlines(), 1):
+            assert not re.search(r"\|\s*sys::run\b", line), f"{script.name}:{number}: {line}"
 
 
 def test_the_proxy_comes_from_the_appliance_with_its_token_in_a_file(tmp_path: Path) -> None:
