@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ SECRET = "do-not-print-this-secret"
 
 
 def _shellcheck() -> str:
-    found = shutil.which("shellcheck") or str(Path(os.sys.executable).with_name("shellcheck"))
+    found = shutil.which("shellcheck") or str(Path(sys.executable).with_name("shellcheck"))
     if not Path(found).exists():
         pytest.fail("shellcheck is needed (pip install -e .[dev] installs shellcheck-py)")
     return found

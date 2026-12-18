@@ -194,7 +194,7 @@ class ActiveMixin(ActivityMixin):
         swept = await self._sweep(
             since=since, until=until, buckets=buckets, where=where, args=args, per_ne=True
         )
-        rows = []
+        rows: list[dict[str, Any]] = []
         empty = [0] * buckets * SUB_STEPS
         for ne_id, per in swept.items():
             if ne_id is None:
