@@ -250,6 +250,7 @@ accepted whatever their community, and SNMPv3 traps from the users configured th
 | Communities | any | *Only these communities* refuses every other v1/v2c trap. A community is sent in clear text by the protocol, so this filters mistakes, not attackers; for that, use the allowlist or SNMPv3 |
 | SNMPv3 users | none | Name, security level (noAuthNoPriv, authNoPriv, authPriv), authentication (MD5, SHA, SHA-224/256/384/512), privacy (DES, 3DES, AES-128/192/256 and Cisco's AES-192/256-C) and passphrases of 8+ characters. Accepted from every device configured with the user, or from one engine ID if pinned |
 | Replay protection | on | Refuses a v3 trap more than 150 s behind its sender's clock. Switch off for equipment whose engine boots counter resets on reboot |
+| Trap forwarders | none | Relays you run (addresses or networks, up to 64, one list for every broker, on the Default broker's SNMP screen). A trap whose UDP source is one of them is the device named in its `snmpTrapAddress.0`; from any other source that varbind is ignored, as it can be forged (ADR #546) |
 
 The NOC's SSH acts — an agent's `POST /api/noc/exec` and a playbook's `ssh` steps — need the
 optional `asyncssh` package: `pip install "netcorenoc[noc]"`. The Docker image includes it; without it an SSH act answers "unavailable", and SNMP GET and reachability still

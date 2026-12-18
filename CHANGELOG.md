@@ -39,14 +39,46 @@ their versions, on each customer's page (#501). The schema is PostgreSQL's basel
 0031**, which includes SQLite's 0030, **0032** to **0049** (schema 49). See
 [`MIGRATION.md`](MIGRATION.md): the SQLite file is **imported once**, before the first start, with
 the importer at commit `e55975d` (#541 removed it); the appliance is three processes and a spool on
-disk, and a container needs two CPUs. No grouping
-decision changes (`make eval` is byte-identical).
+disk, and a container needs two CPUs. One grouping
+decision changes: a forwarder's `snmpTrapAddress.0` is no longer an alarm's instance (#546), so two
+raises the device's address merged are two alarms; `make eval` was re-cut for it
+([`eval/baselines/REBASELINE-LOG.md`](eval/baselines/REBASELINE-LOG.md)).
 
 ⚠ **Breaking:** `NETCORENOC_DB` is removed, and Python 3.14 and PostgreSQL 17 are the floors
 (#541). Backups are `pg_dump` archives — and **the secret key file** (`secret.key` in the
 data directory), without which sealed values and every password are unreadable (#453) — and **the
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
+
+### Added — one command to install; port 80 a redirect; k3s (#547)
+
+- **`install.sh`**: `curl -fsSL …/install.sh | sh` asks how NetCoreNOC should run — Docker Compose,
+  **k3s** on one server or a VPS, a Kubernetes cluster, or a broker proxy — with a managed
+  PostgreSQL (Supabase and others) or its own, backups to S3-compatible storage, and HTTPS by a
+  certificate made on the spot, Let's Encrypt, Cloudflare DNS or a Cloudflare Tunnel. It prints the
+  plan before changing anything; `--dry-run` changes nothing; every question has a flag for
+  unattended runs; secrets come from the terminal or files, never flags. A release is checked
+  against its `SHA256SUMS`, which releases now publish. Modules: [`deploy/install`](deploy/install/README.md).
+- **Port 80 answers a redirect to HTTPS** on the chart's Gateway (`gateway.<way>.httpRedirect`, on
+  for the internal way in), which Let's Encrypt's HTTP-01 also needs. NetCoreNOC uses no nginx: the
+  `connect() failed … upstream` lines seen on k3d were k3d's own load balancer.
+- **The k3d lab** (`deploy/helm/lab/k3d.yaml`): three k3s servers; all three killed for 61 s, 4 500
+  traps through the broker proxy, 4 500 counted.
+
+### Fixed — where a trap came from (#546)
+
+- **Trap forwarders**: a relay you run, listed on the Default broker's SNMP screen, has its traps
+  read as the device in `snmpTrapAddress.0`; from any other source that varbind is ignored. It is
+  no longer taken as the alarm's instance, so a relay's alarms stay apart.
+- **Settings → Availability → Trap sources** warns when traps arrive from the platform's own
+  addresses (k3s's ServiceLB, a container's gateway), naming the fix.
+- **A state named in words clears at once**: `ACTIVE` then `RESOLVED` (and *raised/cleared*,
+  *problem/ok*, …) on the same varbind clears on the first cycle; the owner's DWDM test left 17
+  alarms active before.
+- **Broker QA**: conflicts name the broker that holds the name, port or range; the new-broker
+  wizard says what is missing; validation messages lose `Value error,`; the API reference marks
+  lead-only routes; the Compose healthcheck follows TLS (a TLS install was never healthy); a client
+  leaving the live-events stream no longer returns a database connection mid-transaction.
 
 ### Changed — Kubernetes the default; the signal flow kept whole through failures (#543)
 

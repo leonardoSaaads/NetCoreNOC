@@ -9074,3 +9074,135 @@ From this release an entry is about six lines: decision, reason, release.*
   `store/retention.py`, `dataset.py`. Tests: `tests/store/test_pruning.py` (any batch size
   collects what one sweep did; a pass out of budget stops and the next goes on; a batch past its
   timeout is walked again smaller; the timeout is the server's), `tests/dataset/test_dataset.py`.
+
+## 546. Where a trap came from: a relay's device, the platform's own addresses, a state named in words (unreleased)
+
+- **Context**: the owner's test on k3d, with `send-test-trap-v2.sh` (a DWDM incident: 17 events
+  raised with `status` `ACTIVE` and cleared with `RESOLVED`, same event ID), and round 4's broker QA
+  found four things wrong on the way in:
+  1. **The device's address was the platform's.** k3s's ServiceLB (klipper-lb) and k3d's load
+     balancer (an nginx) forward a UDP datagram from their own address, so traps were stored under
+     `10.42.x.x` (pods) and `172.30.0.5`. Nothing said so: an operator saw devices that do not exist.
+  2. **A relay could not be used at all.** A trap forwarded by `snmptrapd` or a concentrator comes
+     from the relay; the device is in `snmpTrapAddress.0` (RFC 3584), which design rule #21 rightly
+     refuses to trust from just anyone. And `instance.py` took that varbind for the alarm's
+     instance, so every alarm forwarded from one device was the same alarm.
+  3. **A clear named in words was not a clear the first time.** `StateClearLearner` learned a state
+     varbind's clear value only after watching it alternate, so the script's 17 alarms stayed active
+     (count 2) on a fresh appliance.
+  4. **Broker QA**: conflict messages named no culprit ("conflict"); the new-broker wizard's *Next*
+     stayed disabled without saying why; a 422 read `Value error, …`; the API reference did not say
+     which routes need a lead (ADR #470); the Compose healthcheck spoke HTTP to an appliance serving
+     TLS, so a TLS install was never healthy; and one *Resetting connection with an active
+     transaction* in the log after a client left the live-events stream.
+- **Decision**:
+  1. **Trap forwarders** (`ingest/forwarders.py`, `snmpconf.py`): a list of addresses or networks
+     (64 at most) an administrator runs as relays, one list for the appliance, edited on the Default
+     broker's SNMP screen. A trap whose UDP source is in it is the device its last
+     `snmpTrapAddress.0` names — a unicast address only. From any other source that varbind is
+     ignored, so rule #21 holds: the device is the UDP source unless an administrator vouched for the
+     sender.
+  2. **The framing is never the instance** (`ingest/instance.py`): `snmpTrapAddress.0`,
+     `snmpTrapCommunity.0` and `snmpTrapEnterprise.0` describe the delivery, not the fault. An
+     SNMPv1 trap with nothing else keeps its old instance.
+  3. **The platform's own addresses are called out** (`crosscutting/hostnet.py`,
+     `engine/operate/trapsources.py`): Settings → Availability gains *Trap sources*, which compares
+     the last hour's device addresses with this container's gateway and, on Kubernetes, this pod's
+     network; a match warns, naming the address, the broker and the fix (`externalTrafficPolicy:
+     Local` with MetalLB or a cloud NLB, Docker without the userland proxy, or the broker proxy).
+     ADR #531's gateway detection moved there too, so both read one function.
+  4. **A state named in words clears at once** (`engine/correlate/alternation.py`): a raise value
+     among *active, raised, set, firing, problem, alarm, open, triggered* followed on the same
+     varbind by one among *cleared, clear, resolved, recovered, inactive, closed, ok, normal* (whole
+     value, any case) registers the clear on the first cycle. Any other pair is still learned from
+     alternation.
+  5. **A pooled connection goes back clean** (`store/handback.py`): the rollback that ends a
+     `reading()` or `side_write()` block runs shielded from anyio's cancellation, and one that fails
+     anyway — asyncpg refuses every statement while a cancelled query awaits the server's
+     acknowledgement — discards the connection instead of returning it mid-transaction.
+  6. **Broker QA's fixes**: each conflict names the holder ("port 1162 is taken by broker …", "…
+     is already a range of broker …"); the wizard says what is missing beside *Next*; validation
+     messages lose Pydantic's `Value error, ` prefix; the reference marks lead-only routes
+     "(leads)"; the Compose healthcheck follows `NETCORENOC_TLS_CERT`.
+- **Rejected**: trusting `snmpTrapAddress.0` from every source (anyone on the path could speak for
+  any device); guessing relays (a forwarder is a trust decision, so an administrator makes it);
+  PROXY protocol for UDP (klipper-lb and most UDP load balancers do not send it); a per-broker
+  forwarder list (relays serve several networks; one list is one decision to audit).
+- **Consequences**: `ingest/forwarders.py` (new), `receiver.py`, `instance.py`, `snmpconf.py`;
+  `crosscutting/hostnet.py` (new); `engine/operate/trapsources.py` (new), `availability.py`;
+  `engine/noc/providers.py`; `engine/correlate/alternation.py`; `store/handback.py` (new),
+  `db.py`, `availability.py`; `api/settings/snmp.py`, `api/models/settings.py`,
+  `api/brokers/brokers.py`, `broker_snmp.py`, `api/app.py`, `api/core/reference.py`; the console's
+  `admin/parts/snmp.js` and `broker/parts/brokerwizard.js`; `docker-compose.yml`. Tests:
+  `tests/ingest/test_forwarders.py`, `tests/ops/test_trapsources.py`,
+  `tests/correlation/test_state_clear.py`, `tests/store/test_store_concurrency.py` (a block
+  cancelled mid-query, by anyio and by asyncio), `tests/api/settings/test_snmp_api.py`,
+  `tests/api/brokers/test_brokers_api.py`. No migration: the forwarders are a new key of the stored
+  SNMP policy, empty by default. **`make eval` re-cut** (`eval/baselines/REBASELINE-LOG.md`): the
+  two DWDM scenarios carry `snmpTrapAddress.0` on every trap, so two raises of one class on one node
+  had been one alarm; they are two (distinct alarms 19 → 21), ARI 0.63 → 0.74 and 0.10 → 0.15,
+  pairwise F1 up slightly; entity accuracy 0.368 → 0.333 only because its purity counts the same
+  seven alarms over 21 instead of 19. No other scenario moved.
+- **Verified**: the script on a broker by range (Compose, two device containers): 17 raised, 17
+  cleared, the devices' own addresses. On k3d through the broker proxy, with the sender listed as a
+  forwarder: devices `10.10.10.101` and `.102`, every alarm cleared. *Trap sources* warned on k3d
+  (`10.42.2.23`, this pod's network) and stayed *ok* on Compose with the devices on their own network.
+
+## 547. One command to install; Gateway API on every path, port 80 a redirect; k3s (unreleased)
+
+- **Context**: the owner asked for an installer in the manner of Ollama's, rustup's or Claude
+  Code's — one line, then choices: Compose or Kubernetes, a managed PostgreSQL such as Supabase,
+  S3 for backups, a minimal k3s, a VPS with TLS and Cloudflare, the broker proxy — modular, not a
+  script of thousands of lines. And to drop nginx for Gateway API, the community Ingress NGINX
+  controller having been retired in March 2026. NetCoreNOC never used nginx: the chart serves the
+  console through Gateway API (Envoy Gateway). The nginx lines the owner saw were **k3d's own load
+  balancer** forwarding port 80, which no listener served.
+- **Decision**:
+  1. **`install.sh`** (repository root, POSIX `sh`): everything inside `main`, called on the last
+     line, so a download cut short runs nothing; HTTPS with TLS 1.2+ only; the version is
+     `NETCORENOC_VERSION`, else the latest release — checked against its `SHA256SUMS` — else the
+     commit `main` points to; unpacked in `/opt/netcorenoc` (or `~/netcorenoc`), refusing a folder
+     that is not a NetCoreNOC one, then `deploy/install/netcorenoc-install`.
+  2. **`deploy/install/`**: the flow (`netcorenoc-install`: mode, the questions it needs, the
+     plan, the confirmation, the work) and one module per concern (`lib/ui.sh`, `sys.sh`,
+     `versions.sh`, `database.sh`, `backup.sh`, `exposure.sh`, `compose.sh`, `kubernetes.sh`,
+     `k3s.sh`, `proxy.sh`). Modes: `compose`, `k3s`, `kubernetes`, `proxy`. Questions read the
+     terminal (`/dev/tty`), so they work under `curl | sh`; `--yes` takes the defaults and every
+     question has a flag; `--dry-run` prints every command and file and changes nothing. Secrets are
+     typed or read from files, never flag values, written under `umask 077`, never printed. The
+     chart still generates no secret: the installer makes them, as an operator would. Every version
+     is pinned in `versions.sh`; the Compose options' images by tag and digest.
+  3. **Port 80 answers a redirect** (`templates/gateway.yaml`): `gateway.<way>.httpRedirect` adds
+     a listener on 80 whose only route returns `301` to HTTPS (and lets cert-manager's HTTP-01
+     solver attach); on by default for the internal way in, off for the external. The
+     ClientTrafficPolicy targets the HTTPS listener alone.
+  4. **k3s**: Traefik and k3s's own Gateway API CRDs off (`--disable=traefik
+     --disable=gateway-api-crd`: k3s v1.37 ships CRDs v1.7.0, which Envoy Gateway v1.9.0's install
+     refuses), Envoy Gateway in, one instance of each, and traps through the broker proxy, because
+     ServiceLB rewrites the source (ADR #546). The k3d lab (`deploy/helm/lab/k3d.yaml`) is that
+     shape on three servers.
+  5. **Releases** publish the source archive, `install.sh` and `SHA256SUMS`
+     (`.github/workflows/release.yml`).
+- **Rejected**: one large script (unreadable, untestable by part); secrets in flags (they reach the
+  shell history and `ps`); a different Gateway API implementation per path, such as k3s's Traefik
+  (two to test, and the chart's ClientTrafficPolicy is Envoy Gateway's); F5's NGINX Gateway Fabric
+  or another as the default (any conformant implementation serves the chart; the lab tests one);
+  generating the key files in the chart (ADR #542).
+- **Consequences**: `install.sh`, `deploy/install/` (new); `deploy/helm/netcorenoc/templates/gateway.yaml`,
+  `values.yaml`, `values.schema.json`; `deploy/helm/lab/k3d.yaml`, `values-k3d.yaml` (new);
+  `.github/workflows/release.yml`; `.gitignore`; `pyproject.toml` (`shellcheck-py`, dev);
+  `README.md`, `docs/install.md`, `troubleshoot.md`, `configure.md`. Tests:
+  `tests/repo/test_installer.py` (shellcheck on every file; a dry run of each mode writes nothing
+  and never prints a secret).
+- **Verified**: a Compose install by the installer on this host, healthy over HTTPS; on k3d,
+  `http://…:8080/` → 301 → 200 over HTTPS on every node, and the drills in the lab's README: a
+  server killed (console back in about 10 s), the primary's server killed (28 s), all three killed
+  for 61 s (back in 109 s); 4 500 traps sent through the proxy, 4 500 counted.
+- **Sources** (December 2026): Kubernetes, [Ingress NGINX retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/);
+  CNCF, [Ingress NGINX retirement: experience from end users](https://www.cncf.io/blog/2026/04/02/ingress-nginx-retirement-experience-from-end-users/);
+  [Gateway API v1.6](https://kubernetes.io/blog/2026/08/03/gateway-api-v1-6-release/);
+  [Envoy Gateway v1.9](https://gateway.envoyproxy.io/news/releases/v1.9/);
+  k3s, [Networking services](https://docs.k3s.io/networking/networking-services) (ServiceLB);
+  [curl | bash invocation practices](https://pforret.github.io/curlpipebash/best-practices/invocation);
+  [The curl | sh install line is a supply-chain decision](https://dstreefkerk.github.io/2026-06-the-curl-sh-install-line-is-a-supply-chain-decision/);
+  the installers of [Ollama](https://ollama.com/install.sh) and [uv](https://astral.sh/uv/install.sh).

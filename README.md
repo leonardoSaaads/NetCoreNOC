@@ -43,38 +43,46 @@
 
 ## Install
 
-**Kubernetes is the default** (ADR #542): the chart [`deploy/helm/netcorenoc`](deploy/helm/netcorenoc/README.md)
-runs two appliance pods — a leader and a standby — and a CloudNativePG cluster of three instances,
-for 99.9 %. The cluster needs CloudNativePG and its Barman Cloud plugin, object storage for the
-backups, cert-manager, a Gateway API controller and a UDP load balancer; the list, with the versions
-tested, is in [`docs/install.md`](docs/install.md#kubernetes).
+One command on a Linux host. It asks how NetCoreNOC should run, shows the plan, and only then changes
+anything (ADR #547):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh | sh
+```
+
+| Choice | For | What it sets up |
+|---|---|---|
+| **Docker Compose** | one server: a trial, a lab, a small network | the appliance, PostgreSQL 18 and its backups; HTTPS with a certificate made on the spot, your own, or a **Cloudflare Tunnel** (no port open) |
+| **k3s** | one server the Kubernetes way: a branch office, a **VPS** | k3s, Envoy Gateway (**Gateway API**), cert-manager with **Let's Encrypt** (or through **Cloudflare** DNS), CloudNativePG, and a broker proxy for the traps |
+| **Kubernetes** | production, 99.9 %: three nodes | the operators, the platform objects, the Secrets and the chart [`deploy/helm/netcorenoc`](deploy/helm/netcorenoc/README.md): a leader and a standby, PostgreSQL in three zones |
+| **Broker proxy** | a site's traps, to an appliance elsewhere | the proxy, downloaded from your appliance and checked against its SHA-256 |
+
+Any of them can use a managed PostgreSQL (**Supabase**, RDS, Cloud SQL, Neon) and back up to
+S3-compatible storage (**AWS S3**, Cloudflare R2, Backblaze B2, MinIO). Read the script before
+running it (`curl -fsSLO …/install.sh && less install.sh && sh install.sh`); `--dry-run` prints every
+command and file without touching the host; every question has a flag, so it also runs unattended
+(`… | sh -s -- --mode compose --yes`). It installs a release checked against its published
+`SHA256SUMS`, or the exact commit a branch points to: [`deploy/install`](deploy/install/README.md).
+
+**By hand** — the same, step by step: [`docs/install.md`](docs/install.md). Kubernetes:
 
 ```sh
 git clone https://github.com/leonardoSaaads/NetCoreNOC.git && cd NetCoreNOC
-# your-values.yaml: the key files' and the database password's Secrets, the backup bucket, the image,
-# the console's hostnames and the networks allowed in — every value is in the chart's values.yaml
 helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m
-kubectl -n noc logs -l app.kubernetes.io/instance=netcorenoc,netcorenoc-role=leader | grep -i -A4 bootstrap
 ```
 
-No cluster yet? [`deploy/helm/lab`](deploy/helm/lab/README.md) builds one on a laptop (kind, three
-zones, every dependency) and runs the failover drills.
-
-**One host** — a trial, a lab, development or a small network at 99 % — Docker Compose:
-
-```sh
-docker compose up -d --build
-docker compose logs netcorenoc | grep -A4 "bootstrap admin"   # the one-time password for `admin`
-```
-
-A managed PostgreSQL such as Supabase, TLS in the appliance, a port above 1023, brokers on their own
-ports: a few commented lines in `docker-compose.yml`, each tagged with the situation it is for.
+Docker Compose: `docker compose up -d --build` (a managed PostgreSQL, TLS, a port above 1023,
+brokers on their own ports: a few commented lines in `docker-compose.yml`, each tagged with the
+situation it is for). No cluster yet? [`deploy/helm/lab`](deploy/helm/lab/README.md) builds one on
+a laptop (kind or k3d, three zones, every dependency) and runs the failover drills.
 
 Then, either way:
 
-1. Open the console (Kubernetes: the hostname you gave the Gateway; Compose:
-   `http://<host>:8080/`), sign in as `admin`, choose a new password and set up two-factor
-   sign-in: scan the QR code with an authenticator app, keep the recovery codes, type the code.
+1. Open the console (the address the installer printed; Kubernetes: the Gateway's hostname;
+   Compose: `https://<host>:8080/`, or `http://` by hand without TLS), sign in as `admin` with the
+   one-time password in the log (the installer printed the command), choose a new password and set
+   up two-factor sign-in: scan the QR code with an authenticator app, keep the recovery codes, type
+   the code.
 2. Point the devices' **SNMP trap destination** at the trap address, UDP **162** (Kubernetes:
    `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **Settings → SNMP**). For
    a remote network, a **broker proxy** resends what a failover would lose.

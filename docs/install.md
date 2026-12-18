@@ -20,6 +20,29 @@ your own cluster, or a managed one such as Supabase ([`configure.md`](configure.
 Then read [`operate.md`](operate.md) — the first-boot password is printed once and there is one
 detail about signing in that will otherwise look like a bug.
 
+## The installer: one command (ADR #547)
+
+On a Linux host (amd64 or arm64), the installer asks how NetCoreNOC should run, prints the plan,
+and changes nothing until it is confirmed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh | sh
+```
+
+| Mode | What it does |
+|---|---|
+| `compose` | the [Docker Compose](#docker-compose) route below, written as `.env` and `docker-compose.override.yml` beside the unchanged `docker-compose.yml`: HTTPS with a certificate made on the spot, your own, or a Cloudflare Tunnel; its own PostgreSQL or a managed one; backups on the host or copied to S3 |
+| `k3s` | one server the Kubernetes way (a branch office, a VPS): k3s with Traefik and its Gateway API CRDs off, Envoy Gateway, cert-manager (Let's Encrypt over HTTP-01 or Cloudflare DNS-01), CloudNativePG, the chart with one instance of each, traps through a broker proxy |
+| `kubernetes` | the [Kubernetes](#kubernetes) route on the cluster `kubectl` points at: the operators, the GatewayClass and issuer, the namespace with Pod Security `restricted`, the Secrets — made by the installer, never by the chart — then `helm upgrade --install` |
+| `proxy` | a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker) for a remote site, downloaded from your appliance and checked against the SHA-256 it publishes |
+
+Read it before running it (`curl -fsSLO …/install.sh && less install.sh && sh install.sh`).
+`--dry-run` prints every command and file and changes nothing; every question has a flag, so it
+runs unattended (`… | sh -s -- --mode compose --yes`); secrets are typed or read from files, never
+from a flag. It installs the latest release, checked against the release's `SHA256SUMS`, or the
+exact commit a branch points to. Each module and each choice:
+[`deploy/install`](../deploy/install/README.md).
+
 ## Kubernetes
 
 The chart [`deploy/helm/netcorenoc`](../deploy/helm/netcorenoc/README.md) (Helm 4) runs two
@@ -76,6 +99,13 @@ helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest>
 `helm upgrade` takes the same reference. The lab installed and upgraded from a local registry this
 way; a wrong digest is refused before anything is applied. Each release's GitHub page carries the
 packaged chart.
+
+**Port 80 answers a redirect, nothing else.** Each way in has an HTTPS listener and, with
+`httpRedirect` (on by default for the internal one), a listener on port 80 whose only route sends
+`301` to the same path over HTTPS — and that Let's Encrypt's HTTP-01 challenge needs. The
+community Ingress NGINX controller was retired in March 2026; nothing in NetCoreNOC uses it, and any
+Gateway API implementation (Envoy Gateway, Cilium, Istio, a cloud's) serves the chart's `Gateway`
+and `HTTPRoute`s.
 
 Then point the devices at the trap Service's address (`kubectl -n noc get svc netcorenoc-traps`) —
 or, for a remote network, at a **broker proxy**: it resends what a switch between pods would lose.

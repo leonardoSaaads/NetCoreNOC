@@ -90,13 +90,23 @@ curl -b cookies http://localhost:8080/api/stats | python3 -m json.tool
 
 ### Every device shows the same address
 
-Something between the devices and the appliance rewrites the source address:
+Something between the devices and the appliance rewrites the source address. **Settings → System →
+Availability → Trap sources** says so when the addresses are the platform's own — the container's
+gateway, the pods' network — and names the fix (ADR #546):
 
 * **Docker on the same machine.** Traps sent from the host itself (for example `make replay`) go
   through Docker's port proxy and arrive from the bridge gateway. Replay without Docker, or from
   another machine.
 * **Docker Desktop (macOS, Windows)** rewrites every source. Run the appliance on a Linux host.
+* **k3s's ServiceLB, k3d's load balancer** (an nginx), and any load balancer without
+  `externalTrafficPolicy: Local` rewrite a trap's source to a pod's or a node's address. On k3s
+  send the traps through a **broker proxy**, which records each device's address before any NAT;
+  on a cluster, see [Every trap carries a node's address](#every-trap-carries-a-nodes-address).
 * **A NAT or trap relay** in the path. Send traps directly, or relay without rewriting the source.
+  A relay that sends from its own address but names the device in `snmpTrapAddress.0` (net-snmp's
+  `snmptrapd` forwarding, most trap concentrators) is read correctly once its address is listed
+  under **Trap forwarders**, on the Default broker's **SNMP** screen (it holds for every broker).
+  List only relays you run: the device is then whatever the trap says it is.
 
 ### `denied` keeps climbing
 
@@ -143,6 +153,14 @@ Expected when the alarm comes back after **more than an hour of silence** with n
 an operator **closed** its situation. The old situation's history says *"its alarm went quiet
 without a clear and was raised again"*. To keep repeats in one situation regardless of silence,
 set `NETCORENOC_REARM_S=0`. The rules: [`operate.md`](operate.md#4-how-alarms-repeat-clear-and-come-back).
+
+### An alarm stays active after its clear arrived
+
+The clear is matched to its raise by a value that says which: the X.733 *cleared* severity, a
+standard pair (`linkDown`/`linkUp`), or a state varbind that changes. A state named in words —
+`ACTIVE` then `RESOLVED`, `raised`/`cleared`, `problem`/`ok` — is understood on the first cycle
+(ADR #546); any other pair is learned once the device has alternated it. The clear must also name
+the same instance as the raise (the same `ifIndex`, the same event ID).
 
 ### A situation never resolves
 
@@ -229,10 +247,20 @@ before the store's keys.
 
 ### Every trap carries a node's address
 
-The load balancer replaced the device's address with a node's: the trap Service needs
+The load balancer replaced the device's address with a node's or a pod's: the trap Service needs
 `externalTrafficPolicy: Local` (the chart sets it) and a load balancer that keeps it (MetalLB in L2
-or BGP mode does; check your cloud's for UDP). The allowlist and each element's identity are the
-source address, so this has to be right before anything else.
+or BGP mode does; check your cloud's for UDP). k3s's built-in ServiceLB (klipper-lb) does not: its
+pods forward the datagram from their own address (`10.42.x.x`). The allowlist and each element's
+identity are the source address, so this has to be right before anything else; Settings →
+Availability → *Trap sources* warns while it is wrong.
+
+### nginx logs "connect() failed (111: Connection refused) while connecting to upstream"
+
+No NetCoreNOC component runs nginx (the console is served through Gateway API by Envoy Gateway).
+On **k3d** the line comes from k3d's own load balancer, the `k3d-<cluster>-serverlb` container,
+forwarding a port — usually 80 — that no node serves. The chart's Gateway answers port 80 with a
+redirect to HTTPS (`gateway.<way>.httpRedirect`, on by default for the internal way in); with it off,
+map only 443. A cloud or MetalLB load balancer does the same with no log line: the port is closed.
 
 ### A NetworkPolicy blocks nothing
 
