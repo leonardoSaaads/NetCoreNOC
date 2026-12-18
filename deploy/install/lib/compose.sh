@@ -129,6 +129,11 @@ compose::apply() {
       sys::write "$dir/secrets/cloudflared.env" 0600 secret; rm -f "$dir/secrets/cloudflared.token"; }
   fi
   case ${CFG[exposure]} in lan | cert) compose::_certificate "$dir" ;; esac
+  # ADR #552: under SELinux (Fedora, RHEL and its rebuilds) a container reads a file from the host
+  # only when it is labelled for containers — the certificate, its key and the secrets mounted here.
+  if host::selinux_enforcing && sys::has chcon; then
+    sys::run chcon -R -t container_file_t "$dir/secrets" "$dir/tls"
+  fi
   ui::step "Building and starting (the first build takes a few minutes)"
   local compose=(docker compose --project-directory "$dir" -f "$dir/docker-compose.yml"
     -f "$dir/docker-compose.override.yml")

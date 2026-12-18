@@ -155,3 +155,84 @@ def test_a_secret_is_never_a_flag_value(tmp_path: Path) -> None:
         capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
     )  # fmt: skip
     assert done.returncode != 0 and "unknown option --db-password" in done.stderr
+
+
+def _lib(snippet: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """``snippet`` run with the installer's modules loaded, as the installer loads them."""
+    libs = " ".join(f". {p};" for p in sorted((INSTALLER.parent / "lib").glob("*.sh")))
+    return subprocess.run(
+        ["bash", "-c", f"set -euo pipefail; declare -A CFG=(); {libs} {snippet}"],
+        capture_output=True, text=True, timeout=30, env={**os.environ, **env},
+    )  # fmt: skip
+
+
+def test_the_proxys_address_is_taken_as_the_proxy_takes_it() -> None:
+    """ADR #552: "http://127.0.0.1:8080" became "https://http://127.0.0.1:8080"."""
+    cases = {
+        "http://127.0.0.1:8080": "http://127.0.0.1:8080",  # this host: http allowed
+        "noc.example.com/": "https://noc.example.com",
+        "https://noc.example.com:8443": "https://noc.example.com:8443",
+        "2001:db8::10": "https://[2001:db8::10]",
+        "http://10.0.0.5:8443": "",  # the token would travel in clear
+        "https://http://127.0.0.1:8080": "",
+        "ftp://noc.example.com": "",
+    }
+    for typed, taken in cases.items():
+        done = _lib(f"proxy::url {typed!r}")
+        assert done.returncode == 0 and done.stdout == taken, (typed, done.stdout, done.stderr)
+
+
+def test_a_mode_that_changes_the_host_becomes_root_before_its_next_question(
+    tmp_path: Path,
+) -> None:
+    """ADR #552: the owner's `sudo curl … | sh` ran the installer as themselves; it asked every
+    question and only then said "needs root". Now, right after the mode, it starts again through
+    sudo with the mode chosen — and a cluster's mode stays the user's (their kubeconfig)."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "id").write_text('#!/bin/sh\n[ "$1" = -u ] && echo 1000 || exec /usr/bin/id "$@"\n')
+    (fake / "sudo").write_text('#!/bin/sh\necho "SUDO $*"\n')
+    for tool in fake.iterdir():
+        tool.chmod(0o755)
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"}
+    run = [
+        "bash", str(INSTALLER), "--yes", "--state-dir", str(tmp_path / "state"), "--mode",
+    ]  # fmt: skip
+    done = subprocess.run(
+        [*run, "k3s", "--hostname", "noc.lan"], capture_output=True, text=True, env=env,
+        stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert f"SUDO bash {INSTALLER} --mode k3s" in done.stdout, done.stdout
+    assert "--hostname noc.lan" in done.stdout, "the flags given go along"
+    assert "curl -fsSL …/install.sh | sudo sh" in done.stdout
+    assert "The plan" not in done.stdout, "nothing more is asked as the user"
+    cluster = subprocess.run(
+        [*run, "kubernetes", "--dry-run"], capture_output=True, text=True, env=env,
+        stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert "SUDO" not in cluster.stdout
+
+
+def test_the_host_check_names_what_nixos_lacks_in_its_own_terms(tmp_path: Path) -> None:
+    release = tmp_path / "os-release"
+    release.write_text('ID=nixos\nNAME=NixOS\nPRETTY_NAME="NixOS 26.05"\nVERSION_ID=26.05\n')
+    done = _lib(
+        "host::detect; CFG[mode]=proxy; host::preflight || true; printf '%s\\n' \"$OS_FAMILY\"",
+        HOST_OS_RELEASE=str(release), CHECK_ONLY="1",
+    )  # fmt: skip
+    out = done.stdout + done.stderr
+    assert done.stdout.strip().endswith("nixos"), out
+    assert "NixOS keeps read-only" in out and "Run it in Docker" in out
+    assert "sudo apt" not in out and "dnf" not in out, "never another distribution's command"
+    for family, fix in (("rhel", "dnf install"), ("alpine", "apk add"), ("arch", "pacman -S")):
+        hint = _lib(f"OS_FAMILY={family}; host::fix python3")
+        assert fix in hint.stdout, (family, hint.stdout)
+
+
+def test_the_installer_folder_holds_only_text() -> None:
+    """A wheel of shellcheck was committed in deploy/install by mistake (2 MB in every install's
+    download, ADR #552): nothing in the installer's folder is a binary."""
+    for path in INSTALLER.parent.rglob("*"):
+        if path.is_file():
+            path.read_text(encoding="utf-8")  # raises on a binary

@@ -131,6 +131,8 @@ k8s::_values() {
   fi
   if [ "${CFG[mode]}" = k3s ]; then
     printf 'replicas: 1   # one node; three nodes and the Kubernetes path for a standby\n'
+    # ADR #550: an Ollama on this node, listening beyond loopback: the Service `ollama` leads to it.
+    [ -n "${OLLAMA_ADDRESS:-}" ] && printf 'ollama: {address: "%s"}\n' "$OLLAMA_ADDRESS"
   fi
   printf 'traps:\n  service:\n    type: %s\n' "$([ "${CFG[traps]}" = proxy ] && echo ClusterIP || echo LoadBalancer)"
   printf 'gateway:\n'

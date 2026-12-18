@@ -22,7 +22,11 @@
 #   --namespace NS  --image REF  --traps loadbalancer|proxy
 #   --server URL  --listen ADDR:PORT  --proxy-token-file FILE  --ca-file FILE  --proxy-sha256 HEX
 #   --no-build (compose: use the images already built or pulled)
+#   --check (only check this host for the mode: what it lacks, and the command for each; no change)
 #   --yes (no questions)     --dry-run (print what it would do; change nothing)    -h, --help
+#
+# A mode that changes the host (compose, k3s, proxy) needs root: started as another user, the
+# installer asks to go on through sudo, doas or run0 right after the mode is chosen (ADR #552).
 set -Eeuo pipefail
 umask 077
 
@@ -47,9 +51,13 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/k3s.sh"
 # shellcheck source=lib/proxy.sh
 . "$HERE/lib/proxy.sh"
+# shellcheck source=lib/host.sh
+. "$HERE/lib/host.sh"
 
 declare -A CFG=()
-YES=0 DRY_RUN=0
+YES=0 DRY_RUN=0 CHECK_ONLY=0
+INSTALLER_PATH="$HERE/$(basename "${BASH_SOURCE[0]}")"
+ORIGINAL_ARGS=("$@")
 trap 'trap - ERR; ui::die "stopped at line $LINENO (exit $?): what follows it was not done; run it again"' ERR
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
@@ -60,6 +68,7 @@ parse_args() {
       -h | --help) usage; exit 0 ;;
       --yes) YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
+      --check) CHECK_ONLY=1 YES=1 ;;
       --no-build) CFG[build]=--no-build ;;
       --dir) CFG[source]=${2:?--dir needs a value}; shift ;;
       --state-dir) CFG[state]=${2:?--state-dir needs a value}; shift ;;
@@ -82,7 +91,7 @@ parse_args() {
   done
   CFG[source]=${CFG[source]:-$(cd "$HERE/../.." && pwd)}
   CFG[state]=${CFG[state]:-/etc/netcorenoc}
-  export YES DRY_RUN
+  export YES DRY_RUN CHECK_ONLY
 }
 
 summary() {
@@ -99,18 +108,24 @@ summary() {
 main() {
   parse_args "$@"
   sys::check_os
+  host::detect
   ui::say "${_B}NetCoreNOC installer${_N} — $(k8s::_version 2>/dev/null || echo '?') from ${CFG[source]}"
   ui::choose mode "Where will NetCoreNOC run?" compose \
     "compose|On this host, with Docker Compose (one server, the simplest)" \
     "k3s|On this host, with k3s, a minimal Kubernetes (Gateway API, cert-manager)" \
     "kubernetes|On an existing Kubernetes cluster (high availability: three nodes)" \
     "proxy|Only a broker proxy here, forwarding this site's traps to an appliance"
+  # ADR #552: root and the host's readiness first, before a single further question.
+  host::escalate
+  if ! host::preflight; then exit 1; fi
   case ${CFG[mode]} in
     proxy) proxy::ask ;;
     compose) compose::ask; db::ask; backup::ask; exposure::ask ;;
     k3s) k3s::ask; db::ask; backup::ask; exposure::ask; k8s::ask ;;
     kubernetes) db::ask; backup::ask; exposure::ask; k8s::ask ;;
   esac
+  if ! host::preflight late; then exit 1; fi
+  if [ "$CHECK_ONLY" = 1 ]; then ui::ok "checked: nothing was changed"; exit 0; fi
   summary
   ui::confirm "Go ahead?" || ui::die "nothing was changed"
   case ${CFG[mode]} in

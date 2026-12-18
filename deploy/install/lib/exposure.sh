@@ -16,7 +16,7 @@ exposure::ask() {
       "letsencrypt|A public name with Let's Encrypt (port 80 and 443 reachable from the Internet)" \
       "cloudflare|A public name with Let's Encrypt through Cloudflare DNS (an API token, no port 80)"
   fi
-  ui::ask hostname "The console's name (what people type)" "$(hostname -f 2>/dev/null || hostname)"
+  ui::ask hostname "The console's name (what people type)" "$(sys::hostname)"
   [[ ${CFG[hostname]} =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || ui::die "not a host name: ${CFG[hostname]}"
   case ${CFG[exposure]} in
     letsencrypt | cloudflare) ui::ask email "An e-mail for Let's Encrypt's expiry notices" "" ;;

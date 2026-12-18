@@ -13,6 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `netcorenoc-install` | The flow: the mode, the questions that mode needs, the plan, the confirmation, the work. Flags answer every question (`--help`) |
 | `lib/ui.sh` | Questions read from the terminal (`/dev/tty`), so they work under `curl … \| sh`; defaults under `--yes`; secrets typed without echo or read from a file, never from a flag's value |
 | `lib/sys.sh` | The host (Linux, amd64/arm64, root, cgroup v2, systemd) and the only two ways it is changed — `sys::run` and `sys::write` — which `--dry-run` turns into printing |
+| `lib/host.sh` | ADR #552: the distribution (`/etc/os-release`), root once through `sudo`, `doas` or `run0` right after the mode, and the checks the mode needs — each lack with the command for this distribution, or NixOS's configuration; ports read from `/proc/net`, the firewall, SELinux, a local Ollama. `--check` runs them alone |
 | `lib/versions.sh` | Every version installed, pinned: the ones the lab and CI were tested with |
 | `lib/database.sh` | Its own PostgreSQL, or a managed one (Supabase, RDS, Cloud SQL, Neon): its URL without the password, and the password in a file |
 | `lib/backup.sh` | Backups on this host, or to S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) |
