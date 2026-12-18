@@ -15,7 +15,8 @@ answer with ``reply``. Development tooling: never shipped, never imported by the
     python tests/lab/labmail.py reply 3 --sender 'Zayo Repair Desk <repairs@zayo.example>' --body-file r.txt
 
 SMTP on 127.0.0.1:2525 and 2465 (TLS) (AUTH PLAIN/LOGIN), IMAP on 127.0.0.1:1143 and 1993 (TLS)
-(LOGIN; SELECT/EXAMINE, UID SEARCH, UID FETCH, UID STORE) — the subset `crosscutting/inbox.py` uses.
+(LOGIN; SELECT/EXAMINE, UID SEARCH by UID range, UID FETCH of a message or its headers, UID STORE) —
+the subset `crosscutting/inbox.py` uses (ADR #549).
 """
 
 from __future__ import annotations
@@ -215,20 +216,32 @@ class _Imap(socketserver.StreamRequestHandler):
         sub = sub.upper()
         mine = inbox(who)
         if sub == "SEARCH":
-            unseen = (
-                [str(m["id"]) for m in mine if who not in m["seen"]]
-                if "UNSEEN" in rest.upper()
-                else [str(m["id"]) for m in mine]
-            )
-            self.say("* SEARCH" + ("" if not unseen else " " + " ".join(unseen)))
+            if "UNSEEN" in rest.upper():
+                found = [str(m["id"]) for m in mine if who not in m["seen"]]
+            elif rest.upper().startswith("UID "):  # "UID n:*": the last one too (RFC 9051)
+                start = int(rest.split()[1].split(":")[0])
+                found = [str(m["id"]) for m in mine if m["id"] >= start]
+                found = found or ([str(mine[-1]["id"])] if mine else [])
+            else:  # ALL, or SINCE a date: every lab message is recent
+                found = [str(m["id"]) for m in mine]
+            self.say("* SEARCH" + ("" if not found else " " + " ".join(found)))
             self.say(f"{tag} OK SEARCH completed")
         elif sub == "FETCH":
             uid = int(rest.split()[0])
+            head = "HEADER.FIELDS" in rest.upper()  # ADR #549: the headers alone, first
             for seq, m in enumerate(mine, 1):
                 if m["id"] == uid:
                     raw = base64.b64decode(m["raw"])
+                    raw = (
+                        raw.replace(b"\r\n", b"\n").split(b"\n\n", 1)[0] + b"\n\n" if head else raw
+                    )
+                    part = (
+                        "BODY[HEADER.FIELDS (SUBJECT IN-REPLY-TO REFERENCES)]"
+                        if head
+                        else "BODY[]<0>"
+                    )
                     self.say(
-                        f"* {seq} FETCH (UID {uid} BODY[]<0> {{{len(raw)}}}".encode()
+                        f"* {seq} FETCH (UID {uid} {part} {{{len(raw)}}}".encode()
                         + b"\r\n"
                         + raw
                         + b")\r\n"

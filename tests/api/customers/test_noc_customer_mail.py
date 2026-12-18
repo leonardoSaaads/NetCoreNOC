@@ -395,9 +395,19 @@ async def test_an_email_from_the_case_and_reply_all_to_the_customers_answer(
         )
         stranger = _reply(sender="stranger@evil.example", subject=f"[NetCoreNOC #{sid}] hi")
         away = _reply(sender="ops@acme.example", subject="Out of office", body="x", auto=True)
-        monkeypatch.setattr(inbox, "fetch_unseen", lambda box, limit=20: [answer, stranger, away])
+        read_from: list[inbox.Cursor] = []
+
+        def fetch(box: inbox.Mailbox, cursor: inbox.Cursor, **_kw: Any) -> inbox.Batch:
+            read_from.append(cursor)
+            return inbox.Batch([answer, stranger, away], inbox.Cursor(box.identity, 7, 31))
+
+        monkeypatch.setattr(inbox, "fetch_new", fetch)
         counts = await mail_loop.tick(store)
         assert counts["posted"] == 1 and counts["refused"] == 2, counts
+        assert read_from == [inbox.Cursor()], "never read: no position yet"
+        # ADR #549: the position is kept with the pass, and the next pass starts from it.
+        await mail_loop.tick(store)
+        assert read_from[-1].validity == 7 and read_from[-1].uid == 31, read_from
         async with store.reading():
             case = await store.noc_case(sid)
         assert case is not None and case["status"] == "queue" and case["agent_id"] is None

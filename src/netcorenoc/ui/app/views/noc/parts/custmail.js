@@ -64,7 +64,9 @@ export class CustomerMail extends Component {
     const s = data.smtp;
     if (!s) {
       return html`<div class="cm-empty">
-        <p><b>No mailbox yet.</b> ${data.fallback ? "Until one is set up, its emails leave through the appliance's own server."
+        <p><b>No mailbox yet.</b> ${data.fallback ? `Until one is set up, its emails leave through the appliance's own server${
+          data.fallback_reads ? ", where the replies are read too (Settings → Email)."
+            : " — whose replies are not read: turn that on in Settings → Email, or set this mailbox up."}`
           : "Emails about its cases cannot leave until one is set up."}</p>
         ${data.custodian ? html`<button type="button" class="primary" onClick=${() => this.setState({ changing: true })}>
           <${Icon} name="mail" /> Set up the mailbox</button>`

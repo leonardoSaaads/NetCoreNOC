@@ -1,8 +1,12 @@
-"""Outgoing email: the SMTP server, and a test message (v0.30.0, ADR #445).
+"""The appliance's email: the SMTP server, its inbox, and a test message (ADRs #445, #549).
 
 `config.read` to see the configuration and `config.write` to change it or send a test — the
 capabilities of every other appliance setting. The password is write-only: it is never in a
 response, an audit row or a log line, and a save that leaves it out keeps the stored one.
+
+ADR #549: the same account's IMAP server may be named, so the replies to the customer updates
+this server sends are read and put on their cases (`engine/noc/mail_loop.py`); the response says
+when that inbox was last read and what went wrong.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import EmailIn, EmailTestIn
 from netcorenoc.api.settings import signin_flows
-from netcorenoc.crosscutting import auth, mail, mailauth
+from netcorenoc.crosscutting import auth, inbox, mail, mailauth, mailread
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -33,7 +37,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """The configuration a body describes: a password left out keeps the stored one, and an
         approved sign-in (`flow`) brings its refresh token — taken from memory as it is saved,
         or only read (`keep`) for a test."""
-        fields = body.model_dump(exclude={"password", "flow"})
+        fields = body.model_dump(
+            exclude={"password", "flow", "imap_host", "imap_port", "imap_security"}
+        )
         password = stored.password if body.password is None else body.password
         refresh = stored.oauth_refresh if body.auth == "oauth" else ""
         if body.auth == "oauth" and body.flow:
@@ -61,15 +67,35 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     mail.META_KEY, mail.to_document(replace(current, oauth_refresh=newer))
                 )
 
-    @route.get("/api/email", dependencies=guarded)
-    async def get_email() -> dict[str, Any]:
-        """The SMTP configuration without its password, and the providers the console offers."""
+    def reading(body: EmailIn, stored: mailread.ReadConfig) -> mailread.ReadConfig:
+        """The inbox a body describes; ``imap_host`` left out keeps the stored one."""
+        if body.imap_host is None:
+            return stored
+        return mailread.ReadConfig(body.imap_host.strip(), body.imap_port, body.imap_security)
+
+    async def view(config: mail.MailConfig) -> dict[str, Any]:
         async with store.reading():
-            config = mail.from_document(await store.get_meta(mail.META_KEY))
+            read = mailread.from_document(await store.get_meta(mailread.META_KEY))
+            state = mailread.state_from(await store.get_meta(mailread.STATE_KEY))
         return {
             **mail.public_view(config),
-            "providers": mail.catalogue(),
+            "imap_host": read.host,
+            "imap_port": read.port,
+            "imap_security": read.security,
+            "inbox": {
+                "reading": mailread.mailbox(config, read) is not None,
+                "polled_at": state.polled_at,
+                "error": state.error,
+                "posted": state.posted,
+            },
         }
+
+    @route.get("/api/email", dependencies=guarded)
+    async def get_email() -> dict[str, Any]:
+        """The SMTP configuration without its password, its inbox, and the providers offered."""
+        async with store.reading():
+            config = mail.from_document(await store.get_meta(mail.META_KEY))
+        return {**await view(config), "providers": mail.catalogue()}
 
     @route.post("/api/email")
     async def set_email(
@@ -78,10 +104,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         async with write_txn():
             stored = mail.from_document(await store.get_meta(mail.META_KEY))
             config = drafted(body, stored, principal)
-            problems = mail.problems(config)
+            read = reading(body, mailread.from_document(await store.get_meta(mailread.META_KEY)))
+            problems = mail.problems(config) + mailread.problems(read)
             if problems:
                 raise HTTPException(status_code=400, detail="; ".join(problems))
             await store.set_meta(mail.META_KEY, mail.to_document(config))
+            await store.set_meta(mailread.META_KEY, mailread.to_document(read))
             await audit_row(
                 request,
                 principal,
@@ -98,9 +126,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     # ADR #510: a Microsoft sign-in stored, and whose (never the token).
                     "auth": config.auth,
                     "signed_in": body.flow is not None,
+                    "reads_replies": f"{read.host}:{read.port}" if read.host else None,
                 },
             )
-        return {"status": "saved", **mail.public_view(config)}
+        return {"status": "saved", **await view(config)}
 
     @route.post("/api/email/test")
     async def test_email(
@@ -129,6 +158,21 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             await asyncio.to_thread(mail.send, config, message)
         except mail.MailError as exc:
             outcome, error = "error", str(exc)
+        # ADR #549: and sign in to the inbox the draft names, reading nothing.
+        read_ok: bool | None = None
+        read_detail = ""
+        async with store.reading():
+            saved_read = mailread.from_document(await store.get_meta(mailread.META_KEY))
+        box = mailread.mailbox(
+            replace(config, enabled=True),
+            reading(body.draft, saved_read) if body.draft else saved_read,
+        )
+        if box is not None and error is None:
+            try:
+                await asyncio.to_thread(inbox.check, box)
+                read_ok, read_detail = True, f"signed in to {box.host}"
+            except inbox.InboxError as exc:
+                read_ok, read_detail = False, str(exc)
         if body.draft is None:
             await keep_rotation(stored)
         async with write_txn():
@@ -138,8 +182,12 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "email.test",
                 outcome,
                 object_type="config",
-                details={"server": f"{config.host}:{config.port}", "error": error},
+                details={
+                    "server": f"{config.host}:{config.port}",
+                    "error": error,
+                    "inbox": read_ok,
+                },
             )
         if error is not None:
             raise HTTPException(status_code=502, detail=error)
-        return {"status": "sent", "to": body.to}
+        return {"status": "sent", "to": body.to, "read": read_ok, "read_detail": read_detail}

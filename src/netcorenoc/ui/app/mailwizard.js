@@ -20,8 +20,9 @@ import { failureText } from "./api.js";
 const STEPS = [["provider", "Provider"], ["account", "Account"], ["test", "Test and save"]];
 const SECURITY = [["starttls", "STARTTLS (587)"], ["tls", "SSL/TLS (465)"], ["none", "None (25)"]];
 const ADDRESS = /^[^@\s<>"',;:]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
-/** Where each provider's replies are read (IMAPS 993), for the customer's inbox. */
-const IMAP = { gmail: "imap.gmail.com", outlook: "outlook.office365.com", microsoft: "outlook.office365.com",
+/** Where each provider's replies are read (IMAPS 993), for the customer's inbox and Settings →
+ * Email's (ADR #549). */
+export const IMAP = { gmail: "imap.gmail.com", outlook: "outlook.office365.com", microsoft: "outlook.office365.com",
   yahoo: "imap.mail.yahoo.com", icloud: "imap.mail.me.com", zoho: "imap.zoho.com" };
 export const validAddress = (text) => ADDRESS.test(String(text || "").trim());
 
@@ -47,7 +48,7 @@ export function startFrom(saved) {
 export class MailWizard extends Component {
   constructor(props) {
     super(props);
-    this.state = { step: 0, d: startFrom(props.initial || {}), flow: null, details: false, sameUser: true,
+    this.state = { step: props.startStep || 0, d: startFrom(props.initial || {}), flow: null, details: false, sameUser: true,
       testTo: "sender", other: "", test: null, busy: false, error: null };
   }
 
@@ -165,7 +166,8 @@ export class MailWizard extends Component {
       </div>` : null}
       ${this.props.withImap ? html`<fieldset class="mw-imap"><legend><${Icon} name="inbox" /> Replies</legend>
         <label class="check"><input type="checkbox" checked=${d.reads}
-          onChange=${(e) => this.set({ reads: e.currentTarget.checked })} /> Read the customer's replies from this mailbox and put them on the case</label>
+          onChange=${(e) => this.set({ reads: e.currentTarget.checked })} /> ${this.props.readsLabel
+            || "Read the customer's replies from this mailbox and put them on the case"}</label>
         ${d.reads ? html`<div class="mw-fields"><div class="pe-field"><label for="mw-imap">IMAP server</label>
             <input id="mw-imap" value=${d.imap_host} onInput=${(e) => this.set({ imap_host: e.currentTarget.value.trim() })} /></div>
           <div class="pe-field"><label for="mw-iport">Port</label><input id="mw-iport" type="number" value=${d.imap_port}

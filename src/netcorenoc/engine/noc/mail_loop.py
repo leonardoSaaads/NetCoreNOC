@@ -6,7 +6,7 @@ customer's SMTP credential, opened from the vault inside the appliance, or else 
 server (Settings → Email). The message is kept whole, and a post shows it on the feed.
 
 **Reading** (:func:`tick`, every :data:`LOOK_EVERY_S` from :func:`mail_loop`) takes each
-customer's unread replies from its IMAP mailbox and, for each:
+customer's new messages from its IMAP mailbox — by UID, read or not (ADR #549) — and, for each:
 
 * an address the customer has not registered (its recipients, copies and workbook) is ``refused``
   and an automatic reply is too — neither is posted;
@@ -16,8 +16,15 @@ customer's unread replies from its IMAP mailbox and, for each:
   the agent with the fewest cases at its tier — the balance the owner asked for. A case being
   worked stays with its owner, and an agent holding it is woken to read the reply.
 
+**The appliance's own inbox** (Settings → Email, ADR #549) is read too, when it names an IMAP
+server: a reply to an update that left through the appliance's server lands there. It serves every
+customer and is often a person's mailbox, so only a message that names a case is fetched
+(`custmail.names_a_case`), and only one from an address a customer of that case registered is
+taken (:func:`_route`); everything else is passed over and recorded nowhere.
+
 The network is never touched under ``store.lock``: secrets are opened and messages fetched first,
-then the lock is taken once to record and post.
+then the lock is taken once to record and post — and to move the mailbox's read position, in the
+same transaction, so a pass that fails half-way reads the same messages again.
 """
 
 from __future__ import annotations
@@ -30,7 +37,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import inbox, mail, secretbox
+from netcorenoc.crosscutting import inbox, mail, mailread, secretbox
 from netcorenoc.crosscutting.vault import VaultError
 from netcorenoc.engine.noc import case_ops, cases, custmail, kinds, richtext
 from netcorenoc.engine.noc.agents import WORKING
@@ -185,22 +192,23 @@ async def send_case_email(
     }
 
 
-async def _read(store: Store, cfg: Mapping[str, Any]) -> tuple[list[bytes], str]:
+async def _read(store: Store, cfg: Mapping[str, Any]) -> tuple[inbox.Batch | None, str]:
     opened = await open_credential(store, cfg["imap_secret_id"], "imap")
     if opened is None:
-        return [], "the IMAP credential is missing or cannot be opened"
+        return None, "the IMAP credential is missing or cannot be opened"
     secret, fields = opened
+    cursor = inbox.Cursor(
+        str(cfg["imap_box"]), int(cfg["imap_uidvalidity"]), int(cfg["imap_last_uid"])
+    )
     try:
-        return await asyncio.to_thread(
-            inbox.fetch_unseen, custmail.mailbox(secret, fields), limit=PER_PASS
-        ), ""
+        box = custmail.mailbox(secret, fields)
+        return await asyncio.to_thread(inbox.fetch_new, box, cursor, limit=PER_PASS), ""
     except inbox.InboxError as exc:
-        return [], str(exc)
+        return None, str(exc)
 
 
-async def _receive(store: Store, oid: int, raw: bytes, now: float) -> str:
+async def _receive(store: Store, oid: int, reply: custmail.Reply, now: float) -> str:
     """One message, under the lock: its outcome."""
-    reply = custmail.parse(raw)
     if await store.noc_mail_known(oid, reply.message_id):
         return "known"
 
@@ -256,21 +264,76 @@ async def _receive(store: Store, oid: int, raw: bytes, now: float) -> str:
     return "posted"
 
 
+async def _route(store: Store, reply: custmail.Reply) -> int | None:
+    """The customer a message read from the appliance's inbox belongs to (ADR #549): one of the
+    case it names — by the message it answers, else the tag — that registered its sender. None:
+    it is nobody's, and is passed over unrecorded."""
+    if reply.automatic:
+        return None
+    sent = await store.noc_mail_sent_case(reply.refs)
+    if sent is not None:
+        candidates = [sent[0]]
+    else:
+        sid = custmail.match(reply, None)
+        orgs = await store.noc_case_organizations(sid) if sid is not None else []
+        candidates = [int(o["id"]) for o in orgs]
+    for oid in candidates:
+        if reply.sender in await store.noc_customer_addresses(oid):
+            return oid
+    return None
+
+
+async def _appliance(store: Store, counts: dict[str, int], now: float | None) -> None:
+    """Read Settings → Email's inbox once, when it names an IMAP server (ADR #549)."""
+    async with store.reading():
+        sender = mail.from_document(await store.get_meta(mail.META_KEY))
+        config = mailread.from_document(await store.get_meta(mailread.META_KEY))
+        state = mailread.state_from(await store.get_meta(mailread.STATE_KEY))
+    box = mailread.mailbox(sender, config)
+    if box is None:
+        return
+    batch: inbox.Batch | None = None
+    error = ""
+    try:
+        batch = await asyncio.to_thread(
+            inbox.fetch_new, box, state.cursor, limit=PER_PASS, wanted=custmail.names_a_case
+        )
+    except inbox.InboxError as exc:
+        error = str(exc)
+    at = time.time() if now is None else now
+    posted = 0
+    async with store.lock:
+        for raw in batch.messages if batch is not None else ():
+            reply = custmail.parse(raw)
+            oid = await _route(store, reply)
+            outcome = "ignored" if oid is None else await _receive(store, oid, reply, at)
+            counts[outcome] += 1
+            posted += outcome == "posted"
+        cursor = batch.cursor if batch is not None else state.cursor
+        kept = mailread.ReadState(cursor, at, error, state.posted + posted)
+        await store.set_meta(mailread.STATE_KEY, mailread.state_to(kept))
+        await store.commit()
+    counts["errors"] += bool(error)
+
+
 async def tick(store: Store, *, now: float | None = None) -> dict[str, int]:
     """Read every set-up mailbox once; how many messages ended each way."""
-    counts = {"posted": 0, "refused": 0, "unmatched": 0, "known": 0, "errors": 0}
+    counts = {"posted": 0, "refused": 0, "unmatched": 0, "known": 0, "ignored": 0, "errors": 0}
     async with store.reading():
         mailboxes = await store.noc_customer_mails_to_read()
     for cfg in mailboxes:
         oid = int(cfg["organization_id"])
-        messages, error = await _read(store, cfg)
+        batch, error = await _read(store, cfg)
         at = time.time() if now is None else now
         async with store.lock:
-            for raw in messages:
-                counts[await _receive(store, oid, raw, at)] += 1
-            await store.noc_mail_polled(oid, at, error)
+            for raw in batch.messages if batch is not None else ():
+                counts[await _receive(store, oid, custmail.parse(raw), at)] += 1
+            cursor = batch.cursor if batch is not None else None
+            where = (cursor.box, cursor.validity, cursor.uid) if cursor is not None else None
+            await store.noc_mail_polled(oid, at, error, where)
             await store.commit()
         counts["errors"] += bool(error)
+    await _appliance(store, counts, now)
     return counts
 
 
