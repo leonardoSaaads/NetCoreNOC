@@ -63,7 +63,7 @@ async def _drive_every_action(store: Store) -> tuple[Engine, httpx.AsyncClient]:
     )
     uid = made.json()["id"]  # user.create
     await admin.post(f"/api/users/{uid}/role", json={"role": "editor"})  # role.change
-    await admin.delete(f"/api/users/{uid}")  # user.delete
+    await admin.post(f"/api/users/{uid}/delete", json=authutil.STEP_UP)  # user.delete
     tok = await admin.post("/api/tokens", json={"name": "svc", "role": "viewer"})
     tid = tok.json()["id"]  # token.create
     await admin.delete(f"/api/tokens/{tid}")  # token.revoke

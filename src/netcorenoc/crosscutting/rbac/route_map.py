@@ -71,7 +71,8 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/situations/{sid}/promote"): "situation.promote",
     ("GET", "/api/users"): "users.manage",
     ("POST", "/api/users"): "users.manage",
-    ("DELETE", "/api/users/{uid}"): "users.manage",
+    # Round 4: deleting a person asks the admin to step up, as removing a broker does.
+    ("POST", "/api/users/{uid}/delete"): "users.manage",
     ("POST", "/api/users/{uid}/role"): "users.manage",
     ("POST", "/api/users/{uid}/profile"): "users.manage",
     ("POST", "/api/users/{uid}/password-reset"): "users.manage",
@@ -247,7 +248,7 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     ("POST", "/api/situations/{sid}/promote"): "scoped",
     ("GET", "/api/users"): "admin_only",
     ("POST", "/api/users"): "admin_only",
-    ("DELETE", "/api/users/{uid}"): "admin_only",
+    ("POST", "/api/users/{uid}/delete"): "admin_only",
     ("POST", "/api/users/{uid}/role"): "admin_only",
     ("POST", "/api/users/{uid}/profile"): "admin_only",
     ("POST", "/api/users/{uid}/password-reset"): "admin_only",

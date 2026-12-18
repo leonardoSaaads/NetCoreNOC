@@ -437,7 +437,7 @@ UI_HASHES: dict[str, str] = {
         "1b8a20b305bd0e069fa19c8af2910017547f1e51601ceced6574b83731efff30"
     ),
     "app/views/admin/parts/people.js": (
-        "51afb099221e59f955178cf4918140ffc8f285bbc5f29d2d3edcf396bd92a223"
+        "a1154512e25864cc12a62fb242c35e75f8f1568ea10efe4e8b4e79801ecbf096"
     ),
     "app/views/admin/parts/peoplelist.js": (
         "3e484131e85058beb9324f1555bbefaebdb4148e38f81aa1925a36948f877b28"
@@ -923,7 +923,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/custscope.js": 5_835,
     "app/views/admin/parts/email.js": 7_034,
     "app/views/admin/parts/facts.js": 7_198,
-    "app/views/admin/parts/people.js": 14_846,
+    "app/views/admin/parts/people.js": 15_397,
     "app/views/admin/parts/peoplelist.js": 4_350,
     "app/views/admin/parts/personsecurity.js": 4_856,
     "app/views/admin/parts/retention.js": 7_142,

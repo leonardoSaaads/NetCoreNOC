@@ -193,7 +193,8 @@ async def test_names_and_photos_are_yours_or_an_admins_and_are_audited(store: St
         assert ("user.update", "denied") in [(a, o) for a, _, o in every]
         assert "sha256" in rows[1][1] and '"image"' not in rows[1][1]
         # Deleting the account deletes the photo.
-        assert (await admin.delete(f"/api/users/{editor_id}")).status_code == 200
+        gone = await admin.post(f"/api/users/{editor_id}/delete", json=authutil.STEP_UP)
+        assert gone.status_code == 200, gone.text
         async with store.lock:
             cur = await store.conn.execute(
                 "SELECT COUNT(*) FROM user_avatar WHERE user_id=?", (editor_id,)
@@ -225,6 +226,41 @@ async def test_a_service_token_has_no_profile(store: Store) -> None:
             assert refused.status_code == 403
         finally:
             await bearer.aclose()
+    finally:
+        await admin.aclose()
+
+
+async def test_deleting_a_person_takes_a_step_up(store: Store) -> None:
+    """Round 4 (the owner's decision): an account's deletion cannot be taken back, so it asks the
+    admin's username, password and authenticator code, as a broker's removal does (ADR #511). A
+    refused confirmation leaves the account and is in the audit log before the refusal."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        made = await admin.post(
+            "/api/users", json={"username": "leaving", "password": authutil.PW, "role": "viewer"}
+        )
+        uid = made.json()["id"]
+        url = f"/api/users/{uid}/delete"
+        assert (await admin.post(url, json={})).status_code == 422, "no step-up, no delete"
+        wrong = {"stepup": {**authutil.STEP_UP["stepup"], "password": "not-the-password!"}}
+        assert (await admin.post(url, json=wrong)).status_code == 403
+        # The old verb is gone: nothing deletes an account without the step-up.
+        assert (await admin.delete(f"/api/users/{uid}")).status_code in (404, 405)
+        names = {u["username"] for u in (await admin.get("/api/users")).json()}
+        assert "leaving" in names, "a refused step-up deletes nothing"
+        done = await admin.post(url, json=authutil.STEP_UP)
+        assert done.status_code == 200, done.text
+        names = {u["username"] for u in (await admin.get("/api/users")).json()}
+        assert "leaving" not in names
+        async with store.lock:
+            cur = await store.conn.execute(
+                "SELECT outcome FROM audit_log WHERE action='user.delete' AND object_id=? "
+                "ORDER BY id",
+                (str(uid),),
+            )
+            outcomes = [r[0] for r in await cur.fetchall()]
+        assert outcomes == ["denied", "ok"], outcomes
     finally:
         await admin.aclose()
 

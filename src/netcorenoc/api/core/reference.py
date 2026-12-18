@@ -86,7 +86,7 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/alarms/{aid}/outlived/ack"): Entry(ALARMS, "Acknowledge an outlived alarm"),
     ("GET", "/api/users"): Entry(ADMIN, "List accounts"),
     ("POST", "/api/users"): Entry(ADMIN, "Create an account"),
-    ("DELETE", "/api/users/{uid}"): Entry(ADMIN, "Delete an account"),
+    ("POST", "/api/users/{uid}/delete"): Entry(ADMIN, "Delete an account (step-up)"),
     ("POST", "/api/users/{uid}/role"): Entry(ADMIN, "Change an account's role"),
     ("POST", "/api/users/{uid}/profile"): Entry(ADMIN, "Set a person's name and recovery address"),
     ("POST", "/api/users/{uid}/password-reset"): Entry(

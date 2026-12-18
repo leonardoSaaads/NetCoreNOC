@@ -50,6 +50,12 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — deleting a person takes a step-up (#548)
+
+- *Delete this account* asks for your username, password and authenticator code, as removing a
+  broker does. The API route is now `POST /api/users/{uid}/delete` with the step-up in its body;
+  `DELETE /api/users/{uid}` is gone, and a service token can no longer delete an account.
+
 ### Added — one command to install; port 80 a redirect; k3s (#547)
 
 - **`install.sh`**: `curl -fsSL …/install.sh | sh` asks how NetCoreNOC should run — Docker Compose,

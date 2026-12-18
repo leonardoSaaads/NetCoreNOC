@@ -19,10 +19,14 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
-## Unreleased — the installer, port 80 a redirect, where a trap came from (#546, #547)
+## Unreleased — the installer, port 80 a redirect, where a trap came from (#546-#548)
 
-**No migration.** Nothing to do to upgrade; what changes under you:
+**No migration.** Nothing to do to upgrade, unless a script deletes accounts; what changes under you:
 
+* **Deleting a person takes a step-up** (ADR #548): `DELETE /api/users/{uid}` is replaced by
+  `POST /api/users/{uid}/delete` with `{"stepup": {"username", "password", "otp"}}` — the
+  admin's own. A script that deleted accounts with a service token can no longer: a token cannot
+  step up. Delete accounts in the console, or as a person through the API.
 * **The chart's internal Gateway gains a port-80 listener** that only redirects to HTTPS
   (`gateway.internal.httpRedirect: true`). If something else answers port 80 on that address, or
   your load balancer must not open it, set it to `false`. The external way in is unchanged
