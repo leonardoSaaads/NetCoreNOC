@@ -36,6 +36,28 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `kubernetes` | the [Kubernetes](#kubernetes) route on the cluster `kubectl` points at: the operators, the GatewayClass and issuer, the namespace with Pod Security `restricted`, the Secrets — made by the installer, never by the chart — then `helm upgrade --install` |
 | `proxy` | a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker) for a remote site, downloaded from your appliance and checked against the SHA-256 it publishes |
 
+**Root, once, and the host checked first** (ADR #552). Run it as yourself or with `| sudo sh` —
+not `sudo curl … | sh`, which makes only curl root. Right after the mode is chosen, Compose, k3s and
+the proxy start again as root through `sudo`, `doas` or `run0`; the `kubernetes` mode stays yours
+(your kubeconfig). Then the host is checked for what the mode needs — Docker and Compose v2, cgroup
+v2 and systemd or OpenRC for k3s, Python 3.10+ for the proxy, free ports, memory and disk, the
+firewall, SELinux, a local Ollama — and each lack is said with the command for this distribution:
+
+| Distribution | Its words |
+|---|---|
+| Debian, Ubuntu | `apt` (`docker.io docker-compose-v2`), ufw's rules for k3s |
+| Fedora, RHEL, AlmaLinux, Rocky, Oracle | `dnf`, Docker's own repository, firewalld's rules for k3s, `kernel-modules-extra` on RHEL 10, SELinux labels set for the mounted files |
+| openSUSE, SLES | `zypper` |
+| Alpine | `apk` (`bash` first), OpenRC — k3s's installer takes it |
+| Arch | `pacman` |
+| NixOS | the configuration to add — `virtualisation.docker.enable`, `services.k3s` — never an imperative install; the proxy runs in Docker there (`/etc` is read-only) |
+
+`--check` runs the checks alone and changes nothing:
+
+```sh
+bash deploy/install/netcorenoc-install --check --mode compose
+```
+
 Read it before running it (`curl -fsSLO …/install.sh && less install.sh && sh install.sh`).
 `--dry-run` prints every command and file and changes nothing; every question has a flag, so it
 runs unattended (`… | sh -s -- --mode compose --yes`); secrets are typed or read from files, never

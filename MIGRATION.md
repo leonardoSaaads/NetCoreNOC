@@ -19,6 +19,25 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## Unreleased — replies by UID, Settings → Email's inbox, Ollama, the first sign-in (#549-#552)
+
+**Migration 0061 applies at boot** (three columns of `noc_customer_mail` and an index). Then:
+
+* **Docker Compose recreates its network once** (ADR #550): the appliance's bridge is now named
+  `netcorenoc0`. `docker compose up -d` does it by itself (Compose v5); with an older Compose that
+  refuses, run `docker compose down` then `docker compose up -d` — volumes, data and keys stay. A
+  host firewall rule for a local Ollama names `netcorenoc0` from now on.
+* **Customer mailboxes are read from where they are** (ADR #549): the first pass after the upgrade
+  looks at the last seven days of each INBOX; what was already posted is recognised by its
+  Message-ID and not posted again. The appliance no longer marks messages read.
+* **To have replies to updates sent through Settings → Email read**: Settings → Email → *Read
+  replies* (or Change → Replies), and the IMAP server of the same account (`imap.gmail.com` for
+  Gmail). Nothing is read until you do.
+* **Whoever manages people and has no recovery email** is reminded in the bell; add yours under
+  Your account.
+  New accounts give theirs at the first sign-in (ADR #551).
+* `POST /api/login` with `new_password` for an admin with no recovery address needs `email` too.
+
 ## Unreleased — the installer, port 80 a redirect, where a trap came from (#546-#548)
 
 **No migration.** Nothing to do to upgrade, unless a script deletes accounts; what changes under you:

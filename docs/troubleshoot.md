@@ -29,6 +29,10 @@ docker compose exec netcorenoc python -m netcorenoc admin reset-password <userna
 
 It prints a one-time password, signs that account out everywhere, and writes an audit row.
 
+An admin gives their **own** recovery email at the first sign-in (ADR #551) — not the address
+Settings → Email sends from: that one only sends, and a reset link goes to the person. An admin
+without one sees it in the bell; add it under Your account.
+
 ### The recovery email does not arrive
 
 The sign-in screen answers the same sentence whether or not an account matched, so check here
@@ -50,7 +54,8 @@ appliance refuses to demote, disable or delete the last enabled admin, so this i
 That is the first of two steps (ADR #482): the answer carries a `challenge`, and
 `POST /api/login/code` with the authenticator's code sets the cookie. If the answer says
 `must_change_password`, the new password has to be in the **same** first request
-(`new_password`). [`operate.md`](operate.md#1-first-sign-in) shows both requests.
+(`new_password`), with the admin's own `email` when the account has none (ADR #551).
+[`operate.md`](operate.md#1-first-sign-in) shows both requests.
 
 ### The authenticator code is refused
 
@@ -410,17 +415,33 @@ a case — pull one that calls tools (`ollama pull qwen3:8b`).
 ### An agent on a local Ollama never answers
 
 **Connect Ollama** looks for it by itself (ADR #487) at `127.0.0.1`, `host.docker.internal`, a
-compose service named `ollama`, `172.17.0.1` and the container's gateway, port 11434, and lists
-what answered. When nothing does: from the Compose container, a local Ollama is
-`host.docker.internal`, port 11434 (ADR #478). Ollama
-listens on `127.0.0.1` by default: start it with `OLLAMA_HOST=0.0.0.0`. A host firewall must let
-the Docker bridge reach that port — on NixOS, for example,
-`networking.firewall.trustedInterfaces = [ "docker0" ];`. To test from the container:
+compose service named `ollama`, `172.17.0.1` and the container's gateway, port 11434, lists what
+answered and, when nothing did, **says why** (ADR #550):
+
+* **The host dropped the connection** (a timeout): Ollama may well run, but the host's firewall lets
+  only some networks reach 11434. An app started with `docker run` (AnythingLLM, Open WebUI) comes
+  in through `docker0`; NetCoreNOC's Compose network comes in through its own bridge,
+  **`netcorenoc0`** — so a rule for `docker0` alone lets the one through and not the other. Let the
+  bridge in:
+  * NixOS: `networking.firewall.interfaces.netcorenoc0.allowedTCPPorts = [ 11434 ];`
+  * ufw (Ubuntu, Debian): `sudo ufw allow in on netcorenoc0 to any port 11434 proto tcp`
+  * firewalld (Fedora, RHEL): `sudo firewall-cmd --permanent --zone=docker --add-interface=netcorenoc0`
+    and `sudo firewall-cmd --reload`
+* **The host refused it**: nothing listens where a container reaches. Ollama listens on `127.0.0.1`
+  by default: `sudo systemctl edit ollama`, add `[Service]` and `Environment="OLLAMA_HOST=0.0.0.0"`,
+  then `sudo systemctl restart ollama`; on NixOS, `services.ollama.host = "0.0.0.0";`. Ollama has
+  no password: keep 11434 closed to the rest of the network.
+
+On Kubernetes (k3s included) a pod has no `host.docker.internal`: set the chart's `ollama.address`
+to the machine Ollama runs on (the k3s installer does when it finds one) and the Service `ollama`
+leads there. To test from the Compose container:
 
 ```sh
 docker compose exec netcorenoc python -c \
   "import urllib.request; print(urllib.request.urlopen('http://host.docker.internal:11434/api/tags').read()[:200])"
 ```
+
+An Ollama that answers but whose agent never acts is the section above: the model must call tools.
 
 ### An agent says it has no access, and the case is *Pending connectivity*
 
@@ -438,6 +459,14 @@ register — add it to its recipients or its workbook — or an automatic reply)
 names no open case of this customer: keep `[NetCoreNOC #N]` in the subject). Replies are read every
 minute from the IMAP credential chosen there; *Send a test message* checks the sending side. Gmail
 and Microsoft 365 need an app password.
+
+**A customer with no mailbox of its own** writes through Settings → Email, and its replies are read
+only if Settings → Email names an IMAP server (ADR #549): Settings → Email → *Read replies* — the
+card then says when the inbox was last read and what went wrong. A reply is read whether or not
+someone opened it in the mailbox first (since ADR #549; before, an opened reply was skipped), and
+the appliance never marks messages read or moves them. From that inbox only messages naming a case
+(`[NetCoreNOC #N]`, or answering one of its messages) from a registered address are taken; the rest
+is left alone and recorded nowhere.
 
 ## When you are stuck
 

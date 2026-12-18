@@ -380,15 +380,15 @@ UI_HASHES: dict[str, str] = {
     "app/icons.js": "dbd5ef0a69acff66565dbfb6ee931d71985ae00ea40d43b1a328414aeec69a39",
     "app/info.js": "15e06186daadead308f180d23feb479eccf2506d70bfadbda477ccc6f7d3c11f",
     "app/layout.js": "447b775510c160d906ed6c54831954734c1f8bd70e90079a1fc280d6a9bad577",
-    "app/login.js": "f455727194396204fb5c99856ee96d8acf8c231ce084541df79cc68b3733bab8",
+    "app/login.js": "18e810e490e9fac9840ced26a503f16f32ffa4bf4c8fc641fc43a6a189830349",
     "app/logo.js": "163352a0c9a8064f151396f17fa948fecb0334a41a7a4e068de24907845b52dd",
-    "app/mailwizard.js": "1687bfdb3d2d81dd348b6b9f67654514de01aba7986e21c79ba6d280719844cd",
+    "app/mailwizard.js": "b9ce87d33ab4f3fc8a6714189b65584055c669f37c53ee858d8da00f9defc1d6",
     "app/markdown.js": "66bc1d25c3019ac83e7604c98bb7dc756ab1f5bf51eeb825179b56f290768b65",
     "app/mentions.js": "6f643aeea67dfc18e18575aededcfcc0753ed851ac52fcfc8aaa1a1d482eb76d",
     "app/modelcharts.js": "b5a2afc2b92bcb12d15fb0794cd21d0cd928472d7360616660df3c4805efff46",
     "app/mssignin.js": "a6836f09062f22359c86ded5b99b3a55e5939b56749fa4726b60cfd0a29e650d",
     "app/netgraph.js": "30c308afc4fc650550ce0751d212a54145c293629552028ecf58c2061951251a",
-    "app/notices.js": "2148d0456296a7f91477d1c1b83ff2446420f8c072701c75832c86739f89f027",
+    "app/notices.js": "cf39c8bb28993f18ee76cecf3641a1501ad19fcc666d6141a3c375f1a78af8f3",
     "app/parameters.js": "6c5cf807535cc2ef87d4b1d54f2ab2abb34f595f74c64cc272b26bb88113b1f4",
     "app/password.js": "24e6e0c3927e67542aacef55051cb289c5310c93cd9ab4844a581a5256a7d87c",
     "app/plane.js": "60590abc1b498e9f2474777f588f99a97516b7ae13b67ebd7e3bcc0640ef257f",
@@ -431,7 +431,7 @@ UI_HASHES: dict[str, str] = {
         "fe69e4c50588739430b8b2208e9154af0c0d911d69bf61b20cf1e138029c4404"
     ),
     "app/views/admin/parts/email.js": (
-        "922fb06d63041c6930ea5ed96d2ff2cba6ae5834fd72d3e04e701a4d0864c4c3"
+        "44e8d1bc8968d0c3cc4d386aa9561c39a151ff9deba88323917716fb5fd723b0"
     ),
     "app/views/admin/parts/facts.js": (
         "1b8a20b305bd0e069fa19c8af2910017547f1e51601ceced6574b83731efff30"
@@ -706,7 +706,7 @@ UI_HASHES: dict[str, str] = {
         "0ff68b585e95630ca12550a84af4dd28179b359512c98268231838e91c20fdfa"
     ),
     "app/views/noc/parts/aiproviders.js": (
-        "1a6ae59777aea63cdf100173d8e2ed7b8fca35ee3cc5d8bc194aeea455c54ce1"
+        "aeb7fd5f7a81c745e85928ef15fc835e0a6b554e771a67f4c62fea1440035eb1"
     ),
     "app/views/noc/parts/caseacts.js": (
         "cb3e73c39031c1d03f0707f221d411b4c2e8a0317ed70f6ff8c1948c51cacb12"
@@ -757,7 +757,7 @@ UI_HASHES: dict[str, str] = {
         "0ead150a71d3e857b160501932b0886918fef213f974a7196bf883e6c8796511"
     ),
     "app/views/noc/parts/custmail.js": (
-        "f014f7455558838bf00e1eea1c5ecaff5b1221da48d7cd1f54e1662c8781632b"
+        "8b89ce4aa2c616ebed17bca1bf777def40ba9814172321a70d9731a0421182ef"
     ),
     "app/views/noc/parts/custroutines.js": (
         "6e57318469299a58f384ef6f684281d075b3d934c500e51e4de492d88aac3eee"
@@ -770,6 +770,9 @@ UI_HASHES: dict[str, str] = {
     ),
     "app/views/noc/parts/nocui.js": (
         "ef3c6f6a87f47c1a1ffb7ab8d9ea817ccfa9db8fc6da2803ee101894b790cb7a"
+    ),
+    "app/views/noc/parts/ollamahelp.js": (
+        "d9e6825fb2e126c0119a6124b4be4aabdcd5cda4fbf36463ef4cc46dd3893140"
     ),
     "app/views/noc/parts/ollamamodels.js": (
         "d3df4a6e878bdcd397a3a23b09c28aaa92f81f82acd6bb91fa2849bd14764c1b"
@@ -799,11 +802,11 @@ UI_HASHES: dict[str, str] = {
     "app/views/noc/secrets.js": "b7870e6f144defb03f29668bf4bcd39574dc9472286d23f182df274f9e2378d9",
     "app/widgets.js": "b9fa2b6c962da8fbe529b5ce56a78c0f3cc2c6782ba95fcd9d5d460963c4c966",
     "favicon.svg": "67be772b54d99f4978143983b4d5313c8aab40e1498a1fa748680e00f7735bf2",
-    "index.html": "f54c78cd97d23bccfd02f4ba16920268fd2f9eadc2a2ae929187a1fe678c4200",
+    "index.html": "ba06cbf6e4802fff22e22d80d135b707373bc48837c2f4d1bbbeee0a85145395",
     "login-bg.svg": "5f677f3371a2828c8d21668cd83381c105ccdc1780a66dc09fc6f6bc19d211d6",
     "styles/admin/audit.css": "12f67e7c62ce398fdcf5b0721fd8aa5eee999d5bfac740ccb3d8beb624f6f5a3",
     "styles/admin/people.css": "bbc26020d5d100c8f0cf046840c5bd2885a8915c2e1248bac139572855b17b24",
-    "styles/admin/settings.css": "526bf3767e5701790dd5ecc969635259b29a31b55c89312686a1eac0c20b09ed",
+    "styles/admin/settings.css": "b0487be8b13c81a32b141bdf324d91ed07de1887b8ba8f2f60909a32a29ecbbb",
     "styles/broker/brokers.css": "ab82e636d60f7971c097c17c6bb23c144cd063a2e28755b17d75336172b293b4",
     "styles/broker/catalogue.css": (
         "a3dbc9550bb88aac32c4722224f078f04d357af18b11fda989d1d1239d1f3764"
@@ -887,15 +890,15 @@ UI_SIZES: dict[str, int] = {
     "app/icons.js": 14_134,
     "app/info.js": 2_407,
     "app/layout.js": 9_799,
-    "app/login.js": 8_797,
+    "app/login.js": 10_013,
     "app/logo.js": 1_573,
-    "app/mailwizard.js": 13_851,
+    "app/mailwizard.js": 13_958,
     "app/markdown.js": 5_905,
     "app/mentions.js": 7_208,
     "app/modelcharts.js": 17_564,
     "app/mssignin.js": 4_512,
     "app/netgraph.js": 11_593,
-    "app/notices.js": 15_236,
+    "app/notices.js": 15_643,
     "app/parameters.js": 10_388,
     "app/password.js": 6_064,
     "app/plane.js": 4_075,
@@ -921,7 +924,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/availrecords.js": 10_182,
     "app/views/admin/parts/capgrid.js": 6_769,
     "app/views/admin/parts/custscope.js": 5_835,
-    "app/views/admin/parts/email.js": 7_034,
+    "app/views/admin/parts/email.js": 9_280,
     "app/views/admin/parts/facts.js": 7_198,
     "app/views/admin/parts/people.js": 15_397,
     "app/views/admin/parts/peoplelist.js": 4_350,
@@ -1016,7 +1019,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/agentkey.js": 4_342,
     "app/views/noc/parts/agentrun.js": 12_334,
     "app/views/noc/parts/agentruns.js": 4_433,
-    "app/views/noc/parts/aiproviders.js": 16_323,
+    "app/views/noc/parts/aiproviders.js": 16_081,
     "app/views/noc/parts/caseacts.js": 6_412,
     "app/views/noc/parts/caseassign.js": 5_945,
     "app/views/noc/parts/caseclock.js": 2_916,
@@ -1033,11 +1036,12 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/parts/custcontacts.js": 9_229,
     "app/views/noc/parts/custdocs.js": 8_341,
     "app/views/noc/parts/custhead.js": 5_180,
-    "app/views/noc/parts/custmail.js": 7_170,
+    "app/views/noc/parts/custmail.js": 7_370,
     "app/views/noc/parts/custroutines.js": 6_041,
     "app/views/noc/parts/nocgrants.js": 5_520,
     "app/views/noc/parts/nocstart.js": 7_403,
     "app/views/noc/parts/nocui.js": 5_232,
+    "app/views/noc/parts/ollamahelp.js": 2_819,
     "app/views/noc/parts/ollamamodels.js": 5_556,
     "app/views/noc/parts/orgmove.js": 4_157,
     "app/views/noc/parts/routinedoc.js": 7_468,
@@ -1050,11 +1054,11 @@ UI_SIZES: dict[str, int] = {
     "app/views/noc/secrets.js": 5_095,
     "app/widgets.js": 14_295,
     "favicon.svg": 1_136,
-    "index.html": 15_201,
+    "index.html": 15_270,
     "login-bg.svg": 18_884,
     "styles/admin/audit.css": 5_339,
     "styles/admin/people.css": 17_701,
-    "styles/admin/settings.css": 27_542,
+    "styles/admin/settings.css": 27_699,
     "styles/broker/brokers.css": 11_685,
     "styles/broker/catalogue.css": 6_296,
     "styles/broker/entities.css": 4_768,

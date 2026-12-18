@@ -75,8 +75,9 @@ curl -c cookies -X POST http://localhost:8080/api/login/code -H 'Content-Type: a
   -d '{"challenge":"<challenge>","code":"<6 digits from your app>"}'
 ```
 
-A first sign-in sends `new_password` with the first request; its challenge is `"enroll"` and
-carries the QR code, the key and the recovery codes. Programs should use **service tokens**, which
+A first sign-in sends `new_password` with the first request — an admin with no recovery address
+also sends `email`, their own (ADR #551) — and its challenge is `"enroll"`, which carries the QR
+code, the key and the recovery codes. Programs should use **service tokens**, which
 have no password and no second factor.
 
 ## 2. Sending traps
@@ -323,7 +324,8 @@ AI agents are optional. The NOC's **Overview** lists what is missing, each item 
 
 1. **Agents → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)
    or Claude. From the Compose container a local Ollama is `host.docker.internal`, port 11434;
-   start Ollama with `OLLAMA_HOST=0.0.0.0` so the container can reach it.
+   start Ollama with `OLLAMA_HOST=0.0.0.0` and let the bridge `netcorenoc0` through the host's
+   firewall — Connect Ollama says which of the two is missing (ADR #550, docs/troubleshoot.md).
 2. **Agents → Hire an agent**: a name and a model are enough. Its job comes prefilled; the first
    agent hired takes cases from the queue, and **Organization** places agents in tiers to escalate
    through.
