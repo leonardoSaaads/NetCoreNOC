@@ -352,9 +352,11 @@ services:
       NETCORENOC_TLS_CERT: ${NETCORENOC_TLS_CERT:-}             # [tls]
       NETCORENOC_TLS_KEY: ${NETCORENOC_TLS_KEY:-}               # [tls]
     healthcheck:
-      # The interpreter already in the image (slim images have no curl); /healthz is public.
+      # The interpreter already in the image (slim images have no curl); /healthz is public. With
+      # [tls] the listener speaks HTTPS only: the check follows it, and as it asks its own loopback
+      # it does not verify the certificate (a self-signed one is fine).
       test: ["CMD", "python", "-c",
-             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status==200 else 1)"]
+             "import os,ssl,sys,urllib.request as u; s='https' if os.environ.get('NETCORENOC_TLS_CERT') else 'http'; sys.exit(0 if u.urlopen(s+'://127.0.0.1:8080/healthz', timeout=3, context=ssl._create_unverified_context()).status==200 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3

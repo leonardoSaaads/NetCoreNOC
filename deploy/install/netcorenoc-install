@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# NetCoreNOC installer (ADR #547). Asks how this appliance should run, shows the plan, then does it.
+# Normally started by the repository's install.sh, which fetched and checked this source tree; it
+# also runs straight from a clone:  sudo deploy/install/netcorenoc-install
+#
+# Modes:   compose     one host, Docker Compose
+#          k3s         one host, k3s (a minimal Kubernetes) with Envoy Gateway
+#          kubernetes  an existing cluster (kubectl and helm here)
+#          proxy       a broker proxy on this host, forwarding a site's traps to an appliance
+#
+# Every question has a flag, so it also runs unattended (--yes takes the defaults). A secret is
+# never a flag's value: it is typed (not shown) or read from a file named by a *-file flag.
+#
+#   --mode MODE              --dir DIR (the source; default: this tree)   --state-dir DIR
+#   --db bundled|managed     --db-url URL      --db-password-file FILE
+#   --backup local|s3        --s3-bucket B  --s3-prefix P  --s3-region R  --s3-endpoint URL
+#                            --s3-key-id-file FILE  --s3-secret-file FILE
+#   --exposure lan|cert|tunnel (compose) · internal|letsencrypt|cloudflare (k3s, kubernetes)
+#   --hostname NAME  --email ADDR  --allowed CIDRS  --tls-cert FILE  --tls-key FILE
+#   --cf-tunnel-token-file FILE   --cf-api-token-file FILE
+#   --trap-port 162|1162     --console-port PORT (compose; default 8080)
+#   --namespace NS  --image REF  --traps loadbalancer|proxy
+#   --server URL  --listen ADDR:PORT  --proxy-token-file FILE  --ca-file FILE  --proxy-sha256 HEX
+#   --no-build (compose: use the images already built or pulled)
+#   --yes (no questions)     --dry-run (print what it would do; change nothing)    -h, --help
+set -Eeuo pipefail
+umask 077
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib/ui.sh
+. "$HERE/lib/ui.sh"
+# shellcheck source=lib/sys.sh
+. "$HERE/lib/sys.sh"
+# shellcheck source=lib/versions.sh
+. "$HERE/lib/versions.sh"
+# shellcheck source=lib/database.sh
+. "$HERE/lib/database.sh"
+# shellcheck source=lib/backup.sh
+. "$HERE/lib/backup.sh"
+# shellcheck source=lib/exposure.sh
+. "$HERE/lib/exposure.sh"
+# shellcheck source=lib/compose.sh
+. "$HERE/lib/compose.sh"
+# shellcheck source=lib/kubernetes.sh
+. "$HERE/lib/kubernetes.sh"
+# shellcheck source=lib/k3s.sh
+. "$HERE/lib/k3s.sh"
+# shellcheck source=lib/proxy.sh
+. "$HERE/lib/proxy.sh"
+
+declare -A CFG=()
+YES=0 DRY_RUN=0
+trap 'trap - ERR; ui::die "stopped at line $LINENO (exit $?): what follows it was not done; run it again"' ERR
+
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -h | --help) usage; exit 0 ;;
+      --yes) YES=1 ;;
+      --dry-run) DRY_RUN=1 ;;
+      --no-build) CFG[build]=--no-build ;;
+      --dir) CFG[source]=${2:?--dir needs a value}; shift ;;
+      --state-dir) CFG[state]=${2:?--state-dir needs a value}; shift ;;
+      --*)
+        local key=${1#--}
+        key=${key//-/_}
+        [ $# -ge 2 ] || ui::die "$1 needs a value"
+        case $key in
+          mode | db | db_url | db_password_file | backup | s3_bucket | s3_prefix | s3_region | s3_endpoint | \
+            s3_key_id_file | s3_secret_file | exposure | hostname | email | allowed | tls_cert | tls_key | \
+            cf_tunnel_token_file | cf_api_token_file | trap_port | console_port | namespace | image | traps | server | \
+            listen | proxy_token_file | ca_file | proxy_sha256) CFG[$key]=$2 ;;
+          *) ui::die "unknown option $1 (see --help)" ;;
+        esac
+        shift
+        ;;
+      *) ui::die "unknown argument $1 (see --help)" ;;
+    esac
+    shift
+  done
+  CFG[source]=${CFG[source]:-$(cd "$HERE/../.." && pwd)}
+  CFG[state]=${CFG[state]:-/etc/netcorenoc}
+  export YES DRY_RUN
+}
+
+summary() {
+  ui::step "The plan"
+  local key
+  for key in mode db db_url backup s3_bucket s3_prefix s3_endpoint exposure hostname allowed trap_port namespace image traps server listen; do
+    [ -n "${CFG[$key]:-}" ] && printf '  %-10s %s\n' "$key" "${CFG[$key]}"
+  done
+  printf '  %-10s %s\n' source "${CFG[source]}"
+  [ "$DRY_RUN" = 1 ] && ui::say "  (dry run: the commands are printed, nothing is changed)"
+  return 0
+}
+
+main() {
+  parse_args "$@"
+  sys::check_os
+  ui::say "${_B}NetCoreNOC installer${_N} — $(k8s::_version 2>/dev/null || echo '?') from ${CFG[source]}"
+  ui::choose mode "Where will NetCoreNOC run?" compose \
+    "compose|On this host, with Docker Compose (one server, the simplest)" \
+    "k3s|On this host, with k3s, a minimal Kubernetes (Gateway API, cert-manager)" \
+    "kubernetes|On an existing Kubernetes cluster (high availability: three nodes)" \
+    "proxy|Only a broker proxy here, forwarding this site's traps to an appliance"
+  case ${CFG[mode]} in
+    proxy) proxy::ask ;;
+    compose) compose::ask; db::ask; backup::ask; exposure::ask ;;
+    k3s) k3s::ask; db::ask; backup::ask; exposure::ask; k8s::ask ;;
+    kubernetes) db::ask; backup::ask; exposure::ask; k8s::ask ;;
+  esac
+  summary
+  ui::confirm "Go ahead?" || ui::die "nothing was changed"
+  case ${CFG[mode]} in
+    compose) compose::apply ;;
+    k3s) k3s::apply; k8s::apply ;;
+    kubernetes) k8s::apply ;;
+    proxy) proxy::apply ;;
+  esac
+}
+
+main "$@"

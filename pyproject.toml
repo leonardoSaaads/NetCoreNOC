@@ -47,6 +47,8 @@ dev = [
     "bandit[toml]>=1.9",
     "pip-audit>=2.10",
     "vulture>=2.16",
+    # ADR #547: the installer's shell is linted by the suite (`tests/repo/test_installer.py`).
+    "shellcheck-py>=0.11",
     "build>=1.6",
     # The build BACKEND, in the dev environment rather than only in `[build-system].requires`.
     # `tests/security/test_supply_chain.py` builds a wheel the way the Dockerfile builds one (F85), and it

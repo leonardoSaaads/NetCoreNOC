@@ -257,6 +257,10 @@ gateway:
     className: envoy
     hostname: noc.internal.example
     port: 443
+    # A plain-HTTP listener on port 80 that only answers a redirect to HTTPS (301), so a browser
+    # pointed at http:// lands on the console and a load balancer in front sees port 80 served.
+    # It carries no content and no route to the appliance (ADR #547).
+    httpRedirect: true
     # The load balancer's address on the internal network: an annotation or a fixed address.
     infrastructureAnnotations: {}
     # service.beta.kubernetes.io/aws-load-balancer-scheme: internal
@@ -277,12 +281,15 @@ gateway:
     className: envoy
     hostname: noc.example.com
     port: 443
+    # Off here: the external way in opens no plain-HTTP port unless asked. On with an HTTP-01 ACME
+    # issuer (Let's Encrypt without a DNS API): cert-manager answers its challenge on this port.
+    httpRedirect: false
     infrastructureAnnotations: {}
     addresses: []
     certificate:
       issuerRef:                  # a public ACME issuer; DNS-01, since no plain-HTTP port is opened
         kind: ClusterIssuer
-        name: letsencrypt-dns
+        name: letsencrypt-dns    # DNS-01; HTTP-01 needs httpRedirect: true
     parentRefs: []
     # Required when enabled: the console is never open to the whole Internet. The NOC's own
     # offices, a VPN's egress, the on-call's provider …

@@ -5,7 +5,9 @@ the external one, from outside it. Either keeps working when the other's network
 
 Per way in:
   Certificate   the listener's, from cert-manager (only when the chart creates the Gateway);
-  Gateway       one HTTPS listener (no plain-HTTP port at all), routes from this namespace only;
+  Gateway       one HTTPS listener, routes from this namespace only; with httpRedirect, a port-80
+                listener whose only route answers 301 to https:// (ADR #547) — and where
+                cert-manager's HTTP-01 solver, when used, answers its challenge;
   HTTPRoute     /api/events (the live view: a stream, no time limit) and everything else (cut at
                 gateway.timeouts.request), HSTS on every answer, to the leader's Service;
 and, with Envoy Gateway:
@@ -86,6 +88,42 @@ spec:
       allowedRoutes:
         namespaces: {from: Same}
         kinds: [{kind: HTTPRoute}]
+    {{- if $cfg.httpRedirect }}
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: {{ $cfg.hostname | quote }}
+      allowedRoutes:
+        namespaces: {from: Same}
+        kinds: [{kind: HTTPRoute}]
+    {{- end }}
+{{- end }}
+{{- if $cfg.httpRedirect }}
+---
+# Port 80 answers one thing: go to https://. No content, no route to the appliance.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $route }}-redirect
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    {{- if $cfg.create }}
+    - {name: {{ $route }}, sectionName: http}
+    {{- else }}
+    {{- toYaml $cfg.parentRefs | nindent 4 }}
+    {{- end }}
+  hostnames: [{{ $cfg.hostname | quote }}]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+            {{- if ne (int $cfg.port) 443 }}
+            port: {{ $cfg.port }}
+            {{- end }}
 {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
@@ -121,7 +159,7 @@ metadata:
     {{- include "netcorenoc.labels" $ | nindent 4 }}
 spec:
   targetRefs:
-    - {group: gateway.networking.k8s.io, kind: Gateway, name: {{ $route }}}
+    - {group: gateway.networking.k8s.io, kind: Gateway, name: {{ $route }}, sectionName: https}
   tls:
     minVersion: {{ $gw.envoy.minTLSVersion | quote }}
     alpnProtocols: [h2, http/1.1]

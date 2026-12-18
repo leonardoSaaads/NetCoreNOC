@@ -23,6 +23,9 @@ secrets/
 secret.key
 # Local TLS material referenced by the commented compose profile.
 /tls/
+# What the installer writes beside docker-compose.yml (ADR #547): the options chosen, the version.
+/docker-compose.override.yml
+/.netcorenoc-version
 
 # The lab's runtime state: the phase file, the lab database, per-process logs (v0.17.0).
 tests/lab/state/
