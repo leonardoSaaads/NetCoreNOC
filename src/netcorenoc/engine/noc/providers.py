@@ -30,9 +30,9 @@ Pure.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
+from netcorenoc.crosscutting import hostnet
 from netcorenoc.engine.noc.agents import MODELS, OPENAI_PROVIDERS
 
 __all__ = [
@@ -204,7 +204,7 @@ assert tuple(p.id for p in PROVIDERS.values() if p.adapter == "openai") == OPENA
 
 
 #: What a container runtime leaves at the root: Docker's mark, then Podman's.
-CONTAINER_MARKS = ("/.dockerenv", "/run/.containerenv")
+CONTAINER_MARKS = hostnet.CONTAINER_MARKS
 #: The host a container reaches the machine it runs on by — `docker-compose.yml` maps it.
 HOST_FROM_CONTAINER = "host.docker.internal"
 _LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -213,7 +213,7 @@ _LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 def in_container() -> bool:
     """Does this process run in a container? There, 127.0.0.1 is the container itself, not the
     machine a local Ollama runs on (ADR #478)."""
-    return any(os.path.exists(mark) for mark in CONTAINER_MARKS)
+    return hostnet.in_container()
 
 
 def loopback_hint(host: str) -> str:
@@ -234,18 +234,9 @@ OLLAMA_PORT = 11434
 _OLLAMA_HOSTS = ("127.0.0.1", HOST_FROM_CONTAINER, "ollama", "172.17.0.1")
 
 
-def _default_gateway(route: str = "/proc/net/route") -> str | None:
+def _default_gateway() -> str | None:
     """The default route's gateway on Linux (in a container: the host side of its bridge)."""
-    try:
-        with open(route, encoding="ascii") as table:
-            for line in table.readlines()[1:]:
-                parts = line.split()
-                if len(parts) > 2 and parts[1] == "00000000" and parts[2] != "00000000":
-                    raw = bytes.fromhex(parts[2])[::-1]
-                    return ".".join(str(b) for b in raw)
-    except OSError, ValueError:
-        return None
-    return None
+    return hostnet.default_gateway()
 
 
 def container_gateway() -> str | None:

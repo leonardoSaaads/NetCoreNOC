@@ -74,6 +74,9 @@ async def _invalid_request(_request: Request, exc: RequestValidationError) -> JS
     change or a reset, the password itself, into the response and any log or proxy that keeps
     response bodies. Where and why is enough to fix a request."""
     errors = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in exc.errors()]
+    for error in errors:  # a validator's own sentence, without pydantic's "Value error, " in front
+        if isinstance(error.get("msg"), str):
+            error["msg"] = error["msg"].removeprefix("Value error, ")
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
 

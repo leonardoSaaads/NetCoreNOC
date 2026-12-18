@@ -116,3 +116,21 @@ async def test_only_an_admin_reads_or_writes_it(store: Store) -> None:
         assert (await editor.post("/api/snmp", json={})).status_code == 403
     finally:
         await editor.aclose()
+
+
+async def test_trap_forwarders_are_saved_normalised_and_checked(store: Store) -> None:
+    """ADR #546: Settings → SNMP lists the forwarders whose traps name their device."""
+    app, _runtime, pushed = await _env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        refused = await admin.post("/api/snmp", json={"forwarders": ["10.0.0.0/33"]})
+        saved = await admin.post(
+            "/api/snmp", json={"forwarders": ["192.0.2.7/24", "2001:db8::5", "192.0.2.0/24"]}
+        )
+        body = (await admin.get("/api/snmp")).json()
+    finally:
+        await admin.aclose()
+    assert refused.status_code == 400 and "10.0.0.0/33" in refused.text
+    assert saved.status_code == 200, saved.text
+    assert body["forwarders"] == ["192.0.2.0/24", "2001:db8::5/128"]
+    assert pushed[-1].forwarders == ("192.0.2.0/24", "2001:db8::5/128")

@@ -153,7 +153,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """409 for what another broker already holds: its name, its port, one of its ranges."""
         others = [b for b in await store.brokers() if int(b["id"]) != broker_id]
         if any(str(b["name"]).lower() == name.lower() for b in others):
-            raise HTTPException(status_code=409, detail=f"a broker named {name!r} exists")
+            raise HTTPException(status_code=409, detail=f"a broker named “{name}” exists")
         if udp_port is not None:
             if udp_port == Settings.from_env().trap_port:
                 raise HTTPException(
@@ -163,7 +163,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             holder = next((b for b in others if b["udp_port"] == udp_port), None)
             if holder is not None:
                 raise HTTPException(
-                    status_code=409, detail=f"port {udp_port} is broker {holder['name']!r}'s"
+                    status_code=409, detail=f"port {udp_port} is taken by broker “{holder['name']}”"
                 )
         claimed = {int(b["id"]): str(b["networks"]).split(",") for b in others if b["networks"]}
         clash = routing.overlaps(networks, claimed)
@@ -172,8 +172,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             holder_name = next(str(b["name"]) for b in others if int(b["id"]) == holder_id)
             raise HTTPException(
                 status_code=409,
-                detail=f"{network} is already broker {holder_name!r}'s range; a narrower or wider "
-                "range is fine (the longest prefix wins), the same one twice is not",
+                detail=f"{network} is already a range of broker “{holder_name}”; a narrower or "
+                "wider range is fine (the longest prefix wins), the same one twice is not",
             )
 
     async def _customer(organization_id: int) -> None:

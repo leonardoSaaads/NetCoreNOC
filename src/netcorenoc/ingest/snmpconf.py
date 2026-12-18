@@ -22,6 +22,7 @@ allowlist's rule, F69).
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 from collections.abc import Callable, Iterable, Mapping
@@ -48,6 +49,7 @@ ENGINE_ID_BYTES = (5, 32)
 #: Bounds an admin cannot exceed, so a stored policy cannot grow the receiver's memory.
 MAX_COMMUNITIES = 64
 MAX_USERS = 64
+MAX_FORWARDERS = 64
 MAX_COMMUNITY_CHARS = 64
 
 Hasher = Callable[..., Any]
@@ -117,6 +119,9 @@ class SnmpPolicy:
     users: Mapping[bytes, UsmUser] = field(default_factory=dict)
     #: RFC 3414 §3.2.7 replay protection: refuse a v3 trap older than the sender's clock by 150 s.
     time_window: bool = True
+    #: ADR #546: the trap forwarders (networks, as CIDRs) whose traps name the device they relay in
+    #: snmpTrapAddress.0 (RFC 3584 §3.1). Anyone else's trap is its UDP source's (v0.3 #21).
+    forwarders: tuple[str, ...] = ()
 
     @property
     def digests(self) -> frozenset[str]:
@@ -191,7 +196,29 @@ def policy_problems(policy: SnmpPolicy) -> list[str]:
         problems.append(f"at most {MAX_USERS} SNMPv3 users")
     for user in policy.users.values():
         problems.extend(user_problems(user))
+    if len(policy.forwarders) > MAX_FORWARDERS:
+        problems.append(f"at most {MAX_FORWARDERS} trap forwarders")
+    for entry in policy.forwarders:
+        try:
+            ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            problems.append(f"trap forwarder {entry!r} is not an address or a CIDR network")
     return problems
+
+
+def forwarder_networks(policy: SnmpPolicy) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """The forwarders as networks; an entry that does not parse is left out (never raises)."""
+    return _networks(policy.forwarders)
+
+
+def _networks(entries: tuple[str, ...]) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    out = []
+    for entry in entries:
+        try:
+            out.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return out
 
 
 def to_document(policy: SnmpPolicy) -> str:
@@ -203,6 +230,7 @@ def to_document(policy: SnmpPolicy) -> str:
             "v2c": policy.v2c,
             "v3": policy.v3,
             "time_window": policy.time_window,
+            "forwarders": list(policy.forwarders),
             "communities": [{"digest": c.digest, "hint": c.hint} for c in policy.communities],
             "users": [
                 {
@@ -243,6 +271,7 @@ def from_document(text: str) -> tuple[SnmpPolicy, list[str]]:
             v2c=bool(raw.get("v2c", True)),
             v3=bool(raw.get("v3", True)),
             time_window=bool(raw.get("time_window", True)),
+            forwarders=tuple(str(f) for f in raw.get("forwarders") or []),
             communities=tuple(
                 Community(digest=str(c["digest"]), hint=str(c.get("hint", "")))
                 for c in raw.get("communities") or []
@@ -298,6 +327,7 @@ def union(base: SnmpPolicy, others: Iterable[SnmpPolicy]) -> SnmpPolicy:
         communities=tuple(communities.values()),
         users=users,
         time_window=base.time_window,
+        forwarders=base.forwarders,  # appliance-wide, as the replay window
     )
 
 
@@ -324,4 +354,5 @@ def describe(policy: SnmpPolicy) -> str:
         name for name, on in (("v1", policy.v1), ("v2c", policy.v2c), ("v3", policy.v3)) if on
     )
     communities = f"{len(policy.communities)} accepted" if policy.communities else "any"
-    return f"{versions}; communities: {communities}; {len(policy.users)} SNMPv3 user(s)"
+    relays = f"; {len(policy.forwarders)} trap forwarder(s)" if policy.forwarders else ""
+    return f"{versions}; communities: {communities}; {len(policy.users)} SNMPv3 user(s){relays}"

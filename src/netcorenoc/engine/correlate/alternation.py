@@ -27,6 +27,19 @@ CLEAR_CYCLES_TO_LEARN = 2
 MAX_STATE_SLOTS = 4096  # bounded per-(device, instance, class, oid) alternation trackers (S9)
 STATE_MAX_VALUE_CHARS = 32  # truncate tracked state values (bounds hostile strings)
 
+#: A state field that names its own values (ADR #546): an alarm's status or an alert's state, raised
+#: and cleared in words read the same way everywhere. A raise word followed by a clear word on one
+#: alarm is learned at once — one cycle, not CLEAR_CYCLES_TO_LEARN — so the first clear of a
+#: once-only alarm (an incident's events, each with its own id) closes it instead of counting
+#: as a repeat. Whole values only, compared without case: "RESOLVED" is a clear, "resolved by
+#: NOC" is not.
+LIFECYCLE_RAISE = frozenset(
+    {"active", "raised", "set", "firing", "problem", "alarm", "open", "triggered"}
+)
+LIFECYCLE_CLEAR = frozenset(
+    {"cleared", "clear", "resolved", "recovered", "inactive", "closed", "ok", "normal"}
+)
+
 # Framing varbinds are never state fields; skipping them saves alternation slots (S9).
 _STATE_SKIP = frozenset(
     {
@@ -166,6 +179,11 @@ class _ValueAlternation:
 StateRow = tuple[int, str, str, str]
 
 
+def _names_its_states(raise_v: str, clear_v: str) -> bool:
+    """A raise word, then a clear word, on one field of one alarm (ADR #546)."""
+    return raise_v.strip().lower() in LIFECYCLE_RAISE and clear_v.strip().lower() in LIFECYCLE_CLEAR
+
+
 @dataclass
 class StateClearLearner:
     """Learn a per-(class, varbind) *state* field and its clear value from strict two-value
@@ -201,6 +219,9 @@ class StateClearLearner:
                 continue
             if alt.second is None and value != alt.first:
                 alt.second = value
+                if _names_its_states(alt.first, value):
+                    self.register(class_id, oid, alt.first, value)
+                    continue
             if value not in (alt.first, alt.second):
                 alt.poisoned = True  # a third value: not a two-state field
                 continue

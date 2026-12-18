@@ -17,6 +17,9 @@ from typing import NamedTuple
 
 
 class Entry(NamedTuple):
+    """A summary ending "(leads)": beyond its capability, the route answers only an admin, a person
+    named a NOC lead and an agent (ADR #470); a role that holds the capability alone gets 403."""
+
     group: str
     summary: str
 
@@ -275,9 +278,13 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("GET", "/api/noc/cases/{sid}/mentionable"): Entry(CASES, "Who a post may mention"),
     ("POST", "/api/noc/exec"): Entry(AUTOMATION, "Act on a device with a lease (read only)"),
     ("POST", "/api/noc/secrets/{secret_id}/hostkey"): Entry(VAULT, "Forget a pinned host key"),
-    ("GET", "/api/noc/playbooks"): Entry(AUTOMATION, "Routines: customer, tier, match, runs"),
+    ("GET", "/api/noc/playbooks"): Entry(
+        AUTOMATION, "Routines: customer, tier, match, runs (leads)"
+    ),
     ("POST", "/api/noc/playbooks"): Entry(AUTOMATION, "Store a routine (read-only steps)"),
-    ("GET", "/api/noc/playbooks/{playbook_id}"): Entry(AUTOMATION, "One routine, tree and runs"),
+    ("GET", "/api/noc/playbooks/{playbook_id}"): Entry(
+        AUTOMATION, "One routine, tree and runs (leads)"
+    ),
     ("GET", "/api/noc/playbooks/{playbook_id}/versions/{version}"): Entry(
         AUTOMATION, "An earlier version of a routine"
     ),
@@ -286,7 +293,9 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("POST", "/api/noc/playbooks/{playbook_id}/run"): Entry(
         AUTOMATION, "Run a routine, on a case or with its inputs, and report"
     ),
-    ("GET", "/api/noc/playbooks/guide"): Entry(AUTOMATION, "How to write a routine, with examples"),
+    ("GET", "/api/noc/playbooks/guide"): Entry(
+        AUTOMATION, "How to write a routine, with examples (leads)"
+    ),
     ("POST", "/api/noc/playbooks/check"): Entry(AUTOMATION, "Check a routine; nothing stored"),
     # ADRs #465-#467: the NOC's agents, their runs, routing a case, and the MCP endpoint.
     ("GET", "/api/noc/agents"): Entry(ORG, "The NOC's agents and who reports to whom"),

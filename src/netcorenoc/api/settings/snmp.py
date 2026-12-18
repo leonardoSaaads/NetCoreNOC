@@ -11,6 +11,7 @@ follows it; a broker's own is `broker_snmp.py`, which builds it with the helpers
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 from typing import TYPE_CHECKING, Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -63,6 +64,7 @@ def view(policy: snmpconf.SnmpPolicy) -> dict[str, Any]:
         "v2c": policy.v2c,
         "v3": policy.v3,
         "time_window": policy.time_window,
+        "forwarders": list(policy.forwarders),
         "communities": {
             "any": not policy.communities,
             "entries": [{"id": c.digest, "hint": c.hint} for c in policy.communities],
@@ -85,6 +87,15 @@ def check_body(body: SnmpIn) -> None:
     names = [u.name for u in body.users]
     if len(set(names)) != len(names):
         raise HTTPException(status_code=400, detail="each SNMPv3 user name must be unique")
+    for entry in body.forwarders:
+        try:
+            ipaddress.ip_network(entry.strip(), strict=False)
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"trap forwarder {entry!r} is not an address or a CIDR network "
+                "(10.20.0.5, 10.20.0.0/24, 2001:db8::/64)",
+            ) from None
     limit = snmpconf.MAX_COMMUNITY_CHARS
     if any(not (1 <= len(c) <= limit and c.isprintable()) for c in body.communities.add):
         raise HTTPException(
@@ -130,6 +141,11 @@ async def compose(
         v2c=body.v2c,
         v3=body.v3,
         time_window=body.time_window,
+        forwarders=tuple(
+            dict.fromkeys(
+                str(ipaddress.ip_network(f.strip(), strict=False)) for f in body.forwarders
+            )
+        ),
         communities=communities,
         users=users,
     )
@@ -146,6 +162,7 @@ def audit_details(policy: snmpconf.SnmpPolicy) -> dict[str, Any]:
         "communities": len(policy.communities) or "any",
         "users": [f"{u.name}:{u.auth}/{u.priv}" for u in policy.users.values()],
         "time_window": policy.time_window,
+        "forwarders": list(policy.forwarders),
     }
 
 

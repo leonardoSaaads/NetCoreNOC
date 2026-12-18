@@ -72,6 +72,18 @@ async def test_an_admin_adds_a_broker_in_each_intake_and_conflicts_are_refused(
     ):
         resp = await admin.post("/api/brokers", json={"organization_id": 1, **body})
         assert resp.status_code == status, (body, resp.status_code, resp.text)
+    # What a person reads (round 4's QA): names in quotes of their own, the validator's sentence
+    # without pydantic's "Value error, " in front of it.
+    taken = await admin.post(
+        "/api/brokers", json={"organization_id": 1, "name": "B", "udp_port": 1162}
+    )
+    assert taken.json()["detail"] == "port 1162 is taken by broker “Claro Nordeste”"
+    bad = await admin.post(
+        "/api/brokers",
+        json={"organization_id": 1, "name": "I", "intake": "cidr", "networks": ["10.0.0.0/33"]},
+    )
+    assert bad.status_code == 422
+    assert bad.json()["detail"][0]["msg"].startswith("'10.0.0.0/33' is not a network")
     # A narrower range than another broker's is fine: the longest prefix wins.
     await _add(admin, name="Claro Recife", intake="cidr", networks=["10.1.2.0/24"])
 

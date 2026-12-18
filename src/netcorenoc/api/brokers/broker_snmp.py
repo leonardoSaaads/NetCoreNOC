@@ -103,7 +103,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         users = await shared.hashed_users(body, current)
         key = snmpconf.META_KEY if broker["is_default"] else snmpconf.broker_meta_key(broker_id)
         if not broker["is_default"]:
-            body = body.model_copy(update={"time_window": current.time_window})  # appliance-wide
+            appliance_wide = {"time_window": current.time_window, "forwarders": []}
+            body = body.model_copy(update=appliance_wide)  # the Default broker's (ADR #546)
         async with write_txn():
             policy = await shared.compose(store, body, current, users)
             await shared.clashes(store, policy, broker_id, await _own_policies())

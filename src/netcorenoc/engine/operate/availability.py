@@ -28,7 +28,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.engine.operate import availdb
+from netcorenoc.crosscutting import hostnet
+from netcorenoc.engine.operate import availdb, trapsources
 from netcorenoc.engine.operate.availdb import age as _age
 from netcorenoc.engine.operate.availdb import check as _check
 from netcorenoc.store import STORAGE_ERRORS
@@ -105,6 +106,7 @@ class Availability:
         self.resources = resources
         self.clock = clock
         self.probes = ProbeLog()
+        self.platform = hostnet.platform_networks()  # ADR #546: a trap from one is no device's
         self.last: dict[str, Any] = {}
         self.refreshed_at = 0.0
 
@@ -122,6 +124,7 @@ class Availability:
         now = self.clock()
         error: str | None = None
         limits, runs, good, brokers, role = dict(DEFAULT_THRESHOLDS), [], {}, [], None
+        sources: list[dict[str, Any]] = []
         try:
             async with self.store.reading():
                 limits = await thresholds(self.store)
@@ -129,6 +132,7 @@ class Availability:
                 good = await self.store.last_good_runs()
                 brokers = await self.store.broker_intakes()
                 role = await self.store.database_role()
+                sources = await self.store.recent_trap_sources(now - trapsources.WINDOW_S)
         except STORAGE_ERRORS as exc:
             error = type(exc).__name__
         failover = self.store.failover_status()
@@ -141,6 +145,7 @@ class Availability:
             availdb.archive(role, error),
             availdb.failover(failover, role, error, now, cluster),
             *self._brokers(brokers, now),
+            trapsources.check_sources(sources, self.platform),
         ]
         self.last = {
             "at": now,

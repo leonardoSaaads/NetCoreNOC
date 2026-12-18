@@ -32,7 +32,7 @@ from typing import Any
 
 import asyncpg
 
-from netcorenoc.store import failover
+from netcorenoc.store import failover, handback
 from netcorenoc.store.codecs import setup as _setup
 from netcorenoc.store.errors import OPEN_ERRORS, STORAGE_ERRORS, OutOfRangeError
 from netcorenoc.store.sql import arguments, rowcount, translate
@@ -219,15 +219,6 @@ class Connection:
                     await self.raw.execute("ROLLBACK")
 
 
-async def _release(raw: asyncpg.Connection) -> None:
-    """What the pool does to a connection coming back: undo a transaction a cancelled block left
-    open, and nothing else. asyncpg's default also sends ``RESET ALL``, ``UNLISTEN *``, ``CLOSE
-    ALL`` and an advisory unlock — a round trip on every console request for state no block here
-    ever sets (readers and side writes set no session settings, listen to nothing, lock nothing)."""
-    if raw.is_in_transaction():
-        await raw.reset()
-
-
 #: The reader bound to the current task, with the database it belongs to.
 _reader: contextvars.ContextVar[tuple[Database, Connection] | None] = contextvars.ContextVar(
     "netcorenoc_reader", default=None
@@ -304,7 +295,7 @@ class Database:
             statement_cache_size=self.statement_cache_size,
             server_settings=self._settings(reader=True),
             init=_setup,
-            reset=_release,
+            reset=handback.release,
         )
 
     def in_flight(self) -> tuple[asyncpg.Connection | None, int]:
@@ -394,8 +385,7 @@ class Database:
                     yield
                 except BaseException:
                     _reader.reset(token)
-                    with contextlib.suppress(*STORAGE_ERRORS):
-                        await side.rollback()
+                    await handback.undo(raw, side.rollback)
                     if side.demoted:  # ADR #540: this pool is on a standby now; start afresh
                         await self.pool.expire_connections()
                     raise
@@ -406,12 +396,11 @@ class Database:
             try:
                 await transaction.start()
             except BaseException:
-                raw.terminate()  # never back in the pool in a state `_release` does not undo
+                raw.terminate()  # never back in the pool in a state `handback.release` cannot undo
                 raise
             token = _reader.set((self, Connection(raw, implicit=False)))
             try:
                 yield
             finally:
                 _reader.reset(token)
-                with contextlib.suppress(*STORAGE_ERRORS):
-                    await transaction.rollback()  # a snapshot has nothing to commit
+                await handback.undo(raw, transaction.rollback)  # a snapshot has nothing to commit

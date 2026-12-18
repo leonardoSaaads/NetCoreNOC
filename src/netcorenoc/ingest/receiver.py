@@ -23,7 +23,7 @@ from typing import Any
 from pyasn1.codec.ber import decoder
 from pysnmp.proto import api
 
-from netcorenoc.ingest import ber, known_oids, usm
+from netcorenoc.ingest import ber, forwarders, known_oids, usm
 from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent, Varbind
 from netcorenoc.ingest.instance import instance_of
 from netcorenoc.ingest.snmpconf import DEFAULT_POLICY, SnmpPolicy
@@ -370,7 +370,8 @@ class TrapReceiver(asyncio.DatagramProtocol):
             return
         item: QueueItem
         try:
-            item = parse_trap(source, data, now, self.community_key, self.accepts, self.usm)
+            event = parse_trap(source, data, now, self.community_key, self.accepts, self.usm)
+            item = forwarders.relay(event, self.accepts)  # ADR #546: a trusted forwarder's device
             self.stats.accepted += 1
         except TrapParseError as exc:
             item = quarantine_packet(source, data, exc.reason, now)
