@@ -50,6 +50,44 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — a customer's reply reaches its case, read or not, through either mailbox (#549)
+
+- A reply someone opened in the mailbox before the next pass was never read: mailboxes are now read
+  by UID after the last message examined (UIDVALIDITY kept with it, migration `0061`), INBOX
+  opened read-only, no flag set.
+- **Settings → Email reads replies too**: name the same account's IMAP server (the wizard's
+  Replies box; Gmail's is filled in) and a reply to an update the appliance's server sent lands on
+  its case. Only messages that name a case are read whole, only from an address a customer of
+  that case registered; the rest of the mailbox is never fetched or recorded. The card says when
+  the inbox was last read and what went wrong; a customer without a mailbox says where its replies
+  go. Outlook's quoted block (the rule of underscores) is cut from the reply.
+
+### Fixed — a local Ollama: why it does not answer, and a bridge a firewall can name (#550)
+
+- **Connect Ollama** says why nothing answered — the host *dropped* the connection (a firewall that
+  lets only `docker0` through, as for an app on the default bridge) or *refused* it (Ollama on
+  127.0.0.1) — with the line to change on NixOS, ufw, firewalld or systemd.
+- The Compose network's bridge is named **`netcorenoc0`**; the chart's **`ollama.address`** makes a
+  Service `ollama` that leads pods to an Ollama outside the cluster (and lets them out to it).
+
+### Added — the admin's own recovery email at the first sign-in (#551)
+
+- The forced first password change asks for your own recovery email when the account has none —
+  required of an admin, optional for others. It is never the appliance's sender (Settings → Email).
+  An admin without one sees it in the bell.
+
+### Changed — the installer checks the host first and becomes root once (#552)
+
+- Right after the mode is chosen, Compose, k3s and the proxy start again as root through **sudo,
+  doas or run0** — before another question; `sudo curl … | sh` is explained (the form is
+  `curl … | sudo sh`). The host is checked for what the mode needs, each lack said with the command
+  for this distribution — Debian, Ubuntu, Fedora, RHEL and its rebuilds, openSUSE, Alpine, Arch —
+  or, on NixOS, the configuration to add. Ports, cgroup v2, the service manager (k3s takes OpenRC),
+  firewalld and ufw, SELinux labels and a local Ollama are checked; **`--check`** runs the checks
+  alone. The proxy's address is validated (`http://` only for this host) and tried before
+  installing, asking for the CA when its certificate is private.
+- A shellcheck wheel committed in `deploy/install` by mistake is removed.
+
 ### Changed — deleting a person takes a step-up (#548)
 
 - *Delete this account* asks for your username, password and authenticator code, as removing a

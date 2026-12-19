@@ -280,7 +280,17 @@ port, security (none, STARTTLS, TLS), sign-in, sender, certificate verification 
 
 Recovery is offered on the sign-in screen only when email is on, *Offer "Forgot your password?"*
 is ticked and a console address for links is set — the address people use to reach the console,
-which the link points at.
+which the link points at. A reset link goes to **the person's own recovery email**, which an admin
+gives at the first sign-in (ADR #551) — never to the address this server sends from.
+
+**Replies to customer updates** (ADR #549). The same server sends the update of a customer that has
+no mailbox of its own. To have the replies read and put on their cases, tick *Read the replies…* in
+the wizard's **Replies** box (or *Read replies* on the card) with the same account's IMAP server —
+`imap.gmail.com:993` for Gmail, `outlook.office365.com:993` for Microsoft, `imap.mail.yahoo.com`,
+`imap.mail.me.com`, `imap.zoho.com`; the sending-only services have none. The login is the one
+above. Every minute the new messages are read by UID — opened or not — and only those naming a case
+(`[NetCoreNOC #N]` in the subject, or answering one of its messages) from an address a customer of
+that case registered are taken; the rest of the mailbox is never read whole, recorded or changed.
 
 ## Retention: three tiers, and lowering one deletes rows
 

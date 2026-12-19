@@ -1,5 +1,10 @@
 /* Settings → Email: the mailbox the appliance sends recovery links from (v0.30.0, ADR #445).
  *
+ * ADR #549: it also carries a customer's update when the customer has no mailbox of its own, so
+ * the same account's IMAP server may be named — the wizard's Replies box — and the replies to
+ * those updates are read and put on their cases. The card says whether they are, and when the
+ * inbox was last read; "Read replies" opens the account step with the box ticked.
+ *
  * ADR #510: set up in three steps — provider, account, test and save — by `mailwizard.js`, each step
  * validated and Save offered once a test went through. Outlook.com and Hotmail sign in with
  * Microsoft (they refuse a password); the rest take an app password, with the steps to one.
@@ -16,7 +21,8 @@ import { Loading, Failed, SectionHeading } from "../../../widgets.js";
 import { InfoTip } from "../../../info.js";
 import { can, session } from "../../../session.js";
 import { Icon } from "../../../icons.js";
-import { MailWizard, ProviderMark } from "../../../mailwizard.js";
+import { relative, timeTitle } from "../../../format.js";
+import { MailWizard, ProviderMark, IMAP } from "../../../mailwizard.js";
 
 /** The body `POST /api/email` takes, from what is saved and what the wizard drafted. */
 function body(saved, draft, extra) {
@@ -25,13 +31,17 @@ function body(saved, draft, extra) {
     username: draft.username, password: draft.password, sender: draft.sender, sender_name: draft.sender_name,
     verify_tls: saved.verify_tls, timeout_s: saved.timeout_s, public_url: extra.public_url, recovery: extra.recovery,
     auth: draft.auth, oauth_client_id: draft.oauth_client_id, oauth_tenant: draft.oauth_tenant, flow: draft.flow,
+    imap_host: draft.imap_host == null ? null : draft.imap_host, imap_port: Number(draft.imap_port || 993),
+    imap_security: draft.imap_security || "tls",
   };
 }
+
+const READS = "Read the replies to customer updates sent from this mailbox and put them on their cases";
 
 export class EmailPanel extends Component {
   constructor(props) {
     super(props);
-    this.state = { data: null, error: null, changing: false, extra: null, busy: false, outcome: null };
+    this.state = { data: null, error: null, changing: false, reads: false, extra: null, busy: false, outcome: null };
   }
 
   componentDidMount() { this.load(); }
@@ -40,7 +50,7 @@ export class EmailPanel extends Component {
     try {
       const data = await get("/api/email");
       const origin = (globalThis.location && globalThis.location.origin) || "";
-      this.setState({ data, error: null, changing: !data.host,
+      this.setState({ data, error: null, changing: !data.host, reads: false,
         extra: { public_url: data.public_url || origin, recovery: data.recovery, enabled: data.enabled } });
     } catch (error) {
       this.setState({ error });
@@ -52,7 +62,8 @@ export class EmailPanel extends Component {
     const { data, extra } = this.state;
     this.setState({ busy: true, outcome: null });
     try {
-      await post("/api/email", { ...body(data, { ...data, password: null, flow: null }, extra), enabled: extra.enabled });
+      await post("/api/email", { ...body(data, { ...data, password: null, flow: null, imap_host: null }, extra),
+        enabled: extra.enabled });
       this.setState({ busy: false, outcome: { ok: true, text: "Saved." } });
       await this.load();
     } catch (error) {
@@ -91,7 +102,24 @@ export class EmailPanel extends Component {
         ${writable ? html`<button type="button" onClick=${() => this.setState({ changing: true })}>
           <${Icon} name="settings" /> Change</button>` : null}
       </div>
+      ${this.inbox(data, writable)}
     </section>`;
+  }
+
+  /** ADR #549: whether the replies to what this mailbox sends reach their cases. */
+  inbox(data, writable) {
+    const box = data.inbox || {};
+    if (!data.imap_host) {
+      return html`<p class="email-inbox muted"><${Icon} name="inbox" /> Replies to the customer updates sent from
+        this mailbox are <b>not read</b>: they never reach the case. A customer with a mailbox of its own is read there.
+        ${writable ? html` <button type="button" class="linkish" onClick=${() => this.setState({ changing: true, reads: true })}>
+          Read replies</button>` : null}</p>`;
+    }
+    const when = box.polled_at ? html`<time title=${timeTitle(box.polled_at)}>${relative(box.polled_at)}</time>` : "not yet";
+    return html`<p class=${cx("email-inbox", box.error ? "err" : "muted")} role="status"><${Icon} name="inbox" />
+      ${box.error ? html`Reading replies from ${data.imap_host} failed: ${box.error}`
+        : html`Replies are read from ${data.imap_host} every minute · last read ${when}
+          ${box.posted ? html` · ${box.posted} put on cases` : null}`}</p>`;
   }
 
   render(_props, { data, error, changing, busy, outcome }) {
@@ -100,11 +128,15 @@ export class EmailPanel extends Component {
     const writable = can("config.write");
     const { extra } = this.state;
     return html`<div class="settingsview email">
-      <p class="muted email-lead">The mailbox password-reset links are sent from. Pick the provider, sign in, send a test, save.</p>
-      ${changing && writable ? html`<${MailWizard} providers=${data.providers} initial=${data}
-          me=${session().email || ""} onCancel=${data.host ? () => this.setState({ changing: false }) : null}
-          onTry=${async (draft, to) => { await post("/api/email/test", { to, draft: body(data, draft, extra) });
-            return { ok: true, sent: true, detail: `the message went to ${to}. Check the inbox (and spam).` }; }}
+      <p class="muted email-lead">The mailbox password-reset links — and the updates of customers without a mailbox of
+        their own — are sent from. Pick the provider, sign in, send a test, save.</p>
+      ${changing && writable ? html`<${MailWizard} providers=${data.providers} withImap=${true} readsLabel=${READS}
+          initial=${this.state.reads ? { ...data, reads: true, imap_host: data.imap_host || IMAP[data.provider] || "" } : data}
+          startStep=${this.state.reads ? 1 : 0}
+          me=${session().email || ""} onCancel=${data.host ? () => this.setState({ changing: false, reads: false }) : null}
+          onTry=${async (draft, to) => { const r = await post("/api/email/test", { to, draft: body(data, draft, extra) });
+            return { ok: r.read !== false, sent: true, detail: `the message went to ${to}. Check the inbox (and spam).`,
+              read: r.read, read_detail: r.read_detail }; }}
           onSave=${async (draft) => { await post("/api/email", body(data, draft, extra)); await this.load(); }}>
           ${this.extras(writable)}
         <//>`

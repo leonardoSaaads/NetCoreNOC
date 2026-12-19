@@ -278,20 +278,35 @@ async def _patiently(call: Callable[..., dict[str, Any]], *args: Any) -> dict[st
 _sleep = asyncio.sleep
 
 
+def _why(error: ProviderCallError) -> str:
+    """Why an address did not answer as Ollama, in the one word the console explains (#550):
+    ``timeout`` (something dropped the connection: a firewall), ``refused`` (nothing listens
+    there: Ollama bound to 127.0.0.1, or not running), ``unresolved`` (no such name here) or
+    ``answer`` (something answered, but not as Ollama)."""
+    text = str(error).lower()
+    if "timed out" in text:
+        return "timeout"
+    if "refused" in text:
+        return "refused"
+    if any(w in text for w in ("not known", "name resolution", "nodename", "no address")):
+        return "unresolved"
+    return "unreachable" if error.unreachable else "answer"
+
+
 async def ollama_probe(
     candidates: list[tuple[str, int]], *, timeout: float = 1.5
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Which of ``candidates`` answers as an Ollama server (ADR #487): each one's version and the
-    models pulled there. The candidates are the appliance's own fixed list
-    (`providers.ollama_candidates`), never an address a caller typed."""
+    models pulled there — and, for each that did not, why (ADR #550). The candidates are the
+    appliance's own fixed list (`providers.ollama_candidates`), never an address a caller typed."""
 
-    async def one(host: str, port: int) -> dict[str, Any] | None:
+    async def one(host: str, port: int) -> dict[str, Any]:
         root = _api_root(host, port, "HTTP")
         try:
             version = await asyncio.to_thread(_call, f"{root}/api/version", {}, None, timeout)
             tags = await asyncio.to_thread(_call, f"{root}/api/tags", {}, None, timeout)
-        except ProviderCallError:
-            return None
+        except ProviderCallError as exc:
+            return {"at": f"{host}:{port}", "host": host, "why": _why(exc)}
         models = [
             str(m.get("model") or m.get("name") or "")[:200]
             for m in (tags.get("models") or [])
@@ -304,5 +319,5 @@ async def ollama_probe(
             "models": [m for m in models if m][:200],
         }
 
-    found = await asyncio.gather(*(one(h, p) for h, p in candidates))
-    return [f for f in found if f is not None]
+    answers = await asyncio.gather(*(one(h, p) for h, p in candidates))
+    return [a for a in answers if "why" not in a], [a for a in answers if "why" in a]

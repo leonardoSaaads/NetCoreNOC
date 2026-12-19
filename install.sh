@@ -3,6 +3,11 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh | sh
 #
+# Run as yourself or as root (`... | sudo sh` — not `sudo curl ... | sh`, which makes only curl
+# root): when the mode chosen changes the host, the installer asks to go on through sudo, doas or
+# run0 before its next question (ADR #552). Linux: Debian, Ubuntu, Fedora, RHEL and its rebuilds,
+# openSUSE, Alpine, Arch and NixOS; it says what any of them lacks, and how to add it.
+#
 # Read it first, as any script piped into a shell should be:
 #   curl -fsSLO https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh
 #   less install.sh && sh install.sh
@@ -40,12 +45,28 @@ latest_release() {
   sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' "$1/release.json" | head -1
 }
 
+# The command that adds a package on this distribution (from /etc/os-release).
+add_cmd() {
+  # shellcheck disable=SC1091  # the system's own file, read for two values
+  family=$( (. /etc/os-release 2>/dev/null && printf '%s %s' "${ID:-}" "${ID_LIKE:-}") || true)
+  case " $family " in
+    *" nixos "*) printf 'add pkgs.%s to environment.systemPackages (configuration.nix)' "$1" ;;
+    *" alpine "*) printf 'apk add %s' "$1" ;;
+    *" arch "*) printf 'sudo pacman -S %s' "$1" ;;
+    *" suse "* | *" opensuse "*) printf 'sudo zypper install %s' "$1" ;;
+    *" fedora "* | *" rhel "* | *" centos "*) printf 'sudo dnf install %s' "$1" ;;
+    *" debian "* | *" ubuntu "*) printf 'sudo apt install %s' "$1" ;;
+    *) printf 'install %s' "$1" ;;
+  esac
+}
+
 main() {
   [ "$(uname -s)" = Linux ] || die "this installer is for Linux (Windows: docs/install.md)"
-  for tool in tar sha256sum bash; do
-    command -v "$tool" >/dev/null 2>&1 || die "$tool is needed"
+  for tool in tar gzip sha256sum bash; do
+    command -v "$tool" >/dev/null 2>&1 || die "$tool is needed: $(add_cmd "$tool")"
   done
   if [ "$(id -u)" -eq 0 ]; then dir=${NETCORENOC_DIR:-/opt/netcorenoc}; else dir=${NETCORENOC_DIR:-$HOME/netcorenoc}; fi
+  command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "curl or wget is needed: $(add_cmd curl)"
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT INT TERM
 

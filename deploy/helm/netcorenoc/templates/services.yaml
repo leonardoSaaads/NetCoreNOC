@@ -71,3 +71,33 @@ spec:
     {{- range .Values.traps.brokerPorts }}
     - {name: {{ .name | trunc 15 }}, port: {{ .port }}, targetPort: {{ .port }}, protocol: UDP}
     {{- end }}
+{{- with .Values.ollama.address }}
+---
+# A local Ollama outside the cluster (ADR #550): the name the console looks for, leading to the
+# machine it runs on. No selector: the EndpointSlice below is its only endpoint.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: ollama
+spec:
+  type: ClusterIP
+  ports:
+    - {name: http, port: {{ $.Values.ollama.port }}, targetPort: {{ $.Values.ollama.port }}, protocol: TCP}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ollama-host
+  labels:
+    {{- include "netcorenoc.labels" $ | nindent 4 }}
+    kubernetes.io/service-name: ollama
+    endpointslice.kubernetes.io/managed-by: {{ include "netcorenoc.fullname" $ }}
+addressType: {{ ternary "IPv6" "IPv4" (contains ":" .) }}
+ports:
+  - {name: http, port: {{ $.Values.ollama.port }}, protocol: TCP}
+endpoints:
+  - addresses: [{{ . | quote }}]
+{{- end }}

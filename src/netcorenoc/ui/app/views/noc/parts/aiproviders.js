@@ -26,6 +26,7 @@ import { PasswordInput } from "../../../password.js";
 import { StepUp } from "../../../stepup.js";
 import { StatusLight } from "./secretdetail.js";
 import { providerOf } from "./vaultui.js";
+import { ollamaSteps } from "./ollamahelp.js";
 
 let seq = 0;
 
@@ -66,7 +67,7 @@ class Detect extends Component {
     try {
       const out = await get("/api/noc/providers/ollama/detect");
       if (out.custodian === false) { this.setState({ busy: false, error: out.explanation }); return; }
-      this.setState({ busy: false, found: out.found, tried: out.tried });
+      this.setState({ busy: false, found: out.found, tried: out.tried, cause: out.cause, bridge: out.bridge || "netcorenoc0" });
       if (out.found.length) this.props.onPick(out.found[0]);
       if (this.props.onFound) this.props.onFound(out.found.length);
     } catch (error) {
@@ -74,18 +75,13 @@ class Detect extends Component {
     }
   }
 
-  render({ chosen, onPick, inContainer }, { busy, found, tried, error }) {
+  render({ chosen, onPick, inContainer }, { busy, found, tried, error, cause, bridge }) {
     if (busy) return html`<div class="ollama-detect is-busy" role="status"><span class="fr-live" aria-hidden="true"></span> Looking for Ollama…</div>`;
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!found.length) {
       return html`<div class="ollama-detect is-none">
         <p><b>No Ollama answered.</b> <span class="muted">Tried ${tried.join(", ")}.</span></p>
-        <ol class="ollama-steps">
-          <li>Start it on that machine: <code>ollama serve</code></li>
-          <li>Let this appliance reach it: <code>OLLAMA_HOST=0.0.0.0 ollama serve</code>${inContainer
-            ? html` (NetCoreNOC runs in a container: 127.0.0.1 is the container itself)` : null}</li>
-          <li>Pull a model that can call tools: <code>ollama pull qwen3:8b</code></li>
-        </ol>
+        ${ollamaSteps(cause, bridge, inContainer)}
         <button type="button" onClick=${() => this.run()}><${Icon} name="search" /> Look again</button>
       </div>`;
     }

@@ -5,10 +5,9 @@
 # with the CRDs it was built for. ServiceLB stays for the console; traps take the broker proxy on
 # this host, because ServiceLB rewrites a trap's source address and the device would be lost.
 
-k3s::ask() {
-  sys::cgroup_v2 || [ "${DRY_RUN:-0}" = 1 ] || ui::die "this host runs cgroup v1: Kubernetes 1.35+ needs cgroup v2 (systemd.unified_cgroup_hierarchy=1)"
-  sys::systemd || [ "${DRY_RUN:-0}" = 1 ] || ui::die "k3s is installed as a systemd service, and this host has no systemd"
-}
+# What the host needs (cgroup v2, systemd or OpenRC — k3s's installer supports both —, NixOS's
+# declarative k3s) is checked by `host::preflight` before any question (ADR #552).
+k3s::ask() { :; }
 
 k3s::apply() {
   sys::root "k3s"
@@ -22,7 +21,9 @@ k3s::apply() {
       sh "$work/k3s-install.sh"
   fi
   export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
-  if ! sys::has helm || [ "${DRY_RUN:-0}" = 1 ]; then
+  # NixOS's k3s (and an install without its symlinks) has `k3s kubectl`, not always `kubectl`.
+  sys::has kubectl || kubectl() { k3s kubectl "$@"; }
+  if { ! sys::has helm && [ "$OS_FAMILY" != nixos ]; } || [ "${DRY_RUN:-0}" = 1 ]; then
     ui::step "Helm ${HELM_VERSION}"
     local url=${HELM_URL/ARCH/$ARCH}
     sys::fetch "$url" "$work/helm.tgz"

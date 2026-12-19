@@ -565,6 +565,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/parts/custhead.js"),
     ("GET", "/app/views/noc/parts/agentrun.js"),
     ("GET", "/app/views/noc/parts/ollamamodels.js"),
+    ("GET", "/app/views/noc/parts/ollamahelp.js"),
     ("GET", "/app/views/noc/parts/orgmove.js"),
     ("GET", "/app/views/broker/parts/firstrun.js"),
     ("GET", "/app/views/noc/parts/routineform.js"),
@@ -1687,8 +1688,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "93d64db7c5c4011228d0b0de0a03ad62db919afe005973efb32f018d19322fef"
-SRC_FILE_COUNT = 709
+SRC_TREE_DIGEST = "affbf7647f7f6a25540d7997cffc72af401fbf909a1bb9745668c72797e15fc9"
+SRC_FILE_COUNT = 712
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

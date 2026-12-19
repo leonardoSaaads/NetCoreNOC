@@ -55,6 +55,12 @@ spec:
     - ports:  # the API server, for the role label and the size (its address is the cluster's)
         - {port: 443, protocol: TCP}
         - {port: 6443, protocol: TCP}
+    {{- with .Values.ollama.address }}
+    - to:  # a local Ollama outside the cluster (ADR #550)
+        - ipBlock: {cidr: {{ printf "%s/%s" . (ternary "128" "32" (contains ":" .)) }}}
+      ports:
+        - {port: {{ $.Values.ollama.port }}, protocol: TCP}
+    {{- end }}
     {{- with .Values.networkPolicy.egress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

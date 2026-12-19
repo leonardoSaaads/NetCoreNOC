@@ -28,7 +28,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.customers.customer_view import editor_of, visible_customer
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, mail
+from netcorenoc.crosscutting import auth, mail, mailread
 from netcorenoc.engine.noc import custmail, mail_loop
 
 
@@ -87,6 +87,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 for k in ("smtp_secret_id", "imap_secret_id")
             }
             fallback = mail.from_document(await store.get_meta(mail.META_KEY))
+            reads = mailread.from_document(await store.get_meta(mailread.META_KEY))
         out: dict[str, Any] = {
             "recipients": cfg["recipients"] if cfg else "",
             "cc": cfg["cc"] if cfg else "",
@@ -100,6 +101,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "poll_error": cfg["poll_error"] if cfg else "",
             "version": int(cfg["version"]) if cfg else 0,
             "fallback": bool(fallback.host and fallback.sender),
+            # ADR #549: whether the replies to what the appliance's server sends are read.
+            "fallback_reads": mailread.mailbox(fallback, reads) is not None,
             "custodian": custodian,
             # The customer's own mail credentials, for a custodian to choose from.
             "choices": [credential(r) for r in mine if r["kind"] in ("smtp", "imap")]

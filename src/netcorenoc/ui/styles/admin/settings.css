@@ -205,6 +205,8 @@
 .email-summary-head, .cm-box { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .email-summary-head > div, .cm-box > div { flex: 1 1 16rem; min-width: 0; }
 .email-summary-head p, .cm-box p { margin: 2px 0 0; }
+.email-inbox { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0 0; }
+.email-inbox .linkish { padding: 0; }
 .email-extra { display: grid; gap: var(--space-2); }
 .cm-empty { display: grid; gap: var(--space-2); justify-items: start; }
 .cm-empty p { margin: 0; }

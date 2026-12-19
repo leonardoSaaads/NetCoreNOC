@@ -979,6 +979,22 @@
         }
       }
     },
+    "ollama": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string",
+          "description": "IPv4 or IPv6 address of the machine a local Ollama runs on; empty: none",
+          "pattern": "^$|^[0-9.]+$|^[0-9A-Fa-f:]+$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      }
+    },
     "monitoring": {
       "type": "object",
       "additionalProperties": false,

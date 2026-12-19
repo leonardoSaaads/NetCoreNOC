@@ -9227,3 +9227,110 @@ From this release an entry is about six lines: decision, reason, release.*
   its audit rows), `tests/security/test_last_admin.py`, `test_rbac.py`, `test_audit.py`; the
   behaviour record drives the route with the walk's own step-up.
 
+
+## 549. Replies read by UID, read or not — and from Settings → Email's own inbox (unreleased)
+
+- **Context**: the owner's report (2026-12-18): a customer update left through the appliance's
+  Gmail (Settings → Email), the owner answered it from Outlook, and the answer never reached the
+  case — *"é muito importante, pois assim os agentes de IA poderiam continuar trabalhando com o
+  que eu respondi"*. Two causes in the code. **(a)** Settings → Email only sent: replies were read
+  from a customer's own mailbox (ADR #481) and nowhere else, so a reply to an update the appliance's
+  server carried went to an inbox nothing read. **(b)** A mailbox was read by `UID SEARCH UNSEEN`
+  and each message marked `\Seen`: a reply a person opened before the next pass — a minute at
+  most, and the owner's screenshot shows it opened in Gmail — was never read. Both reproduced
+  against a real IMAP server (GreenMail 2.1.5): the old search returned the other message only.
+  The owner's Gmail could not be read from the build sandbox — its proxy carries HTTPS on 443
+  alone, not IMAPS on 993 — so the mechanism was proven on GreenMail, not on that mailbox.
+- **Decision**: a mailbox is read the way RFC 9051 §2.3.1.1 and RFC 4549 §4.3 have a client
+  synchronise: **by the UIDs after the last one examined**, while INBOX's `UIDVALIDITY` is the one
+  recorded with that position (`crosscutting/inbox.py`, `fetch_new`, `Cursor`). INBOX is opened
+  read-only (`EXAMINE`) and no flag is ever set: the people who read the mailbox see what they
+  always saw. A position kept for another mailbox (a digest of server, port and account — never
+  the address) or another UIDVALIDITY starts again from the last seven days; the Message-ID
+  recorded with every message taken keeps one from being posted twice, and a copy of the NOC's own
+  update in the inbox (the NOC copied itself) is known, not a reply. The position moves in the
+  transaction that records the messages, so a pass that fails half-way reads them again. A
+  customer's position is three columns of `noc_customer_mail` (migration 0061).
+  **Settings → Email may name the same account's IMAP server** (`crosscutting/mailread.py`; the
+  wizard's Replies box, Gmail's `imap.gmail.com` filled in): the same login — app password or
+  Microsoft sign-in — reads its INBOX. That mailbox serves every customer and is often a person's
+  own, so only the headers of a new message are read first and only one that names a case — the
+  tag in its subject, or a reference to a message the appliance wrote, whose Message-IDs now carry
+  the mark `.netcorenoc@` — is fetched whole; it is taken only from an address a customer of that
+  case registered (`mail_loop._route`), and everything else is passed over and recorded nowhere.
+  Settings → Email says whether replies are read, when, and what went wrong; a customer without a
+  mailbox of its own says where its replies go. Outlook's rule of underscores above its `From:`
+  block, and Gmail's attribution folded over two lines, now end the reply's text too.
+- **Consequences**: replies reach the case whether or not anyone opened them first, through either
+  mailbox; the appliance needs read access only. A mailbox reconnected after a week away misses
+  what is older than seven days. Python 3.13+ verifies certificates strictly (`VERIFY_X509_STRICT`):
+  a private IMAP server's certificate needs its key identifiers. Tests:
+  `tests/api/customers/test_mail_replies.py` (an in-memory IMAP server, `tests/support/fakeimap.py`),
+  `test_noc_customer_mail.py`; the lab's `labmail.py` serves UID ranges and headers.
+
+## 550. A local Ollama: why it does not answer, said; a bridge named for the firewall (unreleased)
+
+- **Context**: the owner's Ollama answered AnythingLLM in a container and not NetCoreNOC.
+  AnythingLLM (`docker run`, the default bridge) reaches the host through `docker0`; NetCoreNOC's
+  Compose network is a user-defined bridge, `br-` and twelve characters, and its packets reach the
+  host on that interface. A host firewall that lets only `docker0` through to 11434 — a common
+  NixOS line for such apps — drops them: reproduced in the lab, the default-bridge container got
+  Ollama's answer and the appliance a timeout. An Ollama on 127.0.0.1 refuses both. "Connect
+  Ollama" said only "No Ollama answered". On Kubernetes a pod has no `host.docker.internal`.
+- **Decision**: the probe says **why** each address did not answer (`llm_http._why`: a timeout is
+  something dropping the connection, a refusal is nothing listening there), and the console says
+  what to change for the cause (`providers.ollama_cause`: `firewall` with the rule for NixOS, ufw
+  and firewalld; `loopback` with `OLLAMA_HOST=0.0.0.0` for systemd and NixOS, and that Ollama has
+  no password). The Compose network's bridge is named `netcorenoc0`
+  (`com.docker.network.bridge.name`), so a firewall rule names it and survives the network being
+  made again. The chart's `ollama.address` makes a Service `ollama` (no selector, one
+  EndpointSlice) leading to the machine Ollama runs on — the name Connect Ollama already tries —
+  and, with egress restricted, lets the pods reach it. The k3s installer fills it in when an
+  Ollama on the node listens beyond loopback, and every installer warns about one that does not.
+- **Consequences**: Compose v5 recreates the network on the next `up` (tested); its address range
+  is kept. Ollama's own host check lets `host.docker.internal` and a Service name through when it
+  listens beyond loopback (`allowedHostsMiddleware`, read in its source). Tests:
+  `tests/api/agents/test_noc_ollama_native.py`; the chart's objects rendered in CI and probed from a
+  pod in the kind lab.
+
+## 551. The admin's own recovery address, asked at the first sign-in (unreleased)
+
+- **Context**: the owner: an admin whose own address differs from the one Settings → Email sends
+  from has, after losing the password, no way back — the bootstrap admin has no recovery address,
+  and nothing asked for one.
+- **Decision**: the forced first change asks for the person's own recovery address when the account
+  has none: **required of an admin**, offered (optional) to anyone else (`api/access/auth.py`,
+  `recovery_email` in the `must_change_password` answer, said only after the password is
+  verified). A change without it, or with something that is not an address, is refused and the
+  password change rolled back with it. The address is sealed like any other (ADR #453); the audit
+  row says it was set, never what it is. Whoever may manage people (`users.manage`, the resolved
+  capability, not the role's rank) and has none sees it in the bell, with a link to Your account.
+- **Consequences**: the sign-in card carries a fourth field the first time. The last resort is
+  unchanged: `netcorenoc admin reset-password` on the host. Tests: `tests/security/test_auth.py`.
+
+## 552. The installer checks the host first, becomes root once, and speaks each distribution (unreleased)
+
+- **Context**: the owner's runs on NixOS: `sudo curl … | sh` made only curl root, so the installer
+  ran as the owner, asked every question and only then said "k3s needs root"; the proxy's address
+  typed as `http://127.0.0.1:8080` became `https://http://127.0.0.1:8080`. Nothing checked what
+  the host had, and nothing knew NixOS, Alpine or a firewall. A 2 MB wheel of shellcheck had been
+  committed in `deploy/install` by mistake.
+- **Decision**: right after the mode, a mode that changes the host (Compose, k3s, a proxy) starts
+  the installer again as root through **sudo, doas or run0** — the order Tailscale's installer
+  tries them — with the flags given, before another question; a cluster's mode stays the user's
+  (their kubeconfig). Then `host::preflight` (`deploy/install/lib/host.sh`) checks what the mode
+  needs, from `/etc/os-release`'s ID and ID_LIKE — Debian and Ubuntu, Fedora and RHEL with its
+  rebuilds, openSUSE, Alpine (OpenRC, busybox), Arch, NixOS — and says each lack with the command
+  that fixes it there; NixOS gets the configuration to add (`virtualisation.docker`,
+  `services.k3s`), never an imperative install. It checks cgroup v2, a service manager (k3s takes
+  systemd or OpenRC), ports from `/proc/net` (minimal systems have no `ss`), memory and disk, the
+  firewall (k3s's documented rules for firewalld and ufw), SELinux (the files mounted into
+  containers are labelled `container_file_t`) and a local Ollama (ADR #550). `--check` runs the
+  checks alone. The proxy's address follows the proxy's own rule (https://, http:// for this host
+  only, a bare IPv6 address bracketed) and is tried before anything is installed: a certificate
+  this host does not trust asks for the CA, pointing at the Compose appliance's own when it is
+  here. The wheel is gone, and a test keeps the folder text-only.
+- **Consequences**: verified in containers of Ubuntu 24.04, Debian 13, Fedora 45, AlmaLinux 10.3,
+  Rocky 10.3, openSUSE Leap 15.6, Arch and Alpine 3.25, and with a NixOS os-release; the k3s and
+  proxy paths need a real systemd host, which containers are not. Tests:
+  `tests/repo/test_installer.py` (the proxy's address, the escalation, NixOS's words, text only).

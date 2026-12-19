@@ -91,6 +91,11 @@ class EmailIn(BaseModel):
     oauth_tenant: str = Field(default="consumers", max_length=64)
     #: An approved sign-in (`POST /api/mail/oauth/poll`) whose tokens this save stores.
     flow: str | None = Field(default=None, max_length=64)
+    #: ADR #549: the same account's IMAP server, where replies to the customer updates this
+    #: server sends are read. Empty: replies are not read. Left out (None): kept as saved.
+    imap_host: str | None = Field(default=None, max_length=253)
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    imap_security: Literal["tls", "starttls"] = "tls"
 
 
 class EmailTestIn(BaseModel):

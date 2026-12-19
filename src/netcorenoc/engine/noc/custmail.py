@@ -37,6 +37,8 @@ __all__ = [
     "compose_update",
     "mailbox",
     "match",
+    "message_id",
+    "names_a_case",
     "parse",
     "post_body",
     "reply_recipients",
@@ -51,13 +53,33 @@ __all__ = [
 MAX_REPLY = 6000
 _TAG = re.compile(r"\[NetCoreNOC #(\d{1,12})\]")
 _REF = re.compile(r"<[^<>\s]{1,900}>")
-#: Where a mail client starts quoting what it answers — English, Portuguese and Spanish clients.
+#: ADR #549: the mark in the Message-IDs the appliance writes, so a reply's ``References`` says it
+#: answers the appliance before the store is asked.
+_MARK = "netcorenoc"
+_OURS = re.compile(r"\." + _MARK + r"@", re.IGNORECASE)
+#: Where a mail client starts quoting what it answers — English, Portuguese and Spanish clients,
+#: and Outlook's rule of underscores above its ``From:`` block (ADR #549).
 _QUOTE_HEAD = re.compile(
     r"^(On .{1,200} wrote:|Em .{1,200} escreveu:|El .{1,200} escribió:|"
-    r"-{2,}\s*(Original Message|Mensagem original|Mensaje original)\s*-{2,}|"
+    r"-{2,}\s*(Original Message|Mensagem original|Mensaje original)\s*-{2,}|_{10,}|"
     r"(From|De):\s.{1,300})\s*$",
     re.IGNORECASE,
 )
+
+
+def message_id(sender: str) -> str:
+    """A Message-ID for a message the appliance sends: the sender's domain, and the mark."""
+    return make_msgid(idstring=_MARK, domain=sender.rsplit("@", 1)[-1])
+
+
+def names_a_case(headers: bytes) -> bool:
+    """Whether a message's headers (`inbox.HEADERS`) point at a case — the tag in its subject,
+    or a reference to a message the appliance wrote — so that it is worth reading whole."""
+    message = message_from_bytes(headers, policy=policy.default)
+    refs = f"{message.get('References', '') or ''} {message.get('In-Reply-To', '') or ''}"
+    return bool(_TAG.search(str(message.get("Subject", "") or "")) or _OURS.search(refs))
+
+
 _SECURITY = {"STARTTLS": "starttls", "SMTPS": "tls", "plain": "none"}
 _IMAP_SECURITY = {"IMAPS": "tls", "STARTTLS": "starttls"}
 
@@ -96,7 +118,7 @@ def compose_update(
         message["Cc"] = ", ".join(copies)
     message["Subject"] = subject_for(sid, str(case.get("title") or ""))
     message["Date"] = formatdate(localtime=False)
-    message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
+    message["Message-ID"] = message_id(sender)
     message["X-NetCoreNOC-Case"] = str(sid)
     message.set_content(
         f"{feed.customer_update(case)}\n\n"
@@ -187,7 +209,7 @@ def compose(
         message["Cc"] = ", ".join(copies)
     message["Subject"] = tagged(sid, subject)
     message["Date"] = formatdate(localtime=False)
-    message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
+    message["Message-ID"] = message_id(sender)
     message["X-NetCoreNOC-Case"] = str(sid)
     chain = list(dict.fromkeys(r for r in refs if r))[-20:]
     if in_reply_to:
@@ -266,8 +288,11 @@ def strip_quoted(text: str) -> str:
     """The reply without the history it quotes: lines from the first quote header on, and every
     line that starts with ``>``, are cut; blank runs collapse."""
     kept: list[str] = []
-    for line in (text or "").replace("\r\n", "\n").split("\n"):
-        if _QUOTE_HEAD.match(line.strip()):
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    for at, line in enumerate(lines):
+        # Gmail folds a long "On …, NetCoreNOC <noc@…> wrote:" over two lines.
+        joined = f"{line.strip()} {lines[at + 1].strip()}" if at + 1 < len(lines) else ""
+        if _QUOTE_HEAD.match(line.strip()) or (joined and _QUOTE_HEAD.match(joined)):
             break
         if line.lstrip().startswith(">"):
             continue
@@ -325,7 +350,7 @@ def smtp_config(
 
 
 def mailbox(secret: Mapping[str, Any], fields: Mapping[str, str]) -> inbox.Mailbox:
-    """A customer's IMAP credential as the mailbox `inbox.fetch_unseen` reads."""
+    """A customer's IMAP credential as the mailbox `inbox.fetch_new` reads."""
     return inbox.Mailbox(
         host=str(secret["host"]),
         port=int(secret["port"]),

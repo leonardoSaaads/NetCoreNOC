@@ -2363,6 +2363,11 @@ async def test_the_top_bar_holds_the_warnings_and_the_health_it_used_to_spend_a_
     items = result["bellOpen"]["items"]
     assert items, "the bell holds no warnings on a fixture whose /api/stats carries some"
     links = result["bellOpen"]["links"]
+    # ADR #551: the fixture's admin manages people and has no recovery email, so the bell says so
+    # once, linked to Your account. Every other link is a warning's, to the parameter it names.
+    assert links.count("#/account") == 1, links
+    links = [href for href in links if href != "#/account"]
+    items = items[:-1]
     assert all(href == "#/settings" for href in links), links
     # The fraction, not the fact. A warning naming a parameter links; one that does not renders as
     # text with no affordance, and BOTH halves are the decision.

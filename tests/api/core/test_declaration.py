@@ -792,7 +792,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # `brokeravail`)
     # ADR #542: 464 -> 467 — the hand-over to a standby, the pods' size, and their console
     # module (`availcluster`)
-    assert len(served) == 467, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #550: 467 -> 468 — the console module that says why no Ollama answered (`ollamahelp`)
+    assert len(served) == 468, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1047,7 +1048,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # `brokeravail`)
     # ADR #542: 464 -> 467 — the hand-over to a standby, the pods' size, and their console
     # module (`availcluster`)
-    assert len(served) == 467, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #550: 467 -> 468 — the console module that says why no Ollama answered (`ollamahelp`)
+    assert len(served) == 468, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.

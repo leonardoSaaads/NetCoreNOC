@@ -66,8 +66,8 @@ class NocMailMixin(StoreBase):
         """The customers whose mailbox is read for replies: switched on, with an IMAP credential,
         and still served."""
         cur = await self.conn.execute(
-            f"SELECT {_SETTINGS} FROM noc_customer_mail m "  # nosec B608 - a literal
-            "JOIN organization o ON o.id = m.organization_id "
+            f"SELECT {_SETTINGS}, m.imap_box, m.imap_uidvalidity, m.imap_last_uid "  # nosec B608
+            "FROM noc_customer_mail m JOIN organization o ON o.id = m.organization_id "
             "WHERE m.read_replies AND m.imap_secret_id IS NOT NULL AND o.ended_at IS NULL "
             "ORDER BY m.polled_at NULLS FIRST, m.organization_id"
         )
@@ -89,10 +89,26 @@ class NocMailMixin(StoreBase):
             (organization_id, *values, now, actor),
         )
 
-    async def noc_mail_polled(self, organization_id: int, now: float, error: str) -> None:
+    async def noc_mail_polled(
+        self,
+        organization_id: int,
+        now: float,
+        error: str,
+        cursor: tuple[str, int, int] | None = None,
+    ) -> None:
+        """A read of the customer's mailbox: when, what went wrong, and — when it read — where
+        it stopped (``(box, uidvalidity, last uid)``, ADR #549)."""
+        if cursor is None:
+            await self.conn.execute(
+                "UPDATE noc_customer_mail SET polled_at = ?, poll_error = ? "
+                "WHERE organization_id = ?",
+                (now, error[:500], organization_id),
+            )
+            return
         await self.conn.execute(
-            "UPDATE noc_customer_mail SET polled_at = ?, poll_error = ? WHERE organization_id = ?",
-            (now, error[:500], organization_id),
+            "UPDATE noc_customer_mail SET polled_at = ?, poll_error = ?, imap_box = ?, "
+            "imap_uidvalidity = ?, imap_last_uid = ? WHERE organization_id = ?",
+            (now, error[:500], *cursor, organization_id),
         )
 
     async def noc_customer_addresses(self, organization_id: int) -> set[str]:
@@ -252,12 +268,27 @@ class NocMailMixin(StoreBase):
         return out
 
     async def noc_mail_known(self, organization_id: int, message_id: str) -> bool:
+        """Whether a message is already kept — read before, or **sent by the appliance**: a copy
+        of its own update in the mailbox (the NOC copied itself) is not the customer's reply."""
         cur = await self.conn.execute(
-            "SELECT 1 FROM noc_case_mail WHERE organization_id = ? AND direction = 'in' "
-            "AND message_id = ?",
+            "SELECT 1 FROM noc_case_mail WHERE organization_id = ? AND message_id = ? LIMIT 1",
             (organization_id, message_id[:998]),
         )
         return await cur.fetchone() is not None
+
+    async def noc_mail_sent_case(self, refs: Iterable[str]) -> tuple[int, int] | None:
+        """(customer, case) of the newest message the appliance sent that ``refs`` name, whoever
+        the customer — for the appliance's own inbox, which serves them all (ADR #549)."""
+        wanted = [r[:998] for r in refs if r]
+        if not wanted:
+            return None
+        cur = await self.conn.execute(
+            "SELECT organization_id, situation_id FROM noc_case_mail WHERE direction = 'out' "
+            "AND message_id = ANY(?) AND situation_id IS NOT NULL ORDER BY at DESC LIMIT 1",
+            (wanted,),
+        )
+        row = await cur.fetchone()
+        return (int(row[0]), int(row[1])) if row else None
 
     async def noc_mail_case_for(self, organization_id: int, refs: Iterable[str]) -> int | None:
         """The case a reply answers, by the Message-IDs it references: the newest sent match."""

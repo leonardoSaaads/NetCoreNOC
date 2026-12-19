@@ -161,6 +161,10 @@ async def test_detect_finds_ollama_among_the_usual_addresses(
             }
         ]
         assert len(found["tried"]) == 2
+        assert found["missed"] == [
+            {"at": candidates[0][0] + f":{candidates[0][1]}", "why": "refused"}
+        ]
+        assert found["cause"] is None, "one answered: nothing to explain"
         assert (await viewer.get("/api/noc/providers/ollama/detect")).status_code == 403
         editor = await authutil.client_as(app, "editor")
         try:
@@ -171,6 +175,29 @@ async def test_detect_finds_ollama_among_the_usual_addresses(
     finally:
         await admin.aclose()
         await viewer.aclose()
+
+
+def test_why_no_ollama_answered_names_the_firewall_or_the_loopback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR #550, the owner's laptop: another app in a container reached the host's Ollama and this
+    one did not — a firewall that lets only docker0 through drops the compose bridge's packets
+    (a timeout), while an Ollama on 127.0.0.1 refuses them. Each says what to change."""
+    monkeypatch.setattr(providers, "_default_gateway", lambda: "172.19.0.1")
+    gone = {"at": "127.0.0.1:11434", "host": "127.0.0.1", "why": "refused"}
+    dropped = {"at": "172.19.0.1:11434", "host": "172.19.0.1", "why": "timeout"}
+    refused = {"at": "host.docker.internal:11434", "host": "host.docker.internal", "why": "refused"}
+    unknown = {"at": "ollama:11434", "host": "ollama", "why": "unresolved"}
+    assert providers.ollama_cause([gone, refused, dropped, unknown]) == "firewall"
+    assert providers.ollama_cause([gone, refused, unknown]) == "loopback"
+    assert providers.ollama_cause([gone, unknown]) == "absent", "the container itself says nothing"
+    why = llm_http._why
+    assert why(llm_http.ProviderCallError("unreachable: timed out", unreachable=True)) == "timeout"
+    refusal = "unreachable: [Errno 111] Connection refused"
+    assert why(llm_http.ProviderCallError(refusal, unreachable=True)) == "refused"
+    nameless = "unreachable: [Errno -2] Name or service not known"
+    assert why(llm_http.ProviderCallError(nameless, unreachable=True)) == "unresolved"
+    assert why(llm_http.ProviderCallError("HTTP 404: not found", status=404)) == "answer"
 
 
 def test_the_usual_addresses_are_fixed_and_include_the_containers_host() -> None:

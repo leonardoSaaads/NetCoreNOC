@@ -20,7 +20,8 @@
 #   [brokers]      Brokers on their own UDP ports: uncomment the line ending in # [brokers].
 #
 # "Uncomment" means deleting the "# " in front, nothing else: the indentation is already right.
-#   [ollama]       A local Ollama on this host: already mapped (host.docker.internal).
+#   [ollama]       A local Ollama on this host: already mapped (host.docker.internal, bridge
+#                  netcorenoc0: let it through the host's firewall to port 11434).
 #   [test]         The test suite's database (developers, CI):
 #                      docker compose --profile test up -d --wait postgres-test
 #                      export NETCORENOC_TEST_DATABASE_URL=postgresql://netcorenoc:netcorenoc@127.0.0.1:55432/postgres
@@ -280,9 +281,10 @@ services:
     networks:
       - backend
       - default
-    # [ollama] Inside the container 127.0.0.1 is the container itself: Secrets → AI providers →
-    # Ollama points at host.docker.internal. Ollama must listen beyond loopback
-    # (OLLAMA_HOST=0.0.0.0) and the host's firewall must let the Docker bridge reach port 11434.
+    # [ollama] Inside the container 127.0.0.1 is the container itself: Agents → AI providers →
+    # Ollama finds it at host.docker.internal. Ollama must listen beyond loopback
+    # (OLLAMA_HOST=0.0.0.0) and the host's firewall must let the bridge netcorenoc0 — not only
+    # docker0 — reach port 11434 (ADR #550; the console says which of the two is missing).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -409,6 +411,14 @@ networks:
   # The database's network: no published port and no route out. Only the appliance joins it.
   backend:
     internal: true
+  # The appliance's own network: the devices, the mail and AI providers, and this host. Its bridge
+  # has a fixed name (ADR #550) — a user-defined network is otherwise `br-` and twelve characters
+  # that change whenever it is made again — so a host firewall rule can name it. [ollama] A local
+  # Ollama is reached through it: let it in, e.g. NixOS
+  # `networking.firewall.interfaces.netcorenoc0.allowedTCPPorts = [ 11434 ];` (docs/troubleshoot.md).
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: netcorenoc0
 
 volumes:
   netcorenoc-data:      # the trap spool and secret.key

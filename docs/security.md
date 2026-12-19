@@ -407,7 +407,14 @@ agents' guide says so. It is posted only when its sender is an address the custo
 *refused* and posted nowhere. The sender address is what the message claims: the appliance does
 not verify SPF or DKIM, so the registered-address rule narrows who may write to a case, it does not
 authenticate them. The inbox is read over TLS only, at most 20 messages and 256 KiB each per pass,
-each marked read once fetched; a message read twice is posted once.
+**opened read-only and never changed** — no flag, no move (ADR #549); messages are taken by UID after
+the last one examined, and a message read twice is posted once (its Message-ID).
+
+**Settings → Email's own inbox** (ADR #549), when an admin names its IMAP server, is often a
+person's mailbox: only the headers of a new message (subject, `In-Reply-To`, `References`) are read
+first, and only a message that names a case is fetched — and taken only from an address a customer
+of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.
+Its position is kept as a digest of server, port and account, not the address.
 
 ## The audit log
 

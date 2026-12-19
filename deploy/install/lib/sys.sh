@@ -30,6 +30,11 @@ sys::write() {
 
 sys::has() { command -v "$1" >/dev/null 2>&1; }
 
+# This host's name. Minimal images (Fedora's, Arch's) have no `hostname` command (ADR #552).
+sys::hostname() {
+  hostname -f 2>/dev/null || hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || uname -n
+}
+
 sys::need() {
   local tool
   for tool in "$@"; do
@@ -79,6 +84,9 @@ sys::random() { head -c "${1:-32}" /dev/urandom | base64 | tr -d '/+=\n' | head 
 
 # The address the other machines will reach this host at: the source of its default route.
 sys::primary_ip() {
-  sys::has ip || return 0
-  ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true
+  if sys::has ip; then
+    ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1 || true
+  else  # minimal systems: the first address hostname -I gives (inetutils, busybox), if any
+    hostname -I 2>/dev/null | awk '{print $1}' || true
+  fi
 }
