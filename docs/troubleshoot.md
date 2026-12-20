@@ -5,6 +5,46 @@ Symptom first, then what to check. Commands assume Docker Compose. Elsewhere, re
 systemd unit, whose database URL is the default:
 `sudo NETCORENOC_DATABASE_PASSWORD_FILE=/etc/netcorenoc/db_password /opt/netcorenoc/.venv/bin/python -m netcorenoc …`.
 
+## Installing
+
+The installer ([`deploy/install`](../deploy/install/README.md)) keeps what it did when it stops:
+fix the cause and run it again. It says where it stopped — the step's file and line, the command
+and its exit status — and, for a chart that did not come up, the pods, the database, this attempt's
+warnings and the migrations' last lines.
+
+### "admission webhook vcluster.cnpg.io denied … the number of synchronous replicas must be less than the total number of instances"
+
+An installer before ADR #553 asked a one-instance database (k3s) to wait for a synchronous replica
+it does not have. Fetch the installer again and rerun it: the chart writes no synchronous replica
+with one instance. On Kubernetes, keep `database.cnpg.synchronous.number` below
+`database.cnpg.instances`; the chart refuses otherwise.
+
+### "UPGRADE FAILED: pre-upgrade hooks failed: resource Job/…/netcorenoc-migrate-N not ready"
+
+A rerun after a first install that failed: the release exists, so Helm upgrades, and the
+migrations run before the database the first install never made. The installer now settles such
+a release first (removes it if it never ran and has no database; the namespace and its Secrets
+stay). By hand: `helm -n netcorenoc uninstall netcorenoc`, then run the installer again.
+
+### `netcorenoc-0` stays Pending: "Insufficient cpu" or "Insufficient memory"
+
+The node allocates less than the pods ask for. On k3s the installer sizes them below 4 CPUs or
+7.5 GiB, and needs 2 CPUs and 4 GB; elsewhere set `resources` and
+`database.cnpg.resources` (and `gateway.envoy.proxyResources`) in your values.
+`kubectl describe node` shows what is allocatable and what is already requested.
+
+### The appliance stops at "key 1 is not a base64 secret key"
+
+The Secret `netcorenoc-keys` holds a key that is not 32 bytes in base64. An installer before ADR
+#553 wrote such keys; a rerun of the current one replaces them (the appliance never started on
+them, so nothing was sealed with them) and restarts the pod. A Secret you made yourself:
+`head -c 32 /dev/urandom | base64` for each of `secret.key` and `secrets.key`.
+
+### "error: no matching resources found" right after k3s starts
+
+`kubectl wait … node --all` ran before the node registered. The installer now waits up to three
+minutes for a node to appear first; if none does, `journalctl -u k3s` says why.
+
 ## Signing in
 
 ### I missed the first-run password

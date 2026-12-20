@@ -50,6 +50,26 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — a k3s install on one small node comes up at the first try, and a rerun picks up a failed one (#553)
+
+- CloudNativePG refused the database of a one-node install (one instance cannot wait for a
+  synchronous replica): the chart writes none with one instance and refuses a `number` not less
+  than `instances`.
+- On k3s the installer reads what the node allocates and, under 4 CPUs or 7.5 GiB, sizes the
+  appliance (500m, 768 MiB) and the database (500m, 1 GiB); one Envoy proxy, sized
+  (`gateway.envoy.proxyResources`). k3s asks for 2 CPUs and 4 GB.
+- The key files the installer made for Kubernetes and k3s were no base64 the appliance takes
+  ("key 1 is not a base64 secret key"): they are now, and a rerun replaces such a Secret.
+- A rerun after a failed first install no longer stops at `pre-upgrade hooks failed … migrate`: a
+  release that never ran and has no database is removed first; one left mid-operation is rolled
+  back to its last good revision. The installer waits for the node to register before it waits for
+  it to be Ready.
+- When it stops, the installer names the file and line of the step, the command and its exit
+  status — not "stopped at line 13 (exit 0)" — and a chart that does not come up shows its pods,
+  its database, this attempt's warnings and the migrations' last lines.
+- The host check says when Docker has no buildx plugin (Ubuntu's `docker.io`: `apt install
+  docker-buildx`); the image's build no longer warns about debconf's front ends.
+
 ### Fixed — a customer's reply reaches its case, read or not, through either mailbox (#549)
 
 - A reply someone opened in the mailbox before the next pass was never read: mailboxes are now read
