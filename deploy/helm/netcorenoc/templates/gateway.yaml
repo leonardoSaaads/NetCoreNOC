@@ -230,7 +230,8 @@ spec:
 {{- if and $created $gw.envoy.enabled }}
 ---
 # The proxies' shape, shared by both Gateways (each still gets its own Deployment and Service):
-# the client's address kept, two replicas on two nodes, one always up through a drain.
+# the client's address kept, two replicas on two nodes, one always up through a drain (one
+# replica, on one node: no budget, nothing to keep up through a drain).
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
@@ -243,6 +244,11 @@ spec:
     kubernetes:
       envoyDeployment:
         replicas: {{ $gw.envoy.proxyReplicas }}
+        {{- with $gw.envoy.proxyResources }}
+        container:
+          resources:
+            {{- toYaml . | nindent 12 }}
+        {{- end }}
         pod:
           affinity:
             podAntiAffinity:
@@ -258,6 +264,8 @@ spec:
         # Local: the client's own address reaches Envoy, so the SecurityPolicy's networks and the
         # appliance's login throttle see who is really connecting.
         externalTrafficPolicy: Local
+      {{- if gt (int $gw.envoy.proxyReplicas) 1 }}
       envoyPDB:
         minAvailable: 1
+      {{- end }}
 {{- end }}

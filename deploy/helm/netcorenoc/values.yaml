@@ -124,6 +124,7 @@ database:
     walStorage:                   # WAL on its own volume: a full data volume cannot stop WAL
       size: 10Gi
       storageClass: ""
+    # Less than `instances`; with one instance (k3s) there is no replica and none is written.
     synchronous:
       number: 1                   # one of the two replicas confirms every commit
       # required: a commit waits for that replica (no data lost, but writes stop if both replicas
@@ -310,6 +311,9 @@ gateway:
     enabled: true
     minTLSVersion: "1.2"
     proxyReplicas: 2
+    # Each proxy's requests and limits ({requests: {cpu, memory}, limits: {...}}). Empty: Envoy
+    # Gateway's own (512Mi each). A small node (k3s) asks for less: one console, few connections.
+    proxyResources: {}
 
 # -- The appliance serves TLS itself, with a certificate for its Service's name from cert-manager:
 # the Gateway verifies it (BackendTLSPolicy), traffic is encrypted to the pod, and the session
