@@ -52,6 +52,16 @@ firewall, SELinux, a local Ollama — and each lack is said with the command for
 | Arch | `pacman` |
 | NixOS | the configuration to add — `virtualisation.docker.enable`, `services.k3s` — never an imperative install; the proxy runs in Docker there (`/etc` is read-only) |
 
+**k3s on one node** (ADR #553) asks for 2 CPUs and 4 GB of memory (3 GB at the least), and warns
+under 15 GB free.
+Under 4 CPUs or 7.5 GiB, the installer reads what the node allocates and sizes the appliance
+(500m CPU, 768 MiB) and its database (500m, 1 GiB); the database has one instance and no
+synchronous replica, and the Gateway one Envoy proxy. **Run it again after a failure**: what was
+done is kept, and a release an earlier attempt left behind is settled first — rolled back to its
+last good revision, or, if it never ran and made no database, removed so the run installs afresh.
+Where it stops, it names the step's file and line, the command and its exit status, and what in
+the namespace is not ready ([troubleshoot](troubleshoot.md#installing)).
+
 `--check` runs the checks alone and changes nothing:
 
 ```sh

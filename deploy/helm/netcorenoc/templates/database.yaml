@@ -50,10 +50,17 @@ spec:
     requests: {cpu: {{ $db.resources.cpu | quote }}, memory: {{ $db.resources.memory | quote }}}
     limits: {cpu: {{ $db.resources.cpu | quote }}, memory: {{ $db.resources.memory | quote }}}
   postgresql:
+    {{- if gt (int $db.instances) 1 }}
+    {{- if ge (int $db.synchronous.number) (int $db.instances) }}
+    {{- fail (printf "database.cnpg.synchronous.number (%d) must be less than database.cnpg.instances (%d): a commit waits for that many replicas" (int $db.synchronous.number) (int $db.instances)) }}
+    {{- end }}
     synchronous:
       method: any
       number: {{ $db.synchronous.number }}
       dataDurability: {{ $db.synchronous.dataDurability }}
+    {{- end }}
+    {{- /* One instance (k3s, a lab) has no replica to wait for: the operator refuses a synchronous
+    configuration it cannot meet, so none is written (ADR #553). */}}
     parameters:
       # A client that vanished (its pod's node lost) is noticed in seconds, not two hours.
       tcp_keepalives_idle: "10"

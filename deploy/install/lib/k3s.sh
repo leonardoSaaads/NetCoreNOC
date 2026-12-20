@@ -32,9 +32,23 @@ k3s::apply() {
     sys::run tar -xzf "$work/helm.tgz" -C "$work"
     sys::run install -m 0755 "$work/linux-$ARCH/helm" /usr/local/bin/helm
   fi
-  sys::run kubectl wait --for=condition=Ready node --all --timeout=5m
+  k3s::_node
   k3s::_image
   [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+}
+
+# k3s answers before its node has registered, and `kubectl wait` on no node fails at once ("no
+# matching resources found"): first wait for the node to appear, then for it to be Ready (ADR #553).
+k3s::_node() {
+  if [ "${DRY_RUN:-0}" != 1 ]; then
+    local i
+    for i in $(seq 1 90); do
+      kubectl get nodes -o name 2>/dev/null | grep -q . && break
+      [ "$i" -lt 90 ] || ui::die "k3s started, but no node registered in 3 minutes: see \`journalctl -u k3s\`"
+      sleep 2
+    done
+  fi
+  sys::run kubectl wait --for=condition=Ready node --all --timeout=5m
 }
 
 # The appliance's image, built here from the source and handed to k3s's containerd, when the

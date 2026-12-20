@@ -59,7 +59,14 @@ host::fix() {
   esac
 }
 
-host::_pkg() { case $OS_FAMILY:$1 in arch:python3) printf python ;; *) printf '%s' "$1" ;; esac; }
+host::_pkg() {
+  case $OS_FAMILY:$1 in
+    arch:python3) printf python ;;
+    alpine:docker-buildx) printf docker-cli-buildx ;;
+    rhel:docker-buildx) printf docker-buildx-plugin ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
 
 host::_nixpkg() { case $1 in helm) printf kubernetes-helm ;; *) printf '%s' "$1" ;; esac; }
 
@@ -137,6 +144,14 @@ host::_tool() {  # host::_tool NAME [error|warning] — a lack, with what provid
   "host::${2:-error}" "$1 is needed: $(host::fix "$1")"
 }
 
+# Docker builds the image with its legacy builder when buildx is missing (Ubuntu's docker.io has
+# none): it works, and Docker says it is deprecated (ADR #553).
+host::_buildx() {
+  docker buildx version >/dev/null 2>&1 ||
+    host::warning "Docker's buildx plugin is missing: the image is built with the legacy builder, which Docker deprecates ($(host::fix docker-buildx))"
+  return 0
+}
+
 host::_compose() {
   if ! sys::has docker; then host::error "Docker is needed: $(host::fix docker)"; return 0; fi
   if docker --version 2>/dev/null | grep -qi podman; then
@@ -146,6 +161,8 @@ host::_compose() {
     [ "$(id -u)" -eq 0 ] && host::error "the Docker daemon does not answer: start it ($([ "$INIT" = openrc ] && echo 'service docker start' || echo 'sudo systemctl enable --now docker'))"
   elif ! docker compose version >/dev/null 2>&1; then
     host::error "Docker Compose v2 is needed (\`docker compose version\`): $(host::fix docker)"
+  else
+    host::_buildx
   fi
   if host::selinux_enforcing; then
     host::warning "SELinux is enforcing: the settings, keys and certificate this writes are labelled for containers (chcon container_file_t)"
@@ -188,7 +205,7 @@ host::local_image() {
 
 host::_k3s_late() {
   host::_ollama
-  host::local_image "${CFG[image]}" && host::_tool docker
+  host::local_image "${CFG[image]}" && host::_tool docker && host::_buildx
   return 0
 }
 
@@ -216,7 +233,13 @@ host::_k3s() {
     ufw) host::warning "ufw is on: k3s needs \`ufw allow 6443/tcp; ufw allow 80,443/tcp; ufw allow 162/udp; ufw allow from 10.42.0.0/16 to any; ufw allow from 10.43.0.0/16 to any\` (docs.k3s.io → Requirements)" ;;
     nixos) host::warning "NixOS's firewall: \`networking.firewall.allowedTCPPorts = [ 6443 80 443 ]; networking.firewall.allowedUDPPorts = [ 162 ]; networking.firewall.trustedInterfaces = [ \"cni0\" \"flannel.1\" ];\`" ;;
   esac
-  host::_resources 2048 20 /var/lib
+  # ADR #553: k3s, its operators, the database and the appliance, measured on a 2-CPU 4 GiB VM:
+  # that is the smallest host the install fits (the values are sized to it, k8s::_size).
+  local cpus mem
+  cpus=$(nproc 2>/dev/null || echo 0) mem=$(host::_memory_mb)
+  [ "$cpus" -ge 2 ] || host::error "k3s with NetCoreNOC needs 2 CPUs; this host has $cpus"
+  [ "${mem:-0}" -ge 2900 ] || host::error "k3s with NetCoreNOC needs 3 GB of memory at the least, 4 GB advised; this host has ${mem:-?} MB"
+  host::_resources 3500 15 /var/lib
 }
 
 host::_kubernetes() {

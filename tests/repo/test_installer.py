@@ -6,6 +6,7 @@ files it would write, with nothing on this host changed and no secret ever print
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
@@ -41,12 +42,14 @@ def test_the_installer_and_its_bootstrap_pass_shellcheck() -> None:
     assert done.returncode == 0, done.stdout
 
 
-def _dry(tmp_path: Path, *args: str) -> str:
+def _dry(tmp_path: Path, *args: str, path: Path | None = None) -> str:
     secret = tmp_path / "secret"
     secret.write_text(SECRET)
     flags = {"@": str(secret)}
     argv = [flags.get(a, a) for a in args]
     env = {k: v for k, v in os.environ.items() if k not in ("KUBECONFIG",)}
+    if path is not None:  # commands found first, in place of this host's
+        env["PATH"] = f"{path}{os.pathsep}{env.get('PATH', '')}"
     done = subprocess.run(
         [
             "bash",
@@ -130,6 +133,82 @@ def test_k3s_switches_off_traefik_and_its_gateway_crds_and_takes_the_proxy(tmp_p
     assert "type: ClusterIP" in out  # traps come through the broker proxy, addresses kept
     assert "instances: 1" in out and "replicas: 1" in out
     assert "kind: Namespace" in out and "pod-security.kubernetes.io/enforce=restricted" in out
+
+
+def _node(tmp_path: Path, allocatable: str) -> Path:
+    """A kubectl that answers only for the node's allocatable CPU and memory."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    kubectl = bin_ / "kubectl"
+    answer = f'case "$*" in *allocatable*) echo "{allocatable}" ;; *) exit 1 ;; esac'
+    kubectl.write_text(f"#!/bin/sh\n{answer}\n")
+    kubectl.chmod(0o755)
+    return bin_
+
+
+def test_k3s_on_a_small_node_is_sized_to_what_it_allocates(tmp_path: Path) -> None:
+    """ADR #553: 2 vCPUs and 4 GiB (a lab VM) left the appliance Pending ("Insufficient cpu"): it
+    asked for 2 CPUs, the database for 1 and 2 GiB, two Envoy proxies for 512 MiB each."""
+    node = _node(tmp_path, "2 3890216Ki")
+    out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan", path=node)
+    assert "Sized for this node (2.0 CPUs and 3.7 GiB)" in out
+    assert "resources: {cpu: 500m, memory: 1Gi}" in out  # the database
+    assert "resources: {cpu: 500m, memory: 768Mi}" in out  # the appliance
+    assert "proxyReplicas: 1" in out and "requests: {cpu: 100m, memory: 128Mi}" in out
+
+
+def test_k3s_on_a_larger_node_keeps_the_chart_s_figures(tmp_path: Path) -> None:
+    node = _node(tmp_path, "8 16303108Ki")
+    out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan", path=node)
+    assert "Sized for this node" not in out and "768Mi" not in out
+    assert "proxyReplicas: 1" in out  # one node: one Envoy proxy, whatever its size
+
+
+def test_a_step_that_fails_is_named_by_its_line_and_its_command(tmp_path: Path) -> None:
+    """ADR #553: the trap said "stopped at line 13 (exit 0)": sys::run's own line, and the status
+    of `trap - ERR`. It names the caller's line, the command and its own exit status."""
+    lib = INSTALLER.parent / "lib"
+    script = tmp_path / "steps.sh"
+    script.write_text(
+        "set -Eeuo pipefail\n"
+        f". {lib}/ui.sh\n"
+        f". {lib}/sys.sh\n"
+        "trap 'sys::stopped $? \"$BASH_COMMAND\"' ERR\n"
+        "step() { sys::run sh -c 'exit 3'; }\n"
+        "step\n"
+    )
+    done = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 1
+    assert "stopped at steps.sh:5 (exit 3): sh -c exit\\ 3" in done.stderr, done.stderr
+    assert "run the" in done.stderr and "installer again" in done.stderr
+
+
+def test_the_key_files_are_keys_the_appliance_takes(tmp_path: Path) -> None:
+    """ADR #553: the installer wrote 44 letters and digits (sys::random), no base64 the vault
+    takes: the appliance stopped at "key 1 is not a base64 secret key" on every k3s install."""
+    done = _lib("for i in 1 2 3 4 5 6 7 8; do sys::key; done")
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    assert len(lines) == 8 and len(set(lines)) == 8
+    for line in lines:  # as src/netcorenoc/crosscutting/vault.py parses a key file's line
+        assert len(base64.b64decode(line, validate=True)) == 32
+
+
+def test_only_the_keys_an_earlier_installer_made_wrong_are_replaced(tmp_path: Path) -> None:
+    """A Secret netcorenoc-keys of letters and digits only was made by the earlier installer and
+    never let the appliance start: made again. A key the appliance takes, and anything else, is
+    kept: it may be what reads the data."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    kubectl = bin_ / "kubectl"
+    kubectl.write_text('#!/bin/sh\nprintf %s "$KEYS"\n')
+    kubectl.chmod(0o755)
+    old = base64.b64encode(b"A" * 41).decode()  # sys::random 32 44's shape
+    good = base64.b64encode(base64.b64encode(os.urandom(32)) + b"\n").decode()
+    for keys, refused in ((old, True), (good, False), ("", False)):
+        path = f"{bin_}{os.pathsep}{os.environ['PATH']}"
+        done = _lib("k8s::_keys_refused noc", KEYS=keys, PATH=path)
+        assert (done.returncode == 0) is refused, (keys, done.stderr)
 
 
 def test_nothing_is_piped_into_a_command_the_dry_run_only_prints() -> None:
@@ -228,6 +307,18 @@ def test_the_host_check_names_what_nixos_lacks_in_its_own_terms(tmp_path: Path) 
     for family, fix in (("rhel", "dnf install"), ("alpine", "apk add"), ("arch", "pacman -S")):
         hint = _lib(f"OS_FAMILY={family}; host::fix python3")
         assert fix in hint.stdout, (family, hint.stdout)
+
+
+def test_a_missing_buildx_is_said_with_its_package_here() -> None:
+    """ADR #553: Ubuntu's docker.io has no buildx, and every build said "the legacy builder is
+    deprecated". The host check says so first, with this distribution's package."""
+    for family, fix in (
+        ("debian", "sudo apt install docker-buildx"),
+        ("alpine", "apk add docker-cli-buildx"),
+        ("rhel", "sudo dnf install docker-buildx-plugin"),
+    ):
+        hint = _lib(f"OS_FAMILY={family}; host::fix docker-buildx")
+        assert hint.stdout == fix, (family, hint.stdout)
 
 
 def test_the_installer_folder_holds_only_text() -> None:

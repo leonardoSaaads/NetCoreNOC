@@ -844,7 +844,15 @@
               ]
             },
             "proxyReplicas": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1
+            },
+            "proxyResources": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^(requests|limits)$": {"type": "object"}
+              }
             }
           }
         }

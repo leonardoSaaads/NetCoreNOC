@@ -12,15 +12,15 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `../../install.sh` | POSIX `sh`. Resolves the version (the latest release, else the commit `main` points to), downloads it over HTTPS (TLS 1.2+), checks a release against its `SHA256SUMS`, unpacks it in `/opt/netcorenoc` (or `~/netcorenoc`) over the previous version — keeping the settings beside it — and starts `netcorenoc-install`. Everything runs inside `main`, called on the last line, so a download cut short runs nothing |
 | `netcorenoc-install` | The flow: the mode, the questions that mode needs, the plan, the confirmation, the work. Flags answer every question (`--help`) |
 | `lib/ui.sh` | Questions read from the terminal (`/dev/tty`), so they work under `curl … \| sh`; defaults under `--yes`; secrets typed without echo or read from a file, never from a flag's value |
-| `lib/sys.sh` | The host (Linux, amd64/arm64, root, cgroup v2, systemd) and the only two ways it is changed — `sys::run` and `sys::write` — which `--dry-run` turns into printing |
+| `lib/sys.sh` | The host (Linux, amd64/arm64, root, cgroup v2, systemd) and the only two ways it is changed — `sys::run` and `sys::write` — which `--dry-run` turns into printing; `sys::stopped`, the error trap's report: the step's file and line, the command, its exit status (ADR #553) |
 | `lib/host.sh` | ADR #552: the distribution (`/etc/os-release`), root once through `sudo`, `doas` or `run0` right after the mode, and the checks the mode needs — each lack with the command for this distribution, or NixOS's configuration; ports read from `/proc/net`, the firewall, SELinux, a local Ollama. `--check` runs them alone |
 | `lib/versions.sh` | Every version installed, pinned: the ones the lab and CI were tested with |
 | `lib/database.sh` | Its own PostgreSQL, or a managed one (Supabase, RDS, Cloud SQL, Neon): its URL without the password, and the password in a file |
 | `lib/backup.sh` | Backups on this host, or to S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) |
 | `lib/exposure.sh` | How people reach the console: Compose — a certificate made here, your own, or a Cloudflare Tunnel; Kubernetes — the cluster's own CA, Let's Encrypt over HTTP-01, or Let's Encrypt through Cloudflare DNS |
 | `lib/compose.sh` | Docker Compose: writes `.env` and `docker-compose.override.yml` beside the unchanged `docker-compose.yml`, the secrets in `secrets/` (0700), then `docker compose up` |
-| `lib/k3s.sh` | k3s (one node): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in; Helm checked against its SHA-256; the image built here and handed to k3s |
-| `lib/kubernetes.sh` | A cluster: Envoy Gateway, cert-manager, CloudNativePG (and its Barman Cloud plugin for S3), a GatewayClass and the certificate issuer, the namespace (Pod Security `restricted`) and its Secrets — made here, never by the chart — then the chart |
+| `lib/k3s.sh` | k3s (one node): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in; Helm checked against its SHA-256; the node waited for until it registers, then until Ready; the image built here and handed to k3s |
+| `lib/kubernetes.sh` | A cluster: Envoy Gateway, cert-manager, CloudNativePG (and its Barman Cloud plugin for S3), a GatewayClass and the certificate issuer, the namespace (Pod Security `restricted`) and its Secrets — made here, never by the chart — then the chart. ADR #553: on k3s, sized to what a small node allocates; a release an earlier attempt left settled first; what did not come up shown |
 | `lib/proxy.sh` | A broker proxy: the appliance's own `/proxy/install.sh`, which checks the proxy against the SHA-256 the appliance publishes |
 
 ## Unattended

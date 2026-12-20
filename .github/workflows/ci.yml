@@ -514,6 +514,13 @@ jobs:
             --set networkPolicy.egress.restrict=true > ollama.yaml
           grep -q '^  name: ollama$' ollama.yaml && grep -q 'addresses: \["192.0.2.10"\]' ollama.yaml
           grep -q 'cidr: 192.0.2.10/32' ollama.yaml && ! grep -q '^  name: ollama$' lab.yaml
+          # ADR #553: one instance (k3s) waits for no replica; one Envoy proxy, sized, and no PDB.
+          helm template t "$C" "${SECRETS[@]}" --set database.cnpg.instances=1 \
+            --set gateway.envoy.proxyReplicas=1 \
+            --set-json 'gateway.envoy.proxyResources={"requests":{"cpu":"100m","memory":"128Mi"}}' > one.yaml
+          grep -q '^    synchronous:$' cnpg.yaml && ! grep -q '^    synchronous:$' one.yaml
+          grep -q '^      envoyPDB:$' cnpg.yaml && ! grep -q '^      envoyPDB:$' one.yaml
+          grep -A4 '^        container:$' one.yaml | grep -q 'cpu: 100m'
       - name: The guards refuse
         run: |
           C=deploy/helm/netcorenoc
@@ -528,6 +535,8 @@ jobs:
             --set database.cnpg.backup.serverName=new
           REASON='additional properties' refuses $SECRETS --set database.cnpg.misspelt=1
           REASON='does not match pattern' refuses $SECRETS --set ollama.address=ollama.lan
+          REASON='must be less than database.cnpg.instances' refuses $SECRETS \
+            --set database.cnpg.instances=2 --set database.cnpg.synchronous.number=2
 
   # 7. The chart in a real cluster (ADR #543): kind with three zones, Calico enforcing the chart's
   #    NetworkPolicy, CloudNativePG, the image built from this tree; the leader serves, the policies

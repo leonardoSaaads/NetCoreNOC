@@ -58,7 +58,8 @@ declare -A CFG=()
 YES=0 DRY_RUN=0 CHECK_ONLY=0
 INSTALLER_PATH="$HERE/$(basename "${BASH_SOURCE[0]}")"
 ORIGINAL_ARGS=("$@")
-trap 'trap - ERR; ui::die "stopped at line $LINENO (exit $?): what follows it was not done; run it again"' ERR
+# ADR #553: where it stopped, the command that ran there and its exit status (sys::stopped).
+trap 'sys::stopped $? "$BASH_COMMAND"' ERR
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
 
