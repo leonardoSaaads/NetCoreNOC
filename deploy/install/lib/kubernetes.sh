@@ -118,6 +118,7 @@ k8s::_values() {
   else
     printf 'database:\n  cnpg:\n'
     [ "${CFG[mode]}" = k3s ] && printf '    instances: 1   # one node: replicas would share its disk\n'
+    [ "${CFG[size]:-}" = small ] && printf '    resources: {cpu: 500m, memory: 1Gi}   # %s\n' "${CFG[node]}"
     printf '    appRole: {passwordSecret: netcorenoc-db-app-role}\n    backup:\n'
     if [ "${CFG[backup]}" = s3 ]; then
       printf '      enabled: true\n      destinationPath: "s3://%s/%s/"\n' "${CFG[s3_bucket]}" "${CFG[s3_prefix]}"
@@ -131,6 +132,7 @@ k8s::_values() {
   fi
   if [ "${CFG[mode]}" = k3s ]; then
     printf 'replicas: 1   # one node; three nodes and the Kubernetes path for a standby\n'
+    [ "${CFG[size]:-}" = small ] && printf 'resources: {cpu: 500m, memory: 768Mi}   # %s\n' "${CFG[node]}"
     # ADR #550: an Ollama on this node, listening beyond loopback: the Service `ollama` leads to it.
     [ -n "${OLLAMA_ADDRESS:-}" ] && printf 'ollama: {address: "%s"}\n' "$OLLAMA_ADDRESS"
   fi
@@ -144,11 +146,54 @@ k8s::_values() {
   else
     printf '  internal:\n    hostname: "%s"\n' "${CFG[hostname]}"
   fi
+  # One node: one Envoy proxy (a second on the same node adds nothing), asking for what one
+  # console needs rather than Envoy Gateway's 512 MiB.
+  [ "${CFG[mode]}" = k3s ] && printf '  envoy:\n    proxyReplicas: 1\n    proxyResources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}\n'
   return 0
 }
 
+# ADR #553: k3s is one node, often a small one (a VM of 2 CPUs and 4 GiB). The chart's sizes are a
+# production cluster's — two CPUs for the appliance, 2 GiB for the database — and on such a node
+# they are never scheduled ("Insufficient cpu"). What the node can allocate decides: below 4 CPUs
+# or 7.5 GiB the appliance asks for 500m and 768 MiB, the database for 500m and 1 GiB. Later, the
+# appliance's size is Settings → System → Availability → Pod size (in place); the database's,
+# `database.cnpg.resources` in values.yaml.
+k8s::_size() {
+  local cpu mem
+  CFG[size]=chart
+  [ "${CFG[mode]}" = k3s ] || return 0
+  read -r cpu mem < <(kubectl get nodes -o jsonpath='{.items[0].status.allocatable.cpu} {.items[0].status.allocatable.memory}' 2>/dev/null || true) || true
+  if [ -z "${mem:-}" ]; then  # --dry-run, or no cluster yet: this host's own figures
+    cpu=$(nproc 2>/dev/null || echo 1) mem="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)Ki"
+  fi
+  case $cpu in *m) cpu=${cpu%m} ;; *) cpu=$((${cpu%%.*} * 1000)) ;; esac
+  case $mem in
+    *Ki) mem=$((${mem%Ki} / 1024)) ;; *Mi) mem=${mem%Mi} ;; *Gi) mem=$((${mem%Gi} * 1024)) ;;
+    *) mem=$((${mem:-0} / 1048576)) ;;
+  esac
+  CFG[node]="this node allocates $((cpu / 1000)).$((cpu % 1000 / 100)) CPUs and $((mem / 1024)).$((mem % 1024 * 10 / 1024)) GiB"
+  if [ "$cpu" -lt 4000 ] || [ "$mem" -lt 7680 ]; then
+    CFG[size]=small
+    ui::say "  Sized for this node (${CFG[node]#this node allocates }): the appliance 500m CPU and 768 MiB,"
+    ui::say "  the database 500m and 1 GiB, one Envoy proxy."
+  fi
+  return 0
+}
+
+# k8s::_keys_refused NS — the Secret netcorenoc-keys is what an installer before ADR #553 made: in
+# each file one line of letters and digits only, no base64 the appliance takes (a key there ends in
+# `=`), so it never started and sealed nothing with them. Read here, never printed.
+k8s::_keys_refused() {
+  local ns=$1 file content
+  for file in secret.key secrets.key; do
+    content=$(kubectl -n "$ns" get secret netcorenoc-keys -o jsonpath="{.data.${file//./\\.}}" 2>/dev/null |
+      base64 -d 2>/dev/null) || return 1
+    [[ $content =~ ^[A-Za-z0-9]{30,44}$ ]] || return 1
+  done
+}
+
 k8s::_secrets() {
-  local ns=${CFG[namespace]} work
+  local ns=${CFG[namespace]} work restart=0
   work=$(mktemp -d)
   chmod 700 "$work"
   # Written, then applied: a pipe into a printed command (--dry-run) could end its writer early.
@@ -156,11 +201,22 @@ k8s::_secrets() {
     sys::write "${CFG[state]}/namespace.yaml" 0644
   sys::run kubectl apply -f "${CFG[state]}/namespace.yaml"
   sys::run kubectl label namespace "$ns" pod-security.kubernetes.io/enforce=restricted --overwrite
+  if [ "${DRY_RUN:-0}" != 1 ] && k8s::_keys_refused "$ns"; then
+    # Anything else in a Secret of that name is kept as it is: it may be what reads the data.
+    ui::warn "the Secret netcorenoc-keys holds keys the appliance refuses (an earlier installer's): made again"
+    sys::run kubectl -n "$ns" delete secret netcorenoc-keys
+    restart=1
+  fi
   if [ "${DRY_RUN:-0}" = 1 ] || ! kubectl -n "$ns" get secret netcorenoc-keys >/dev/null 2>&1; then
     # The two key files: what makes a restored database readable. Kept apart from it (runbook).
-    (umask 077 && sys::random 32 44 >"$work/secret.key" && sys::random 32 44 >"$work/secrets.key")
+    (umask 077 && sys::key >"$work/secret.key" && sys::key >"$work/secrets.key")
     sys::run kubectl -n "$ns" create secret generic netcorenoc-keys \
       --from-file=secret.key="$work/secret.key" --from-file=secrets.key="$work/secrets.key"
+  fi
+  # A pod that stopped on the refused keys starts again on these: its template is unchanged, so the
+  # upgrade would not roll it, and Helm would see only a pod that failed.
+  if [ "$restart" = 1 ] && kubectl -n "$ns" get statefulset netcorenoc >/dev/null 2>&1; then
+    sys::run kubectl -n "$ns" rollout restart statefulset/netcorenoc
   fi
   if [ "${CFG[db]}" = managed ]; then
     db::password "$work/db"
@@ -194,10 +250,75 @@ k8s::apply() {
   ui::step "The namespace ${CFG[namespace]} and its Secrets (made here, never by the chart)"
   k8s::_secrets
   ui::step "The chart"
+  k8s::_size
   k8s::_values | sys::write "${CFG[state]}/values.yaml" 0644
-  sys::run helm upgrade --install netcorenoc "${CFG[source]}/deploy/helm/netcorenoc" \
-    -n "${CFG[namespace]}" -f "${CFG[state]}/values.yaml" --wait --timeout 20m
+  k8s::_settle
+  local since
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  if ! sys::run helm upgrade --install netcorenoc "${CFG[source]}/deploy/helm/netcorenoc" \
+    -n "${CFG[namespace]}" -f "${CFG[state]}/values.yaml" --wait --timeout 20m; then
+    k8s::_diagnose "$since"
+    ui::die "the chart did not come up (above: what is not ready, and why). The release is kept:
+       fix the cause, then run the installer again."
+  fi
   k8s::_done
+}
+
+# ADR #553: a release an earlier attempt left behind. One that never ran and has no database yet
+# (its first install was refused) is removed, so this run is a first install again: an upgrade
+# would run the migrations (a pre-upgrade hook) before any database exists, and fail. One stuck
+# mid-operation goes back to the last revision that ran. Anything else is upgraded as it is.
+k8s::_settle() {
+  [ "${DRY_RUN:-0}" = 1 ] && return 0
+  local ns=${CFG[namespace]} status good
+  status=$(helm status netcorenoc -n "$ns" 2>/dev/null | sed -n 's/^STATUS: //p' || true)
+  case $status in "" | deployed) return 0 ;; esac
+  good=$(helm history netcorenoc -n "$ns" -o yaml 2>/dev/null |
+    awk '/^- / {r = ""} /revision:/ {r = $NF} /status: (deployed|superseded)$/ {g = r} END {print g}' || true)
+  if [ -n "$good" ]; then
+    case $status in
+      pending-*)
+        ui::warn "the release was left mid-operation ($status): back to revision $good, the last that ran"
+        sys::run helm rollback netcorenoc "$good" -n "$ns" --wait --timeout 10m
+        ;;
+    esac
+    return 0
+  fi
+  if [ "${CFG[db]}" = bundled ] && kubectl -n "$ns" get clusters.postgresql.cnpg.io netcorenoc-db >/dev/null 2>&1; then
+    case $status in pending-*) ui::die "the release \"netcorenoc\" was left mid-install ($status) with its database.
+       Keep the database and clear the release: kubectl -n $ns delete secret -l owner=helm,name=netcorenoc,status=$status
+       then run the installer again." ;; esac
+    return 0  # its database exists: the migrations' hook finds it
+  fi
+  ui::warn "an earlier attempt left the release \"netcorenoc\" ($status), which never ran: removing it to install afresh (the namespace and its Secrets stay)"
+  sys::run helm uninstall netcorenoc -n "$ns" --wait --timeout 10m
+  # A hook's Job is not the release's: helm uninstall leaves the failed migrations behind.
+  sys::run kubectl -n "$ns" delete jobs -l app.kubernetes.io/instance=netcorenoc,app.kubernetes.io/component=migrate --ignore-not-found
+}
+
+# What is not ready, and why: the pods, the database, the latest warnings, the migrations' last
+# lines (ADR #553). Read-only.
+k8s::_diagnose() {
+  local ns=${CFG[namespace]} since=$1 job
+  [ "${DRY_RUN:-0}" = 1 ] && return 0
+  ui::step "What did not come up"
+  kubectl -n "$ns" get pods -o wide 2>&1 | sed 's/^/  /' || true
+  [ "${CFG[db]}" = bundled ] && { kubectl -n "$ns" get clusters.postgresql.cnpg.io 2>&1 | sed 's/^/  /' || true; }
+  # This attempt's warnings only: an earlier one's (a pod Pending, a hook gone) would mislead.
+  ui::say "  Warnings since $since:"
+  # An event's last time is any of three fields, by the API that wrote it: the latest is taken.
+  kubectl -n "$ns" get events --field-selector type=Warning -o jsonpath='{range .items[*]}{.lastTimestamp}{"|"}{.series.lastObservedTime}{"|"}{.eventTime}{"|"}{.involvedObject.kind}/{.involvedObject.name}{"|"}{.reason}{"|"}{.message}{"\n"}{end}' 2>/dev/null |
+    awk -F'|' -v s="$since" '{t = ""; for (i = 1; i <= 3; i++) if ($i ~ /^[0-9]/ && $i > t) t = $i}
+      t >= s {print substr(t, 1, 19) "  " $4 "  " $5 ": " $6}' |
+    sort | tail -n 8 | cut -c1-260 | sed 's/^/  /' || true
+  job=$(kubectl -n "$ns" get jobs -l app.kubernetes.io/component=migrate --sort-by=.metadata.creationTimestamp \
+    -o jsonpath='{range .items[*]}{.metadata.creationTimestamp} {.metadata.name}{"\n"}{end}' 2>/dev/null |
+    awk -v s="$since" '$1 >= s {j = $2} END {print j}' || true)
+  if [ -n "$job" ]; then
+    ui::say "  The migrations (job/$job), last lines:"
+    kubectl -n "$ns" logs "job/$job" --all-containers --tail=12 --pod-running-timeout=10s 2>&1 |
+      cut -c1-260 | sed 's/^/  /' || true
+  fi
 }
 
 k8s::_done() {

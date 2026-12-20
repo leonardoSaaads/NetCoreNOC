@@ -10,7 +10,26 @@ sys::run() {
     printf '\n'
     return 0
   fi
+  # What the error trap names if this fails (ADR #553): the same words --dry-run prints, never a
+  # secret (every secret reaches a command as a file).
+  SYS_LAST=$(printf '%q ' "$@")
   "$@"
+}
+
+# The ERR trap's report (ADR #553): where it stopped — the line of the step that failed, not
+# sys::run's own —, the command that ran there, and its exit status, taken by the trap before
+# anything else can change it: trap 'sys::stopped $? "$BASH_COMMAND"' ERR
+sys::stopped() {
+  local rc=$1 command=$2 i where=""
+  for ((i = 1; i < ${#FUNCNAME[@]}; i++)); do
+    if [ "${FUNCNAME[$i]}" = sys::run ]; then command=${SYS_LAST:-$command}; continue; fi
+    where="${BASH_SOURCE[$i]##*/}:${BASH_LINENO[$((i - 1))]}"
+    break
+  done
+  trap - ERR
+  ui::die "stopped at ${where:-?} (exit $rc): ${command:0:300}
+       Nothing after it was done, and what was done is kept: fix the cause above, then run the
+       installer again."
 }
 
 # sys::write PATH MODE [secret] — the content comes on stdin. A secret file's content is never
@@ -81,6 +100,9 @@ sys::verify() {
 }
 
 sys::random() { head -c "${1:-32}" /dev/urandom | base64 | tr -d '/+=\n' | head -c "${2:-32}"; }
+# A key file's line (ADR #553): 32 random bytes in base64, padded, as the appliance reads it — not
+# sys::random, whose letters only are no base64 the appliance would take.
+sys::key() { head -c 32 /dev/urandom | base64 | tr -d '\n'; printf '\n'; }
 
 # The address the other machines will reach this host at: the source of its default route.
 sys::primary_ip() {

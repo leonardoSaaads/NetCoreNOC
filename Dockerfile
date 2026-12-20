@@ -36,8 +36,10 @@ FROM ${PYTHON_IMAGE}
 # so the appliance never needs one.
 #
 # `upgrade` (ADR #532): the Debian security fixes published since the tag was cut, so an image is as
-# current as the day it is built.
-RUN apt-get update \
+# current as the day it is built. No terminal during a build: debconf is told so (ADR #553), not
+# left to try three front ends per package and warn about each.
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
     && apt-get upgrade --yes \
     && apt-get install --no-install-recommends --yes tzdata \
     && rm -rf /var/lib/apt/lists/*
