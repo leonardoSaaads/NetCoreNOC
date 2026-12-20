@@ -103,6 +103,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 | | |
 |---|---|
 | [`docs/install.md`](docs/install.md) | Every way to install it — Kubernetes (the default), Compose for one host, Docker, pip and systemd — and upgrades |
+| [`docs/first-steps.md`](docs/first-steps.md) | After the installer's Done: signing in, trusting the certificate, how each connection is protected, the everyday commands — for someone new to Docker and Kubernetes |
 | [`docs/operate.md`](docs/operate.md) | First sign-in, traps, situations, the NOC and its agents, backups, going to production |
 | [`docs/runbook.md`](docs/runbook.md) | Keeping it up: failover, backups to a moment, restore drills, key rotation, Kubernetes |
 | [`docs/console.md`](docs/console.md) | What each screen is for |

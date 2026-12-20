@@ -15,7 +15,9 @@ Two mechanisms, and the difference matters:
 ## Environment variables
 
 The database's own variables — where it is, its password, the schema — are under
-[Database](#database).
+[Database](#database). The installer sets the ones it does not decide itself with `--env NAME=VALUE`
+(or its advanced settings step), checks each before it changes anything, and keeps them in
+`/etc/netcorenoc/settings.env` for the next run ([install.md](install.md#the-installer-one-command-adr-547)).
 
 | Variable | Default | What it does, and what it costs |
 |---|---|---|

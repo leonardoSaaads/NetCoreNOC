@@ -50,6 +50,36 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Added — an installer that shows its steps, names a failure's probable cause, teaches what comes next and sizes the host (#554)
+
+- **Two ways to watch it**: one line a step with a spinner and its time, as `docker compose up`
+  shows its work, every command's output in `/var/log/netcorenoc/install-*.log`; or `--debug`
+  (`NETCORENOC_DEBUG=1`), everything as it happens. A failure prints its **probable cause** and what
+  to do, the step's last lines and the log; with no known cause, it says to run again with `--debug`.
+- **After Done**: the first steps (console, sign-in, the certificate to trust, traps, the key files)
+  and one command for every day — `sudo netcorenoc status | logs | password | ca | keys | doctor |
+  restart` — that prints the `docker` or `kubectl` command it runs.
+  [`docs/first-steps.md`](docs/first-steps.md) explains each line for someone new to containers,
+  and how every connection is protected.
+- **Sized for two years**: `--devices N` picks a step of [the sizing table](docs/install.md#sizing);
+  the host's CPUs, memory, disk, the disk's speed and its clock are checked against it, and a
+  shortfall is a warning. Compose's limits and the database volumes on Kubernetes follow the step.
+  The trap socket's kernel buffer is raised to 32 MiB; containers' logs rotate.
+- **Settings at install time**: `--env NAME=VALUE` (or the advanced step) for fourteen settings of
+  [`configure.md`](docs/configure.md), checked first, never a secret, kept for the next run.
+- The chart's notes say one replica has no standby, describe traps through broker proxies when
+  their Service is ClusterIP, and give `--tail=-1` for the first-run password.
+
+### Fixed — what tests on Ubuntu 24.04 and Debian 13 servers found in the installer (#554)
+
+- Docker Hub's "429 Too Many Requests" is named (sign in, wait, or a registry mirror).
+- A failure was reported twice; a build that failed was called "the containers did not come up".
+- Debian 13 was told to install `docker-compose-v2`, Ubuntu's name: Debian's is `docker-compose`
+  (Debian 12: Docker's own packages).
+- A certificate that could not be used was kept, and the appliance stopped at its next start after
+  an install that said Done: the installer checks it (PEM, its key, 30 days left), makes a new one
+  on the LAN and recreates the appliance's container; your own files are refused before anything.
+
 ### Fixed — a k3s install on one small node comes up at the first try, and a rerun picks up a failed one (#553)
 
 - CloudNativePG refused the database of a one-node install (one instance cannot wait for a
