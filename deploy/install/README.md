@@ -11,7 +11,7 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 |---|---|
 | `../../install.sh` | POSIX `sh`. Resolves the version (the latest release, else the commit `main` points to), downloads it over HTTPS (TLS 1.2+), checks a release against its `SHA256SUMS`, unpacks it in `/opt/netcorenoc` (or `~/netcorenoc`) over the previous version — keeping the settings beside it — and starts `netcorenoc-install`. Everything runs inside `main`, called on the last line, so a download cut short runs nothing |
 | `netcorenoc-install` | The flow: the mode, the questions that mode needs, the plan, the confirmation, the work. Flags answer every question (`--help`) |
-| `lib/ui.sh` | Questions read from the terminal (`/dev/tty`), so they work under `curl … \| sh`; defaults under `--yes`; secrets typed without echo or read from a file, never from a flag's value |
+| `lib/ui.sh` | Questions read from the terminal (`/dev/tty`), so they work under `curl … \| sh`; defaults under `--yes`; secrets typed without echo or read from a file, never from a flag's value. ADR #554: one line a step (a spinner, its time) with every command's output in `/var/log/netcorenoc/install-*.log`, or `--debug` for everything; a failure's probable cause, its last lines and the log |
 | `lib/sys.sh` | The host (Linux, amd64/arm64, root, cgroup v2, systemd) and the only two ways it is changed — `sys::run` and `sys::write` — which `--dry-run` turns into printing; `sys::stopped`, the error trap's report: the step's file and line, the command, its exit status (ADR #553) |
 | `lib/host.sh` | ADR #552: the distribution (`/etc/os-release`), root once through `sudo`, `doas` or `run0` right after the mode, and the checks the mode needs — each lack with the command for this distribution, or NixOS's configuration; ports read from `/proc/net`, the firewall, SELinux, a local Ollama. `--check` runs them alone |
 | `lib/versions.sh` | Every version installed, pinned: the ones the lab and CI were tested with |
@@ -22,6 +22,11 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `lib/k3s.sh` | k3s (one node): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in; Helm checked against its SHA-256; the node waited for until it registers, then until Ready; the image built here and handed to k3s |
 | `lib/kubernetes.sh` | A cluster: Envoy Gateway, cert-manager, CloudNativePG (and its Barman Cloud plugin for S3), a GatewayClass and the certificate issuer, the namespace (Pod Security `restricted`) and its Secrets — made here, never by the chart — then the chart. ADR #553: on k3s, sized to what a small node allocates; a release an earlier attempt left settled first; what did not come up shown |
 | `lib/proxy.sh` | A broker proxy: the appliance's own `/proxy/install.sh`, which checks the proxy against the SHA-256 the appliance publishes |
+| `lib/diagnose.sh` | ADR #554: the probable cause of a failure and what to do, read from the failed step's output — specific causes first, then the appliance's own last error, then symptoms |
+| `lib/sizing.sh` | ADR #554: `--devices N`, a step of [the sizing table](../../docs/install.md#sizing), the host against it (CPUs, memory, disk, the disk's synchronous write time, NTP) — a shortfall is a warning; Compose's limits and the database's volumes for the step |
+| `lib/settings.sh` | ADR #554: `--env NAME=VALUE` and the advanced settings step, each checked (never a secret, a port or a path), kept in `settings.env`, written into Compose's override or the chart's values |
+| `lib/finish.sh` | ADR #554: `install.conf` (what was installed), `netcorenoc` in `/usr/local/bin`, and the first steps printed after Done |
+| `netcorenoc-ctl` | `netcorenoc`: `status`, `logs`, `password`, `ca [--install]`, `keys DIR`, `doctor`, `restart`, `url` — each printing the `docker`, `kubectl` or `systemctl` command it runs ([first steps](../../docs/first-steps.md)) |
 
 ## Unattended
 

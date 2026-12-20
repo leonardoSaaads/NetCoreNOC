@@ -18,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = ROOT / "deploy" / "install" / "netcorenoc-install"
+CTL = ROOT / "deploy" / "install" / "netcorenoc-ctl"
 BOOTSTRAP = ROOT / "install.sh"
 SECRET = "do-not-print-this-secret"
 
@@ -32,7 +33,7 @@ def _shellcheck() -> str:
 def test_the_installer_and_its_bootstrap_pass_shellcheck() -> None:
     check = _shellcheck()
     done = subprocess.run(
-        [check, "-x", "-s", "bash", INSTALLER.name],
+        [check, "-x", "-s", "bash", INSTALLER.name, CTL.name],
         cwd=INSTALLER.parent,
         capture_output=True,
         text=True,
@@ -96,6 +97,7 @@ def test_compose_with_supabase_s3_and_a_cloudflare_tunnel(tmp_path: Path) -> Non
     assert "secrets: [db_password]" in out and "cloudflared:" in out
     assert '"127.0.0.1:8080:8080"' in out  # only the tunnel reaches the console
     assert "up -d --build --no-deps netcorenoc cloudflared" in out
+    assert out.count("logging: {driver: local") == 1, "the tunnel rotates its log (ADR #554)"
 
 
 def test_a_database_url_with_its_password_is_refused(tmp_path: Path) -> None:
@@ -327,3 +329,419 @@ def test_the_installer_folder_holds_only_text() -> None:
     for path in INSTALLER.parent.rglob("*"):
         if path.is_file():
             path.read_text(encoding="utf-8")  # raises on a binary
+
+
+# ADR #554: two ways to show the work, the probable cause of a failure, and what comes after Done.
+
+
+@pytest.mark.parametrize(
+    ("printed", "cause"),
+    [
+        ("write /var/lib/docker/tmp: no space left on device", "The disk is full."),
+        ("curl: (6) Could not resolve host: github.com", "cannot resolve names (DNS)"),
+        ("Err:1 http://deb.debian.org/debian trixie InRelease", "deb.debian.org"),
+        ("toomanyrequests: You have reached your pull rate limit", "rate limit"),
+        ("Error starting userland proxy: listen udp4 0.0.0.0:162: bind: address already in use",
+         "already taken"),
+        ("0/1 nodes are available: 1 Insufficient cpu.", "less CPU or memory"),
+        ("SSL certificate problem: unable to get local issuer certificate", "inspects TLS"),
+        ('{"ts": 1.0, "level": "ERROR", "logger": "x", "message": "database refused the role"}',
+         "the appliance stopped with: database refused the role"),
+        ("netcorenoc  | 2026-12-20 12:00:00,123 ERROR spool directory is not writable",
+         "the appliance stopped with: spool directory is not writable"),
+        ("Back-off restarting failed container netcorenoc", "starts and stops again"),
+        ("HEAD https://registry-1.docker.io/v2/library/postgres/manifests/18: 429 Too Many "
+         "Requests", "rate limit"),
+        ("fetching https://dl-cdn.alpinelinux.org/alpine/v3.24/main/APKINDEX.tar.gz: HTTP 403",
+         "Alpine's package mirror"),
+        ("Traceback (most recent call last):\n  ctx.load_cert_chain(certfile)\n"
+         "ssl.SSLError: [SSL] PEM lib (_ssl.c:4236)", "certificate or its key cannot be used"),
+        ("Traceback (most recent call last):\n  File \"x.py\", line 1\n"
+         "ValueError: the spool is not a directory", "stopped with: ValueError: the spool"),
+    ],
+)  # fmt: skip
+def test_a_failure_is_read_for_its_probable_cause(printed: str, cause: str) -> None:
+    done = _lib(f"printf '%b\\n' {printed!r} | diag::cause")  # %b: each \\n is a line
+    assert done.returncode == 0, done.stderr
+    assert "Probable cause:" in done.stdout and "What to do:" in done.stdout
+    assert cause in done.stdout, done.stdout
+
+
+def test_a_failure_nothing_explains_has_no_cause() -> None:
+    done = _lib("printf 'something nobody has seen\\n' | diag::cause")
+    assert done.returncode == 1 and done.stdout == ""
+
+
+def _steps(tmp_path: Path, body: str, **env: str) -> tuple[subprocess.CompletedProcess[str], str]:
+    """``body`` after the log started, as the installer does after "Go ahead?"; the log's text."""
+    logs = tmp_path / "logs"
+    done = _lib(
+        "declare -a ORIGINAL_ARGS=(--mode compose); CFG[mode]=compose; ui::log_start; " + body,
+        NETCORENOC_LOG_DIR=str(logs), **env,
+    )  # fmt: skip
+    (log,) = logs.glob("install-*.log")
+    assert log.stat().st_mode & 0o777 == 0o600 and logs.stat().st_mode & 0o777 == 0o700
+    return done, log.read_text()
+
+
+def test_the_standard_mode_shows_one_line_a_step_and_logs_the_rest(tmp_path: Path) -> None:
+    done, log = _steps(
+        tmp_path, "ui::step Building; sys::run sh -c 'echo built-it'; ui::section Done"
+    )
+    assert done.returncode == 0, done.stderr
+    assert "✔ Building" in done.stdout and "==> Done" in done.stdout
+    assert "built-it" not in done.stdout, "a command's own output goes to the log only"
+    assert "+ sh -c" in log and "built-it" in log and "done Building" in log
+    assert f"The whole log: {tmp_path / 'logs'}" in done.stdout
+
+
+def test_the_debug_mode_shows_every_command_and_its_output(tmp_path: Path) -> None:
+    done, log = _steps(
+        tmp_path, "ui::step Building; sys::run sh -c 'echo built-it'", UI_MODE="debug"
+    )
+    assert done.returncode == 0, done.stderr
+    assert "+ sh -c" in done.stdout and "built-it" in done.stdout
+    assert re.search(r"==> Building \d\d:\d\d:\d\d", done.stdout), "the clock, per step"
+    assert "built-it" in log
+
+
+def test_a_failure_says_where_the_probable_cause_and_the_log(tmp_path: Path) -> None:
+    done, log = _steps(
+        tmp_path,
+        "ui::step Pulling; sys::run sh -c 'echo \"toomanyrequests: rate\" >&2; exit 1' "
+        "|| ui::die 'the images could not be pulled'",
+    )
+    assert done.returncode == 1
+    assert "✘ Pulling" in done.stdout
+    assert "Probable cause: Docker Hub's rate limit" in done.stderr
+    assert "toomanyrequests" in done.stderr, "the step's last lines, the terminal never saw them"
+    assert "The whole log:" in done.stderr and "FAILED Pulling" in log
+
+
+def test_a_failure_with_no_known_cause_suggests_the_debug_mode(tmp_path: Path) -> None:
+    done, _ = _steps(
+        tmp_path, "ui::step Odd; sys::run sh -c 'echo unheard-of; exit 1' || ui::die 'it failed'"
+    )
+    assert done.returncode == 1
+    assert "No known cause matched" in done.stderr and "--debug" in done.stderr
+
+
+def test_a_container_that_fails_has_its_log_shown_with_the_password_hidden(
+    tmp_path: Path,
+) -> None:
+    """What failed says why in its own log; the first administrator's password, printed there
+    once, is never copied to the terminal or the install log."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "docker").write_text(
+        "#!/bin/sh\n"
+        'case "$*" in\n'
+        '  *--format*) echo "netcorenoc exited 1 "; echo "netcorenoc-db-1 running 0 healthy" ;;\n'
+        '  logs*) printf "bootstrap admin\\n  username: admin\\n  password: %s\\n'
+        'boom: the spool is not writable\\n" "$SECRET" ;;\n'
+        '  *) echo "NAME STATE" ;;\n'
+        "esac\n"
+    )
+    (fake / "docker").chmod(0o755)
+    done, log = _steps(
+        tmp_path, "ui::step Starting; compose::_failed docker compose",
+        PATH=f"{fake}{os.pathsep}{os.environ['PATH']}", SECRET=SECRET,
+    )  # fmt: skip
+    assert done.returncode == 1
+    out = done.stdout + done.stderr
+    assert "netcorenoc, last lines of its log" in out and "the spool is not writable" in out
+    assert "netcorenoc-db-1, last lines" not in out, "a healthy container's log is not shown"
+    assert SECRET not in out and SECRET not in log
+    assert "hidden" in log
+
+
+def test_the_debug_mode_goes_along_through_sudo(tmp_path: Path) -> None:
+    """NETCORENOC_DEBUG=1 does not cross sudo (it drops the environment): --debug does."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "id").write_text('#!/bin/sh\n[ "$1" = -u ] && echo 1000 || exec /usr/bin/id "$@"\n')
+    (fake / "sudo").write_text('#!/bin/sh\necho "SUDO $*"\n')
+    for tool in fake.iterdir():
+        tool.chmod(0o755)
+    done = subprocess.run(
+        ["bash", str(INSTALLER), "--yes", "--mode", "compose"], capture_output=True, text=True,
+        env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "NETCORENOC_DEBUG": "1"},
+        stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    assert f"SUDO bash {INSTALLER} --mode compose --debug" in done.stdout, done.stdout
+
+
+def test_after_done_the_installer_records_itself_and_teaches_the_first_steps(
+    tmp_path: Path,
+) -> None:
+    out = _dry(tmp_path, "--mode", "compose", "--hostname", "noc.lan")
+    assert "install.conf (mode 0644)" in out and "| MODE=compose" in out
+    assert "| URL=https://noc.lan:8080/" in out and "| TLS=lan" in out
+    assert "/netcorenoc (mode 0755)" in out and "deploy/install/netcorenoc-ctl" in out
+    done = out.split("==> Done")[-1]
+    for line in (
+        "netcorenoc password",
+        "netcorenoc ca > netcorenoc-ca.crt",
+        "UDP 162",
+        "netcorenoc keys",
+        "netcorenoc status",
+        "docs/first-steps.md",
+        "SNMPv3",
+    ):
+        assert line in done, (line, done)  # fmt: skip
+    assert "grep" not in done, "no log to search by hand: `netcorenoc password` does it"
+
+
+def test_after_done_on_k3s_traps_take_the_proxy_from_the_appliance(tmp_path: Path) -> None:
+    out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan")
+    done = out.split("==> Done")[-1]
+    assert "| TLS=internal" in out and "| NAMESPACE=netcorenoc" in out
+    assert "--mode proxy --server https://noc.lan" in done
+    assert "netcorenoc ca --install" in done and "values.yaml" in done
+
+
+def _ctl(tmp_path: Path, conf: str, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    path = tmp_path / "install.conf"
+    path.write_text(conf)
+    return subprocess.run(
+        ["bash", str(CTL), *args], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "NETCORENOC_CONF": str(path), **env},
+    )  # fmt: skip
+
+
+def test_the_everyday_command_helps_without_an_installation(tmp_path: Path) -> None:
+    done = subprocess.run(
+        ["bash", str(CTL), "help"], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "NETCORENOC_CONF": str(tmp_path / "none")},
+    )  # fmt: skip
+    assert done.returncode == 0
+    for command in ("status", "logs", "password", "ca", "keys", "doctor"):
+        assert f"netcorenoc {command}" in done.stdout
+    missing = _ctl(tmp_path, "", "status")
+    assert missing.returncode == 1 and "names no mode" in missing.stderr
+
+
+def test_the_everyday_command_reads_its_record_as_data(tmp_path: Path) -> None:
+    """install.conf is never sourced: a line that would run a command is only an unknown key."""
+    canary = tmp_path / "ran"
+    done = _ctl(
+        tmp_path, f"MODE=compose\nURL=https://noc.lan:8080/\n$(touch {canary})=1\nSOURCE=/x\n",
+        "url",
+    )  # fmt: skip
+    assert done.returncode == 0 and done.stdout == "https://noc.lan:8080/\n"
+    assert not canary.exists()
+
+
+def test_the_everyday_command_shows_what_it_runs_and_hides_the_password(tmp_path: Path) -> None:
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "docker").write_text(
+        "#!/bin/sh\n"
+        'printf "netcorenoc  | bootstrap admin\\nnetcorenoc  |   username: admin\\n'
+        'netcorenoc  |   password: %s\\nnetcorenoc  | started\\n" "$SECRET"\n'
+    )
+    (fake / "docker").chmod(0o755)
+    conf = "MODE=compose\nSOURCE=/opt/netcorenoc\nURL=https://noc.lan:8080/\nTLS=lan\n"
+    env = {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}", "SECRET": SECRET}
+    logs = _ctl(tmp_path, conf, "logs", **env)
+    assert logs.returncode == 0, logs.stderr
+    assert "→ docker compose --project-directory /opt/netcorenoc" in logs.stderr
+    assert SECRET not in logs.stdout and "(hidden: netcorenoc password)" in logs.stdout
+    password = _ctl(tmp_path, conf, "password", **env)
+    assert password.returncode == 0, password.stderr
+    assert SECRET in password.stdout and "username: admin" in password.stdout
+
+
+def test_the_host_is_sized_for_the_devices_over_two_years() -> None:
+    """ADR #554: the steps of docs/install.md#sizing, the smallest that holds the devices."""
+    for devices, step in (
+        ("1", "S 2 4 40"),
+        ("50", "S 2 4 40"),
+        ("51", "M 4 8 100"),
+        ("2000", "L 8 16 200"),
+        ("10000", "XL 16 32 800"),
+        ("10001", "XXL 0 0 0"),
+    ):
+        done = _lib(f"sizing::tier {devices}")
+        assert done.stdout.strip() == step, (devices, done.stdout)  # fmt: skip
+
+
+def test_a_host_below_the_advice_is_warned_and_the_install_goes_on(tmp_path: Path) -> None:
+    """The owner's choice: warn and go on; only below what the install needs does it stop."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "nproc").write_text("#!/bin/sh\necho 1\n")
+    (fake / "nproc").chmod(0o755)
+    done = _lib(
+        "CFG[mode]=compose; CFG[devices]=4000; DRY_RUN=1; sizing::report; echo tier=${CFG[tier]}",
+        PATH=f"{fake}{os.pathsep}{os.environ['PATH']}",
+    )
+    assert done.returncode == 0, done.stderr
+    assert "Sizing for 4000 devices over two years" in done.stdout
+    assert re.search(r"CPUs\s+16\s+1\s+\S*below", done.stdout), done.stdout
+    assert "short of: 16 CPUs" in done.stderr and "It installs and runs" in done.stderr
+    assert "tier=XL" in done.stdout
+    many = _lib("CFG[mode]=k3s; CFG[devices]=20000; sizing::report")
+    assert "three Kubernetes nodes and a managed database" in many.stderr
+
+
+def test_the_devices_size_the_containers_and_the_database_volumes(tmp_path: Path) -> None:
+    compose = _dry(tmp_path, "--mode", "compose", "--devices", "1500", "--hostname", "noc.lan")
+    assert re.search(r'limits: \{cpus: "\d\.0", memory: 2G\}   # 1500 devices', compose)
+    assert "  postgres:\n    |     deploy:" in compose
+    small = _dry(tmp_path, "--mode", "compose", "--devices", "30", "--hostname", "noc.lan")
+    assert "deploy:" not in small.split("docker-compose.override.yml")[1].split("+ ")[0]
+    k3s = _dry(tmp_path, "--mode", "k3s", "--devices", "5000", "--hostname", "noc.lan")
+    assert "storage: {size: 200Gi}" in k3s and "walStorage: {size: 50Gi}" in k3s
+    refused = subprocess.run(
+        ["bash", str(INSTALLER), "--dry-run", "--yes", "--mode", "compose", "--devices", "lots"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert refused.returncode != 0 and "a number of devices" in refused.stderr
+
+
+def test_the_trap_socket_gets_room_for_a_burst(tmp_path: Path) -> None:
+    out = _dry(tmp_path, "--mode", "compose", "--hostname", "noc.lan")
+    if int(Path("/proc/sys/net/core/rmem_max").read_text()) < 33554432:
+        assert "/etc/sysctl.d/90-netcorenoc.conf" in out
+        assert "sysctl -q -w net.core.rmem_max=33554432" in out
+
+
+def test_settings_given_at_install_reach_compose_and_the_chart(tmp_path: Path) -> None:
+    """ADR #554: --env NAME=VALUE, checked before anything is done, written where each
+    deployment reads it, and kept for the next run."""
+    compose = _dry(
+        tmp_path, "--mode", "compose", "--devices", "30", "--hostname", "noc.lan",
+        "--env", "ALLOWLIST=10.0.0.0/8,192.168.1.0/24", "--env", "NETCORENOC_REARM_S=1800",
+    )  # fmt: skip
+    assert "settings   ALLOWLIST=10.0.0.0/8,192.168.1.0/24; REARM_S=1800" in compose
+    assert '|       NETCORENOC_ALLOWLIST: "10.0.0.0/8,192.168.1.0/24"' in compose
+    assert "settings.env (mode 0644)" in compose and "| NETCORENOC_REARM_S=1800" in compose
+    k3s = _dry(
+        tmp_path, "--mode", "k3s", "--hostname", "noc.lan", "--env", "RETENTION_DAYS=30",
+        "--env", "DB_READERS=8", "--env", "SPOOL_MAX_MB=4096",
+    )  # fmt: skip
+    assert "|   retentionDays: 30" in k3s
+    assert '|   trustedProxies: ["10.42.0.0/16"]' in k3s, "k3s's pod network, by default"
+    assert '|     - {name: NETCORENOC_DB_READERS, value: "8"}' in k3s
+    assert "| persistence: {spoolMaxMB: 4096}" in k3s
+
+
+@pytest.mark.parametrize(
+    ("setting", "why"),
+    [
+        ("SMTP_PASSWORD=x", "holds a secret"),
+        ("SECRET_KEY_FILE=/tmp/k", "holds a secret"),
+        ("HTTP_PORT=9000", "the installer's to set"),
+        ("DATABASE_URL=postgresql://x", "the installer's to set"),
+        ("ALLOWLIST=10.0.0.300/8", "not an address or a CIDR"),
+        ("ALLOWLIST=10.0.0.0/8;rm -rf /", "not an address or a CIDR"),
+        ("DB_READERS=100", "from 1 to 64"),
+        ("RETENTION_DAYS=-1", "above 0"),
+        ("LOG_JSON=yes", "1 (on) or 0 (off)"),
+        ("FOO=1", "not a setting taken here"),
+        ("KPI_TARGET_S=500", "later than KPI_LIMIT_S=120"),
+        ("ALLOWLIST", "NAME=VALUE"),
+    ],
+)
+def test_a_setting_the_installer_does_not_take_stops_it_first(setting: str, why: str) -> None:
+    done = subprocess.run(
+        ["bash", str(INSTALLER), "--dry-run", "--yes", "--mode", "compose", "--env", setting],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert done.returncode != 0 and why in done.stderr, done.stderr
+    assert "The plan" not in done.stdout
+
+
+def test_settings_are_kept_for_the_next_run_and_one_can_be_removed(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "settings.env").write_text(
+        "# kept\nNETCORENOC_ALLOWLIST=10.0.0.0/8\nNETCORENOC_REARM_S=600\nNETCORENOC_FOO=1\n"
+    )
+    done = _lib(
+        f"CFG[state]={state}; SETTINGS_ARGS=(REARM_S= RETENTION_DAYS=14); settings::load; "
+        "settings::env"
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == "NETCORENOC_ALLOWLIST=10.0.0.0/8\nNETCORENOC_RETENTION_DAYS=14\n"
+    assert "NETCORENOC_FOO" not in done.stdout and "left out" in done.stderr
+
+
+def test_a_failure_is_reported_once(tmp_path: Path) -> None:
+    """The EXIT trap's status re-entered the ERR trap: every failure was said twice, the second
+    time as "stopped at ui.sh:1 (exit 1): exit 1"."""
+    lib = INSTALLER.parent / "lib"
+    script = tmp_path / "steps.sh"
+    script.write_text(
+        "set -Eeuo pipefail\n"
+        + "".join(f". {p}\n" for p in sorted(lib.glob("*.sh")))
+        + "declare -A CFG=([mode]=compose); ORIGINAL_ARGS=()\n"
+        "trap 'sys::stopped $? \"$BASH_COMMAND\"' ERR\n"
+        "ui::log_start\nui::step Pulling\nsys::run sh -c 'exit 3' || ui::die 'it failed'\n"
+    )
+    done = subprocess.run(
+        ["bash", str(script)], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "NETCORENOC_LOG_DIR": str(tmp_path / "logs")},
+    )  # fmt: skip
+    assert done.returncode == 1
+    assert done.stderr.count("error: it failed") == 1, done.stderr
+    assert "stopped at" not in done.stderr
+
+
+def test_a_build_that_failed_is_not_called_a_container_that_did_not_come_up(
+    tmp_path: Path,
+) -> None:
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "docker").write_text("#!/bin/sh\nexit 0\n")  # `ps -a -q`: no container made
+    (fake / "docker").chmod(0o755)
+    done, _ = _steps(
+        tmp_path, "ui::step Building; compose::_failed docker compose",
+        PATH=f"{fake}{os.pathsep}{os.environ['PATH']}",
+    )  # fmt: skip
+    assert done.returncode == 1
+    assert "could not build or pull the images" in done.stderr
+    assert "The containers:" not in done.stdout + done.stderr
+
+
+def test_each_debian_family_release_is_told_its_own_compose_package(tmp_path: Path) -> None:
+    """Debian 13 was told `docker-compose-v2`, Ubuntu's name for it (a lab host found it)."""
+    release = tmp_path / "os-release"
+    for lines, fix in (
+        ("ID=ubuntu\nVERSION_ID=24.04", "docker.io docker-compose-v2"),
+        ('ID=linuxmint\nID_LIKE="ubuntu debian"\nVERSION_ID=22', "docker.io docker-compose-v2"),
+        ("ID=debian\nVERSION_ID=13", "sudo apt install docker.io docker-compose docker-buildx"),
+        ("ID=debian\nVERSION_ID=12", "docker-ce and docker-compose-plugin"),
+    ):
+        release.write_text(lines + "\n")
+        done = _lib("host::detect; host::fix docker", HOST_OS_RELEASE=str(release))
+        assert fix in done.stdout, (lines, done.stdout, done.stderr)
+
+
+def test_a_certificate_that_cannot_be_used_is_found(tmp_path: Path) -> None:
+    """A corrupt certificate was kept, and the appliance stopped at its next start ("[SSL] PEM
+    lib") after an install that said Done: a certificate is checked against its key."""
+    if not shutil.which("openssl"):
+        pytest.fail("openssl is needed")
+    crt, key, other = tmp_path / "tls.crt", tmp_path / "tls.key", tmp_path / "other.key"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+         "-nodes", "-days", "90", "-subj", "/CN=noc.lan", "-keyout", str(key), "-out", str(crt)],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    subprocess.run(
+        ["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
+         "-out", str(other)], check=True, capture_output=True,
+    )  # fmt: skip
+    assert _lib(f"compose::_pair {crt} {key}").returncode == 0
+    assert _lib(f"compose::_pair {crt} {other}").returncode == 1, "not its key"
+    (tmp_path / "bad.crt").write_text("not a certificate\n")
+    assert _lib(f"compose::_pair {tmp_path / 'bad.crt'} {key}").returncode == 1
+
+
+def test_a_long_step_title_keeps_the_times_in_line() -> None:
+    done = _lib("ui::_fit " + "x" * 70 + "; echo; ui::_fit short")
+    first, second = done.stdout.splitlines()
+    assert first == "x" * 55 + "..." and second == "short"

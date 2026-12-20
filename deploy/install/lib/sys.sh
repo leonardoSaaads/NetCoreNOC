@@ -13,7 +13,19 @@ sys::run() {
   # What the error trap names if this fails (ADR #553): the same words --dry-run prints, never a
   # secret (every secret reaches a command as a file).
   SYS_LAST=$(printf '%q ' "$@")
-  "$@"
+  # ADR #554: in the log, each command before its output; under --debug on the terminal too; in
+  # standard mode a spinner while it runs. Its status is returned as it was, so `if ! sys::run`
+  # still sees a failure and the error trap still names the step that ran it.
+  if [ "${UI_SPLIT:-0}" = 1 ]; then
+    printf '+ %s\n' "$SYS_LAST"
+  elif [ -n "${UI_LOG:-}" ]; then
+    printf '%s+ %s%s\n' "$_D" "$SYS_LAST" "$_N"
+  fi
+  local rc=0
+  ui::_spin_start
+  "$@" || rc=$?
+  ui::_spin_stop
+  return "$rc"
 }
 
 # The ERR trap's report (ADR #553): where it stopped — the line of the step that failed, not
@@ -21,6 +33,8 @@ sys::run() {
 # anything else can change it: trap 'sys::stopped $? "$BASH_COMMAND"' ERR
 sys::stopped() {
   local rc=$1 command=$2 i where=""
+  # A failed sys::run reports at its `return` or, once returned, at its call: the command it ran.
+  case $command in sys::run\ * | 'return "$rc"') command=${SYS_LAST:-$command} ;; esac
   for ((i = 1; i < ${#FUNCNAME[@]}; i++)); do
     if [ "${FUNCNAME[$i]}" = sys::run ]; then command=${SYS_LAST:-$command}; continue; fi
     where="${BASH_SOURCE[$i]##*/}:${BASH_LINENO[$((i - 1))]}"
@@ -48,6 +62,25 @@ sys::write() {
 }
 
 sys::has() { command -v "$1" >/dev/null 2>&1; }
+
+# ADR #554: the trap socket asks the kernel for 32 MiB of receive buffer, and Linux grants at most
+# net.core.rmem_max (often 208 KiB): a storm's burst beyond it is dropped before any process sees
+# it. Raised (never lowered) and kept across reboots; a host that refuses is told, not stopped.
+sys::udp_buffer() {
+  local want=33554432 have
+  have=$(cat /proc/sys/net/core/rmem_max 2>/dev/null || echo "$want")
+  [ "$have" -lt "$want" ] || return 0
+  if [ "${OS_FAMILY:-}" = nixos ]; then
+    ui::warn "raise the trap socket's buffer in NixOS's configuration: boot.kernel.sysctl.\"net.core.rmem_max\" = $want;"
+    return 0
+  fi
+  printf '# Written by the NetCoreNOC installer: room for a burst of traps (ADR #554).\nnet.core.rmem_max = %s\n' "$want" |
+    sys::write /etc/sysctl.d/90-netcorenoc.conf 0644
+  sys::has sysctl && sys::run sysctl -q -w net.core.rmem_max="$want" || true
+  # procps's sysctl says "Operation not permitted" and exits 0 (a container): what counts is the value.
+  [ "${DRY_RUN:-0}" = 1 ] || [ "$(cat /proc/sys/net/core/rmem_max 2>/dev/null || echo 0)" -ge "$want" ] ||
+    ui::warn "net.core.rmem_max stays $have here (the kernel refused it now; /etc/sysctl.d/90-netcorenoc.conf sets it at the next boot): a large burst of traps may be dropped until then"
+}
 
 # This host's name. Minimal images (Fedora's, Arch's) have no `hostname` command (ADR #552).
 sys::hostname() {
@@ -98,6 +131,10 @@ sys::verify() {
   got=$(sha256sum "$1" | cut -d' ' -f1)
   [ "$got" = "$2" ] || ui::die "$(basename "$1") is damaged or not the expected file (SHA-256 $got, expected $2)"
 }
+
+# sys::mask — stdin to stdout, any `password: …` hidden: the appliance writes its first
+# administrator's password to its log once, and a log shown or kept here must not carry it.
+sys::mask() { sed -E 's/([Pp]assword[[:space:]]*[:=][[:space:]]*)[^[:space:]]+/\1(hidden: `sudo netcorenoc password`)/'; }
 
 sys::random() { head -c "${1:-32}" /dev/urandom | base64 | tr -d '/+=\n' | head -c "${2:-32}"; }
 # A key file's line (ADR #553): 32 random bytes in base64, padded, as the appliance reads it — not

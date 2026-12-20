@@ -33,7 +33,7 @@ host::detect() {
   if [ -d /run/systemd/system ]; then INIT=systemd
   elif [ -x /sbin/openrc-run ] || sys::has rc-service; then INIT=openrc
   else INIT=none; fi
-  export OS_ID OS_FAMILY OS_NAME OS_VERSION INIT
+  export OS_ID OS_LIKE OS_FAMILY OS_NAME OS_VERSION INIT
 }
 
 # host::fix WHAT — the command (or the NixOS configuration) that provides WHAT here.
@@ -45,7 +45,16 @@ host::fix() {
     nixos:*) printf 'add `pkgs.%s` to environment.systemPackages in configuration.nix, then `sudo nixos-rebuild switch`' "$(host::_nixpkg "$what")" ;;
     debian:kubectl | rhel:kubectl | suse:kubectl | other:kubectl) printf 'https://kubernetes.io/docs/tasks/tools/ (the project'"'"'s own packages)' ;;
     debian:helm | rhel:helm | suse:helm | other:helm) printf 'https://helm.sh/docs/intro/install/ (the project'"'"'s own release)' ;;
-    debian:docker) printf 'sudo apt install docker.io docker-compose-v2   (or Docker'"'"'s own: https://docs.docker.com/engine/install/)' ;;
+    # Ubuntu packages Compose v2 as docker-compose-v2; Debian 13 as docker-compose (2.x, the CLI
+    # plugin), and Debian 12's docker-compose is the old v1: there, Docker's own packages (ADR #554).
+    debian:docker)
+      case " $OS_ID $OS_LIKE " in
+        *" ubuntu "*) printf 'sudo apt install docker.io docker-compose-v2 docker-buildx' ;;
+        *) if [ "${OS_VERSION%%.*}" -ge 13 ] 2>/dev/null; then printf 'sudo apt install docker.io docker-compose docker-buildx'
+           else printf 'Docker'"'"'s own packages, docker-ce and docker-compose-plugin: https://docs.docker.com/engine/install/debian/'; return 0; fi ;;
+      esac
+      printf '   (or Docker'"'"'s own: https://docs.docker.com/engine/install/)'
+      ;;
     rhel:docker) printf 'Docker'"'"'s repository: https://docs.docker.com/engine/install/ (dnf install docker-ce docker-compose-plugin), then `sudo systemctl enable --now docker`' ;;
     suse:docker) printf 'sudo zypper install docker docker-compose && sudo systemctl enable --now docker' ;;
     alpine:docker) printf 'apk add docker docker-cli-compose && rc-update add docker default && service docker start' ;;
@@ -89,7 +98,9 @@ host::escalate() {
   ui::say "${_B}${CFG[mode]}${_N}: $why, so it runs as root (through $via)."
   ui::hint "\`sudo curl … | sh\` makes only curl root; the form is \`curl -fsSL …/install.sh | sudo sh\`."
   ui::confirm "Continue as root through $via?" || ui::die "nothing was changed"
-  exec "$via" bash "$INSTALLER_PATH" --mode "${CFG[mode]}" "${ORIGINAL_ARGS[@]}"
+  local debug=()
+  [ "${UI_MODE:-standard}" = debug ] && debug=(--debug)  # NETCORENOC_DEBUG does not cross sudo
+  exec "$via" bash "$INSTALLER_PATH" --mode "${CFG[mode]}" "${debug[@]}" "${ORIGINAL_ARGS[@]}"
 }
 
 # host::listening PROTO PORT — the local addresses (kernel hex) bound to PORT, read from /proc/net:

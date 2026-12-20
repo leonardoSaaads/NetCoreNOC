@@ -38,13 +38,20 @@
 #
 # Requires Docker Compose 2.24 or newer.
 
-# The posture every long-running service shares (ADRs #452, #453, #532).
+# The posture every long-running service shares (ADRs #452, #453, #532), and its logs kept from
+# filling the disk over the years (ADR #554): Docker's `local` driver, compressed, rotated at 20 MB,
+# five files a container (the default `json-file` driver never rotates).
 x-hardened: &hardened
   read_only: true
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+  logging:
+    driver: local
+    options:
+      max-size: 20m
+      max-file: "5"
 
 services:
   # Runs once, before the rest: writes the random database passwords into a volume only these

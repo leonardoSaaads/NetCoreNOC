@@ -33,6 +33,7 @@ k3s::apply() {
     sys::run install -m 0755 "$work/linux-$ARCH/helm" /usr/local/bin/helm
   fi
   k3s::_node
+  sys::udp_buffer
   k3s::_image
   [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
 }
@@ -62,6 +63,8 @@ k3s::_image() {
   if [ "${DRY_RUN:-0}" = 1 ]; then
     sys::run k3s ctr -n k8s.io images import -
   else
-    docker save "${CFG[image]}" | k3s ctr -n k8s.io images import -
+    ui::busy k3s::_import
   fi
 }
+
+k3s::_import() { docker save "${CFG[image]}" | k3s ctr -n k8s.io images import -; }

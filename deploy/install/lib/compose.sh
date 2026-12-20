@@ -33,6 +33,8 @@ compose::_override() {
   if [ "${CFG[db]}" = managed ]; then
     printf '    secrets: [db_password]\n'
   fi
+  settings::compose
+  sizing::compose_limits
   if [ "${CFG[exposure]}" = tunnel ]; then
     cat <<YAML
   cloudflared:
@@ -44,6 +46,7 @@ compose::_override() {
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on: [netcorenoc]
+    logging: {driver: local, options: {max-size: 20m, max-file: "5"}}
 YAML
   fi
   if [ "${CFG[backup]}" = s3 ]; then
@@ -64,6 +67,7 @@ YAML
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/tmp, /root/.aws]
+    logging: {driver: local, options: {max-size: 20m, max-file: "5"}}
 YAML
   fi
   if [ "${CFG[db]}" = managed ] || [ "${CFG[backup]}" = s3 ]; then
@@ -89,12 +93,27 @@ compose::_env() {
   fi
 }
 
+# compose::_pair CERT KEY — a PEM certificate valid for 30 days more, and the key it was issued
+# for (their public keys are the same). ADR #554: a certificate that was not, kept as it was,
+# stopped the appliance at its next start ("[SSL] PEM lib") after an install that said Done.
+compose::_pair() {
+  openssl x509 -in "$1" -noout -checkend 2592000 >/dev/null 2>&1 || return 1
+  [ "$(openssl x509 -in "$1" -noout -pubkey 2>/dev/null)" = "$(openssl pkey -in "$2" -pubout 2>/dev/null)" ]
+}
+
 compose::_certificate() {
   local dir=$1 ip
   if [ "${CFG[exposure]}" = cert ]; then
+    if [ "${DRY_RUN:-0}" != 1 ] && sys::has openssl && ! compose::_pair "${CFG[tls_cert]}" "${CFG[tls_key]}"; then
+      ui::die "${CFG[tls_cert]} and ${CFG[tls_key]}: not a PEM certificate valid for 30 days more and its own key (openssl x509 -in ${CFG[tls_cert]} -noout -subject -dates)"
+    fi
     sys::run install -m 0644 "${CFG[tls_cert]}" "$dir/tls/tls.crt"
     sys::run install -m 0640 "${CFG[tls_key]}" "$dir/tls/tls.key"
-  elif [ ! -s "$dir/tls/tls.crt" ] || [ "${DRY_RUN:-0}" = 1 ]; then
+  elif [ ! -s "$dir/tls/tls.crt" ] || [ "${DRY_RUN:-0}" = 1 ] || ! compose::_pair "$dir/tls/tls.crt" "$dir/tls/tls.key"; then
+    if [ -s "$dir/tls/tls.crt" ] && [ "${DRY_RUN:-0}" != 1 ]; then
+      ui::warn "the certificate in $dir/tls was not valid, or expires within 30 days: a new one is made (browsers that trusted the old one must trust this one: netcorenoc ca)"
+      CFG[restart]=1
+    fi
     sys::need openssl
     ip=$(sys::primary_ip)
     sys::run openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 825 \
@@ -117,6 +136,7 @@ compose::apply() {
   sys::run chmod 0700 "$dir/secrets"
   compose::_env | sys::write "$dir/.env" 0600
   compose::_override "$dir" | sys::write "$dir/docker-compose.override.yml" 0644
+  settings::save
   if [ "${CFG[db]}" = managed ]; then
     db::password "$dir/secrets/db_password.txt"
     sys::run chown 10001 "$dir/secrets/db_password.txt"
@@ -129,6 +149,7 @@ compose::apply() {
       sys::write "$dir/secrets/cloudflared.env" 0600 secret; rm -f "$dir/secrets/cloudflared.token"; }
   fi
   case ${CFG[exposure]} in lan | cert) compose::_certificate "$dir" ;; esac
+  sys::udp_buffer
   # ADR #552: under SELinux (Fedora, RHEL and its rebuilds) a container reads a file from the host
   # only when it is labelled for containers — the certificate, its key and the secrets mounted here.
   if host::selinux_enforcing && sys::has chcon; then
@@ -137,27 +158,40 @@ compose::apply() {
   ui::step "Building and starting (the first build takes a few minutes)"
   local compose=(docker compose --project-directory "$dir" -f "$dir/docker-compose.yml"
     -f "$dir/docker-compose.override.yml")
+  # A new certificate: the appliance reads it at its start, and one that stopped on the old one
+  # may be waiting out Docker's restart delay. Its container is made anew (its volumes stay).
+  if [ "${CFG[restart]:-0}" = 1 ]; then sys::run "${compose[@]}" rm --stop --force netcorenoc; fi
   if [ "${CFG[db]}" = managed ]; then
     local services=(netcorenoc)
     [ "${CFG[exposure]}" = tunnel ] && services+=(cloudflared)
-    sys::run "${compose[@]}" up -d "${CFG[build]:---build}" --no-deps "${services[@]}"
+    sys::run "${compose[@]}" up -d "${CFG[build]:---build}" --no-deps "${services[@]}" ||
+      compose::_failed "${compose[@]}"
   else
-    sys::run "${compose[@]}" up -d "${CFG[build]:---build}" --wait
+    sys::run "${compose[@]}" up -d "${CFG[build]:---build}" --wait || compose::_failed "${compose[@]}"
   fi
-  compose::_done "$dir"
+  # ADR #554: a build leaves the image it replaced untagged; two years of upgrades would keep
+  # every one of them. Only those dangling ones go.
+  if [ "${CFG[build]:-}" != --no-build ]; then sys::run docker image prune -f; fi
+  finish::record
+  finish::done
 }
 
-compose::_done() {
-  local dir=$1 scheme=https
-  [ "${CFG[exposure]}" = tunnel ] && scheme=""
-  ui::step "Done"
-  if [ -n "$scheme" ]; then ui::say "  Console:  https://${CFG[hostname]}:${CFG[console_port]:-8080}/"
-  else
-    ui::say "  Console:  https://${CFG[hostname]}/ once the tunnel's public hostname points at"
-    ui::say "            http://netcorenoc:8080 (Zero Trust → Tunnels → your tunnel → Public hostname)"
+# compose::_failed COMPOSE... — the containers' state and, for each not running or not healthy,
+# the last lines of its log (the first password masked), then stop (ADR #554). A build or a pull
+# that failed made no container: its own last lines say why (ui::die shows them).
+compose::_failed() {
+  if [ -z "$("$@" ps -a -q 2>/dev/null || true)" ]; then
+    ui::die "Docker Compose could not build or pull the images (their last lines below); nothing was started."
   fi
-  ui::say "  Traps:    UDP ${CFG[trap_port]} on this host"
-  ui::say "  Sign in:  the first administrator's password is in the log, once:"
-  ui::say "            cd $dir && docker compose logs netcorenoc | grep -A3 'bootstrap admin'"
-  ui::say "  Keep a copy of the two key files apart from this host: docs/runbook.md (key files)."
+  ui::say "  The containers:"
+  "$@" ps -a 2>&1 | sed 's/^/  /' || true
+  local name
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    ui::say "  $name, last lines of its log:"
+    docker logs --tail 15 "$name" 2>&1 | sys::mask | cut -c1-260 | sed 's/^/  /' || true
+  done < <("$@" ps -a --format '{{.Name}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null |
+    awk '$2 == "running" && ($4 == "" || $4 == "healthy") {next} $2 == "exited" && $3 == "0" {next} {print $1}' || true)
+  ui::die "the containers did not come up (above: which, and their last words). What was done is kept:
+       fix the cause, then run the installer again."
 }

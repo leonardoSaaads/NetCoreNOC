@@ -118,6 +118,7 @@ k8s::_values() {
   else
     printf 'database:\n  cnpg:\n'
     [ "${CFG[mode]}" = k3s ] && printf '    instances: 1   # one node: replicas would share its disk\n'
+    sizing::cnpg_storage
     [ "${CFG[size]:-}" = small ] && printf '    resources: {cpu: 500m, memory: 1Gi}   # %s\n' "${CFG[node]}"
     printf '    appRole: {passwordSecret: netcorenoc-db-app-role}\n    backup:\n'
     if [ "${CFG[backup]}" = s3 ]; then
@@ -149,7 +150,7 @@ k8s::_values() {
   # One node: one Envoy proxy (a second on the same node adds nothing), asking for what one
   # console needs rather than Envoy Gateway's 512 MiB.
   [ "${CFG[mode]}" = k3s ] && printf '  envoy:\n    proxyReplicas: 1\n    proxyResources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}\n'
-  return 0
+  settings::values
 }
 
 # ADR #553: k3s is one node, often a small one (a VM of 2 CPUs and 4 GiB). The chart's sizes are a
@@ -252,6 +253,7 @@ k8s::apply() {
   ui::step "The chart"
   k8s::_size
   k8s::_values | sys::write "${CFG[state]}/values.yaml" 0644
+  settings::save
   k8s::_settle
   local since
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -261,7 +263,8 @@ k8s::apply() {
     ui::die "the chart did not come up (above: what is not ready, and why). The release is kept:
        fix the cause, then run the installer again."
   fi
-  k8s::_done
+  finish::record
+  finish::done
 }
 
 # ADR #553: a release an earlier attempt left behind. One that never ran and has no database yet
@@ -319,20 +322,15 @@ k8s::_diagnose() {
     kubectl -n "$ns" logs "job/$job" --all-containers --tail=12 --pod-running-timeout=10s 2>&1 |
       cut -c1-260 | sed 's/^/  /' || true
   fi
-}
-
-k8s::_done() {
-  local ns=${CFG[namespace]}
-  ui::step "Done"
-  ui::say "  Console:  https://${CFG[hostname]}/"
-  ui::say "  Sign in:  kubectl -n $ns logs -l netcorenoc-role=leader | grep -A3 'bootstrap admin'"
-  ui::say "  Keys:     keep a copy apart from the cluster:"
-  ui::say "            kubectl -n $ns get secret netcorenoc-keys -o yaml > netcorenoc-keys.yaml"
-  if [ "${CFG[traps]}" = proxy ]; then
-    ui::say "  Traps:    create a broker with intake \"proxy\" in the console, then on the host that"
-    ui::say "            receives the traps:  sudo sh install.sh --mode proxy --server https://${CFG[hostname]}"
-  else
-    ui::say "  Traps:    kubectl -n $ns get svc netcorenoc-traps   (EXTERNAL-IP, UDP 162)"
-  fi
-  ui::say "  Values:   ${CFG[state]}/values.yaml (run the installer again to change them)"
+  # ADR #554: a pod that is not ready says why in its own log (the start before, if it restarted).
+  # The first administrator's password is in it once: it is masked here, as `netcorenoc logs` does.
+  local pod ready restarts
+  while read -r pod ready restarts; do
+    [ -n "$pod" ] || continue
+    case $ready in *false*) ;; *) continue ;; esac
+    ui::say "  $pod, last lines of its log:"
+    kubectl -n "$ns" logs "$pod" --all-containers --tail=12 $([ "${restarts:-0}" -gt 0 ] && echo --previous) 2>&1 |
+      sys::mask | cut -c1-260 | sed 's/^/  /' || true
+  done < <(kubectl -n "$ns" get pods -l app.kubernetes.io/instance=netcorenoc -o \
+    jsonpath='{range .items[*]}{.metadata.name} {.status.containerStatuses[*].ready} {.status.containerStatuses[0].restartCount}{"\n"}{end}' 2>/dev/null || true)
 }
