@@ -10,8 +10,9 @@
  *   * **Guarantees** — what is enforced and cannot be loosened: facts, never disabled inputs
  *     (draft §6.1, `facts.js`);
  *   * **Restart** — what is read at start-up, so a change there needs one (draft §7.3).
- *   * **Availability** — the checks, the database's failover, backups and drills, outside monitors
- *     and each broker's silence (ADR #540, `availability.js`).
+ *   * **Availability** — where it runs, drawn, the checks with the button that puts each right,
+ *     backups and drills (ADR #540, #556, `availability.js`). It and Environment take the whole
+ *     width (ADR #556); the forms keep a readable line.
  *
  * As Paperclip's settings do: rows of *name and one line of cost* beside *the control*, in cards
  * tagged with what you may do with them, and one save bar that appears only while something
@@ -35,8 +36,12 @@ const SECTIONS = [
   ["retention", "Data retention", "corpus", "How long the labelled corpus is kept."],
   ["guarantees", "Guarantees", "shield", "What is enforced, and cannot be loosened."],
   ["restart", "Environment", "bolt", "Every variable and where it came from, and the container's limits (ADR #541)."],
-  ["availability", "Availability", "pulse", "Could it be recovered, and who would know if it stopped (ADR #540)."],
+  ["availability", "Availability", "pulse", "Where it runs, and what to fix so it can be recovered."],
 ];
+
+/** ADR #556: the sections that are pictures and tables take the whole width; forms keep a
+ * line length a reader can follow. */
+const WIDE = new Set(["availability", "restart"]);
 
 export class SystemSettings extends Component {
   constructor(props) {
@@ -95,7 +100,7 @@ export class SystemSettings extends Component {
           aria-current=${key === k ? "page" : null} onClick=${() => this.open(k)}>
           <${Icon} name=${i} /><span>${l}</span></button>`)}
       </nav>
-      <div class="sys-body">
+      <div class=${cx("sys-body", WIDE.has(key) && "sys-body-wide")}>
         <${SetHead} icon=${icon} title=${label} note=${note} />
         ${held && held !== key ? html`<${LeaveGuard} from=${label}
             to=${(shown.find(([k]) => k === held) || [held, held])[1]}

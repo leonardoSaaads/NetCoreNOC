@@ -276,6 +276,9 @@ services:
     build: .
     image: netcorenoc:local
     container_name: netcorenoc
+    # The instance's name in the lock, the audit and Settings → Availability's picture: a word,
+    # not the container's random id (ADR #556).
+    hostname: netcorenoc
     restart: unless-stopped
     # A stop drains what is queued and flushes learned state (about 15 s under a storm), cut at 60 s
     # by the process itself; Docker's default 10 s would kill it mid-drain (ADR #498).

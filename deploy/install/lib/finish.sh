@@ -37,6 +37,12 @@ finish::conf() {
   [ -n "${CFG[traps]:-}" ] && printf 'TRAPS=%s\n' "${CFG[traps]}"
   [ -n "${CFG[trap_port]:-}" ] && printf 'TRAP_PORT=%s\n' "${CFG[trap_port]}"
   [ -n "${CFG[devices]:-}" ] && printf 'DEVICES=%s\n' "${CFG[devices]}"
+  # What `netcorenoc reconfigure` answers again (ADR #556): choices, never a secret.
+  local key
+  for key in db backup exposure hostname; do
+    [ -z "${CFG[$key]:-}" ] || printf '%s=%s\n' "${key^^}" "${CFG[$key]}"
+  done
+  [ "${CFG[mode]}" != compose ] || printf 'CONSOLE_PORT=%s\n' "${CFG[console_port]:-8080}"
   [ -n "$UI_LOG" ] && printf 'LOG=%s\n' "$UI_LOG"
   printf 'INSTALLED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }

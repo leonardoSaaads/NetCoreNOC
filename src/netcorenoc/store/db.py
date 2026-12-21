@@ -248,6 +248,7 @@ class Database:
         self.statement_cache_size = statement_cache_size
         self.read_timeout_s = read_timeout_s
         self.fence_s = fence_s
+        self.writer_commit: str | None = None  # `SHOW synchronous_commit` on the writer (ADR #556)
         self.writer: Connection | None = None
         self.pool: asyncpg.Pool | None = None
         # ADR #540: each host of the URL in turn, and which of them the writer is on.
@@ -279,6 +280,8 @@ class Database:
             server_settings=self._settings(reader=False),
         )
         await _setup(raw)
+        if dsn is None:  # what the writer commits with: the reader pool turns it off for itself
+            self.writer_commit = str(await raw.fetchval("SHOW synchronous_commit"))
         return raw
 
     async def open(self) -> None:

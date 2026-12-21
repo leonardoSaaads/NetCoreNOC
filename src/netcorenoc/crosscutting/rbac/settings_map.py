@@ -35,6 +35,7 @@ SETTINGS_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/availability/records"): "config.write",
     ("POST", "/api/availability/handover"): "config.write",  # ADR #542, after a step-up
     ("POST", "/api/availability/resources"): "config.write",  # ADR #542, after a step-up
+    ("POST", "/api/availability/act"): "config.write",  # ADR #556: back up, rehearse a restore
     ("GET", "/api/metrics"): "stats.read",
 }
 
@@ -58,6 +59,7 @@ SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin
     ("POST", "/api/availability/records"): "admin_only",
     ("POST", "/api/availability/handover"): "admin_only",
     ("POST", "/api/availability/resources"): "admin_only",
+    ("POST", "/api/availability/act"): "admin_only",
     # ADR #540: the appliance's totals over every broker — a scoped principal gets the version
     # alone, never numbers that are not its own.
     ("GET", "/api/metrics"): "scoped",

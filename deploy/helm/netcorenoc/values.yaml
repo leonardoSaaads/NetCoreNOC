@@ -338,6 +338,13 @@ podDisruptionBudget:
   enabled: true
   minAvailable: 1
 
+# -- What the appliance may read of the cluster, for Settings → System → Availability's picture of
+# the cluster, its nodes and the release's pods (ADR #556). `nodes`: a read-only ClusterRole on
+# nodes (their health, OS, version and size). Off: the picture names the nodes from the pods and
+# shows their health as unknown. The release's pods are listed by label in its own namespace.
+rbac:
+  nodes: true
+
 # -- Where the pods run. The two appliance pods never share a node, and are spread across zones
 # where the nodes have zones. Keep the NOC off the infrastructure it monitors: a node pool of its
 # own (nodeSelector, tolerations) in a cluster reachable from inside and outside the network.

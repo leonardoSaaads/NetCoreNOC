@@ -851,7 +851,9 @@
               "type": "object",
               "additionalProperties": false,
               "patternProperties": {
-                "^(requests|limits)$": {"type": "object"}
+                "^(requests|limits)$": {
+                  "type": "object"
+                }
               }
             }
           }
@@ -909,6 +911,15 @@
         },
         "minAvailable": {
           "type": "integer"
+        }
+      }
+    },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodes": {
+          "type": "boolean"
         }
       }
     },

@@ -120,6 +120,9 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("GET", "/api/availability"): Entry(
         SETTINGS, "Availability checks, failover, backups, drills and outside probes"
     ),
+    ("POST", "/api/availability/act"): Entry(
+        SETTINGS, "Take a backup now, or rehearse a restore (a check's fix button)"
+    ),
     ("POST", "/api/availability/thresholds"): Entry(SETTINGS, "Set the availability thresholds"),
     ("POST", "/api/availability/records"): Entry(
         SETTINGS, "Record a backup, restore drill or key check run outside"

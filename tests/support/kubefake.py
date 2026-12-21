@@ -2,7 +2,9 @@
 
 What `crosscutting/kube.py` calls and nothing more: ``GET`` a pod, ``PATCH`` its labels with a
 JSON merge patch, ``PATCH`` its ``resize`` subresource with a strategic-merge patch, and ``GET`` an
-operator's object by its path (``objects``: CloudNativePG's ``Cluster`` and ``ObjectStore``). It
+operator's object by its path (``objects``: CloudNativePG's ``Cluster`` and ``ObjectStore``). For
+the console's picture (ADR #556) it also lists the namespace's pods by ``labelSelector``, lists
+the cluster's ``nodes``, and ``POST``s an operator's object (``created``: a ``Backup``). It
 answers the way the API server does (a ``Status`` object with a ``message`` on refusal), so the code
 under test meets the real shapes, and it keeps every request so a test can say what was sent — the
 bearer token included.
@@ -14,7 +16,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import SplitResult, urlsplit
+from urllib.parse import SplitResult, parse_qs, urlsplit
 
 from netcorenoc.crosscutting.kube import CONTAINER, ApiRequest, Kube
 
@@ -62,6 +64,8 @@ class FakeApi:
         self.objects: dict[str, dict[str, Any]] = {}  # by path, e.g. /apis/<g>/<v>/namespaces/…
         self.requests: list[Seen] = []
         self.forbidden: set[str] = set()
+        self.nodes: list[dict[str, Any]] = []
+        self.created: list[tuple[str, dict[str, Any]]] = []
 
     def _status(self, code: int, message: str) -> tuple[int, bytes]:
         return _answer(code, {"kind": "Status", "status": "Failure", "message": message})
@@ -71,6 +75,29 @@ class FakeApi:
         request = Seen(sent.method, urlsplit(sent.url), headers, sent.body)
         self.requests.append(request)
         path = request.url.path
+        if path == "/api/v1/nodes" and request.method == "GET":
+            if "nodes" in self.forbidden:
+                return self._status(403, 'nodes is forbidden: User cannot list resource "nodes"')
+            return _answer(200, {"kind": "NodeList", "items": self.nodes})
+        if path == f"/api/v1/namespaces/{NAMESPACE}/pods" and request.method == "GET":
+            wanted = dict(
+                term.split("=", 1)
+                for term in parse_qs(request.url.query)["labelSelector"][0].split(",")
+            )
+            items = [
+                p
+                for p in self.pods.values()
+                if all((p["metadata"].get("labels") or {}).get(k) == v for k, v in wanted.items())
+            ]
+            return _answer(200, {"kind": "PodList", "items": items})
+        if path.startswith("/apis/") and request.method == "POST":
+            if path.rsplit("/", 1)[-1] in self.forbidden:
+                return self._status(403, f"{path} is forbidden: User cannot create it")
+            made = json.loads(request.content)
+            name = made["metadata"].pop("generateName", "") + f"x{len(self.created)}"
+            made["metadata"]["name"] = name
+            self.created.append((path, made))
+            return _answer(201, made)
         if path.startswith("/apis/") and request.method == "GET":
             name = path.rsplit("/", 1)[-1]
             if name in self.forbidden:

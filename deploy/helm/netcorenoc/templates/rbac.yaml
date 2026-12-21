@@ -10,9 +10,12 @@ automountServiceAccountToken: false
 ---
 # What the appliance may do with the Kubernetes API (ADR #542): read its own pods, set their role
 # label and resize them in place — named one by one; and read the CloudNativePG cluster and its
-# backup store, for Settings → System → Availability. Nothing else: no list, no watch, no Secret,
-# no exec, no other pod. `patch` on a pod could change more than a label (its image, for one); the
-# names keep it to the two pods that already run the appliance's code.
+# backup store, for Settings → System → Availability. `patch` on a pod could change more than a
+# label (its image, for one); the names keep it to the two pods that already run the appliance's
+# code. ADR #556 adds two things, for the same screen: `list` on this namespace's pods (the release's
+# and its database's, found by label: the picture of where they run; their environment is never
+# read into it), and `create` on CloudNativePG's `Backup` (the screen's "Back up now"). No watch, no
+# Secret, no exec, no delete.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -30,6 +33,9 @@ rules:
     resourceNames:
       {{- toYaml $pods | nindent 6 }}
     verbs: [patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
   {{- if eq .Values.database.mode "cnpg" }}
   {{- $cluster := include "netcorenoc.cluster" . }}
   - apiGroups: [postgresql.cnpg.io]
@@ -41,6 +47,9 @@ rules:
     resources: [objectstores]
     resourceNames: [{{ $cluster }}-backup]
     verbs: [get]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [backups]
+    verbs: [create]
   {{- end }}
   {{- end }}
 ---
@@ -58,3 +67,34 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ .Release.Namespace }}
+{{- if .Values.rbac.nodes }}
+---
+# ADR #556: the nodes' health, OS, version and size, for Settings → System → Availability. Nodes are
+# cluster-scoped, so this is a ClusterRole: read-only, and nothing but nodes. Named after the
+# namespace too, so two releases in two namespaces do not share one.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-{{ .Release.Namespace }}-nodes
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-{{ .Release.Namespace }}-nodes
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-{{ .Release.Namespace }}-nodes
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

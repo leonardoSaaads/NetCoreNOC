@@ -17,6 +17,12 @@ ADR #540, phase 1 of `docs/plans/high-availability.md`. Settings → System → 
   this process stops as it would on ``SIGTERM``; the standby takes the schema's lock, and the
   orchestrator starts this one again, as the standby now. Never *force*: with no standby waiting
   it is refused, because it would only stop the appliance.
+* **Back up now, rehearse a restore** (ADR #556) — a check's button: on Kubernetes a
+  CloudNativePG ``Backup`` is created; on Docker Compose a request is left for the backup service,
+  which takes it within half a minute (`take_backup_request()`). ``config.write``, audited.
+* **Where it runs** (ADR #556) — the cluster, its nodes and the release's pods, or the containers,
+  drawn on the screen (`engine/operate/topology.py`); each check that is not OK carries its fix
+  (`engine/operate/availfix.py`).
 * **The pods' size** (ADR #542), on Kubernetes only — after a step-up, a CPU and memory size the
   leader keeps every appliance pod at, resized in place (`engine/operate/keeper.py`); neither
   value clears it. Audited with the size before and after.
@@ -41,6 +47,7 @@ from netcorenoc.api.core import stepup_gate
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import (
+    AvailabilityActIn,
     AvailabilityThresholdsIn,
     BackupRecordIn,
     BrokerAvailabilityIn,
@@ -48,9 +55,10 @@ from netcorenoc.api.models import (
 )
 from netcorenoc.api.models.noc import StepUpOnly
 from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.kube import KubeError
 from netcorenoc.engine.operate import availability as checks
+from netcorenoc.engine.operate import availfix, takeover, topology
 from netcorenoc.engine.operate import pods as keeper
-from netcorenoc.engine.operate import takeover
 
 #: A screen read within this long of the last refresh is served from it.
 FRESH_S = 10.0
@@ -58,6 +66,12 @@ FRESH_S = 10.0
 WAITING_S = 3 * takeover.REPORT_EVERY_S
 #: ADR #542: how long a saved size waits for the pods to be resized before it answers.
 APPLY_WAIT_S = 15.0
+#: ADR #556: the request's kind for each act a check's button asks for.
+ACTS = {"backup": "backup", "drill": "restore_drill"}
+BACKUP_PLUGIN = {
+    "method": "plugin",
+    "pluginConfiguration": {"name": "barman-cloud.cloudnative-pg.io"},
+}
 
 
 def _stop_this_process() -> None:
@@ -94,12 +108,108 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "resources": pods.status(size),
         }
 
+    def _where() -> str:
+        return "kubernetes" if pods.kube is not None else topology.platform()
+
+    async def _topology(snapshot: dict[str, Any], cluster: dict[str, Any]) -> dict[str, Any]:
+        """ADR #556: where the appliance runs, for the screen's picture."""
+        database = snapshot.get("database") or {}
+        role = database.get("server")
+        if pods.kube is not None:
+            cnpg = (database.get("cluster") or {}).get("cluster")
+            replicas = (role or {}).get("replicas") or []
+            return await topology.cluster_view(pods.kube, takeover.INSTANCE, cnpg, replicas)
+        return topology.container_view(
+            me=takeover.INSTANCE,
+            instances=cluster["instances"],
+            failover=database.get("failover") or {},
+            role=role,
+            where=topology.platform(),
+            led_since=store.led_since,
+        )
+
+    def _fixed(snapshot: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        backups = bool(((snapshot.get("database") or {}).get("cluster") or {}).get("backup"))
+        return availfix.attach(rows, _where(), backups or pods.kube is None)
+
     @route.get("/api/availability", dependencies=guarded)
     async def get_availability() -> dict[str, Any]:
-        """Every check with its state, the thresholds, the database's failover and role, the
-        backups and drills recorded, the outside probes seen and each broker's intake; and the
-        appliance's own instances (ADR #542)."""
-        return {**await _fresh(), "cluster": await _cluster()}
+        """Every check with its state and its fix, the thresholds, the database's failover and
+        role, the backups and drills recorded and asked for, the outside probes seen and each
+        broker's intake; the appliance's own instances (ADR #542); and where it runs (ADR #556)."""
+        snapshot, cluster = await _fresh(), await _cluster()
+        async with store.reading():
+            asked = await store.backup_requests()
+        return {
+            **snapshot,
+            "checks": _fixed(snapshot, snapshot["checks"]),
+            "cluster": cluster,
+            "topology": await _topology(snapshot, cluster),
+            "requests": asked,
+        }
+
+    @route.post("/api/availability/act")
+    async def act(
+        body: AvailabilityActIn, request: Request, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """A check's button (ADR #556): take a backup now, or rehearse a restore."""
+        kind, where = ACTS[body.act], _where()
+        snapshot = await _fresh()
+        cnpg = (snapshot.get("database") or {}).get("cluster") or {}
+        details: dict[str, Any] = {"act": body.act, "where": where}
+        if where == "kubernetes":
+            if body.act != "backup":
+                raise HTTPException(
+                    status_code=409,
+                    detail="on Kubernetes a restore is rehearsed from the server: "
+                    "sudo netcorenoc restore-drill",
+                )
+            if not cnpg.get("backup") or pods.kube is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="no backup leaves this cluster: sudo netcorenoc reconfigure --backup s3",
+                )
+            document = {
+                "apiVersion": "postgresql.cnpg.io/v1",
+                "kind": "Backup",
+                "metadata": {
+                    "generateName": f"{cnpg['cluster']}-now-",
+                    "labels": {"app.kubernetes.io/managed-by": "netcorenoc"},
+                },
+                "spec": {"cluster": {"name": cnpg["cluster"]}, **BACKUP_PLUGIN},
+            }
+            try:
+                made = await pods.kube.create("postgresql.cnpg.io/v1", "backups", document)
+            except KubeError as exc:
+                raise HTTPException(status_code=502, detail=f"the cluster refused: {exc}") from exc
+            details["backup"] = str((made.get("metadata") or {}).get("name") or "")
+            waiting = True
+        elif where == "host":
+            # A systemd timer runs the backup there, once: no service waits for a request.
+            raise HTTPException(
+                status_code=409,
+                detail="on this host it starts from the server: "
+                + (
+                    "sudo systemctl start netcorenoc-backup.service"
+                    if body.act == "backup"
+                    else "sudo netcorenoc restore-drill"
+                ),
+            )
+        else:
+            async with write_txn():
+                waiting = await store.request_backup(kind, principal.actor, time.time())
+        async with write_txn():
+            await audit_row(
+                request,
+                principal,
+                "backup.request",
+                "ok",
+                object_type="backup_request",
+                object_id=kind,
+                details={**details, "new": waiting},
+            )
+        watch.refreshed_at = 0.0
+        return {"act": body.act, "where": where, "asked": waiting, **details}
 
     @route.post("/api/availability/thresholds")
     async def set_thresholds(
@@ -249,8 +359,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     raise HTTPException(status_code=404, detail="no such broker")
             snapshot = await watch.refresh()  # created since the last refresh
             broker = next(b for b in snapshot["brokers"] if int(b["id"]) == broker_id)
-        own = [c for c in snapshot["checks"] if c["key"] == f"broker:{broker_id}"]
-        shared = [c for c in snapshot["checks"] if not c["key"].startswith("broker:")]
+        rows = _fixed(snapshot, snapshot["checks"])
+        own = [c for c in rows if c["key"] == f"broker:{broker_id}"]
+        shared = [c for c in rows if not c["key"].startswith("broker:")]
         return {"broker": broker, "checks": own, "appliance": shared, "at": snapshot["at"]}
 
     @route.post("/api/brokers/{broker_id}/availability")

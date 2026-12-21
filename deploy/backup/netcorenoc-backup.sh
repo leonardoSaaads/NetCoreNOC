@@ -4,6 +4,11 @@
 #   netcorenoc-backup run      supervise the WAL receiver and back up every night (the container)
 #   netcorenoc-backup receive  only the WAL receiver, restarted if it stops (a systemd service)
 #   netcorenoc-backup once     one backup now, then exit (a systemd timer; a manual run)
+#   netcorenoc-backup drill    one restore drill now, then exit (see `drill` below)
+#
+# While it runs, it also takes what the console asks for (ADR #556): every $REQUEST_POLL_S seconds
+# it calls `take_backup_request()`, and runs the backup or the restore drill an admin asked for on
+# Settings → System → Availability. The appliance itself holds no Docker socket and no superuser.
 #
 # What it keeps, under $BACKUP_DIR:
 #
@@ -37,6 +42,7 @@ BACKUP_FULL_EVERY_DAYS=${BACKUP_FULL_EVERY_DAYS:-7}
 BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
 BACKUP_SLOT=${BACKUP_SLOT:-netcorenoc_wal}
 NETCORENOC_DB_SCHEMA=${NETCORENOC_DB_SCHEMA:-netcorenoc}
+REQUEST_POLL_S=${REQUEST_POLL_S:-30}
 export PGDATABASE="${PGDATABASE:-netcorenoc}"
 export PGUSER="${PGUSER:-netcorenoc_backup}"
 export PGAPPNAME=netcorenoc-backup
@@ -194,6 +200,82 @@ cycle() {
     return "$status"
 }
 
+# -- a restore drill (ADR #556) --------------------------------------------------------------------
+
+# The newest backup restored into a scratch directory on this volume (`netcorenoc-restore
+# --verify`), a server started on it with no network listener, the schema read back, the server
+# stopped and the directory removed; recorded as a `restore_drill`, timed. What a drill on a fresh
+# host proves, short of the host: the chain combines, the WAL replays, and the data is there.
+drill() {
+    started=$(date -u +%s)
+    scratch="$BACKUP_DIR/.drill"
+    rm -rf "$scratch"
+    mkdir -p "$scratch"
+    full=$(latest '*-full')
+    if [ -z "$full" ]; then
+        record restore_drill netcorenoc-restore "$started" "$(date -u +%s)" false "" "no base backup to restore yet"
+        log "restore drill: no base backup yet"
+        return 1
+    fi
+    need=$(( $(du -sk "$BACKUP_DIR/base" | awk '{print $1}') + $(du -sk "$BACKUP_DIR/wal" | awk '{print $1}') ))
+    free=$(df -Pk "$BACKUP_DIR" | awk 'NR == 2 {print $4}')
+    if [ "$free" -lt "$need" ]; then
+        record restore_drill netcorenoc-restore "$started" "$(date -u +%s)" false "" \
+            "not enough space on the backup volume for a drill: $((free / 1024)) MiB free, $((need / 1024)) MiB needed"
+        log "restore drill: not enough space ($((free / 1024)) MiB free, $((need / 1024)) MiB needed)"
+        return 1
+    fi
+    log "restore drill: restoring from $(basename "$full")"
+    ok=false
+    detail="the restore failed (netcorenoc-restore); see the backup service's log"
+    if sh /usr/local/bin/netcorenoc-restore "$scratch/pgdata" --from "$BACKUP_DIR" --verify 2>&1; then
+        detail="the restored server did not open; see the backup service's log"
+        # No listener, no archiving, little memory. max_connections and the other limits recovery
+        # checks stay the primary's: below them PostgreSQL aborts the recovery.
+        if pg_ctl -D "$scratch/pgdata" -l "$scratch/server.log" -w -t 900 -o "-c listen_addresses='' \
+                -c unix_socket_directories='$scratch' -c port=5499 -c archive_mode=off \
+                -c shared_buffers=32MB -c ssl=off -c synchronous_standby_names=''" start; then
+            set -- -h "$scratch" -p 5499 -X -At -v ON_ERROR_STOP=1
+            i=0
+            while [ "$(psql "$@" -c 'SELECT pg_is_in_recovery()' 2>/dev/null)" != f ] && [ "$i" -lt 900 ]; do
+                sleep 2
+                i=$((i + 2))
+            done
+            tables=$(psql "$@" -c "SELECT count(*) FROM pg_tables WHERE schemaname = '$NETCORENOC_DB_SCHEMA'" 2>/dev/null || echo 0)
+            elements=$(psql "$@" -c "SELECT count(*) FROM \"$NETCORENOC_DB_SCHEMA\".ne" 2>/dev/null || echo "?")
+            if [ "${tables:-0}" -gt 0 ]; then
+                ok=true
+                detail="restored $(basename "$full") and its WAL, read back: $tables tables, $elements elements"
+            else
+                detail="the restored server opened, but schema $NETCORENOC_DB_SCHEMA was not there"
+            fi
+            pg_ctl -D "$scratch/pgdata" -m fast -w stop >/dev/null 2>&1 || true
+        else
+            grep -E 'FATAL|PANIC|ERROR' "$scratch/server.log" 2>/dev/null | tail -n 5 || true
+        fi
+    fi
+    rm -rf "$scratch"
+    record restore_drill netcorenoc-restore "$started" "$(date -u +%s)" "$ok" "" "$detail"
+    log "restore drill: $detail ($(( $(date -u +%s) - started )) s)"
+    [ "$ok" = true ]
+}
+
+# -- what the console asks for (ADR #556) ------------------------------------------------------------
+
+take_request() {
+    printf '%s\n' "SELECT :\"schema\".take_backup_request();" \
+        | psql -X -q -At -v ON_ERROR_STOP=1 -v schema="$NETCORENOC_DB_SCHEMA" 2>/dev/null || true
+}
+
+serve_requests() {
+    while kind=$(take_request) && [ -n "$kind" ]; do
+        case "$kind" in
+            backup) log "a backup asked for from the console"; cycle || true ;;
+            restore_drill) log "a restore drill asked for from the console"; drill || true ;;
+        esac
+    done
+}
+
 seconds_until() {  # the next $1 (HH:MM, UTC)
     now=$(date -u +%s)
     at=$(date -u -d "$(date -u +%Y-%m-%d) $1:00" +%s)
@@ -208,6 +290,9 @@ case "${1:-run}" in
     once)
         cycle
         ;;
+    drill)
+        drill
+        ;;
     run)
         # Ignore the signal first: `kill 0` reaches this shell too, and would run the trap again
         # until Docker's grace period ends in a SIGKILL.
@@ -218,15 +303,21 @@ case "${1:-run}" in
             cycle || true
         fi
         while :; do
-            wait_s=$(seconds_until "$BACKUP_AT")
-            log "next backup at $BACKUP_AT UTC, in $((wait_s / 60)) min"
-            sleep "$wait_s" &
-            wait $! || true
+            next=$(( $(date -u +%s) + $(seconds_until "$BACKUP_AT") ))
+            log "next backup at $BACKUP_AT UTC, in $(( (next - $(date -u +%s)) / 60 )) min"
+            while [ "$(date -u +%s)" -lt "$next" ]; do
+                serve_requests
+                left=$(( next - $(date -u +%s) ))
+                [ "$left" -le "$REQUEST_POLL_S" ] || left=$REQUEST_POLL_S
+                [ "$left" -gt 0 ] || break
+                sleep "$left" &
+                wait $! || true
+            done
             cycle || true
         done
         ;;
     *)
-        echo "usage: $0 [run|receive|once]" >&2
+        echo "usage: $0 [run|receive|once|drill]" >&2
         exit 2
         ;;
 esac

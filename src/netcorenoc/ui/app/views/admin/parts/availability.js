@@ -1,41 +1,35 @@
 /* Settings → System → Availability: could this appliance be recovered, and who would know if it
- * stopped? (ADR #540, phases 1 and 2 of docs/plans/high-availability.md.)
+ * stopped? (ADR #540; drawn as a picture by ADR #556.)
  *
- * One screen, read top to bottom as an operator asks before an outage:
+ * Read the way someone who is not an operator asks it, before an outage:
  *
- *   * **Checks** — each with one state: *OK*, *Act now* (also on the banner), *Not set up* (a gap,
- *     named, never shown as healthy) and *Unknown* (the database did not answer);
- *   * **Database failover** — the hosts in the URL, the one written to, its role and standbys;
- *   * **Appliance instances** and, on Kubernetes, **Pod size** (ADR #542, `availcluster.js`);
- *   * **Backups and drills** — the newest good of each kind, the recent runs, and a record of one
- *     run outside (`availrecords.js`); the thresholds that decide *overdue* sit beside them;
- *   * **Outside monitors** — which probe an outside system called last, and from where;
- *   * **Brokers** — each network's intake and silence alert, a link to its own part.
+ *   * **Where it runs** — a picture (`availtopo.js`): on Kubernetes the cluster, its nodes and the
+ *     pods on each, with their containers; on Docker Compose the containers in a row. What feeds it
+ *     (brokers, an outside monitor) on the left; lines for who writes to and streams from whom.
+ *     A click on anything shows its details beside it (`availdetail.js`): the database's failover,
+ *     the monitors' calls, each broker's silence, the hand-over and the pods' size;
+ *   * **Checks** — each with one state (*OK*, *Act now* — also on the banner —, *Not set up*,
+ *     *Unknown*) and, when it is not OK, the one button that puts it right (`availfixes.js`);
+ *   * **Backups and drills** and the **thresholds** that decide *overdue* (`availrecords.js`).
  *
- * Admin-only, as the routes are: it names the database hosts and where monitors call from.
+ * Admin-only, as the routes are: it names the database hosts, the nodes' addresses and where
+ * monitors call from.
  */
 
-import { html, Component, cx } from "../../../dom.js";
+import { html, Component } from "../../../dom.js";
 import { get } from "../../../api.js";
 import { Loading, Failed } from "../../../widgets.js";
 import { Icon } from "../../../icons.js";
 import { can } from "../../../session.js";
-import { count, plural, relative, timeTitle } from "../../../format.js";
-import { partHref } from "../../../brokers.js";
-import { SetCard, SetRow, Value } from "./setrows.js";
+import { count, relative, timeTitle } from "../../../format.js";
+import { SetCard } from "./setrows.js";
 import { BackupRecords, Thresholds } from "./availrecords.js";
-import { Instances, PodSize, STATES, StateChip, seconds } from "./availcluster.js";
+import { STATES, StateChip } from "./availcluster.js";
+import { CheckList } from "./availfixes.js";
+import { Topology, nodeTone, podTone } from "./availtopo.js";
+import { Detail } from "./availdetail.js";
 
-export { STATES, StateChip };
-
-/** Checks as a list: the state, what is checked, and the sentence that says what to do. */
-export function CheckList({ checks, label = "Availability checks", empty = "Nothing to check here." }) {
-  if (!checks.length) return html`<p class="set-note">${empty}</p>`;
-  return html`<ul class="avl-checks" aria-label=${label}>${checks.map((c) => html`<li key=${c.key}
-      class=${cx("avl-check", `avl-check-${(STATES[c.state] || STATES.unknown)[0]}`)}>
-      <${StateChip} state=${c.state} />
-      <div><b>${c.label}</b><p>${c.detail}</p></div></li>`)}</ul>`;
-}
+export { CheckList, STATES, StateChip };
 
 /** How many checks are in each state, worst first. */
 function Tally({ checks }) {
@@ -45,83 +39,41 @@ function Tally({ checks }) {
   return html`<p class="avl-summary" role="status">${parts}</p>`;
 }
 
-function Failover({ database }) {
-  const failover = database.failover || {};
-  const server = database.server || {};
-  const hosts = failover.hosts || [];
-  const replicas = server.replicas || [];
-  return html`<${SetCard} id="avl-db" title="Database failover"
-      note="The appliance tries each host in turn and writes only to the one that accepts writes.">
-    <${SetRow} label="Hosts in the URL" help="Several hosts and target_session_attrs=read-write let the appliance follow a failover.">
-      <ul class="set-chips" aria-label="Database hosts">${hosts.map((h) => html`<li key=${h}
-        class=${cx("mono", h === failover.server && "avl-current")}>${h}${h === failover.server
-          ? html` <small>(writing)</small>` : null}</li>`)}</ul>
-    <//>
-    <${SetRow} label="Server role" help="A standby refuses writes: /readyz answers 503 while the appliance is on one.">
-      ${database.error ? html`<${Value} tone="warn">The database did not answer (${database.error})<//>`
-        : html`<${Value} tone=${server.standby ? "warn" : null}>${server.standby ? "Standby (read-only)" : "Primary"} ·
-          PostgreSQL ${server.version || "?"}<//>`}
-    <//>
-    <${SetRow} label="Synchronous commit"
-      help="With a synchronous standby, a failover loses no committed trap.">
-      <${Value}><code>${server.synchronous_commit || "?"}</code>${server.synchronous_standby_names
-        ? html` · standbys <code>${server.synchronous_standby_names}</code>` : " · no synchronous standby"}<//>
-    <//>
-    <${SetRow} label="Standbys streaming"
-      help=${server.monitor ? "From pg_stat_replication." : "The runtime role is not in pg_monitor: lag and state may be hidden."}>
-      ${replicas.length ? html`<table class="data avl-table"><thead><tr><th scope="col">Standby</th>
-          <th scope="col">State</th><th scope="col">Sync</th><th scope="col" class="num">Lag</th></tr></thead>
-        <tbody>${replicas.map((r, i) => html`<tr key=${r.name || i}><td class="mono">${r.name || "—"}</td>
-          <td>${r.state || "unknown"}</td><td>${r.sync_state || "unknown"}</td>
-          <td class="num" title=${r.replays ? "Replay lag" : "Flush lag: a WAL receiver replays nothing"}>${seconds(r.lag_s)}${r.replays
-            ? null : html` <small>flushed</small>`}</td></tr>`)}</tbody></table>`
-        : html`<${Value}>None<//>`}
-    <//>
-    <${SetRow} label="Connections replaced"
-      help=${`Each host is given ${failover.connect_timeout_s ?? "?"} s to answer; a silent link is dropped after ${failover.tcp_user_timeout_s ?? "?"} s, and a stalled one once another host answers as the primary.`}>
-      <${Value}>${plural(failover.reconnects || 0, "reconnect")} · ${plural(failover.switches || 0, "switch", "switches")} of primary${failover.fenced ? ` · ${plural(failover.fenced, "stalled primary", "stalled primaries")} left` : ""}
-        ${failover.switched_at ? html` · last <span
-          title=${timeTitle(failover.switched_at)}>${relative(failover.switched_at)}</span> (from ${failover.previous})` : null}<//>
-    <//>
-  <//>`;
+/** What feeds the appliance, for the picture's left edge. */
+export function inputsOf(data) {
+  const checks = data.checks || [];
+  const brokers = data.brokers || [];
+  const probe = checks.find((c) => c.key === "probe") || {};
+  const quiet = checks.some((c) => c.key.startsWith("broker:") && c.state === "warn");
+  const calls = Object.values(data.probes || {}).reduce((n, p) => n + (p.count || 0), 0);
+  return [
+    { id: "in:brokers", tone: quiet ? "warn" : brokers.length ? "ok" : "off", icon: "network",
+      title: "Brokers", sub: `${count(brokers.length)} sending traps`, line: "traps" },
+    { id: "in:monitor", tone: probe.state || "unknown", icon: "eye", title: "Outside monitor",
+      sub: calls ? `${count(calls)} calls` : "never called", line: "checks" },
+  ];
 }
 
-function Probes({ probes }) {
-  const rows = Object.entries(probes || {});
-  return html`<${SetCard} id="avl-probes" title="Outside monitors"
-      note="Calls from this host itself — the container's health check — are not counted.">
-    ${rows.length ? html`<table class="data avl-table"><thead><tr><th scope="col">Probe</th>
-        <th scope="col" class="num">Calls</th><th scope="col">Last</th><th scope="col">From</th></tr></thead>
-      <tbody>${rows.map(([path, p]) => html`<tr key=${path}><td class="mono">${path}</td>
-        <td class="num">${count(p.count)}</td>
-        <td><span title=${timeTitle(p.last_at)}>${relative(p.last_at)}</span></td>
-        <td class="mono">${p.last_from}</td></tr>`)}</tbody></table>`
-      : html`<p class="muted">No outside system has called /healthz, /readyz or /api/metrics since this
-          process started. Point an uptime monitor at /readyz (deploy/monitoring).</p>`}
-  <//>`;
-}
-
-function Brokers({ brokers, checks }) {
-  const warned = new Set(checks.filter((c) => c.key.startsWith("broker:")).map((c) => c.key));
-  return html`<${SetCard} id="avl-brokers" title="Brokers"
-      note="Each broker's silence alert is set on its own Availability screen.">
-    <table class="data avl-table"><thead><tr><th scope="col">Broker</th><th scope="col">Last trap</th>
-      <th scope="col">Silence alert</th><th scope="col">State</th></tr></thead>
-    <tbody>${brokers.map((b) => html`<tr key=${b.id} class=${cx(!b.enabled && "row-muted")}>
-      <td><a href=${partHref(b.id, "availability")}>${b.name}</a></td>
-      <td>${b.last_trap ? html`<span title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</span>`
-        : html`<span class="muted">never</span>`}</td>
-      <td>${b.silence_alert_s ? `after ${Math.round(b.silence_alert_s / 60)} min` : html`<span class="muted">off</span>`}</td>
-      <td><${StateChip} state=${!b.enabled ? "off" : warned.has(`broker:${b.id}`) ? "warn" : "ok"} /></td>
-    </tr>`)}</tbody></table>
-  <//>`;
+/** What to show first: something that needs attention, else the appliance itself. */
+export function firstPick(t, inputs) {
+  if (!t) return null;
+  if (t.platform === "kubernetes") {
+    const node = (t.nodes || []).find((n) => nodeTone(n) === "warn");
+    if (node) return `node:${node.name}`;
+    const pod = (t.pods || []).find((p) => podTone(p) === "warn");
+    if (pod) return `pod:${pod.name}`;
+    return t.me ? `pod:${t.me}` : "cluster";
+  }
+  const warn = inputs.find((i) => i.tone === "warn");
+  return warn ? warn.id : `c:${t.me}`;
 }
 
 export class AvailabilitySettings extends Component {
   constructor(props) {
     super(props);
-    this.state = { data: null, error: null, busy: false };
+    this.state = { data: null, error: null, busy: false, pick: null };
     this.reload = this.reload.bind(this);
+    this.pick = (pick) => this.setState({ pick });
   }
 
   componentDidMount() { this.reload(); }
@@ -135,10 +87,13 @@ export class AvailabilitySettings extends Component {
     }
   }
 
-  render({ onDirty }, { data, error, busy }) {
+  render({ onDirty }, { data, error, busy, pick }) {
     if (error && !data) return html`<${Failed} error=${error} retry=${this.reload} what="the availability checks" />`;
     if (!data) return html`<${Loading} label="Checking availability" />`;
     const writable = can("config.write");
+    const inputs = inputsOf(data);
+    const picked = pick || firstPick(data.topology, inputs);
+    const backups = data.backups || {};
     return html`<div class="set-stack avl">
       <div class="avl-head">
         <${Tally} checks=${data.checks} />
@@ -146,19 +101,25 @@ export class AvailabilitySettings extends Component {
         <button type="button" disabled=${busy} onClick=${this.reload}><${Icon} name="pulse" />
           ${busy ? "Checking…" : "Check now"}</button>
       </div>
-      <${SetCard} id="avl-checks" title="Checks"
-          note="What would stop traps being classified, or a restore from working. Act now is also on the banner.">
-        <${CheckList} checks=${data.checks} />
-      <//>
-      <${Failover} database=${data.database} />
-      ${data.cluster ? html`<${Instances} cluster=${data.cluster} writable=${writable} />` : null}
-      ${data.cluster?.resources?.available ? html`<${PodSize} resources=${data.cluster.resources}
-        writable=${writable} onSaved=${this.reload} />` : null}
-      <${BackupRecords} backups=${data.backups} writable=${writable} onSaved=${this.reload} />
-      <${Thresholds} thresholds=${data.thresholds} defaults=${data.defaults} bounds=${data.bounds}
-        writable=${writable} onDirty=${onDirty} onSaved=${this.reload} />
-      <${Probes} probes=${data.probes} />
-      <${Brokers} brokers=${data.brokers} checks=${data.checks} />
+      ${data.topology ? html`<div class="avl-map">
+        <${SetCard} id="avl-where" title="Where it runs">
+          <${Topology} topology=${data.topology} inputs=${inputs} selected=${picked} onPick=${this.pick} />
+        <//>
+        <aside class="avl-detail set-card" aria-label="Details" aria-live="polite">
+          <${Detail} id=${picked} data=${data} writable=${writable} onSaved=${this.reload} />
+        </aside>
+      </div>` : null}
+      <div class="avl-lower">
+        <${SetCard} id="avl-checks" title="Checks">
+          <${CheckList} checks=${data.checks} requests=${data.requests || {}} lastGood=${backups.last_good || {}}
+            onDone=${this.reload} />
+        <//>
+        <div class="set-stack">
+          <${BackupRecords} backups=${backups} writable=${writable} onSaved=${this.reload} />
+          <${Thresholds} thresholds=${data.thresholds} defaults=${data.defaults} bounds=${data.bounds}
+            writable=${writable} onDirty=${onDirty} onSaved=${this.reload} />
+        </div>
+      </div>
     </div>`;
   }
 }

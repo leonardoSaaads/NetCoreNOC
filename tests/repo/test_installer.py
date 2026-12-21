@@ -647,6 +647,61 @@ def test_the_everyday_command_shows_what_it_runs_and_hides_the_password(tmp_path
     assert SECRET in password.stdout and "username: admin" in password.stdout
 
 
+def _fake(tmp_path: Path, name: str, script: str) -> dict[str, str]:
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / name).write_text("#!/bin/sh\n" + script)
+    (fake / name).chmod(0o755)
+    return {"PATH": f"{fake}{os.pathsep}{os.environ['PATH']}"}
+
+
+def test_the_console_s_fixes_are_everyday_commands(tmp_path: Path) -> None:
+    """ADR #556: Settings → Availability copies `netcorenoc restore-drill`, `netcorenoc restart
+    backup` and `netcorenoc reconfigure --backup s3`; each runs, and says what it runs."""
+    conf = "MODE=compose\nSOURCE=/opt/netcorenoc\nURL=https://noc.lan:8080/\nTLS=lan\nDB=bundled\n"
+    env = _fake(tmp_path, "docker", 'echo "docker $*"\n')
+    drill = _ctl(tmp_path, conf, "restore-drill", **env)
+    assert drill.returncode == 0, drill.stderr
+    assert (
+        "→ docker exec netcorenoc-backup sh /usr/local/bin/netcorenoc-backup drill" in drill.stderr
+    )
+    started = _ctl(tmp_path, conf, "restart", "backup", **env)
+    assert started.returncode == 0 and "up -d --no-deps backup" in started.stderr
+    managed = _ctl(tmp_path, conf.replace("DB=bundled", "DB=managed"), "restart", "backup", **env)
+    assert managed.returncode == 1 and "backed up by its provider" in managed.stderr
+    assert _ctl(tmp_path, conf, "restart", "everything", **env).returncode == 1
+    # The installer again: the answers recorded, then the flag given, which wins; --help so that
+    # nothing is installed here.
+    again = _ctl(tmp_path, conf + "BACKUP=local\nEXPOSURE=lan\nHOSTNAME=noc.lan\n", "reconfigure",
+                 "--backup", "s3", "--help")  # fmt: skip
+    assert again.returncode == 0, again.stderr
+    assert re.search(
+        r"netcorenoc-install --mode compose --dir /opt/netcorenoc --db bundled --backup local "
+        r"--exposure lan "
+        r"--hostname noc.lan --backup s3 --help",
+        again.stderr,
+    ), again.stderr
+    assert "Modes:" in again.stdout
+
+
+def test_a_cluster_with_no_backup_off_it_has_nothing_to_rehearse(tmp_path: Path) -> None:
+    conf = "MODE=k3s\nNAMESPACE=noc\nSOURCE=/opt/netcorenoc\nURL=https://noc.lan/\nTLS=internal\n"
+    env = _fake(tmp_path, "kubectl", "exit 1\n")
+    done = _ctl(tmp_path, conf, "restore-drill", KUBECONFIG="/dev/null", **env)
+    assert done.returncode == 1 and "sudo netcorenoc reconfigure --backup s3" in done.stderr
+
+
+def test_the_record_keeps_the_choices_and_no_secret(tmp_path: Path) -> None:
+    out = _lib(
+        "CFG=([mode]=compose [source]=/x [hostname]=noc.lan [exposure]=lan [db]=managed "
+        "[backup]=provider [db_url]=postgres://u:pw@h/d [console_port]=8443); finish::conf"
+    ).stdout
+    for line in ("DB=managed", "BACKUP=provider", "EXPOSURE=lan", "HOSTNAME=noc.lan",
+                 "CONSOLE_PORT=8443"):  # fmt: skip
+        assert f"\n{line}\n" in out, out
+    assert "pw@" not in out and "DB_URL" not in out
+
+
 def test_the_host_is_sized_for_the_devices_over_two_years() -> None:
     """ADR #554: the steps of docs/install.md#sizing, the smallest that holds the devices."""
     for devices, step in (

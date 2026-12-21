@@ -522,6 +522,10 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/parts/availability.js"),
     ("GET", "/app/views/admin/parts/availrecords.js"),
     ("GET", "/app/views/admin/parts/availcluster.js"),
+    # ADR #556: the checks' fixes, the picture of where it runs, the details beside it.
+    ("GET", "/app/views/admin/parts/availfixes.js"),
+    ("GET", "/app/views/admin/parts/availtopo.js"),
+    ("GET", "/app/views/admin/parts/availdetail.js"),
     ("GET", "/app/views/broker/parts/brokeravail.js"),
     ("GET", "/app/views/admin/parts/apiref.js"),
     ("GET", "/app/views/admin/parts/scopeexamples.js"),
@@ -875,6 +879,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     # ADR #540: availability — its checks, thresholds and records, a broker's silence alert, and
     # the metrics an outside Prometheus scrapes. Appended, before the MCP door, which stays last.
     ("GET", "/api/availability"),
+    ("POST", "/api/availability/act"),
     ("POST", "/api/availability/thresholds"),
     ("POST", "/api/availability/records"),
     ("POST", "/api/availability/handover"),
@@ -1037,7 +1042,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #540: availability (`/api/availability`, its two writes, `/api/metrics`: new prefixes)
     # and a broker's (`…/{broker_id}/availability`, a literal below a broker's id) — 237.
     # ADR #542: the hand-over and the pods' size, two literals under `/api/availability/` — 239.
-    assert len(live) == 239, (
+    # ADR #556: a check's button, `POST /api/availability/act`, a literal under it — 240.
+    assert len(live) == 240, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1688,8 +1694,11 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
 #: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
 #: `views/playbooks` console module.
-SRC_TREE_DIGEST = "b97535dbfe94cac867cf0f8470a93e62eb7eb10c05a4e30f1d958715975a5972"
-SRC_FILE_COUNT = 713
+#: **Then 713 -> 719.** Six added, none removed — Availability drawn, with a fix per check (ADR
+#: #556): `engine/operate/topology.py` and `availfix.py`, migration `0062_backup_request.sql`, and
+#: three console modules (`parts/availtopo`, `availdetail`, `availfixes`).
+SRC_TREE_DIGEST = "a20ff10fcf1d696fa6b97fefd2dd6a7f9ccf6cc5222a4f53a9926c0eee8002e6"
+SRC_FILE_COUNT = 719
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

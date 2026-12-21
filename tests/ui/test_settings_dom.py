@@ -133,20 +133,35 @@ async def test_availability_names_what_would_stop_a_recovery_and_where_it_is_set
 ) -> None:
     """ADR #540: Settings → System → Availability on a fresh appliance, and the Default broker's
     own part: the overdue backup and drill say *Act now*, a single database host is *Not set up*
-    (a gap, never shown as healthy), and the silence alert sits beside the broker's intake."""
+    (a gap, never shown as healthy), and the silence alert sits beside the broker's intake.
+
+    ADR #556: the screen is a picture first — what feeds the appliance, the appliance and the
+    database it writes to, each a button whose name says its state — with the appliance's details
+    beside it, and each check that is not OK carries the one fix that puts it right."""
     dump = (await _admin(store, "#/settings?tab=system&section=availability"))["dump"]
     for text in (
         "Act now",
         "Not set up",
         "No successful backup is recorded",
-        "Database failover",
+        "Where it runs",
+        'aria-label="Brokers: healthy"',
+        '"1 sending traps"',
+        'aria-label="Outside monitor: not set up"',
+        ", Leader: healthy",
+        '"postgres"',
         "Backups and restore drills",
         "Record a run",
         "Thresholds",
-        "Outside monitors",
+        # The fixes: a host install backs up and rehearses from the server's command line, and the
+        # outside monitor is given the address to call.
+        "Back up now",
+        "sudo netcorenoc restore-drill",
+        "Copy the address to monitor",
     ):
         assert text in dump, text
-    assert "No outside system has called" in dump
+    # What was a card of its own is the detail of what it describes, shown when that is picked.
+    for gone in ("Outside monitors", "No outside system has called", "Calls from this host"):
+        assert gone not in dump, gone
     broker = (await _admin(store, "#/brokers/1/availability"))["dump"]
     for text in (
         "This network",
@@ -156,6 +171,79 @@ async def test_availability_names_what_would_stop_a_recovery_and_where_it_is_set
         "No restore has been rehearsed",
     ):
         assert text in broker, text
+
+
+#: How a container's restarts read on its box: three, then the multiplication sign.
+TIMES = "\N{MULTIPLICATION SIGN}"
+
+
+def _pod(name: str, kind: str, role: str, node: str | None, ready: bool = True) -> dict[str, Any]:
+    main = "netcorenoc" if kind == "appliance" else "postgres"
+    return {
+        "name": name, "kind": kind, "role": role, "node": node, "ready": ready, "deleting": False,
+        "since": 1_700_000_000, "cpu_m": 500, "memory_mib": 1024, "phase": "Running",
+        "containers": [{"name": main, "image": f"{main}:1", "ready": ready, "state": "running",
+                        "reason": "", "restarts": 0 if ready else 3, "last_reason": "OOMKilled",
+                        "since": 1_700_000_000}],
+    }  # fmt: skip
+
+
+def _node(name: str, os: str, ready: bool | None = True) -> dict[str, Any]:
+    return {
+        "name": name, "ready": ready, "pressure": [], "unschedulable": False,
+        "roles": ["control-plane", "etcd"], "os": os, "arch": "amd64",
+        "kubelet": "v1.35.1+k3s1", "runtime": "containerd://2.1", "address": "10.0.0.11",
+        "cpu_m": 4000, "memory_mib": 8192, "zone": None,
+    }  # fmt: skip
+
+
+@dom_test
+async def test_availability_draws_the_cluster_and_a_fix_is_one_click(store: Store) -> None:
+    """ADR #556 on k3s: the cluster, a box per node (its OS shortened), the pods on each with
+    their containers, a node that is not Ready named so — never drawn as healthy — a click on a
+    container shows its restarts and why it last stopped, and *Back up now* asks the appliance."""
+    routes = copy.deepcopy((await uifixtures.all_routes(store))["admin"])
+    snapshot = routes["/api/availability"]["json"]
+    snapshot["topology"] = {
+        "platform": "kubernetes", "distribution": "k3s", "version": "v1.35.1+k3s1",
+        "namespace": "netcorenoc", "me": "netcorenoc-0", "error": None,
+        "nodes": [_node("deb", "Debian GNU/Linux 13 (trixie)"),
+                  _node("rhel", "Red Hat Enterprise Linux 10.1 (Coughlan)", ready=False),
+                  _node("ubu", "Ubuntu 24.04.3 LTS")],
+        "pods": [_pod("netcorenoc-0", "appliance", "leader", "deb"),
+                 _pod("netcorenoc-db-1", "database", "primary", "ubu"),
+                 _pod("netcorenoc-1", "appliance", "standby", "rhel", ready=False)],
+        "links": [{"from": "netcorenoc-0", "to": "netcorenoc-db-1", "kind": "writes"}],
+    }  # fmt: skip
+    for check in snapshot["checks"]:
+        if check["key"] == "backup":
+            check["fix"] = {"label": "Back up now", "act": "backup"}
+    made = {"act": "backup", "where": "kubernetes", "asked": True, "backup": "netcorenoc-db-now-x"}
+    routes["POST /api/availability/act"] = {"json": made}
+    where = "#/settings?tab=system&section=availability"
+    dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
+    for text in (
+        '"Cluster · k3s"',
+        "v1.35.1+k3s1 · 3 nodes · netcorenoc",
+        '"Debian 13"',
+        '"Ubuntu 24.04"',
+        'aria-label="rhel, control plane: needs attention"',
+        'aria-label="netcorenoc-0, Leader: healthy"',
+        'aria-label="netcorenoc-db-1, Primary: healthy"',
+        'aria-label="netcorenoc-1, Standby: needs attention"',
+        f'aria-label="netcorenoc, 3{TIMES}: needs attention"',
+    ):
+        assert text in dump, text
+    # The first thing shown is what needs attention: the node that is not Ready.
+    assert '"Not ready"' in dump
+    click = [f"netcorenoc3{TIMES}", "Back up now"]
+    clicked = domdriver.run_scenario(
+        "submitForm", {"routes": routes, "navigate": where, "click": click}
+    )
+    assert "OOMKilled" in clicked["dump"] and "netcorenoc-1 / netcorenoc" in clicked["dump"]
+    sent = {"method": "POST", "path": "/api/availability/act", "body": {"act": "backup"}}
+    assert sent in clicked["sent"]
+    assert "Backup netcorenoc-db-now-x started." in clicked["dump"]
 
 
 @dom_test

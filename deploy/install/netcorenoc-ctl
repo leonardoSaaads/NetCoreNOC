@@ -10,7 +10,10 @@
 #   netcorenoc ca [--install]  the certificate authority to trust; --install trusts it on this host
 #   netcorenoc keys DIR        copies the two key files into DIR (0600), to keep apart
 #   netcorenoc doctor          checks this host and the installation, with the probable cause
-#   netcorenoc restart         restarts the appliance
+#   netcorenoc restart [backup]  restarts the appliance (backup: starts the backup service)
+#   netcorenoc restore-drill   restores the newest backup apart, reads it back, records the drill
+#   netcorenoc reconfigure …   the installer again with this installation's answers; a flag
+#                              given changes one (reconfigure --backup s3: backups off the host)
 #   netcorenoc url             where the console is
 #   netcorenoc help            this text; first steps: docs/first-steps.md
 set -Eeuo pipefail
@@ -34,7 +37,10 @@ ctl::load() {
   [ -r "$CONF" ] || ui::die "$CONF cannot be read: run this as root (sudo netcorenoc …), or install first"
   local key value
   while IFS='=' read -r key value; do
-    case $key in MODE | NAMESPACE | SOURCE | URL | TLS | TRAPS | TRAP_PORT | DEVICES | LOG | INSTALLED) C[$key]=$value ;; esac
+    case $key in
+      MODE | NAMESPACE | SOURCE | URL | TLS | TRAPS | TRAP_PORT | DEVICES | LOG | INSTALLED | DB | BACKUP | \
+        EXPOSURE | HOSTNAME | CONSOLE_PORT) C[$key]=$value ;;
+    esac
   done <"$CONF"
   [ -n "${C[MODE]:-}" ] || ui::die "$CONF names no mode"
   if [ "${C[MODE]}" = k3s ] && [ -z "${KUBECONFIG:-}" ]; then export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; fi
@@ -245,11 +251,82 @@ ctl::doctor() {
 }
 
 ctl::restart() {
-  case ${C[MODE]} in
-    compose) ctl::compose restart netcorenoc ;;
-    proxy) ctl::run systemctl restart netcorenoc-proxy ;;
+  case ${C[MODE]}:${1:-} in
+    compose:backup)
+      [ "${C[DB]:-bundled}" != managed ] || ui::die "a managed database is backed up by its provider: no backup service runs here"
+      ctl::compose up -d --no-deps backup
+      ;;
+    *:backup) ui::die "restart backup: Compose only (on Kubernetes CloudNativePG takes the backups)" ;;
+    *:?*) ui::die "restart $1? (restart [backup])" ;;
+    compose:) ctl::compose restart netcorenoc ;;
+    proxy:) ctl::run systemctl restart netcorenoc-proxy ;;
     *) ctl::kubectl rollout restart statefulset/netcorenoc && ctl::kubectl rollout status statefulset/netcorenoc --timeout=5m ;;
   esac
+}
+
+# A restore rehearsed and recorded (ADR #556), as Settings → Availability's *Rehearse a restore*.
+# Compose: the backup service restores its newest backup into a scratch folder, starts a server on
+# it, reads it back and records the drill. k3s and Kubernetes: CloudNativePG restores the archive
+# into a new cluster beside the running one (docs/runbook.md), which is read, recorded and deleted.
+ctl::drill() {
+  case ${C[MODE]} in
+    compose)
+      [ "${C[DB]:-bundled}" != managed ] || ui::die "a managed database is restored by its provider: rehearse it there"
+      ctl::run docker exec netcorenoc-backup sh /usr/local/bin/netcorenoc-backup drill
+      ;;
+    proxy) ui::die "a broker proxy keeps no database" ;;
+    *) ctl::drill_cnpg ;;
+  esac
+}
+
+DRILL=netcorenoc-db-drill
+
+ctl::drill_cnpg() {
+  local ns=${C[NAMESPACE]} db=netcorenoc-db image size server started count leader
+  kubectl -n "$ns" get objectstores.barmancloud.cnpg.io "$db-backup" >/dev/null 2>&1 ||
+    ui::die "no backup leaves this cluster, so none can be restored: sudo netcorenoc reconfigure --backup s3"
+  image=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.imageName}')
+  size=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.storage.size}')
+  server=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.plugins[?(@.isWALArchiver==true)].parameters.serverName}')
+  started=$(date +%s)
+  # shellcheck disable=SC2064  # the namespace now: the trap runs after the function's locals are gone
+  trap "kubectl -n '$ns' delete cluster '$DRILL' --ignore-not-found --wait=false >/dev/null 2>&1" EXIT
+  ui::step "Restoring the newest backup into $DRILL, beside the running database"
+  printf '%s\n' \
+    "apiVersion: postgresql.cnpg.io/v1" \
+    "kind: Cluster" \
+    "metadata: {name: $DRILL, labels: {app.kubernetes.io/managed-by: netcorenoc}}" \
+    "spec:" \
+    "  instances: 1" \
+    "  imageName: $image" \
+    "  storage: {size: $size}" \
+    "  bootstrap: {recovery: {source: origin, database: netcorenoc, owner: netcorenoc}}" \
+    "  externalClusters:" \
+    "    - name: origin" \
+    "      plugin:" \
+    "        name: barman-cloud.cloudnative-pg.io" \
+    "        parameters: {barmanObjectName: $db-backup, serverName: ${server:-$db}}" |
+    ctl::kubectl apply -f -
+  ctl::kubectl wait --for=condition=Ready "cluster/$DRILL" --timeout=60m
+  count=$(kubectl -n "$ns" exec "$DRILL-1" -c postgres -- psql -d netcorenoc -tAc \
+    "SELECT count(*) FROM pg_tables WHERE schemaname = 'netcorenoc'")
+  [ "${count:-0}" -gt 0 ] || ui::die "the restored database holds no NetCoreNOC table: the drill failed"
+  leader=$(ctl::leader)
+  ctl::kubectl exec "${leader#pod/}" -c netcorenoc -- python -m netcorenoc availability record restore-drill \
+    --tool cloudnative-pg --started "$started" --finished "$(date +%s)" \
+    --detail "newest backup into a new cluster: $count tables read back"
+  ui::ok "restored and read back in $(($(date +%s) - started)) s: the drill is recorded, $DRILL is deleted"
+}
+
+# The installer again, with what this installation answered; a flag given here wins (the installer
+# reads its flags in order). Secrets are asked again, or read from a *-file flag: none is recorded.
+ctl::reconfigure() {
+  local args=(--mode "${C[MODE]}" --dir "${C[SOURCE]}") key flag
+  for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT; do
+    flag=${key,,}
+    [ -z "${C[$key]:-}" ] || args+=("--${flag//_/-}" "${C[$key]}")
+  done
+  ctl::run bash "$HERE/netcorenoc-install" "${args[@]}" "$@"
 }
 
 main() {
@@ -266,7 +343,9 @@ main() {
     ca) ctl::ca "$@" ;;
     keys) ctl::keys "$@" ;;
     doctor) ctl::doctor ;;
-    restart) ctl::restart ;;
+    restart) ctl::restart "$@" ;;
+    restore-drill) ctl::drill ;;
+    reconfigure) ctl::reconfigure "$@" ;;
     url) printf '%s\n' "${C[URL]}" ;;
     leader) ctl::leader ;;
     *) ui::die "unknown command $command: netcorenoc help" ;;

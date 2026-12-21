@@ -81,6 +81,7 @@ ACTIONS: frozenset[str] = frozenset(
         "email.test",
         "availability.change",  # ADR #540: a threshold, or a broker's silence alert
         "backup.record",  # ADR #540: a backup, restore drill or key check recorded
+        "backup.request",  # ADR #556: a backup or restore drill asked for from the console
         "instance.handover",  # ADR #542: the leader stopped, after a step-up, for its standby
         "instance.resize",  # ADR #542: the pods' saved size, after a step-up
         "vault.rekey",  # ADR #544: a key rotation's checkpoint (`audit_seal.REKEY_ACTION`)
