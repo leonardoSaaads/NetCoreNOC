@@ -232,7 +232,7 @@ def test_each_check_that_is_not_ok_carries_the_one_fix_that_puts_it_right() -> N
     keys = ("probe", "disk", "spool", "broker:7", "sources", "backup", "drill", "archive")
     rows = [_check(k, "warn") for k in keys] + [_check("failover", "off")]
 
-    def fixes(where: str, backups: bool) -> dict[str, dict[str, Any] | None]:
+    def fixes(where: str, backups: bool) -> dict[str, Any]:
         return {c["key"]: c.get("fix") for c in availfix.attach(rows, where, backups)}
 
     compose = fixes("containers", True)

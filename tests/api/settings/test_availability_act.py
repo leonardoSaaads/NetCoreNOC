@@ -49,8 +49,14 @@ async def test_on_compose_a_button_asks_the_backup_service_once(
     try:
         body = (await admin.get("/api/availability")).json()
         assert body["topology"]["platform"] == "containers" and body["requests"] == {}
-        # What traps are committed with: the writer's setting, not the reader pool's own "off".
-        assert body["database"]["server"]["synchronous_commit"] == "on"
+        # What traps are committed with: the server's setting, as the writer has it — not the
+        # reader pool's own "off" (CI's server runs with "off" too, so it is read, not assumed).
+        conn = await asyncpg.connect(db_url)
+        try:
+            server = await conn.fetchval("SHOW synchronous_commit")
+        finally:
+            await conn.close()
+        assert body["database"]["server"]["synchronous_commit"] == server
         fixes = {c["key"]: c.get("fix") for c in body["checks"]}
         assert fixes["backup"] == {"label": "Back up now", "act": "backup"}
         assert fixes["drill"] == {"label": "Rehearse a restore", "act": "drill"}
@@ -86,8 +92,9 @@ async def test_on_compose_a_button_asks_the_backup_service_once(
         assert await store.request_backup("backup", "adm", 4_102_444_800.0) is True
         await store.commit()
     async with store.reading():
-        again = await store.backup_requests()
-    assert again["backup"]["taken_at"] is None and again["restore_drill"]["taken_at"] is not None
+        waiting = await store.backup_requests()
+    assert waiting["backup"]["taken_at"] is None
+    assert waiting["restore_drill"]["taken_at"] is not None
     rows = [r for r in await store.list_audit(20) if r["action"] == "backup.request"]
     assert sorted(json.loads(r["details"])["new"] for r in rows) == [False, True, True]
 
