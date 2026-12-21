@@ -205,7 +205,9 @@ k8s::_values() {
     esac
     sizing::cnpg_storage
     [ "${CFG[size]:-}" = small ] && printf '    resources: {cpu: 500m, memory: 1Gi}   # %s\n' "${CFG[node]}"
-    printf '    appRole: {passwordSecret: netcorenoc-db-app-role}\n    backup:\n'
+    # The server is this release's own: its runtime role may read the replicas' lag (pg_monitor),
+    # which Settings → Availability shows (ADR #557).
+    printf '    appRole: {passwordSecret: netcorenoc-db-app-role, monitor: true}\n    backup:\n'
     if [ "${CFG[backup]}" = s3 ]; then
       printf '      enabled: true\n      destinationPath: "s3://%s/%s/"\n' "${CFG[s3_bucket]}" "${CFG[s3_prefix]}"
       [ -n "${CFG[s3_endpoint]}" ] && printf '      endpointURL: "%s"\n' "${CFG[s3_endpoint]}"

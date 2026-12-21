@@ -9571,8 +9571,11 @@ From this release an entry is about six lines: decision, reason, release.*
     before installing, writes the token at 0600, the same drop-in with `server:` and `token-file:`,
     and waits for its own node to be Ready. `netcorenoc status` and `nodes` work on it;
     `reconfigure` refuses and names the first server.
-  - **Images without a registry**: the appliance's image is tagged `netcorenoc.local/netcorenoc:…`
+  - **Images without a registry**: the appliance's image is tagged `netcorenoc.invalid/netcorenoc:…`
     and pinned in containerd; k3s's embedded mirror (Spegel) serves it to the other servers.
+    `.invalid` never resolves (RFC 6761) and `disable-default-registry-endpoint` keeps k3s from
+    trying it: the lab caught nodes asking the network for the first name, `netcorenoc.local`
+    (mDNS's, which any machine could answer). A `registries.yaml` of the host's own is kept.
   - **The firewall**: firewalld (RHEL) gets the servers' subnet and the pod and service networks as
     trusted sources and 80/443/tcp, 162/udp open; ufw (Ubuntu, Debian when present) the same
     allowances. Asked once, shown in the plan.

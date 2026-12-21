@@ -130,18 +130,32 @@ ctl::mask() {
   awk '{ if (match($0, /[Pp]assword[[:space:]]*[:=][[:space:]]*/)) $0 = substr($0, 1, RSTART + RLENGTH - 1) "(hidden: netcorenoc password)"; print; fflush() }'
 }
 
+# The lines of the leader's log that hold it; nothing when the log no longer does.
+ctl::first_block() {
+  local pod
+  case ${C[MODE]} in
+    compose) ctl::compose --ansi never logs --no-log-prefix netcorenoc 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true ;;
+    proxy) ;;
+    *)
+      pod=$(ctl::leader)
+      [ -z "$pod" ] || ctl::kubectl logs "$pod" -c netcorenoc --tail=-1 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true
+      ;;
+  esac
+}
+
+# Compose may draw its lines with terminal codes even into a pipe: only the text is kept.
+ctl::first_show() {
+  printf '%s\n' "$1" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | sed -n '/username\|password/p' | sed 's/^[[:space:]]*/  /'
+}
+
 ctl::password() {
   local block
   case ${C[MODE]} in
-    compose) block=$(ctl::compose --ansi never logs --no-log-prefix netcorenoc 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true) ;;
     proxy) ui::die "a broker proxy has no console: its password is the appliance's" ;;
-    *)
-      local pod
-      pod=$(ctl::leader)
-      [ -n "$pod" ] || ui::die "no pod leads yet: \`netcorenoc status\`"
-      block=$(ctl::kubectl logs "$pod" -c netcorenoc --tail=-1 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true)
-      ;;
+    compose) ;;
+    *) [ -n "$(ctl::leader)" ] || ui::die "no pod leads yet: \`netcorenoc status\`" ;;
   esac
+  block=$(ctl::first_block)
   if [ -z "$block" ]; then
     ui::warn "no first-run password in the log: it is printed once, at the first start, and the log has turned over since (or the appliance was restarted)."
     ui::hint "An admin who cannot sign in resets it (a new one-time password):"
@@ -151,8 +165,7 @@ ctl::password() {
     esac
     return 1
   fi
-  # Compose may draw its lines with terminal codes even into a pipe: only the text is kept.
-  printf '%s\n' "$block" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | sed -n '/username\|password/p' | sed 's/^[[:space:]]*/  /'
+  ctl::first_show "$block"
   ui::hint "Sign in at ${C[URL]} with it: the console then asks for your own password and recovery email."
 }
 
@@ -325,13 +338,19 @@ ctl::drill_cnpg() {
 # The installer again, with what this installation answered; a flag given here wins (the installer
 # reads its flags in order). Secrets are asked again, or read from a *-file flag: none is recorded.
 ctl::reconfigure() {
-  local args=(--mode "${C[MODE]}" --dir "${C[SOURCE]}") key flag
+  local args=(--mode "${C[MODE]}" --dir "${C[SOURCE]}") key flag first
   [ -z "${C[JOINED]:-}" ] || ui::die "this server joined ${C[JOINED]}: run it on the first server, where the release is"
   for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT IMAGE EMAIL ALLOWED; do
     flag=${key,,}
     [ -z "${C[$key]:-}" ] || args+=("--${flag//_/-}" "${C[$key]}")
   done
+  first=$(ctl::first_block 2>/dev/null || true)
   ctl::run bash "$HERE/netcorenoc-install" "${args[@]}" "$@"
+  # A restart takes the first administrator's password out of the log (ADR #557): kept to say again.
+  if [ -n "$first" ] && [ -z "$(ctl::first_block 2>/dev/null || true)" ]; then
+    ui::say "Until someone signs in, the first sign-in is still:"
+    ctl::first_show "$first"
+  fi
 }
 
 # The cluster's nodes (ADR #557): each with its role, whether it is Ready, its address and its OS.

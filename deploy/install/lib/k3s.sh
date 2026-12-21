@@ -20,8 +20,10 @@ K3S_REGISTRIES=/etc/rancher/k3s/registries.yaml
 K3S_JOIN_TOKEN=/etc/rancher/k3s/netcorenoc-join.token
 #: The image built on the first server is named for a registry that does not exist: the embedded
 #: registry mirror (Spegel) then serves it, from the server that has it, to every other node — no
-#: registry to run, no Docker on the others (docs.k3s.io → Embedded Registry Mirror).
-K3S_REGISTRY=netcorenoc.local
+#: registry to run, no Docker on the others (docs.k3s.io → Embedded Registry Mirror). `.invalid`
+#: never resolves (RFC 6761), and k3s is told not to try it (disable-default-registry-endpoint):
+#: `.local` was mDNS's, which another machine on the network could answer.
+K3S_REGISTRY=netcorenoc.invalid
 #: What k3s gives pods and Services, trusted on a firewall beside the nodes' own network.
 K3S_POD_CIDR=10.42.0.0/16
 K3S_SERVICE_CIDR=10.43.0.0/16
@@ -31,10 +33,15 @@ K3S_SERVICE_CIDR=10.43.0.0/16
 k3s::ask() {
   [ -n "${CFG[join]:-}" ] || return 0
   [[ ${CFG[join]} =~ ^[A-Za-z0-9.:-]+$ ]] || ui::die "--join ${CFG[join]}: an address or a name"
-  ui::hint "The join token is shown by \`sudo netcorenoc nodes add\` on the first server."
   # Kept outside /etc until the plan is accepted: nothing on the host changes before "Go ahead?".
   K3S_ASKED=$(mktemp -d)
   trap 'rm -rf "$K3S_ASKED"' EXIT
+  # Run again on a server that joined, it keeps the token it has: given again only to change it.
+  if [ -z "${CFG[join_token_file]:-}" ] && [ -r "$K3S_JOIN_TOKEN" ] && [ -s "$K3S_JOIN_TOKEN" ]; then
+    cp "$K3S_JOIN_TOKEN" "$K3S_ASKED/token"
+    return 0
+  fi
+  [ -n "${CFG[join_token_file]:-}" ] || ui::hint "The join token is shown by \`sudo netcorenoc nodes add\` on the first server."
   ui::secret join_token_file "The cluster's join token" "$K3S_ASKED/token"
 }
 
@@ -55,7 +62,13 @@ k3s::apply() {
     sys::write "$K3S_CONFIG" 0600 <"$work/config.yaml"
     changed=1
   fi
-  k3s::_registries | sys::write "$K3S_REGISTRIES" 0644
+  # A registries.yaml of the host's own (a private registry, its credentials) is never replaced.
+  if [ -s "$K3S_REGISTRIES" ] && ! grep -qs 'Written by the NetCoreNOC installer' "$K3S_REGISTRIES"; then
+    grep -qs "^  $K3S_REGISTRY:" "$K3S_REGISTRIES" \
+      || ui::warn "$K3S_REGISTRIES is this host's own: add \`  $K3S_REGISTRY:\` under its \`mirrors:\` (on every server), or the other servers cannot get the appliance's image"
+  else
+    k3s::_registries | sys::write "$K3S_REGISTRIES" 0644
+  fi
   if ! sys::has k3s || [ "${DRY_RUN:-0}" = 1 ]; then
     ui::step "k3s ${K3S_VERSION} (its installer checks the binary's SHA-256 itself)"
     sys::fetch "$K3S_SCRIPT_URL" "$work/k3s-install.sh"
@@ -102,6 +115,8 @@ k3s::_config() {
   printf 'write-kubeconfig-mode: "0600"\n'
   printf 'disable+:\n  - traefik\n  - gateway-api-crd\n'
   printf 'embedded-registry: true\n'
+  # Only the registries registries.yaml lists (this one): docker.io and ghcr.io pull as before.
+  printf 'disable-default-registry-endpoint: true\n'
   if [ -n "${CFG[join]:-}" ]; then
     printf 'server: https://%s:6443\n' "${CFG[join]}"
     printf 'token-file: %s\n' "$K3S_JOIN_TOKEN"

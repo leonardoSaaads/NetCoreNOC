@@ -133,9 +133,10 @@ def test_k3s_switches_off_traefik_and_its_gateway_crds_and_takes_the_proxy(tmp_p
     assert "+ write /etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml (mode 0600)" in out
     assert "disable+:\n    |   - traefik\n    |   - gateway-api-crd" in out
     assert "| cluster-init: true" in out and "| embedded-registry: true" in out
-    assert "| mirrors:\n    |   netcorenoc.local:" in out
+    assert "| mirrors:\n    |   netcorenoc.invalid:" in out
+    assert "| disable-default-registry-endpoint: true" in out
     assert "INSTALL_K3S_EXEC=server" in out
-    assert "netcorenoc.local/netcorenoc:" in out and "io.cri-containerd.pinned=pinned" in out
+    assert "netcorenoc.invalid/netcorenoc:" in out and "io.cri-containerd.pinned=pinned" in out
     assert "linux-amd64.tar.gz.sha256sum" in out or "linux-arm64.tar.gz.sha256sum" in out
     assert "http01:" in out and "sectionName: http" in out and "httpRedirect: true" in out
     assert "type: ClusterIP" in out  # traps come through the broker proxy, addresses kept
@@ -761,6 +762,23 @@ def test_the_console_s_fixes_are_everyday_commands(tmp_path: Path) -> None:
         again.stderr,
     ), again.stderr
     assert "Modes:" in again.stdout
+
+
+def test_a_restart_by_reconfigure_keeps_the_first_sign_in_to_say_again(tmp_path: Path) -> None:
+    """ADR #557: `nodes add` spreads the release with `reconfigure`, which restarts the appliance
+    and so takes the first administrator's one-time password out of its log; it is said again."""
+    seen = tmp_path / "seen"
+    env = _fake(
+        tmp_path, "docker",
+        f'[ -e {seen} ] && exit 0; touch {seen}\n'
+        'printf "netcorenoc  | bootstrap admin\\nnetcorenoc  |   username: admin\\n'
+        'netcorenoc  |   password: %s\\n" "$SECRET"\n',
+    )  # fmt: skip
+    conf = "MODE=compose\nSOURCE=/opt/netcorenoc\nURL=https://noc.lan:8080/\nTLS=lan\n"
+    again = _ctl(tmp_path, conf, "reconfigure", "--help", SECRET=SECRET, **env)
+    assert again.returncode == 0, again.stderr
+    said = again.stdout.split("Until someone signs in")[-1]
+    assert SECRET in said and "username: admin" in said, again.stdout
 
 
 def test_a_cluster_with_no_backup_off_it_has_nothing_to_rehearse(tmp_path: Path) -> None:

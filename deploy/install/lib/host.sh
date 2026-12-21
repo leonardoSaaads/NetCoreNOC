@@ -211,7 +211,7 @@ host::_compose_late() {
 # with Docker (`k3s::_image`).
 host::local_image() {
   local first=${1%%/*}
-  [ "$first" = "${K3S_REGISTRY:-netcorenoc.local}" ] && return 0
+  [ "$first" = "${K3S_REGISTRY:-netcorenoc.invalid}" ] && return 0
   case $1 in */*) case $first in *.* | *:* | localhost) return 1 ;; esac ;; esac
   return 0
 }
@@ -246,16 +246,18 @@ host::_k3s() {
       host::port_free tcp "$port" || host::error "TCP $port is in use on this host: k3s (and its Gateway) need it"
     done
   fi
-  # ADR #557: a cluster's servers. etcd's leases and every certificate need their clocks to agree;
-  # each node registers under its hostname, so two of one name cannot both join.
-  if sys::has timedatectl && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ]; then
+  # ADR #557: a cluster's servers. etcd's leases and every certificate need their clocks to agree
+  # (the first server's sizing says so too); each node registers under its hostname, so two of one
+  # name cannot both join.
+  if [ -n "${CFG[join]:-}" ] && sys::has timedatectl \
+    && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ]; then
     host::warning "this host's clock is not synchronised (NTP): a cluster's servers must agree on the time — \`sudo timedatectl set-ntp true\` (chrony or systemd-timesyncd)"
   fi
   case $(cat /proc/sys/kernel/hostname 2>/dev/null) in
     localhost | localhost.localdomain | "") host::warning "this host is named localhost: give it a name of its own (\`sudo hostnamectl set-hostname noc-1\`), each server of a cluster needs one" ;;
   esac
+  # firewalld and ufw: the installer asks to open them itself (k3s::_firewall).
   case $(host::_firewall) in
-    firewalld | ufw) host::warning "$(host::_firewall) is on: the installer offers to let in this host's own network (the other servers), k3s's pods and Services, the console and traps (docs.k3s.io → Requirements)" ;;
     nixos) host::warning "NixOS's firewall: \`networking.firewall.allowedTCPPorts = [ 6443 80 443 ]; networking.firewall.allowedUDPPorts = [ 162 ]; networking.firewall.trustedInterfaces = [ \"cni0\" \"flannel.1\" ];\`" ;;
   esac
   # ADR #553: k3s, its operators, the database and the appliance, measured on a 2-CPU 4 GiB VM:

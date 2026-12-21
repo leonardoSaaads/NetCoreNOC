@@ -43,7 +43,7 @@ function Database({ database }) {
   ${replicas.length ? html`<table class="data avl-table"><thead><tr><th scope="col">Streams to</th>
       <th scope="col">Sync</th><th scope="col" class="num">Lag</th></tr></thead>
     <tbody>${replicas.map((r, i) => html`<tr key=${r.name || i}><td class="mono">${r.name || "—"}</td>
-      <td>${r.sync_state || r.state || "unknown"}</td><td class="num">${seconds(r.lag_s)}</td></tr>`)}</tbody></table>` : null}`;
+      <td>${r.sync_state || r.state || (server.monitor === false ? "hidden" : "unknown")}</td><td class="num">${seconds(r.lag_s)}</td></tr>`)}</tbody></table>` : null}`;
 }
 
 function Probes({ probes, fix }) {
