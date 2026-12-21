@@ -444,6 +444,8 @@ def test_the_image_reaches_every_server_before_the_release_asks_for_it(tmp_path:
     )
     said = done.stdout + done.stderr
     assert done.returncode != 0
+    assert "mirror on noc-2 has not served the image in a minute: waiting" in said, said
+    assert said.count("apply -f") > 3, "a stuck pod is made again while the mirror restarts"
     assert "noc-2 cannot get the image" in said and "sudo systemctl restart k3s` on noc-2" in said
     assert "noc-3 cannot" not in said
     assert (
@@ -453,6 +455,59 @@ def test_the_image_reaches_every_server_before_the_release_asks_for_it(tmp_path:
     for line in ("nodeName: noc-3", "automountServiceAccountToken: false", 'command: ["true"]',
                  "runAsNonRoot: true", "drop: [ALL]"):  # fmt: skip
         assert line in pod, pod
+
+
+def test_a_server_whose_mirror_restarts_itself_gets_the_image(tmp_path: Path) -> None:
+    """ADR #557: the mirror that lost its peers comes back when its k3s restarts (the timer does
+    it); the pod made again after that pulls, and the release goes on with no error."""
+    healed = tmp_path / "healed"
+    script = (
+        'case "$*" in "get nodes"*) printf "noc-1 Ready x\\nnoc-2 Ready x\\n" ;; '
+        f'*"delete pod netcorenoc-image-noc-2"*--wait=true*) touch {healed} ;; '
+        f'*netcorenoc-image-noc-2*jsonpath*) [ -f {healed} ] && echo "Succeeded/" '
+        '|| echo "Pending/ErrImagePull" ;; '
+        '*jsonpath*) echo "Succeeded/" ;; '
+        '*) cat >/dev/null; echo "kubectl $*" ;; esac\n'
+    )
+    env = _fake(tmp_path, "kubectl", script)
+    done = _lib("sleep() { :; }; CFG[image]=netcorenoc.invalid/netcorenoc:1; k3s::_spread", **env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "has not served the image" in done.stderr and healed.exists()
+
+
+def test_every_server_restarts_its_own_k3s_when_the_mirror_is_down(tmp_path: Path) -> None:
+    """ADR #557: k3s's mirror stays closed after a start without its bootstrap peer (the lab's
+    power loss); a timer on each server restarts k3s when TCP 5001 is closed, and only then."""
+    plan = _lib("sys::systemd() { true; }; DRY_RUN=1; k3s::_mirror_watch").stdout
+    for line in ("write /usr/local/sbin/netcorenoc-mirror-check (mode 0755)",
+                 "OnUnitActiveSec=5min", "RandomizedDelaySec=2min", "Type=oneshot",
+                 "systemctl enable --now netcorenoc-mirror-check.timer"):  # fmt: skip
+        assert line in plan, plan
+    check = tmp_path / "check"
+    check.write_text(_lib("k3s::_mirror_check").stdout)
+    linted = subprocess.run(["shellcheck", "-s", "sh", str(check)], capture_output=True, text=True)
+    assert linted.returncode == 0, linted.stdout
+    calls = tmp_path / "calls"
+    systemctl = (
+        f'echo "systemctl $*" >> {calls}; '
+        'case "$*" in show*) echo -500000000 ;; esac\n'  # k3s up long enough, on any host
+    )
+    for port, restarts in (("LISTEN 0 4096 10.77.0.12:5001 0.0.0.0:*", False), ("", True)):
+        calls.unlink(missing_ok=True)
+        env = {
+            **_fake(tmp_path, "systemctl", systemctl),
+            **_fake(tmp_path, "ss", f"echo '{port}'\n"),
+        }
+        env["NETCORENOC_MIRROR_STAMP"] = str(tmp_path / f"stamp-{restarts}")
+        done = subprocess.run(
+            ["sh", str(check)], capture_output=True, text=True, env={**os.environ, **env}
+        )
+        assert done.returncode == 0, done.stderr
+        assert ("systemctl restart k3s" in calls.read_text()) is restarts, (port, calls.read_text())
+    again = subprocess.run(
+        ["sh", str(check)], capture_output=True, text=True, env={**os.environ, **env}
+    )
+    assert "less than an hour ago" in again.stderr, "one restart an hour, at most"
 
 
 def test_the_proxys_address_is_taken_as_the_proxy_takes_it() -> None:

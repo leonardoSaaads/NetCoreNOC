@@ -89,6 +89,7 @@ k3s::apply() {
   sys::has kubectl || kubectl() { k3s kubectl "$@"; }
   if [ -n "${CFG[join]:-}" ]; then
     k3s::_node
+    k3s::_mirror_watch
     sys::udp_buffer
     [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
     k3s::_joined
@@ -104,6 +105,7 @@ k3s::apply() {
     sys::run install -m 0755 "$work/linux-$ARCH/helm" /usr/local/bin/helm
   fi
   k3s::_node
+  k3s::_mirror_watch
   k3s::_dns
   sys::udp_buffer
   k3s::_image
@@ -252,12 +254,14 @@ k3s::_image() {
 }
 
 # k3s::_spread — the image on every other Ready server before the release asks for it (ADR #557):
-# each pulls it through the mirror, so a server that cannot is named now, with what to do, rather
-# than found by an upgrade that waits ten minutes on ImagePullBackOff. The lab found one: a server
-# whose k3s restarted while another was down kept a mirror with no peers until it restarted again.
-# A copy on every server also keeps the image when the first one is lost.
+# each pulls it through the mirror, so a server that cannot is found now rather than by an upgrade
+# that waits ten minutes on ImagePullBackOff. The lab found how one cannot: a server whose k3s
+# started while the server it bootstraps from was down (a power loss of the whole cluster) keeps a
+# mirror with no peers, TCP 5001 closed, until k3s restarts — which `netcorenoc-mirror-check` does
+# by itself (`k3s::_mirror_watch`). So a stuck server is waited for, up to twelve minutes, before
+# it is named. A copy on every server also keeps the image when the first one is lost.
 k3s::_spread() {
-  local me node nodes pod state i work stuck=()
+  local me node nodes work stuck=() left=()
   me=$(cat /proc/sys/kernel/hostname 2>/dev/null)
   nodes=$(kubectl get nodes --no-headers 2>/dev/null | awk -v me="$me" '$2 == "Ready" && $1 != me {print $1}' || true)
   [ -n "$nodes" ] || return 0
@@ -267,21 +271,92 @@ k3s::_spread() {
     k3s::_pull_pod "$node" >"$work/$node.yaml"
     sys::run kubectl apply -f "$work/$node.yaml"
   done
-  rm -rf "$work"
+  for node in $nodes; do k3s::_pulled "$node" "$work" 60 || stuck+=("$node"); done
+  if [ "${#stuck[@]}" -gt 0 ]; then
+    ui::warn "k3s's registry mirror on $(IFS=,; echo "${stuck[*]}") has not served the image in a minute: waiting (a mirror that lost its peers restarts itself within ten minutes: netcorenoc-mirror-check there)"
+    for node in "${stuck[@]}"; do k3s::_pulled "$node" "$work" 360 || left+=("$node"); done
+  fi
   for node in $nodes; do
-    pod=netcorenoc-image-$node
-    for i in $(seq 1 60); do
-      state=$(kubectl -n kube-system get pod "$pod" -o jsonpath='{.status.phase}/{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)
-      case $state in
-        Succeeded/* | Running/*) break ;;
-        */ErrImagePull | */ImagePullBackOff) [ "$i" -lt 6 ] || { stuck+=("$node"); break; } ;;
-      esac
-      [ "$i" -lt 60 ] || stuck+=("$node")
-      [ "${DRY_RUN:-0}" = 1 ] || sleep 2
-    done
-    sys::run kubectl -n kube-system delete pod "$pod" --ignore-not-found --wait=false
+    sys::run kubectl -n kube-system delete pod "netcorenoc-image-$node" --ignore-not-found --wait=false
   done
-  [ "${#stuck[@]}" = 0 ] || ui::die "$(IFS=,; echo "${stuck[*]}") cannot get the image from the other servers (k3s's mirror there has lost its peers): run \`sudo systemctl restart k3s\` on $(IFS=,; echo "${stuck[*]}"), then this again"
+  rm -rf "$work"
+  [ "${#left[@]}" = 0 ] || ui::die "$(IFS=,; echo "${left[*]}") cannot get the image from the other servers (k3s's mirror there has lost its peers): run \`sudo systemctl restart k3s\` on $(IFS=,; echo "${left[*]}"), then this again"
+}
+
+# k3s::_pulled NODE WORK TRIES — 0 once NODE's pull pod has the image, 1 when it cannot get it.
+# Within 60 tries a pod stuck on ErrImagePull for 30 (a minute: a mirror that just restarted takes
+# a while to learn who has the image) is given up; beyond (the wait for a mirror
+# that restarts itself) it is made again every 30 s: the kubelet's back-off would wait five minutes
+# more after the mirror came back.
+k3s::_pulled() {
+  local node=$1 work=$2 tries=$3 pod=netcorenoc-image-$1 state i
+  for i in $(seq 1 "$tries"); do
+    state=$(kubectl -n kube-system get pod "$pod" -o jsonpath='{.status.phase}/{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)
+    case $state in
+      Succeeded/* | Running/*) return 0 ;;
+      */ErrImagePull | */ImagePullBackOff)
+        if [ "$tries" -le 60 ]; then
+          [ "$i" -lt 30 ] || return 1
+        elif [ $((i % 15)) = 0 ]; then
+          sys::run kubectl -n kube-system delete pod "$pod" --ignore-not-found --wait=true
+          sys::run kubectl apply -f "$work/$node.yaml"
+        fi
+        ;;
+    esac
+    [ "${DRY_RUN:-0}" = 1 ] && return 0
+    sleep 2
+  done
+  return 1
+}
+
+# k3s::_mirror_watch — every server restarts its own k3s when the embedded registry mirror is down
+# (ADR #557). k3s's mirror (Spegel) does not recover from a start while the server it bootstraps
+# from is unreachable: the lab's power loss left it closed on two of three servers until k3s
+# restarted. Restarting k3s keeps the pods running (its unit kills only k3s itself). A systemd timer,
+# every five minutes after a k3s that has been up five, at most one restart an hour, spread by a
+# random delay so two servers do not restart together and take etcd's majority with them.
+k3s::_mirror_watch() {
+  sys::systemd || return 0
+  ui::step "A check that restarts k3s when its registry mirror is down"
+  k3s::_mirror_check | sys::write /usr/local/sbin/netcorenoc-mirror-check 0755
+  k3s::_mirror_unit service | sys::write /etc/systemd/system/netcorenoc-mirror-check.service 0644
+  k3s::_mirror_unit timer | sys::write /etc/systemd/system/netcorenoc-mirror-check.timer 0644
+  sys::run systemctl daemon-reload
+  sys::run systemctl enable --now netcorenoc-mirror-check.timer
+}
+
+k3s::_mirror_unit() {
+  if [ "$1" = service ]; then
+    printf '[Unit]\nDescription=NetCoreNOC: restart k3s when its registry mirror is down (ADR #557)\n'
+    printf 'After=k3s.service\n\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/netcorenoc-mirror-check\n'
+  else
+    printf '[Unit]\nDescription=NetCoreNOC: check k3s'"'"'s registry mirror every five minutes (ADR #557)\n\n'
+    printf '[Timer]\nOnBootSec=5min\nOnUnitActiveSec=5min\nRandomizedDelaySec=2min\n\n'
+    printf '[Install]\nWantedBy=timers.target\n'
+  fi
+}
+
+k3s::_mirror_check() {
+  cat <<'CHECK'
+#!/bin/sh
+# Written by the NetCoreNOC installer (ADR #557): k3s's embedded registry mirror listens on TCP 5001
+# on every server; closed on a k3s up for five minutes, k3s is restarted (its pods keep running).
+# At most once an hour; `journalctl -u netcorenoc-mirror-check` says when it did.
+set -eu
+stamp=${NETCORENOC_MIRROR_STAMP:-/run/netcorenoc-mirror-restart}
+systemctl is-active --quiet k3s || exit 0
+since=$(systemctl show k3s -p ActiveEnterTimestampMonotonic --value)
+uptime=$(cut -d. -f1 /proc/uptime)
+[ $((uptime - since / 1000000)) -ge 300 ] || exit 0
+ss -Hltn 'sport = :5001' | grep -q . && exit 0
+if [ -f "$stamp" ] && [ $(($(date +%s) - $(stat -c %Y "$stamp"))) -lt 3600 ]; then
+  echo "k3s's registry mirror (TCP 5001) is down; k3s was restarted less than an hour ago" >&2
+  exit 0
+fi
+touch "$stamp"
+echo "k3s's registry mirror (TCP 5001) is down: restarting k3s (its pods keep running)"
+systemctl restart k3s
+CHECK
 }
 
 # A pod that only pulls the image on one node, and does nothing else: no token, no privilege.
