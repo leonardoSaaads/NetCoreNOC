@@ -348,6 +348,32 @@ second). Test a policy by what it must refuse — from a database pod, the appli
 must time out. Pods started before an enforcing plugin was installed are covered only once
 re-created.
 
+### No trap arrives while the leader runs on the control plane
+
+kubeadm labels its control plane `node.kubernetes.io/exclude-from-external-load-balancers`, and
+MetalLB (and the clouds' load balancers) honour it. The trap Service keeps the devices' addresses
+(`externalTrafficPolicy: Local`), so only the leader's own node may announce it: with the leader on
+that node, nobody does. Where the control plane takes workloads (two nodes), remove the label —
+`kubectl label nodes <node> node.kubernetes.io/exclude-from-external-load-balancers-` — as kubeadm
+and Talos document beside removing its taint; the installer names such a node
+([install, two nodes](install.md#two-nodes)).
+
+### Pods on one node stay ContainerCreating: *failed to find plugin "calico" in path [/usr/lib/cni]*
+
+That node's containerd looks for the network add-on's plugins where its distribution keeps them —
+Debian's package says `/usr/lib/cni` — while Calico, Cilium and Flannel install theirs in
+`/opt/cni/bin`. In `/etc/containerd/config.toml` set `bin_dir = "/opt/cni/bin"` (the CRI plugin's
+`cni` section), then `sudo systemctl restart containerd`. The operators the installer waits for
+stay unready meanwhile, and their pods' events name the plugin.
+
+### *failed calling webhook "webhook.cert-manager.io" … connect: connection refused*
+
+The API server could not reach an operator's webhook: just started (run the installer again in a
+minute), or the pod network does not cross the nodes — the API server runs on the control plane,
+the webhook's pod may be on another node. `kubectl -n kube-system get pods -o wide` shows the
+network add-on's pods; Calico's log names the cause (IP-in-IP needs the `ipip` kernel module where
+nodes share no layer 2; VXLAN or direct routing otherwise).
+
 ## The database
 
 ### The appliance will not start: "NETCORENOC_DATABASE_URL=… could not be opened"

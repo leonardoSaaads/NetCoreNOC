@@ -240,6 +240,65 @@ and [Using a KMS provider](https://kubernetes.io/docs/tasks/administer-cluster/k
 CloudNativePG, [Failover](https://cloudnative-pg.io/docs/1.30/failover) and
 [Instance manager](https://cloudnative-pg.io/docs/1.30/instance_manager).
 
+### Two nodes
+
+Two servers — a control plane that also runs workloads, and a worker — are the smallest cluster
+that rides out the loss of a server, and only of one: the one **without** the control plane. The
+installer reads the cluster and shapes the release for it (ADR #555):
+
+| Nodes that take workloads | Appliance pods | Database instances | CloudNativePG's and Envoy Gateway's operators |
+|---|---|---|---|
+| 1 | 1 | 1 | one pod each |
+| 2 | 2, one on each | 2, one on each, `dataDurability: preferred` | two pods each, one on each node |
+| 3 or more | 2 | 3, `required` | two pods each |
+
+Pods are sized by what the smallest node can still allocate — its allocatable less what is already
+asked for there (a kubeadm control plane asks for about 1 CPU). With `preferred`, the database keeps
+writing while one instance is away; `required` would stop every write until it returned.
+
+What the platform does for two nodes (kubeadm sets both on its control plane):
+
+```sh
+kubectl taint nodes <control-plane> node-role.kubernetes.io/control-plane:NoSchedule-
+kubectl label nodes <control-plane> node.kubernetes.io/exclude-from-external-load-balancers-
+```
+
+With the label left on, MetalLB never announces the trap address from that node, and **while the
+leader runs there no trap arrives**; the installer names such a node and offers to remove the label.
+
+Measured on Ubuntu Server 24.04 (control plane) and Debian 13 (worker), kubeadm 1.37.0, Calico,
+MetalLB 0.15.3, CloudNativePG 1.31.0 and Envoy Gateway 1.9.0, with 10 numbered traps a second
+straight at the trap address and a server powered off holding the leader, the database's primary
+and both operators' leaders:
+
+| Lost | Database promoted | New leader | Console back | Traps lost |
+|---|---|---|---|---|
+| the worker, before ADR #555 (one operator pod each) | +399 s | +430 s | +431 s | 4 310 of 6 000 |
+| the worker | +74 s | +83 s | +84 s | 813 of 4 800 |
+| the control plane's node (leader and primary on the worker) | — | +329 s, after it returned | — | 2 396 of 4 800 |
+
+About 80 s is Kubernetes' own floor: the node controller marks a silent node's pods not Ready after
+its grace (`node-monitor-grace-period`, 50 s), CloudNativePG promotes the replica then, and the
+standby takes the lock at once. Nothing was lost when the node came back. **Broker proxies** at the
+sites hold the traps through such a switch and send them after: none was lost through any server's
+loss in the k3d drills ([the lab](../deploy/helm/lab/README.md#k3s-three-servers-on-k3d-adr-546-547)).
+
+**The control plane's node is the one two nodes cannot lose.** With no API server nothing is
+rescheduled or relabelled, and CloudNativePG's primary — on the surviving node too — steps down
+within seconds, its primary lease not renewed, rather than risk a second primary. The appliance
+spools what arrives for its watchdog's 60 s, then steps down until the control plane returns. For
+that, three control-plane nodes: etcd keeps a majority with one of three gone, never with one of
+two.
+
+Sources: Kubernetes, [Options for highly available topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/)
+and [taint-based evictions](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions);
+CloudNativePG, [Replication](https://cloudnative-pg.io/docs/1.30/replication) (`dataDurability`),
+[Failover](https://cloudnative-pg.io/docs/1.30/failover) and
+[Installation](https://cloudnative-pg.io/documentation/preview/installation_upgrade) (the operator's
+replicas); [Talos, workloads on the control plane](https://docs.siderolabs.com/talos/v1.14/deploy-and-manage-workloads/workloads-on-controlplane)
+(the load-balancer label); [Testing CloudNativePG preferred data durability](https://ardentperf.com/2025/10/05/testing-cloudnativepg-preferred-data-durability/)
+(two instances, third-party).
+
 **A laptop rehearsal**, with every dependency and the failover drills measured:
 [`deploy/helm/lab`](../deploy/helm/lab/README.md). Failover, restore and resizing:
 [`runbook.md`](runbook.md#8-kubernetes).

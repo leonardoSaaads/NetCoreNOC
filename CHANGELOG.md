@@ -50,6 +50,29 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — two Kubernetes nodes install at the first try and ride out the worker's loss in about 80 s (#555)
+
+A kubeadm cluster of two servers (Ubuntu Server 24.04 and Debian 13), a server powered off under
+10 traps a second:
+
+- **The installer shapes the release to the cluster** it finds: one appliance pod and one database
+  instance per node that takes workloads, up to the chart's two and three; with two, the database
+  keeps writing while its replica is away (`dataDurability: preferred`). Pods are sized by what the
+  smallest node can still allocate. Before, two nodes left a database instance and an appliance
+  pod Pending, and the install failed after 20 minutes.
+- **CloudNativePG's operator and Envoy Gateway's controller run on two nodes**: with one pod each,
+  lost with its node, the database's failover waited 300 s for Kubernetes to evict it — 431 s
+  without traps. Now 84 s (813 of 4 800 traps lost, none when the node came back).
+- **A standby takes over at once from a leader gone with its node** (its pod no longer Ready),
+  instead of leaving the lock to it for 30 s after the database's failover.
+- **A node excluded from load balancers is named**: kubeadm's control plane carries
+  `node.kubernetes.io/exclude-from-external-load-balancers`, and with the leader there no trap
+  arrived. The installer gives the command and offers to run it.
+- Two more probable causes (Debian's containerd and the CNI plugins' directory; an operator's
+  webhook the API server cannot reach), operators waited for until Available (`rollout status`
+  gave up at once on a rerun), and their pods' warnings printed when they are not.
+- The control plane's node is the one two nodes cannot lose: [install, two nodes](docs/install.md#two-nodes).
+
 ### Added — an installer that shows its steps, names a failure's probable cause, teaches what comes next and sizes the host (#554)
 
 - **Two ways to watch it**: one line a step with a spinner and its time, as `docker compose up`
