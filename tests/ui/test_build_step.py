@@ -431,7 +431,7 @@ UI_HASHES: dict[str, str] = {
         "024cd2579ad8ec3174610caa90b6b6971cfd57cf59fb1891b4652fc87f254bf3"
     ),
     "app/views/admin/parts/availtopo.js": (
-        "3eb4644062631227ee0ec84f6860446ac046be08b7832425df57bf38ee26bb78"
+        "571cf331161a2d044e081e311042c49e7ab59d2ca72f2c3ecfb767ed38a3223e"
     ),
     "app/views/admin/parts/capgrid.js": (
         "4ee4f22219de9db4e88551177e17e93c24d075ef0061750b424a6f5aab7fe6a1"
@@ -815,7 +815,7 @@ UI_HASHES: dict[str, str] = {
     "login-bg.svg": "5f677f3371a2828c8d21668cd83381c105ccdc1780a66dc09fc6f6bc19d211d6",
     "styles/admin/audit.css": "12f67e7c62ce398fdcf5b0721fd8aa5eee999d5bfac740ccb3d8beb624f6f5a3",
     "styles/admin/people.css": "bbc26020d5d100c8f0cf046840c5bd2885a8915c2e1248bac139572855b17b24",
-    "styles/admin/settings.css": "d6d61370167ad2db2618be1fb5e3dbc2fa3d9ad8218ca7ed6b92d95df11a67d4",
+    "styles/admin/settings.css": "301e32d4dbb19d2f0dd49544a7b79db742f489d8226c1868d3eb27c957db9bd6",
     "styles/broker/brokers.css": "ab82e636d60f7971c097c17c6bb23c144cd063a2e28755b17d75336172b293b4",
     "styles/broker/catalogue.css": (
         "a3dbc9550bb88aac32c4722224f078f04d357af18b11fda989d1d1239d1f3764"
@@ -933,7 +933,7 @@ UI_SIZES: dict[str, int] = {
     "app/views/admin/parts/availdetail.js": 8_769,
     "app/views/admin/parts/availfixes.js": 4_609,
     "app/views/admin/parts/availrecords.js": 10_182,
-    "app/views/admin/parts/availtopo.js": 12_813,
+    "app/views/admin/parts/availtopo.js": 13_252,
     "app/views/admin/parts/capgrid.js": 6_769,
     "app/views/admin/parts/custscope.js": 5_835,
     "app/views/admin/parts/email.js": 9_280,
@@ -1070,7 +1070,7 @@ UI_SIZES: dict[str, int] = {
     "login-bg.svg": 18_884,
     "styles/admin/audit.css": 5_339,
     "styles/admin/people.css": 17_701,
-    "styles/admin/settings.css": 34_691,
+    "styles/admin/settings.css": 34_696,
     "styles/broker/brokers.css": 11_685,
     "styles/broker/catalogue.css": 6_296,
     "styles/broker/entities.css": 4_768,

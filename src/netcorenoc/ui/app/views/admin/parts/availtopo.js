@@ -143,7 +143,8 @@ const LANE = 12; // between two lanes (the stylesheet keeps --lanes of them free
  * Compose column); `below` is the bottom of the lowest column and `above` the bottom of the inputs.
  * A line leaves its box by the side facing the other, runs in the gap beside its column to a lane
  * of its own, along it, and up the gap beside the other column into its side. From an input it
- * drops to a lane above the columns. Two lines in one gap keep apart. */
+ * drops to a lane above the columns. Two lines in one gap keep apart. Between two columns side by
+ * side with room for its label (Compose's), a line crosses the gap straight. */
 export function routes(lines, below, above) {
   const used = new Map();
   const gap = (col, side) => {
@@ -159,7 +160,13 @@ export function routes(lines, below, above) {
     if (l.input) {
       const lane = above + GAP + LANE * high++;
       const x1 = a.left + a.width / 2; const gx = gap(cb, "left");
-      return { d: `M${x1} ${a.bottom} V${lane} H${gx} V${by} H${b.left}`, x: x1 + GAP, y: lane - 3, start: true };
+      return { d: `M${x1} ${a.bottom} V${lane} H${gx} V${by} H${b.left}`, x: gx < x1 ? x1 - GAP : x1 + GAP,
+        y: lane - 3, anchor: gx < x1 ? "end" : "start" };
+    }
+    const room = cb.left - ca.right;
+    if (room >= 6 * l.label.length + 2 * GAP && a.right <= cb.left) {
+      const mid = (ca.right + cb.left) / 2; const ay = a.top + a.height / 2;
+      return { d: `M${a.right} ${ay} H${mid} V${by} H${b.left}`, x: mid, y: Math.min(ay, by) - 4 };
     }
     const same = ca.left === cb.left;
     const sa = same || cb.left < ca.left ? "left" : "right";
@@ -228,7 +235,7 @@ export class Topology extends Component {
           orient="auto-start-reverse"><path d="M0 0 8 4 0 8Z" /></marker></defs>
         ${paths.map((p) => html`<g key=${p.key} class=${cx(p.ends.includes(selected) && "topo-line-on")}><path d=${p.d}
           marker-end=${p.ends.includes(selected) ? "url(#topo-arrow-on)" : "url(#topo-arrow)"} />
-          <text x=${p.x} y=${p.y} text-anchor=${p.start ? "start" : "middle"}>${p.label}</text></g>`)}
+          <text x=${p.x} y=${p.y} text-anchor=${p.anchor || "middle"}>${p.label}</text></g>`)}
       </svg>
       <${Inputs} inputs=${inputs} selected=${selected} onPick=${onPick} />
       <${Body} t=${t} selected=${selected} onPick=${onPick} />

@@ -388,7 +388,7 @@
 .topo-pod { display: grid; gap: 6px; padding: 6px; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 10px; background: var(--bg-sunken); }
 .topo-pod.topo-database { border-color: color-mix(in srgb, var(--quiet) 55%, var(--line)); }
 .topo-ctrs { display: flex; flex-wrap: wrap; gap: 6px; }
-.topo-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-6); padding-bottom: calc(var(--space-2) + var(--lanes, 0) * 12px); }
+.topo-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-4) 6rem; padding-bottom: calc(var(--space-2) + var(--lanes, 0) * 12px); }
 .topo-col { display: grid; align-content: start; gap: var(--space-4); }
 .topo-box { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
 .topo-box:hover { border-color: var(--line-strong); background: var(--bg-hover); }
