@@ -43,6 +43,9 @@ finish::conf() {
     [ -z "${CFG[$key]:-}" ] || printf '%s=%s\n' "${key^^}" "${CFG[$key]}"
   done
   [ "${CFG[mode]}" != compose ] || printf 'CONSOLE_PORT=%s\n' "${CFG[console_port]:-8080}"
+  for key in image email allowed; do
+    [ -z "${CFG[$key]:-}" ] || printf '%s=%s\n' "${key^^}" "${CFG[$key]}"
+  done
   [ -n "$UI_LOG" ] && printf 'LOG=%s\n' "$UI_LOG"
   printf 'INSTALLED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
@@ -69,6 +72,21 @@ finish::helper() {
 finish::record() {
   ui::step "The everyday command: netcorenoc"
   finish::conf | sys::write "${CFG[state]}/install.conf" 0644
+  finish::helper
+}
+
+# A server that joined a k3s cluster (ADR #557): `netcorenoc status` and `nodes` work on it too;
+# the release, its settings and its URL are the first server's.
+finish::record_joined() {
+  local ns=netcorenoc found
+  found=$(kubectl get statefulsets -A -l app.kubernetes.io/name=netcorenoc \
+    -o jsonpath='{.items[0].metadata.namespace}' 2>/dev/null || true)
+  [ -z "$found" ] || ns=$found
+  {
+    printf '# Written by deploy/install/netcorenoc-install for `netcorenoc`: a server that joined %s.\n' "${CFG[join]}"
+    printf 'MODE=k3s\nJOINED=%s\nSOURCE=%s\nNAMESPACE=%s\n' "${CFG[join]}" "${CFG[source]}" "$ns"
+    printf 'INSTALLED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  } | sys::write "${CFG[state]}/install.conf" 0644
   finish::helper
 }
 

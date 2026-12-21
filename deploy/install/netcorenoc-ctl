@@ -14,6 +14,8 @@
 #   netcorenoc restore-drill   restores the newest backup apart, reads it back, records the drill
 #   netcorenoc reconfigure …   the installer again with this installation's answers; a flag
 #                              given changes one (reconfigure --backup s3: backups off the host)
+#   netcorenoc nodes [add]     the cluster's nodes; add: what joins another k3s server, then
+#                              NetCoreNOC spread over them (three servers survive one lost)
 #   netcorenoc url             where the console is
 #   netcorenoc help            this text; first steps: docs/first-steps.md
 set -Eeuo pipefail
@@ -39,7 +41,7 @@ ctl::load() {
   while IFS='=' read -r key value; do
     case $key in
       MODE | NAMESPACE | SOURCE | URL | TLS | TRAPS | TRAP_PORT | DEVICES | LOG | INSTALLED | DB | BACKUP | \
-        EXPOSURE | HOSTNAME | CONSOLE_PORT) C[$key]=$value ;;
+        EXPOSURE | HOSTNAME | CONSOLE_PORT | IMAGE | EMAIL | ALLOWED | JOINED) C[$key]=$value ;;
     esac
   done <"$CONF"
   [ -n "${C[MODE]:-}" ] || ui::die "$CONF names no mode"
@@ -68,7 +70,8 @@ ctl::leader() {
 # Does the console answer? Asked from this host, the name resolved to where it is served, and the
 # certificate checked against the CA it was issued by: what a browser would see.
 ctl::probe() {
-  local url=${C[URL]} host port at=127.0.0.1 ca code
+  local url=${C[URL]:-} host port at=127.0.0.1 ca code
+  [ -n "$url" ] || { ui::hint "the console is the first server's: \`netcorenoc status\` there"; return 0; }
   [ "${C[TLS]}" != tunnel ] || url="https://127.0.0.1:8080/"  # the tunnel's own way in, from here
   host=${url#*://} host=${host%%/*}
   port=443
@@ -238,7 +241,8 @@ ctl::doctor() {
       text=$(ctl::compose ps -a 2>&1; docker logs --tail 80 netcorenoc 2>&1 | ctl::mask)
       ;;
     *)
-      text=$(kubectl -n "${C[NAMESPACE]}" get events --field-selector type=Warning --sort-by=.lastTimestamp 2>&1 | tail -n 20
+      text=$([ "${C[MODE]}" != k3s ] || journalctl -u k3s -n 60 --no-pager 2>/dev/null
+        kubectl -n "${C[NAMESPACE]}" get events --field-selector type=Warning --sort-by=.lastTimestamp 2>&1 | tail -n 20
         kubectl -n "${C[NAMESPACE]}" get pods 2>&1
         kubectl -n "${C[NAMESPACE]}" logs -l app.kubernetes.io/component=appliance --tail=80 2>&1 | ctl::mask)
       ;;
@@ -322,11 +326,79 @@ ctl::drill_cnpg() {
 # reads its flags in order). Secrets are asked again, or read from a *-file flag: none is recorded.
 ctl::reconfigure() {
   local args=(--mode "${C[MODE]}" --dir "${C[SOURCE]}") key flag
-  for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT; do
+  [ -z "${C[JOINED]:-}" ] || ui::die "this server joined ${C[JOINED]}: run it on the first server, where the release is"
+  for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT IMAGE EMAIL ALLOWED; do
     flag=${key,,}
     [ -z "${C[$key]:-}" ] || args+=("--${flag//_/-}" "${C[$key]}")
   done
   ctl::run bash "$HERE/netcorenoc-install" "${args[@]}" "$@"
+}
+
+# The cluster's nodes (ADR #557): each with its role, whether it is Ready, its address and its OS.
+ctl::nodes() {
+  case ${C[MODE]}:${1:-} in
+    k3s: | kubernetes:)
+      ctl::run kubectl get nodes -o wide
+      ctl::nodes_said
+      ;;
+    k3s:add) ctl::nodes_add ;;
+    kubernetes:add)
+      ui::say "This cluster's nodes are its own: on kubeadm, \`kubeadm token create --print-join-command\` on a"
+      ui::say "control plane prints what joins one; on a managed cluster, its node pool. Then"
+      ui::say "\`sudo netcorenoc reconfigure\` spreads NetCoreNOC over the nodes it finds (docs/install.md#three-servers)."
+      ;;
+    *:add | *:) ui::die "nodes: k3s and Kubernetes only (Compose runs on one host)" ;;
+    *) ui::die "nodes $1? (nodes [add])" ;;
+  esac
+}
+
+# How many servers, and what that survives: one survives nothing, two nothing either (etcd needs a
+# majority of its members), three the loss of any one.
+ctl::nodes_said() {
+  local servers ready
+  servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name 2>/dev/null | grep -c . || true)
+  ready=$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | grep -c . || true)
+  case $servers in
+    0 | 1) ui::hint "One server: a lost server is an outage. \`sudo netcorenoc nodes add\` adds two more." ;;
+    2) ui::warn "two servers lose the cluster with either one (etcd needs a majority): add a third (\`sudo netcorenoc nodes add\`)" ;;
+    *) ui::ok "$servers servers, $ready node(s) Ready: the cluster rides out the loss of $(((servers - 1) / 2)) server(s)" ;;
+  esac
+}
+
+# On the first server: what joins another (the command and the token), then waits for it and
+# spreads NetCoreNOC over the servers (the installer again, its own answers).
+ctl::nodes_add() {
+  local token=/var/lib/rancher/k3s/server/token ip version servers want i
+  [ -r "$token" ] || ui::die "this host is not a k3s server, or this is not root: run \`sudo netcorenoc nodes add\` on the first server"
+  [ -z "${C[JOINED]:-}" ] || ui::die "run it on the first server (${C[JOINED]}): the release and its settings are there"
+  if ! grep -qs '^cluster-init: true' /etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml; then
+    ui::step "This k3s was installed as one node: turning it into the first server of a cluster"
+    ctl::reconfigure --yes
+  fi
+  ip=$(sys::primary_ip)
+  version=$(cat "${C[SOURCE]}/.netcorenoc-version" 2>/dev/null || true)
+  servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name 2>/dev/null | grep -c . || true)
+  want=$((servers < 3 ? 3 : servers + 1))
+  ui::section "Adding servers: $servers now, $want wanted"
+  ui::say "On each new server — Debian, Ubuntu or RHEL, on this network, named apart from the others — run:"
+  ui::say ""
+  printf '  curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh |\n'
+  printf '    sudo %ssh -s -- --mode k3s --join %s\n' "${version:+NETCORENOC_VERSION=$version }" "${ip:-THIS-SERVER}"
+  ui::say ""
+  ui::say "It asks for this cluster's join token. Paste this one, and keep it secret: it lets a machine join."
+  printf '  %s\n\n' "$(cat "$token")"
+  [ "$want" = 3 ] && [ "$servers" -lt 2 ] && ui::hint "Add both: two servers lose the cluster with either one; three ride out the loss of one."
+  ui::step "Waiting for $want servers (Ctrl-C stops waiting; \`sudo netcorenoc nodes add\` waits again)"
+  for i in $(seq 1 720); do
+    servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane --no-headers 2>/dev/null | awk '$2 == "Ready"' | grep -c . || true)
+    [ "$servers" -ge "$want" ] && break
+    [ "$i" -lt 720 ] || ui::die "not $want Ready servers in an hour: \`sudo netcorenoc nodes\` shows which are missing"
+    sleep 5
+  done
+  ui::ok "$servers servers Ready"
+  ui::step "Spreading NetCoreNOC over them: the installer again, with its own answers"
+  ctl::reconfigure --yes
+  ctl::nodes_said
 }
 
 main() {
@@ -346,6 +418,7 @@ main() {
     restart) ctl::restart "$@" ;;
     restore-drill) ctl::drill ;;
     reconfigure) ctl::reconfigure "$@" ;;
+    nodes) ctl::nodes "$@" ;;
     url) printf '%s\n' "${C[URL]}" ;;
     leader) ctl::leader ;;
     *) ui::die "unknown command $command: netcorenoc help" ;;

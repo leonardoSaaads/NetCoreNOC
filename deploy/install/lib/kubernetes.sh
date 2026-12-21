@@ -5,7 +5,12 @@
 
 k8s::ask() {
   ui::ask namespace "The namespace" netcorenoc
-  ui::ask image "The appliance's image (the cluster must be able to pull it)" "netcorenoc:$(k8s::_version)"
+  # On k3s the image is built here and named for the embedded mirror, which shares it with the
+  # other servers (ADR #557); elsewhere the cluster pulls it from a registry it reaches.
+  local image
+  image="netcorenoc:$(k8s::_version)"
+  [ "${CFG[mode]}" != k3s ] || image="$K3S_REGISTRY/netcorenoc:$(k8s::_version)"
+  ui::ask image "The appliance's image (the cluster must be able to pull it)" "$image"
   ui::choose traps "How do traps reach the appliance?" "$([ "${CFG[mode]}" = k3s ] && echo proxy || echo loadbalancer)" \
     "loadbalancer|A LoadBalancer Service that keeps the devices' addresses (MetalLB, a cloud NLB)" \
     "proxy|Broker proxies at the sites (or on this host), over HTTPS: addresses kept, traps buffered"
@@ -349,6 +354,16 @@ k8s::_keys_refused() {
   done
 }
 
+# k8s::_fresh SECRET FLAG [NAMESPACE] — true when the Secret must be made: it is not there, or a
+# --*-file flag gives its value anew. A replaced one is deleted first (`create` refuses to overwrite).
+k8s::_fresh() {
+  local ns=${3:-${CFG[namespace]}}
+  [ "${DRY_RUN:-0}" = 1 ] && return 0
+  kubectl -n "$ns" get secret "$1" >/dev/null 2>&1 || return 0
+  [ -n "${CFG[$2]:-}" ] || return 1
+  sys::run kubectl -n "$ns" delete secret "$1"
+}
+
 k8s::_secrets() {
   local ns=${CFG[namespace]} work restart=0
   work=$(mktemp -d)
@@ -375,21 +390,25 @@ k8s::_secrets() {
   if [ "$restart" = 1 ] && kubectl -n "$ns" get statefulset netcorenoc >/dev/null 2>&1; then
     sys::run kubectl -n "$ns" rollout restart statefulset/netcorenoc
   fi
-  if [ "${CFG[db]}" = managed ]; then
+  # A rerun (`netcorenoc reconfigure`, `nodes add`) keeps the Secrets it finds and asks for none of
+  # them again: a secret is given again only to change it (ADR #557).
+  if [ "${CFG[db]}" = managed ] && k8s::_fresh netcorenoc-db db_password_file; then
     db::password "$work/db"
     sys::run kubectl -n "$ns" create secret generic netcorenoc-db --from-file=password="$work/db"
+  elif [ "${CFG[db]}" = managed ]; then
+    :
   elif [ "${DRY_RUN:-0}" = 1 ] || ! kubectl -n "$ns" get secret netcorenoc-db-app-role >/dev/null 2>&1; then
     (umask 077 && sys::random 24 32 >"$work/app")
     sys::run kubectl -n "$ns" create secret generic netcorenoc-db-app-role --type=kubernetes.io/basic-auth \
       --from-literal=username=netcorenoc_app --from-file=password="$work/app"
     sys::run kubectl -n "$ns" label secret netcorenoc-db-app-role cnpg.io/reload=true
   fi
-  if [ "${CFG[backup]}" = s3 ]; then
+  if [ "${CFG[backup]}" = s3 ] && k8s::_fresh netcorenoc-backup-s3 s3_secret_file; then
     backup::keys "$work"
     sys::run kubectl -n "$ns" create secret generic netcorenoc-backup-s3 \
       --from-file=ACCESS_KEY_ID="$work/s3_access_key_id" --from-file=ACCESS_SECRET_KEY="$work/s3_secret_access_key"
   fi
-  if [ "${CFG[exposure]}" = cloudflare ]; then
+  if [ "${CFG[exposure]}" = cloudflare ] && k8s::_fresh cloudflare-api-token cf_api_token_file cert-manager; then
     ui::hint "Cloudflare: My Profile → API Tokens → Create → \"Edit zone DNS\" for the console's zone."
     ui::secret cf_api_token_file "The Cloudflare API token" "$work/cf"
     sys::run kubectl -n cert-manager create secret generic cloudflare-api-token --from-file=api-token="$work/cf"

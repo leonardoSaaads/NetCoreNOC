@@ -9545,3 +9545,45 @@ From this release an entry is about six lines: decision, reason, release.*
   `tests/ui/test_settings_dom.py` (Compose and a three-node k3s cluster), `tests/store/
   test_privileges.py` (the backup role takes a request, once, and updates nothing) and the chart's
   render in CI (`rbac.nodes`).
+
+## 557. Three k3s servers from one command each; the cluster's first server says what to run on the others (unreleased)
+
+- **Context**: one k3s node is one point of failure, and the owner's NOC will run on three hosts of
+  different families (Debian 13, Ubuntu Server, RHEL) on an internal network, set up by someone who
+  is not a Kubernetes operator. k3s's own guidance for high availability with embedded etcd: an odd
+  number of servers, the first started with `--cluster-init`, the others with `--server` and the
+  cluster's token; flags such as `--disable` the same on all; TCP 6443 and 2379-2380 between the
+  servers, 10250 and VXLAN (UDP 8472) between all nodes, never from outside (k3s docs, *High
+  Availability Embedded etcd*, *Requirements*, *Networking services*, *Embedded registry mirror*).
+- **Decision**:
+  - **The first server** (`--mode k3s`) writes its k3s settings as a drop-in,
+    `/etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml`: `cluster-init: true`, the components it
+    disables, `embedded-registry: true`, and `node-ip` when given. A single node is therefore
+    already a one-member etcd cluster that can grow; an older single node is converted by
+    `reconfigure` (k3s moves SQLite to etcd on the restart).
+  - **`sudo netcorenoc nodes add`** on the first server prints the one command to run on each other
+    server (the installer fetched at the same version, `--mode k3s --join ADDRESS
+    --join-token-file FILE`) and the cluster's token, marked secret, to put in that file. It then
+    waits for three Ready servers and spreads the release over them (`reconfigure`: replicas,
+    database instances and the anti-affinity follow the nodes, #555).
+  - **A joining server** is asked for the token file and nothing else: no release, no database, no
+    console settings — those live in the cluster. It checks it reaches the first server's 6443
+    before installing, writes the token at 0600, the same drop-in with `server:` and `token-file:`,
+    and waits for its own node to be Ready. `netcorenoc status` and `nodes` work on it;
+    `reconfigure` refuses and names the first server.
+  - **Images without a registry**: the appliance's image is tagged `netcorenoc.local/netcorenoc:…`
+    and pinned in containerd; k3s's embedded mirror (Spegel) serves it to the other servers.
+  - **The firewall**: firewalld (RHEL) gets the servers' subnet and the pod and service networks as
+    trusted sources and 80/443/tcp, 162/udp open; ufw (Ubuntu, Debian when present) the same
+    allowances. Asked once, shown in the plan.
+  - **The host checks** warn of an unsynchronised clock (etcd and every certificate need the
+    servers to agree), a hostname of `localhost` (two nodes of the same name are refused), RHEL 10
+    without `kernel-modules-extra`, and SELinux enforcing (k3s's installer adds `k3s-selinux` from
+    rpm.rancher.io; only then — elsewhere it is skipped). Diagnose names a duplicate hostname, a
+    token from another cluster and an etcd peer port that is closed.
+  - A secret the cluster already holds is created again only when its file is given again
+    (`k8s::_fresh`): a rerun asks for none.
+  - Kubernetes mode is unchanged: an existing cluster's nodes are its administrator's; `nodes add`
+    prints the kubeadm guidance.
+- **Consequences**: see the round's lab: three servers on one internal network, Debian 13, Ubuntu
+  24.04 and RHEL 10.

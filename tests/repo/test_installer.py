@@ -129,12 +129,84 @@ def test_k3s_switches_off_traefik_and_its_gateway_crds_and_takes_the_proxy(tmp_p
         tmp_path, "--mode", "k3s", "--exposure", "letsencrypt", "--hostname", "noc.example.com",
         "--email", "ops@example.com", "--allowed", "0.0.0.0/0",
     )  # fmt: skip
-    assert "--disable=traefik" in out and "--disable=gateway-api-crd" in out
+    # ADR #557: k3s's flags are a drop-in the same on every server; the first starts a cluster.
+    assert "+ write /etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml (mode 0600)" in out
+    assert "disable+:\n    |   - traefik\n    |   - gateway-api-crd" in out
+    assert "| cluster-init: true" in out and "| embedded-registry: true" in out
+    assert "| mirrors:\n    |   netcorenoc.local:" in out
+    assert "INSTALL_K3S_EXEC=server" in out
+    assert "netcorenoc.local/netcorenoc:" in out and "io.cri-containerd.pinned=pinned" in out
     assert "linux-amd64.tar.gz.sha256sum" in out or "linux-arm64.tar.gz.sha256sum" in out
     assert "http01:" in out and "sectionName: http" in out and "httpRedirect: true" in out
     assert "type: ClusterIP" in out  # traps come through the broker proxy, addresses kept
     assert "instances: 1" in out and "replicas: 1" in out
     assert "kind: Namespace" in out and "pod-security.kubernetes.io/enforce=restricted" in out
+
+
+def test_another_server_joins_with_its_token_from_a_file_and_installs_no_release(
+    tmp_path: Path,
+) -> None:
+    """ADR #557: `--join` asks for the token alone, writes it 0600 and never prints it, joins the
+    first server's cluster with the same `disable`, and installs no chart: the release is the
+    first server's, spread over this one by `netcorenoc nodes add` there."""
+    token = tmp_path / "token"
+    token.write_text(SECRET + "\n")
+    out = _dry(tmp_path, "--mode", "k3s", "--join", "10.77.0.11", "--join-token-file", str(token))
+    assert "+ write /etc/rancher/k3s/netcorenoc-join.token (mode 0600)" in out
+    assert "| server: https://10.77.0.11:6443" in out
+    assert "| token-file: /etc/rancher/k3s/netcorenoc-join.token" in out
+    assert "cluster-init" not in out and "| embedded-registry: true" in out
+    assert "disable+:\n    |   - traefik\n    |   - gateway-api-crd" in out
+    assert "helm upgrade" not in out and "docker build" not in out and "kind: Namespace" not in out
+    assert SECRET not in out
+    refused = subprocess.run(
+        ["bash", str(INSTALLER), "--dry-run", "--yes", "--mode", "compose", "--join", "10.77.0.11"],
+        capture_output=True, text=True, timeout=60, env={**os.environ, "NETCORENOC_DEBUG": ""},
+    )  # fmt: skip
+    assert refused.returncode != 0 and "--join is for --mode k3s" in refused.stderr
+
+
+def test_the_servers_network_is_what_the_firewall_trusts() -> None:
+    """VXLAN opens a node's pod network to whoever reaches UDP 8472: trusted is the servers' own
+    subnet, never the world (docs.k3s.io, Inbound Rules)."""
+    done = _lib(
+        "sys::network 10.77.0.11/24; sys::network 192.168.7.130/25; sys::network 10.1.2.3/32; "
+        "sys::network 10.1.2.3/8; sys::network bad/24 || echo refused"
+    )
+    assert done.stdout.split() == [
+        "10.77.0.0/24", "192.168.7.128/25", "10.1.2.3/32", "10.0.0.0/8", "refused",
+    ]  # fmt: skip
+
+
+def test_nodes_add_prints_the_join_and_needs_the_first_server(tmp_path: Path) -> None:
+    conf = "MODE=k3s\nNAMESPACE=noc\nSOURCE=/opt/netcorenoc\nURL=https://noc.lan/\nTLS=internal\n"
+    env = _fake(tmp_path, "kubectl", 'echo "kubectl $*"\n')
+    listed = _ctl(tmp_path, conf, "nodes", KUBECONFIG="/dev/null", **env)
+    assert listed.returncode == 0 and "→ kubectl get nodes -o wide" in listed.stderr
+    # Not a k3s server here (no token readable): said, and nothing printed or waited for.
+    added = _ctl(tmp_path, conf, "nodes", "add", KUBECONFIG="/dev/null", **env)
+    assert (
+        added.returncode == 1
+        and "run `sudo netcorenoc nodes add` on the first server" in added.stderr
+    )
+    joined = _ctl(
+        tmp_path, conf + "JOINED=10.77.0.11\n", "reconfigure", KUBECONFIG="/dev/null", **env
+    )
+    assert joined.returncode == 1 and "run it on the first server" in joined.stderr
+    other = _ctl(tmp_path, conf.replace("MODE=k3s", "MODE=kubernetes"), "nodes", "add", **env)
+    assert other.returncode == 0 and "kubeadm token create --print-join-command" in other.stdout
+
+
+def test_a_rerun_keeps_the_secrets_it_finds_and_asks_for_none_again() -> None:
+    """`netcorenoc reconfigure` and `nodes add` run the installer again with --yes: a Secret that
+    is there is kept, one given anew by its --*-file flag is replaced."""
+    done = _lib(
+        'kubectl() { [ "$*" = "-n noc get secret there" ]; }; CFG=([namespace]=noc); '
+        "k8s::_fresh there s3_secret_file && echo make || echo keep; "
+        "k8s::_fresh absent s3_secret_file && echo make || echo keep; "
+        "CFG[s3_secret_file]=/f; DRY_RUN=1 k8s::_fresh there s3_secret_file && echo make"
+    )
+    assert done.stdout.split() == ["keep", "make", "make"], done.stderr
 
 
 def _cluster(
@@ -423,6 +495,13 @@ def test_the_installer_folder_holds_only_text() -> None:
 @pytest.mark.parametrize(
     ("printed", "cause"),
     [
+        # ADR #557: a server that joins a k3s cluster (read from k3s's journal by `doctor`).
+        ("Node password rejected, duplicate hostname or contents of '/etc/rancher/node/password'",
+         "already has this host's name"),
+        ("failed to validate token: token CA hash does not match the Cluster CA certificate hash",
+         "does not match this cluster's"),
+        ("etcd cluster join failed: dial tcp 10.77.0.11:2380: connect: connection refused",
+         "could not join etcd"),
         ("write /var/lib/docker/tmp: no space left on device", "The disk is full."),
         ("curl: (6) Could not resolve host: github.com", "cannot resolve names (DNS)"),
         ("Err:1 http://deb.debian.org/debian trixie InRelease", "deb.debian.org"),

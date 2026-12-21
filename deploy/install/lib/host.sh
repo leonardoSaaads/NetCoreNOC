@@ -207,14 +207,18 @@ host::_compose_late() {
   host::port_free udp "$traps" || host::error "UDP $traps (traps) is in use on this host (snmptrapd? \`sudo systemctl disable --now snmptrapd\`), or --trap-port 1162"
 }
 
-# A local image name (no registry in it) is built here, with Docker (`k3s::_image`).
+# A local image name (no registry in it, or the embedded mirror's: K3S_REGISTRY) is built here,
+# with Docker (`k3s::_image`).
 host::local_image() {
   local first=${1%%/*}
+  [ "$first" = "${K3S_REGISTRY:-netcorenoc.local}" ] && return 0
   case $1 in */*) case $first in *.* | *:* | localhost) return 1 ;; esac ;; esac
   return 0
 }
 
 host::_k3s_late() {
+  # A joining server builds nothing: the image comes from the first through the embedded mirror.
+  [ -n "${CFG[join]:-}" ] && return 0
   host::_ollama
   host::local_image "${CFG[image]}" && host::_tool docker && host::_buildx
   return 0
@@ -233,15 +237,25 @@ host::_k3s() {
   if [ "$OS_FAMILY" = rhel ] && [ "${OS_VERSION%%.*}" = 10 ] && ! modinfo br_netfilter >/dev/null 2>&1; then
     host::warning "RHEL 10 needs one more package for k3s: sudo dnf install -y kernel-modules-extra"
   fi
+  if [ "$OS_FAMILY" = rhel ] && host::selinux_enforcing; then
+    host::warning "SELinux enforces here: k3s's installer adds its policy (k3s-selinux, with container-selinux) from rpm.rancher.io and this system's repositories, which this host must reach"
+  fi
   if ! sys::has k3s; then
     local port
     for port in 6443 80 443; do
       host::port_free tcp "$port" || host::error "TCP $port is in use on this host: k3s (and its Gateway) need it"
     done
   fi
+  # ADR #557: a cluster's servers. etcd's leases and every certificate need their clocks to agree;
+  # each node registers under its hostname, so two of one name cannot both join.
+  if sys::has timedatectl && [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = no ]; then
+    host::warning "this host's clock is not synchronised (NTP): a cluster's servers must agree on the time — \`sudo timedatectl set-ntp true\` (chrony or systemd-timesyncd)"
+  fi
+  case $(cat /proc/sys/kernel/hostname 2>/dev/null) in
+    localhost | localhost.localdomain | "") host::warning "this host is named localhost: give it a name of its own (\`sudo hostnamectl set-hostname noc-1\`), each server of a cluster needs one" ;;
+  esac
   case $(host::_firewall) in
-    firewalld) host::warning "firewalld is on: k3s needs \`firewall-cmd --permanent --add-port=6443/tcp --add-port=80/tcp --add-port=443/tcp --add-port=162/udp; firewall-cmd --permanent --zone=trusted --add-source=10.42.0.0/16 --add-source=10.43.0.0/16; firewall-cmd --reload\` (docs.k3s.io → Requirements)" ;;
-    ufw) host::warning "ufw is on: k3s needs \`ufw allow 6443/tcp; ufw allow 80,443/tcp; ufw allow 162/udp; ufw allow from 10.42.0.0/16 to any; ufw allow from 10.43.0.0/16 to any\` (docs.k3s.io → Requirements)" ;;
+    firewalld | ufw) host::warning "$(host::_firewall) is on: the installer offers to let in this host's own network (the other servers), k3s's pods and Services, the console and traps (docs.k3s.io → Requirements)" ;;
     nixos) host::warning "NixOS's firewall: \`networking.firewall.allowedTCPPorts = [ 6443 80 443 ]; networking.firewall.allowedUDPPorts = [ 162 ]; networking.firewall.trustedInterfaces = [ \"cni0\" \"flannel.1\" ];\`" ;;
   esac
   # ADR #553: k3s, its operators, the database and the appliance, measured on a 2-CPU 4 GiB VM:

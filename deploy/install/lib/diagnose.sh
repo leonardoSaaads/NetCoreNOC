@@ -59,6 +59,15 @@ diag::_specific() {
     'could not get lock /var/lib/dpkg|dpkg was interrupted' \
     'Another package installation is running (often the automatic updates).' \
     'Wait for it to finish (`ps aux | grep -E "apt|dpkg"`), or `sudo dpkg --configure -a`, then run again.' \
+    'node password rejected|duplicate hostname' \
+    "Another node of this cluster already has this host's name." \
+    'Give this host a name of its own (`sudo hostnamectl set-hostname noc-2`) and run again. If it joined before under that name: `sudo k3s kubectl delete node NAME` on the first server (ADR #557).' \
+    'token ca hash does not match|failed to validate token|invalid bootstrap token|token is not valid' \
+    "The join token does not match this cluster's." \
+    'Copy it again from `sudo netcorenoc nodes add` on the first server, then run this again.' \
+    'etcd cluster join failed|failed to get etcd member list|context deadline exceeded.*2380|dial tcp [0-9.]+:2380' \
+    "This server could not join etcd: TCP 2379-2380 between the servers is closed, or a member of its name was left by an earlier try." \
+    'Run the installer on the first server again (it opens its firewall), check `nc -zv FIRST 2380` from here, and run this again (docs/install.md#three-servers).' \
     'job for k3s\.service failed|k3s\.service: (main process exited|failed)' \
     'k3s did not start.' \
     'Its reason is in its own log: `sudo journalctl -u k3s -n 100 --no-pager`.' \

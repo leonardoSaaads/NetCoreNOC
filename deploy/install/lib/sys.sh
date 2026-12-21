@@ -141,6 +141,17 @@ sys::random() { head -c "${1:-32}" /dev/urandom | base64 | tr -d '/+=\n' | head 
 # sys::random, whose letters only are no base64 the appliance would take.
 sys::key() { head -c 32 /dev/urandom | base64 | tr -d '\n'; printf '\n'; }
 
+# sys::network CIDR — the network an address belongs to: 10.0.0.11/24 → 10.0.0.0/24.
+sys::network() {
+  local ip=${1%/*} bits=${1#*/} a b c d n mask
+  [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]] && [ "$bits" -le 32 ] || return 1
+  IFS=. read -r a b c d <<<"$ip"
+  n=$(((a << 24) | (b << 16) | (c << 8) | d))
+  mask=$(((0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF))
+  n=$((n & mask))
+  printf '%d.%d.%d.%d/%d\n' $((n >> 24 & 255)) $((n >> 16 & 255)) $((n >> 8 & 255)) $((n & 255)) "$bits"
+}
+
 # The address the other machines will reach this host at: the source of its default route.
 sys::primary_ip() {
   if sys::has ip; then
