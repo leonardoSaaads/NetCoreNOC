@@ -104,9 +104,25 @@ k3s::apply() {
     sys::run install -m 0755 "$work/linux-$ARCH/helm" /usr/local/bin/helm
   fi
   k3s::_node
+  k3s::_dns
   sys::udp_buffer
   k3s::_image
   [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+}
+
+# The cluster's DNS on more than one server (ADR #557). k3s runs one CoreDNS: the lab lost every
+# name in the cluster with the server it ran on, and the standby appliance could not find the
+# database that had already failed over. One per Ready node, three at most; k3s's manifest spreads
+# them over the nodes and sets no count of its own, so the count kept here stays.
+k3s::_dns() {
+  local nodes want have
+  nodes=$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | grep -c . || true)
+  want=$((nodes < 3 ? nodes : 3))
+  [ "$want" -gt 1 ] || return 0
+  have=$(kubectl -n kube-system get deployment coredns -o jsonpath='{.spec.replicas}' 2>/dev/null || true)
+  [ "${have:-0}" -lt "$want" ] || return 0
+  ui::step "The cluster's DNS on $want servers"
+  sys::run kubectl -n kube-system scale deployment/coredns --replicas="$want"
 }
 
 k3s::_config() {
@@ -232,6 +248,64 @@ k3s::_image() {
   # Pinned, as k3s pins the images it imports itself: the kubelet's image collection never removes
   # it, and the mirror keeps it for the nodes that start a pod on it later.
   sys::run k3s ctr -n k8s.io images label "$(k3s::_ref "${CFG[image]}")" io.cri-containerd.pinned=pinned
+  k3s::_spread
+}
+
+# k3s::_spread — the image on every other Ready server before the release asks for it (ADR #557):
+# each pulls it through the mirror, so a server that cannot is named now, with what to do, rather
+# than found by an upgrade that waits ten minutes on ImagePullBackOff. The lab found one: a server
+# whose k3s restarted while another was down kept a mirror with no peers until it restarted again.
+# A copy on every server also keeps the image when the first one is lost.
+k3s::_spread() {
+  local me node nodes pod state i work stuck=()
+  me=$(cat /proc/sys/kernel/hostname 2>/dev/null)
+  nodes=$(kubectl get nodes --no-headers 2>/dev/null | awk -v me="$me" '$2 == "Ready" && $1 != me {print $1}' || true)
+  [ -n "$nodes" ] || return 0
+  ui::step "The image on the other servers ($(echo $nodes | tr ' ' ','))"
+  work=$(mktemp -d)
+  for node in $nodes; do
+    k3s::_pull_pod "$node" >"$work/$node.yaml"
+    sys::run kubectl apply -f "$work/$node.yaml"
+  done
+  rm -rf "$work"
+  for node in $nodes; do
+    pod=netcorenoc-image-$node
+    for i in $(seq 1 60); do
+      state=$(kubectl -n kube-system get pod "$pod" -o jsonpath='{.status.phase}/{.status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)
+      case $state in
+        Succeeded/* | Running/*) break ;;
+        */ErrImagePull | */ImagePullBackOff) [ "$i" -lt 6 ] || { stuck+=("$node"); break; } ;;
+      esac
+      [ "$i" -lt 60 ] || stuck+=("$node")
+      [ "${DRY_RUN:-0}" = 1 ] || sleep 2
+    done
+    sys::run kubectl -n kube-system delete pod "$pod" --ignore-not-found --wait=false
+  done
+  [ "${#stuck[@]}" = 0 ] || ui::die "$(IFS=,; echo "${stuck[*]}") cannot get the image from the other servers (k3s's mirror there has lost its peers): run \`sudo systemctl restart k3s\` on $(IFS=,; echo "${stuck[*]}"), then this again"
+}
+
+# A pod that only pulls the image on one node, and does nothing else: no token, no privilege.
+k3s::_pull_pod() {
+  cat <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: netcorenoc-image-$1
+  namespace: kube-system
+  labels: {app.kubernetes.io/name: netcorenoc-image}
+spec:
+  nodeName: $1
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: pull
+      image: ${CFG[image]}
+      imagePullPolicy: IfNotPresent
+      command: ["true"]
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+EOF
 }
 
 k3s::_import() { docker save "${CFG[image]}" | k3s ctr -n k8s.io images import -; }

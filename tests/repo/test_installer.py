@@ -406,6 +406,55 @@ def _lib(snippet: str, **env: str) -> subprocess.CompletedProcess[str]:
     )  # fmt: skip
 
 
+def test_the_cluster_dns_runs_on_up_to_three_servers(tmp_path: Path) -> None:
+    """ADR #557: k3s's single CoreDNS went down with its server, and every name in the cluster
+    with it. One per Ready node, at most three; a count already as high is left alone."""
+    cases = (("3", "1", "--replicas=3"), ("5", "1", "--replicas=3"), ("2", "1", "--replicas=2"),
+             ("1", "1", None), ("3", "3", None))  # fmt: skip
+    for ready, have, said in cases:
+        env = _fake(
+            tmp_path, "kubectl",
+            f'case "$*" in "get nodes"*) i=0; while [ $i -lt {ready} ]; do echo "n$i Ready x"; '
+            f'i=$((i+1)); done ;; *jsonpath*) echo {have} ;; *) echo "kubectl $*" ;; esac\n',
+        )  # fmt: skip
+        done = _lib("k3s::_dns", **env)
+        assert done.returncode == 0, done.stderr
+        if said:
+            assert (
+                f"kubectl -n kube-system scale deployment/coredns {said}"
+                in done.stdout + done.stderr
+            )
+        else:
+            assert "scale" not in done.stdout + done.stderr, (ready, have)
+
+
+def test_the_image_reaches_every_server_before_the_release_asks_for_it(tmp_path: Path) -> None:
+    """ADR #557: a server whose mirror lost its peers is named, with what to do, before the
+    release waits on it; one that pulls is left with a copy, and the pods that pulled are gone."""
+    script = (
+        'case "$*" in "get nodes"*) printf "noc-1 Ready x\\nnoc-2 Ready x\\nnoc-3 Ready x\\n" ;; '
+        '*netcorenoc-image-noc-2*jsonpath*) echo "Pending/ImagePullBackOff" ;; '
+        '*jsonpath*) echo "Succeeded/" ;; *) cat >/dev/null; echo "kubectl $*" ;; esac\n'
+    )
+    env = _fake(tmp_path, "kubectl", script)
+    done = _lib(
+        'ui::busy() { "$@"; }; sleep() { :; }; CFG[image]=netcorenoc.invalid/netcorenoc:1; '
+        "k3s::_spread",
+        **env,
+    )
+    said = done.stdout + done.stderr
+    assert done.returncode != 0
+    assert "noc-2 cannot get the image" in said and "sudo systemctl restart k3s` on noc-2" in said
+    assert "noc-3 cannot" not in said
+    assert (
+        "delete pod netcorenoc-image-noc-3" in said and "delete pod netcorenoc-image-noc-2" in said
+    )
+    pod = _lib("CFG[image]=netcorenoc.invalid/netcorenoc:1; k3s::_pull_pod noc-3").stdout
+    for line in ("nodeName: noc-3", "automountServiceAccountToken: false", 'command: ["true"]',
+                 "runAsNonRoot: true", "drop: [ALL]"):  # fmt: skip
+        assert line in pod, pod
+
+
 def test_the_proxys_address_is_taken_as_the_proxy_takes_it() -> None:
     """ADR #552: "http://127.0.0.1:8080" became "https://http://127.0.0.1:8080"."""
     cases = {
