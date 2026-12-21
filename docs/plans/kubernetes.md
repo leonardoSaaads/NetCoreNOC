@@ -134,4 +134,8 @@ What each item became (ADR #543; the lab's tables are in
 - **A longer soak** — **compressed**: an hour of traffic with a hand-over every 10 minutes and the
   database's primary deleted once: 18 000 of 18 000 traps counted, the leader's memory flat
   (276–302 MiB), each spool pruned after its hand-over (the lab's README). A day with a hand-over
-  every hour remains for a machine that can run a day.
+  every hour remains for a machine that can run a day — **deferred**: round 9 started it twice on
+  the three k3s servers, and twice the lab's cloud machine stopped minutes later, the three
+  servers with it, for up to two hours. Each time the cluster was Ready about 2 minutes after the
+  machine came back, and every trap the site's proxy had received was stored (7 415 of 7 415; the
+  proxy kept on disk the ones it could not deliver meanwhile).
