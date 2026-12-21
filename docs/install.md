@@ -62,6 +62,34 @@ last good revision, or, if it never ran and made no database, removed so the run
 Where it stops, it names the step's file and line, the command and its exit status, and what in
 the namespace is not ready ([troubleshoot](troubleshoot.md#installing)).
 
+### k3s on three servers
+
+Three servers ride out the loss of any one (ADR #557): etcd keeps its majority, and the appliance's
+standby and a database replica run on the others. They need one network between them (TCP 6443,
+2379–2380, 10250 and 5001, UDP 8472), synchronised clocks and distinct hostnames; Debian, Ubuntu
+and the RHEL family were tested together. On the **first server**, install with `--mode k3s` as
+above, then:
+
+```sh
+sudo netcorenoc nodes add
+```
+
+It prints the one command to run on each other server, and the cluster's token (a secret: put it in
+a file only root can read, or paste it when asked). On **each other server**:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh | sudo sh -s -- --mode k3s --join FIRST-SERVER-ADDRESS --join-token-file /root/netcorenoc-join.token
+```
+
+A joining server asks nothing else: it opens its firewall (firewalld or ufw) to the others, joins,
+and waits to be Ready. Back on the first server, `nodes add` sees three servers and spreads
+NetCoreNOC over them: two appliances and three database instances, one per server. The image is
+built once and shared by k3s's own registry mirror; `netcorenoc-mirror-check` on every server
+restarts k3s if that mirror stays down after a power loss (the pods keep running). `sudo netcorenoc
+nodes` lists the servers on any of them. Point devices and the console at all three addresses (one
+DNS name with three A records), and send traps through a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker),
+which keeps them while a server is lost.
+
 **What you see** (ADR #554). By default, one line a step, as `docker compose up` shows its work:
 a spinner and the step's time while it runs, a ✔ when it is done. Every command's own output goes
 to a log, `/var/log/netcorenoc/install-YYYYmmdd-HHMMSS.log` (root only, the last ten kept). When a

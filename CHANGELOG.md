@@ -50,6 +50,59 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — on Kubernetes the site search runs as a Job, in a pod of its own (#558)
+
+On three k3s servers, under 20 traps a second through a broker proxy, the same search (24 000
+labelled rows, 6 minutes of budget) ran twice:
+
+| Where the fit ran | The leader's CPU | Oldest trap waiting | Traps over the KPI target | Trials in the budget |
+|---|---|---|---|---|
+| the leader's pod (before) | 500m of 500m | 104 s | 5 782 | 24 |
+| a Job's pod (now) | ~300m | 3.4 s | 0 | 56 |
+
+- The leader creates one `batch/v1` Job per run from a template the chart renders (a ConfigMap,
+  `NETCORENOC_SEARCH_JOB`), named after the run so a new leader finds it, with a deadline of the
+  budget plus 15 minutes. The Job runs `python -m netcorenoc search run <id>` — the same runner, to
+  the run's end — on a node the leader is not on, then one the database's primary is not on. The
+  model is still never activated by the search.
+- The leader's calls to the Kubernetes API run in a task of their own, never under the ingest lock.
+- **The league's judge recomputes only when its inputs changed** — labels, members, champion, pin,
+  the latency budget's verdicts. On 24 000 labels it took 21 s of the leader's CPU every five
+  minutes, and traps waited up to 30 s each time, with or without a search; and the shadow fit no
+  longer runs on the same tick.
+- The pod has its own account (no token, no Role), the appliance's image and runtime role, and a
+  NetworkPolicy; the appliance's Role gains `create`, `get` and `delete` on Jobs, and a
+  ValidatingAdmissionPolicy refuses any other Job from its account (another image, command, account,
+  Secret, a host namespace, privilege — ten such Jobs tried in the lab, ten refused).
+- A `SIGTERM` (a drain, a deleted Job) ends the run as *failed*, saying so, and keeps no model fitted
+  in a hurry. `search.job.enabled: false`, Compose and an unreadable template keep the child process.
+
+### Added — three k3s servers from one command each (#557)
+
+- `--mode k3s` makes the first server of an etcd cluster; `sudo netcorenoc nodes add` prints the one
+  command (and the token, marked secret) for each other server, then spreads the release over three.
+  A joining server is asked for the token and nothing else; firewalld (RHEL) and ufw (Ubuntu) are
+  opened for the cluster; the image is shared by k3s's embedded mirror from the server that built it
+  (`netcorenoc.invalid/…`, a name that never resolves).
+- Lab: Debian 13, Ubuntu 24.04 and RHEL 10 on one internal network. Joins took 28–30 s; the leader's
+  server lost for 3 minutes under traps: 3 600 of 3 600 stored, the standby leading in 5 s; the
+  first server (leader, primary and the cluster's DNS) lost for 4 minutes with a second server's
+  k3s restarted meanwhile: 4 200 of 4 200 stored, the console back in about 110 s.
+- Fixed on the way: the cluster's DNS runs on up to three servers (one went down with its server);
+  a broker proxy's backlog after an outage is sent in batches the server takes (one oversize batch
+  was set aside whole); every server gets the image before the release asks for it; a server whose
+  k3s started while the others were down kept a dead registry mirror — `netcorenoc-mirror-check`, a
+  timer on every server, restarts k3s when the mirror's port stays closed (pods keep running).
+
+### Changed — Settings → Availability draws where it runs, and each check carries its fix (#556)
+
+- A picture first: on Kubernetes the cluster, its nodes, the release's pods and their containers;
+  on Compose the containers and what streams between them; what feeds it on the left. A click shows
+  a box's details (what were the *Database failover*, *Outside monitors* and *Brokers* cards).
+- One button per check that is not OK: *Back up now*, *Rehearse a restore*, the screen where it is
+  set, or the server command to copy (`sudo netcorenoc restore-drill`, `restart backup`,
+  `reconfigure --backup s3`).
+
 ### Fixed — two Kubernetes nodes install at the first try and ride out the worker's loss in about 80 s (#555)
 
 A kubeadm cluster of two servers (Ubuntu Server 24.04 and Debian 13), a server powered off under

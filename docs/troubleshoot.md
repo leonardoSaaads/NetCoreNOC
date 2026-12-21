@@ -323,6 +323,26 @@ the folder already holds another cluster's WAL; give `database.cnpg.backup.serve
 If only the instances on one node fail to reach the object store, look at that node's network
 before the store's keys.
 
+### "… cannot get the image from the other servers (k3s's mirror there has lost its peers)"
+
+A k3s server whose k3s started while the server it bootstraps from was down keeps a registry mirror
+with no peers (TCP 5001 closed; `journalctl -u k3s` repeats *image state tracker exited: provider
+manager closed*). `netcorenoc-mirror-check` restarts k3s there within ten minutes, and the installer
+waits that long; if it still fails, run `sudo systemctl restart k3s` on the server it names (its
+pods keep running), then the same command again. `journalctl -u netcorenoc-mirror-check` says when
+the check restarted k3s.
+
+### A site search ends *failed*: "the search's Job failed (DeadlineExceeded)" or "(BackoffLimitExceeded)"
+
+On Kubernetes each search runs as a Job, `<release>-search-<run>` (ADR #558): `kubectl -n noc get
+jobs,pods -l app.kubernetes.io/component=search` and `kubectl -n noc logs job/<name>`. A deadline
+is the budget plus 15 minutes; a pod that could not start (`ErrImagePull`, `Pending` for lack of CPU
+or memory: `search.job.resources`) or was lost with its node fails the run with Kubernetes' reason,
+and starting the search again makes a new Job. *Kubernetes stopped the search's pod* is a drain or a
+deleted Job. A Job the appliance asks for and the cluster refuses names the admission policy
+(`<release>-search.<namespace>`): the template and the policy come from the same chart, so an
+upgrade of one without the other is the usual cause.
+
 ### Every trap carries a node's address
 
 The load balancer replaced the device's address with a node's or a pod's: the trap Service needs
