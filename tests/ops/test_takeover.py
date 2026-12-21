@@ -23,7 +23,7 @@ import kubefake
 from netcorenoc.crosscutting import standby_http
 from netcorenoc.crosscutting.kube import Kube
 from netcorenoc.crosscutting.settings import Settings, SettingsError
-from netcorenoc.engine.operate import spoolid, takeover
+from netcorenoc.engine.operate import spoolid, takeover, watchdog
 from netcorenoc.ingest import records, spool
 from netcorenoc.ingest.process import IngestProcess
 from netcorenoc.store import Store
@@ -144,13 +144,13 @@ async def test_the_leader_drains_what_was_handed_over_into_its_spool_then_forget
 async def test_the_leader_steps_down_when_the_database_is_silent_past_the_watchdog(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(takeover, "HEARTBEAT_S", 0.1)
+    monkeypatch.setattr(watchdog, "HEARTBEAT_S", 0.1)
 
     async def unreachable() -> bool:
         raise ConnectionRefusedError("no route")
 
     monkeypatch.setattr(store, "in_recovery", unreachable)
-    leader = takeover.Leader(store, watchdog_s=0.5)
+    leader = watchdog.Leader(store, watchdog_s=0.5)
     started = time.monotonic()
     with pytest.raises(takeover.StepDownError, match=r"NETCORENOC_WATCHDOG_S=0\.5"):
         await asyncio.wait_for(leader.watch(), timeout=10)
@@ -161,8 +161,8 @@ async def test_the_leader_steps_down_when_the_database_is_silent_past_the_watchd
 async def test_the_leader_heartbeats_and_steps_down_at_once_when_it_lost_the_schema(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(takeover, "HEARTBEAT_S", 0.1)
-    leader = takeover.Leader(store, watchdog_s=0.0)  # 0: no watchdog
+    monkeypatch.setattr(watchdog, "HEARTBEAT_S", 0.1)
+    leader = watchdog.Leader(store, watchdog_s=0.0)  # 0: no watchdog
     watching = asyncio.create_task(leader.watch())
     await asyncio.sleep(1.5)
     assert not watching.done(), "a healthy leader keeps leading"
