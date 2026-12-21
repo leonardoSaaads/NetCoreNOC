@@ -1,0 +1,142 @@
+{{- if .Values.search.job.enabled }}
+{{- $name := include "netcorenoc.fullname" . -}}
+{{- $search := include "netcorenoc.searchName" . -}}
+{{- $cnpg := eq .Values.database.mode "cnpg" -}}
+{{- $ca := .Values.database.external.caSecret.name -}}
+{{- $password := .Values.database.external.passwordSecret.name -}}
+{{- if $cnpg -}}
+{{- $ca = printf "%s-ca" (include "netcorenoc.cluster" .) -}}
+{{- $password = include "netcorenoc.appRoleSecret" . -}}
+{{- end -}}
+# Site training as a Job (ADR #558): the leader creates one per search run from the template below,
+# so a model fit has its own CPU and memory and never throttles the trap receiver. Its account has
+# no token and no Role: the pod reads the database as the appliance's runtime role and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $search }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: search
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $search }}-job
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: search
+data:
+  job.json: {{ include "netcorenoc.searchJob" . | fromYaml | toJson | quote }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Nothing reaches a search's pod; with egress restricted it reaches the DNS and the database only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $search }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: search
+  policyTypes: [Ingress{{ if .Values.networkPolicy.egress.restrict }}, Egress{{ end }}]
+  ingress: []
+  {{- if .Values.networkPolicy.egress.restrict }}
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- if $cnpg }}
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
+      ports:
+        - {port: 5432, protocol: TCP}
+    {{- end }}
+    {{- with .Values.networkPolicy.egress.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- if .Values.search.job.admissionPolicy }}
+---
+# `create` on Jobs cannot be limited by name, and a Job's pod could run any image, as any account of
+# the namespace, with any of its Secrets: this policy refuses every Job the appliance's account sends
+# that is not the template above (its image, its command, its token-less account, its two Secrets,
+# no host namespaces, no privilege). Requests from anyone else are not this policy's business.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $search }}.{{ .Release.Namespace }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs]
+  matchConditions:
+    - name: sent-by-the-appliance
+      expression: request.userInfo.username == {{ printf "system:serviceaccount:%s:%s" .Release.Namespace $name | squote }}
+  variables:
+    - name: pod
+      expression: object.spec.template.spec
+  validations:
+    - expression: object.metadata.name.startsWith({{ printf "%s-" $search | squote }})
+      message: the appliance may create its site search's Jobs only
+    - expression: >-
+        has(variables.pod.serviceAccountName) && variables.pod.serviceAccountName == {{ $search | squote }}
+        && has(variables.pod.automountServiceAccountToken) && !variables.pod.automountServiceAccountToken
+      message: a search runs as its own account, with no token
+    - expression: >-
+        !has(variables.pod.initContainers) && !has(variables.pod.ephemeralContainers)
+        && variables.pod.containers.size() == 1
+      message: a search runs one container
+    - expression: >-
+        variables.pod.containers.all(c, c.image == {{ include "netcorenoc.image" . | squote }}
+        && c.command == ['python', '-m', 'netcorenoc', 'search', 'run']
+        && !has(c.envFrom) && (!has(c.env) || c.env.all(e, !has(e.valueFrom))))
+      message: a search runs the release's image and its search command, and reads no Secret into its environment
+    - expression: >-
+        variables.pod.containers.all(c, has(c.securityContext)
+        && has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation
+        && (!has(c.securityContext.privileged) || !c.securityContext.privileged))
+      message: a search runs unprivileged
+    - expression: >-
+        !has(variables.pod.volumes) || variables.pod.volumes.all(v, has(v.emptyDir)
+        || (has(v.secret) && v.secret.secretName in [{{ $ca | squote }}, {{ $password | squote }}]))
+      message: a search mounts the database's CA and the runtime role's password, and nothing else
+    - expression: >-
+        (!has(variables.pod.hostNetwork) || !variables.pod.hostNetwork)
+        && (!has(variables.pod.hostPID) || !variables.pod.hostPID)
+        && (!has(variables.pod.hostIPC) || !variables.pod.hostIPC)
+      message: a search shares no host namespace
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $search }}.{{ .Release.Namespace }}
+  labels:
+    {{- include "netcorenoc.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $search }}.{{ .Release.Namespace }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

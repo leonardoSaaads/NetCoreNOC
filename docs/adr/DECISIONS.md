@@ -9588,5 +9588,89 @@ From this release an entry is about six lines: decision, reason, release.*
     (`k8s::_fresh`): a rerun asks for none.
   - Kubernetes mode is unchanged: an existing cluster's nodes are its administrator's; `nodes add`
     prints the kubeadm guidance.
-- **Consequences**: see the round's lab: three servers on one internal network, Debian 13, Ubuntu
-  24.04 and RHEL 10.
+  - **The mirror heals itself**: k3s's embedded mirror (Spegel) does not recover from a start
+    while the server it bootstraps from is unreachable — after the lab's power loss it stayed
+    closed (TCP 5001, "image state tracker exited: provider manager closed" every second) on the
+    two servers that came up first, until their k3s restarted; no upstream report was found. Every
+    server gets `netcorenoc-mirror-check` (a systemd timer, every five minutes, a random delay of
+    up to two): on a k3s up five minutes with 5001 closed it restarts k3s — the pods keep running —
+    at most once an hour. The image's spread waits up to twelve minutes for a mirror that does so,
+    remaking its pull pod every 30 s, before it names the server and the command.
+- **Consequences**: the lab — three servers on one internal network (Debian 13 with firewalld,
+  Ubuntu 24.04 with ufw, RHEL 10 from UBI with SELinux off), 4 GiB and 2 CPUs each:
+  - the first server installed in about 4 minutes; the joins took 30 s (token file) and 28 s
+    (token typed at the prompt); `nodes add` spread two appliances and three database instances,
+    one per server; RHEL got the image through the mirror (284 MB in 2.4 s);
+  - the leader's server lost for 3 minutes under traps: 3 600 of 3 600 stored, the standby leading
+    in 5 s. The first server (leader, primary and the cluster's DNS) lost for 4 minutes, a second
+    server's k3s restarted meanwhile: 4 200 of 4 200 stored; the replica promoted at +99 s, the
+    standby leading at +107 s, the console away 0–110 s and 162–192 s (etcd lost its majority
+    while two servers were down);
+  - the same drill before two fixes lost 2 700 traps: a broker proxy's backlog went in one batch
+    over the server's 2 000-record limit and was set aside whole (it is now split until the server
+    takes it, and only a record the server cannot read is set aside), and the cluster's only CoreDNS
+    was on the lost server (now one per server, three at most);
+  - a power loss of the whole lab came back with no hand on it, apart from the mirror above;
+  - CloudNativePG shows "Cluster is unrecoverable and needs manual intervention" for about 10 s while
+    a replica rejoins, and "Failing over" until the old primary is back while the new one already
+    serves: the console reads the instances, not that phrase; ServiceLB's status listed two of the
+    three addresses while all three served 443.
+
+## 558. On Kubernetes the site search runs as a Job, in a pod of its own (unreleased)
+
+- **Context**: the site search (#413) fits in a child process of the leader, so on Kubernetes the
+  fit and the trap receiver share the leader pod's CPU limit, and a fit can slow classification
+  (the plan's open item: "site training as a Job"). Kubernetes' answer for finite work is a
+  `batch/v1` Job: its own requests and limits, `activeDeadlineSeconds`, `backoffLimit`,
+  `ttlSecondsAfterFinished`; a ValidatingAdmissionPolicy (CEL, GA since 1.30) can hold a create
+  right that RBAC cannot limit by name to one shape.
+- **Decision**:
+  - The chart renders the search's Job as a template (a ConfigMap, JSON) and mounts it in the
+    appliance (`NETCORENOC_SEARCH_JOB`). With it, the leader's runner (`engine/model/search_job.py`)
+    creates one Job per run, named `<release>-search-<run>` so a new leader finds the old one's,
+    with the run's label, argument and a deadline of the budget plus 15 minutes; it reads the
+    template again for each run.
+  - The Job runs `python -m netcorenoc search run <id>`: the same `site_search.Runner`, in the pod,
+    to the run's end — rows, trials, judgement, `model_version`, the run's status. It never
+    activates the model. It reads an admin's stop from the database every two seconds; a
+    `SIGTERM` (a drain, a deleted Job) ends the run as `failed`, saying so, and keeps no model
+    fitted in a hurry.
+  - The leader fails the run when Kubernetes says the Job failed (its reason: a deadline, a lost
+    pod), when it ended without writing a result, or when it was deleted by hand; a stopped run's
+    Job still active a minute later is deleted (`Background`).
+  - The pod: the appliance's image and runtime role, an account of its own with no token and no
+    Role, `restricted` security context, requests 250m/1Gi and limits 1 CPU/1Gi, and a preference
+    for a node the leader is not on. A NetworkPolicy lets nothing in and, with egress restricted,
+    only DNS and the database out.
+  - The appliance's Role gains `create`, `get` and `delete` on Jobs; the admission policy refuses
+    any Job its account sends that is not the template: the release's image and the search
+    command, the search's account without a token, the database's two Secrets and nothing else
+    mounted or read into the environment, no host namespace, no privilege.
+  - Compose and a chart with `search.job.enabled: false` keep the child process; a template that
+    cannot be read is logged and the search runs in-process.
+  - **No Kubernetes call under the ingest lock**: the leader's runner makes its API calls in a task
+    of its own, and the next tick writes what it found; the first lab run made them under
+    `store.lock` every 5 s.
+  - **The league's judge recomputes only when something it judges on changed** (labels, members,
+    champion, pin, which members are over the latency budget): `choose` is deterministic, and the
+    lab measured 21 s of it on 24 000 labels at the leader's 500m, every five minutes — the
+    receiver fell 13–30 s behind each time, with or without a search. Its rows are built off the
+    event loop, and the shadow fit runs half a period after it, never on the same tick.
+  - The Job prefers a node without the leader, then one without the database's primary.
+- **Consequences**: the lab — three k3s servers (2 CPUs, 4 GiB), the leader's pod at 500m, 20 traps
+  a second through a broker proxy, a search of 24 000 labelled rows and 6 minutes of budget:
+
+  | Phase | Oldest trap waiting | p95 at the end | Over the KPI target | Trials |
+  |---|---|---|---|---|
+  | traps only, before | 13 s (the judge) | 7.5 s | 0 | — |
+  | search in the leader's pod | 104 s | 103 s | 5 782 | 24 |
+  | search as a Job | 30 s (the judge) | 1.9 s | 0 | 56 |
+  | search as a Job, the judge fixed | 3.4 s | 1.6 s | 0 | 56 |
+
+  The leader stayed near 300m of its 500m while the Job used a whole core on another server
+  (noc-1: neither the leader's nor the primary's). The admission policy admitted the template and
+  refused ten altered Jobs (another name, image, command, account, a token, the keys' Secret, a
+  Secret in the environment, the host's network, privilege, a second container). Tests:
+  `tests/model/test_search_job.py` (the leader against a fake API server; the Job's side running the
+  real search, a `SIGTERM`, the lock), `tests/model/test_league.py` (the judge recomputes only on a
+  change), the chart's render in CI.

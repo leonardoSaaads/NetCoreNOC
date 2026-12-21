@@ -1697,8 +1697,8 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 #: **Then 713 -> 719.** Six added, none removed — Availability drawn, with a fix per check (ADR
 #: #556): `engine/operate/topology.py` and `availfix.py`, migration `0062_backup_request.sql`, and
 #: three console modules (`parts/availtopo`, `availdetail`, `availfixes`).
-SRC_TREE_DIGEST = "d76e135695cd1485cb7d321f12bd2406c23f656a92dbf9b9cd4cf95ae8fc1f66"
-SRC_FILE_COUNT = 719
+SRC_TREE_DIGEST = "1c94ae8ee9837cd6babb633924894f4a43a079e6a7274e0f3ec696ab12c338a3"
+SRC_FILE_COUNT = 720
 SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
 
 

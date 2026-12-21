@@ -104,6 +104,9 @@ spec:
             - {name: NETCORENOC_STANDBY, value: "1"}
             - {name: NETCORENOC_WATCHDOG_S, value: {{ .Values.appliance.watchdogSeconds | quote }}}
             - {name: NETCORENOC_KUBE_PODS, value: {{ include "netcorenoc.pods" . | quote }}}
+            {{- if .Values.search.job.enabled }}
+            - {name: NETCORENOC_SEARCH_JOB, value: /etc/netcorenoc-search/job.json}
+            {{- end }}
             {{- if eq .Values.database.mode "cnpg" }}
             - {name: NETCORENOC_KUBE_DATABASE, value: {{ include "netcorenoc.cluster" . | quote }}}
             {{- end }}
@@ -161,6 +164,9 @@ spec:
             {{- if .Values.backendTLS.enabled }}
             - {name: tls, mountPath: /run/netcorenoc-tls, readOnly: true}
             {{- end }}
+            {{- if .Values.search.job.enabled }}
+            - {name: search-job, mountPath: /etc/netcorenoc-search, readOnly: true}
+            {{- end }}
             {{- with .Values.appliance.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -186,6 +192,12 @@ spec:
             secretName: {{ $name }}-tls
             defaultMode: 0440
             items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]
+        {{- end }}
+        {{- if .Values.search.job.enabled }}
+        - name: search-job  # the site search's Job template (ADR #558), read when a run starts
+          configMap:
+            name: {{ include "netcorenoc.searchName" . }}-job
+            defaultMode: 0444
         {{- end }}
         {{- with .Values.appliance.extraVolumes }}
         {{- toYaml . | nindent 8 }}

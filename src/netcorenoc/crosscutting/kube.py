@@ -16,7 +16,8 @@ limited by ``resourceNames`` to this release's own pods: the service account can
 pod, and can delete or exec into nothing at all. For Settings → System → Availability (ADR #556) it
 may also ``list`` the namespace's pods by label (the release's and its database's: where they run),
 read the nodes through a read-only ``ClusterRole`` (``rbac.nodes``), and ``create`` a
-CloudNativePG ``Backup`` (*Back up now*).
+CloudNativePG ``Backup`` (*Back up now*). ADR #558 adds ``create``, ``get`` and ``delete`` on
+Jobs: the site search's, which the chart's admission policy keeps to that one shape.
 
 This is deliberately not a client library, nor a new dependency: three calls, made every ten
 seconds at most (and a standby's ``GET`` of the other pods every two seconds, only during the grace
@@ -341,6 +342,17 @@ class Kube:
             raise KubeError(f"not a resource: {api}/{plural}")
         path = f"/apis/{api}/namespaces/{self.namespace}/{plural}"
         return await self._send("POST", path, document, "application/json")
+
+    async def delete(self, api: str, plural: str, name: str) -> dict[str, Any]:
+        """``DELETE`` one namespaced object, its dependents after it (``Background``): a search's
+        Job and its pod (ADR #558). The chart's Role grants ``delete`` on Jobs alone."""
+        if not (_API.match(api) and _NAME.match(plural) and _NAME.match(name)) or len(name) > 253:
+            raise KubeError(f"not an object: {api}/{plural}/{name[:64]!r}")
+        if not _NAME.match(self.namespace):
+            raise KubeError(f"not a namespace: {self.namespace[:64]!r}")
+        path = f"/apis/{api}/namespaces/{self.namespace}/{plural}/{name}"
+        body = {"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"}
+        return await self._send("DELETE", path, body, "application/json")
 
     async def label(self, name: str, role: str) -> dict[str, Any]:
         """Set ``name``'s role label (a JSON merge patch: no other label or field is touched)."""

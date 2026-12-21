@@ -18,6 +18,10 @@ The lifecycle, one `search_run` row per search:
    judgement. **It never activates it**: switching to the site model is an admin's act, and the
    server re-derives the verdict when they ask;
 5. ``POST /api/search/stop`` marks the run ``stopped``; the next tick stops the worker.
+
+On Kubernetes (ADR #558) the same runner runs in a Job's own pod (`search_job.py` starts it,
+``python -m netcorenoc search run``), not beside the receiver: there a ``SIGTERM`` (a drain, a
+deleted Job) stops the worker too, and :meth:`Runner.interrupt` says why in the run's note.
 """
 
 from __future__ import annotations
@@ -98,6 +102,7 @@ class _Job:
     test: list[site.SiteRow]
     started: float
     broker_id: int = 1  # ADR #495: the broker whose labels it fits, and whose model it makes
+    requested: bool = False  # the run was stopped, or replaced, in the database
 
 
 class Runner:
@@ -105,11 +110,20 @@ class Runner:
 
     def __init__(self) -> None:
         self.job: _Job | None = None
+        self.interrupted = ""  # why the process running this runner is being stopped (ADR #558)
         self._ctx = mp.get_context("spawn")
 
     @property
     def busy(self) -> bool:
         return self.job is not None
+
+    def interrupt(self, reason: str) -> None:
+        """Stop the worker because this process is being stopped, not because an admin asked: the
+        next tick finishes the run as ``failed``, with ``reason``, unless the database already
+        holds an admin's stop (ADR #558: a Job's pod, sent ``SIGTERM``)."""
+        self.interrupted = reason
+        if self.job is not None:
+            self.job.stop.set()
 
     async def tick(self, engine: Engine, now: float) -> None:
         """One step. Caller holds ``store.lock`` and commits."""
@@ -194,6 +208,9 @@ class Runner:
         assert job is not None
         store = engine.store
         if run is None or int(run["id"]) != job.run_id or run["status"] == "stopped":
+            job.requested = True
+            job.stop.set()
+        if self.interrupted:  # a SIGTERM that came while the worker was starting
             job.stop.set()
         while True:
             try:
@@ -220,6 +237,9 @@ class Runner:
         job = self.job
         assert job is not None
         store = engine.store
+        if self.interrupted and not job.requested:  # a model fitted in a hurry is not kept
+            await store.finish_search_run(job.run_id, "failed", now, self.interrupted)
+            return
         if body is None:
             await store.finish_search_run(
                 job.run_id,
@@ -253,6 +273,10 @@ class Runner:
             rows=len(rows),
             judgement=verdict.as_dict(),
         )
+
+    def close(self) -> None:
+        """Stop and join the worker, if one runs: the end of the process that owns this runner."""
+        self._reap()
 
     def _reap(self) -> None:
         job = self.job

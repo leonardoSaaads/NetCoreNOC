@@ -14,8 +14,9 @@ automountServiceAccountToken: false
 # label (its image, for one); the names keep it to the two pods that already run the appliance's
 # code. ADR #556 adds two things, for the same screen: `list` on this namespace's pods (the release's
 # and its database's, found by label: the picture of where they run; their environment is never
-# read into it), and `create` on CloudNativePG's `Backup` (the screen's "Back up now"). No watch, no
-# Secret, no exec, no delete.
+# read into it), and `create` on CloudNativePG's `Backup` (the screen's "Back up now"). ADR #558:
+# `create`, `get` and `delete` on Jobs, for the site search, kept to its one shape by an admission
+# policy. No watch, no Secret, no exec, no other delete.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -36,6 +37,13 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [list]
+  {{- if .Values.search.job.enabled }}
+  # ADR #558: the site search's Jobs — made, watched and, after a stop, deleted. The admission
+  # policy in search-job.yaml refuses any Job from this account that is not the search's template.
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, delete]
+  {{- end }}
   {{- if eq .Values.database.mode "cnpg" }}
   {{- $cluster := include "netcorenoc.cluster" . }}
   - apiGroups: [postgresql.cnpg.io]

@@ -136,3 +136,8 @@ filters:
 backendRefs:
   - {name: {{ .name }}, port: {{ .port }}}
 {{- end -}}
+
+{{/* The site search's Job, account and template (ADR #558): short enough for "-<run id>" after it. */}}
+{{- define "netcorenoc.searchName" -}}
+{{- printf "%s-search" (include "netcorenoc.fullname" . | trunc 43 | trimSuffix "-") -}}
+{{- end -}}

@@ -36,6 +36,7 @@ Subcommands:
   checkpoint the audit log; ``--status`` only says what still needs the previous key (ADR #544).
 - ``db status`` and ``db migrate`` — the server and the schema's version and size; create the schema
   and apply pending migrations (``make migrate``) (ADR #452).
+- ``search run <id>`` — one site search, to its end: a Kubernetes Job's command (ADR #558).
 - ``openapi [--output FILE]`` — the OpenAPI schema `/api/openapi.json` serves, written with no
   database, no network and no token, for a code generator (ADR #535).
 
@@ -351,6 +352,9 @@ def main(argv: list[str] | None = None) -> int:
         "rekey", help="after a key rotation, re-seal what the previous key sealed (audited)"
     )
     rekey_parser.add_argument("--status", action="store_true", help="only count; write nothing")
+    search_sub = sub.add_parser("search", help="the site search").add_subparsers(required=True)
+    search_run = search_sub.add_parser("run", help="run one search to its end (a Job's command)")
+    search_run.add_argument("run_id", type=int)
     schema = sub.add_parser("openapi", help="write the OpenAPI schema; no database, no token")
     schema.add_argument("--output", help="the file to write (default: standard output)")
     sub.add_parser(
@@ -391,6 +395,10 @@ def main(argv: list[str] | None = None) -> int:
             return asyncio.run(
                 _promotion_register(settings, args.kind, args.params, args.challenger_run)
             )
+    if args.command == "search":
+        from netcorenoc.engine.model import search_job
+
+        return search_job.main(settings, args.run_id)
     if args.command == "backup":
         return _backup(settings, args.target)
     if args.command == "availability":

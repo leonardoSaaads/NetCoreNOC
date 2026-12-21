@@ -218,6 +218,24 @@ migrations:
   backoffLimit: 3
   activeDeadlineSeconds: 900
 
+# -- Site training (ADR #558): the leader runs each site search as a Job, in a pod of its own that
+# prefers a node the leader is not on, so a model fit never takes the trap receiver's CPU. Off: the
+# search runs in the leader's pod, as on Compose. `admissionPolicy`: a ValidatingAdmissionPolicy
+# that lets the appliance's account create this Job and no other (it needs the right to create
+# cluster-wide admission objects at install, as `rbac.nodes` does a ClusterRole).
+search:
+  job:
+    enabled: true
+    admissionPolicy: true
+    ttlSecondsAfterFinished: 3600
+    resources:  # a fit is one core of arithmetic; the limit keeps it off a small node's other one
+      requests:
+        cpu: 250m
+        memory: 1Gi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
 # -- Traps. UDP cannot be proxied by Gateway API without losing the device's address (the allowlist
 # and each element's identity depend on it), so traps reach the leader through a LoadBalancer
 # Service with externalTrafficPolicy Local: the address is kept, and only the node running the

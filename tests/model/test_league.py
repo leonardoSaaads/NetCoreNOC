@@ -385,6 +385,38 @@ async def test_the_slow_loop_records_the_champion_and_the_fast_loop_runs_it(
         await walls.assert_append_only(store, db_url, "DELETE FROM league_decision")
 
 
+async def test_the_judge_recomputes_only_when_what_it_judges_on_changed(
+    store: Store, monkeypatch: pytest.MonkeyPatch, fitted: dict[str, str]
+) -> None:
+    """ADR #558: 24 000 labels took `choose` 21 s of the leader's CPU every five minutes, and the
+    receiver fell behind each time. The same labels, members, champion, pin and budget are the
+    same choice: the last view stands; a change to any of them is judged again."""
+    a = _member("gam", fitted["gam"], _suite(0.80))
+    b = _member("random_forest", fitted["random_forest"], _suite(0.95))
+    monkeypatch.setattr(league, "load", lambda: league.League((a, b)))
+    engine = Engine(store, asyncio.Queue())
+    await engine.start()
+    calls: list[int] = []
+    real = league_judge.choose
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(league_judge, "choose", counted)
+    first = await league_loop.judge_step(engine, 1_800_000_000.0)
+    again = await league_loop.judge_step(engine, 1_800_000_300.0)
+    assert len(calls) == 1 and again == first, "nothing changed: nothing recomputed"
+    engine.latency_us[b.ref] = league_judge.LATENCY_BUDGET_US * 2  # over the budget now
+    await league_loop.judge_step(engine, 1_800_000_600.0)
+    assert len(calls) == 2
+    async with store.lock:
+        await store.set_decider_pin(a.ref, "admin", 1_800_000_700.0, "comparing by hand")
+        await store.commit()
+    await league_loop.judge_step(engine, 1_800_000_900.0)
+    assert len(calls) == 3
+
+
 def test_the_live_shadow_is_bounded_and_never_raises() -> None:
     from netcorenoc.engine.correlate.pairs import CorrelationResult, EvaluatedPair
     from netcorenoc.engine.evaluation.league_shadow import SAMPLE_PAIRS, LeagueShadow
