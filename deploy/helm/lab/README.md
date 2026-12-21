@@ -184,3 +184,28 @@ The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then clea
 `status` `ACTIVE`/`RESOLVED`) left its 17 alarms active before ADR #546; they clear now, on a
 broker by range (Docker Compose) and through the proxy on k3d.
 
+
+### Two nodes on kubeadm: Ubuntu Server 24.04 and Debian 13 (ADR #555)
+
+The owner's critical case on real Kubernetes rather than k3s: kubeadm 1.37.0, the Ubuntu node the
+control plane (untainted, so it runs workloads too) and the Debian node a worker, 4 CPUs each;
+Calico 3.33.1, MetalLB 0.15.3 (L2), local-path storage; the installer's `--mode kubernetes`,
+traps through a LoadBalancer. 10 numbered linkDown traps a second straight at the trap address;
+counted after each run by the alarms stored, `ifIndex` by `ifIndex`. A server powered off with
+`docker kill`, then started again five to seven minutes later:
+
+| Run | Database promoted | New leader | Console back | Traps lost | Found, and what changed |
+|---|---|---|---|---|---|
+| installer before #555 | — | — | — | — | Failed after 20 min: the third instance Pending, 2 CPUs for the appliance beside the control plane ("Insufficient cpu"). Now shaped to two nodes |
+| leader on the control plane | — | — | — | all | kubeadm's `exclude-from-external-load-balancers` label: MetalLB never announced the trap address. Now named and offered |
+| the worker (leader, primary and both operators' leaders on it) | +399 s | +430 s | +431 s | 4 310 of 6 000 | the operators' one pod each waited 300 s to be evicted. Now two each |
+| the same | +73 s | +111 s | +110 s | 1 100 of 4 800 | the standby left the lock to a leader gone with its node for 30 s. Now ended |
+| the same | +74 s | +83 s | +84 s | **813 of 4 800** | the floor: the node controller's grace (50 s) and the promotion (18 s) |
+| the control plane's node (leader and primary on the worker) | — | +329 s | — | 2 396 of 4 800 | no API server: the primary stepped down at +10 s (its lease), the appliance at +90 s (watchdog), back 29 s after the node |
+
+No trap was lost when a node came back. What a container standing for a server lacked, and the lab
+gave it: IP-in-IP (Calico routed directly instead), shared mount propagation (`mount
+--make-rshared /`, as kind does), disk eviction thresholds for a sandbox disk 88 % full, and the
+control-plane images, loaded from a local copy because registry.k8s.io was not reachable. Debian's
+own containerd looked for the CNI plugins in `/usr/lib/cni`
+([troubleshoot](../../../docs/troubleshoot.md#pods-on-one-node-stay-containercreating-failed-to-find-plugin-calico-in-path-usrlibcni)).

@@ -38,7 +38,15 @@ from netcorenoc.crosscutting.settings import (
 )
 from netcorenoc.crosscutting.supervisor import Supervisor as Supervisor
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
-from netcorenoc.engine.operate import listening, pipeline, pods, snmp_gate, spoolstart, takeover
+from netcorenoc.engine.operate import (
+    listening,
+    pipeline,
+    pods,
+    snmp_gate,
+    spoolstart,
+    takeover,
+    watchdog,
+)
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.availdb import CloudNativePG
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
@@ -297,7 +305,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         return {"receiver": asdict(receiver.stats), "resources": resources.snapshot()}
 
     supervisor = Supervisor(transient=STORAGE_ERRORS)  # ADR #540: a failover is no defect
-    leader = takeover.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
+    leader = watchdog.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
     keeper = pods.Pods(store, Kube.from_environment(settings.kube_pods), leader.fresh)  # ADR #542
 
     app = create_app(

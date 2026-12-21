@@ -126,6 +126,9 @@ class Forwarder:
         self.post = post or Link(config).post
         self.host = socket.gethostname()[:64]
         self.pending: list[tuple[int, bytes]] = []
+        #: The most records the next batch carries: BATCH_RECORDS, or less while a refused batch
+        #: goes again in halves (ADR #557).
+        self.limit = BATCH_RECORDS
         self.started = time.time()
         self.received = 0
         self.denied = 0  # a source outside `allowed_sources`
@@ -207,13 +210,17 @@ class Forwarder:
         return max(0, self.writer.head - self.cursor)
 
     def _batch(self) -> list[tuple[int, bytes]]:
+        """The next records to send: at most `limit` of them, and BATCH_CHARS of base64. The reader
+        returns *about* what it is asked for (a whole chunk of the spool), so both bounds are kept
+        here: a backlog after an outage once left as one batch of 2 700 records, more than the
+        server takes in one (ADR #557)."""
         if len(self.pending) < BATCH_RECORDS:
             self.pending.extend(self.reader.read(BATCH_RECORDS - len(self.pending)))
         batch: list[tuple[int, bytes]] = []
         chars = 0
         for seq, payload in self.pending:
             size = (len(payload) + 2) // 3 * 4
-            if batch and chars + size > BATCH_CHARS:
+            if batch and (len(batch) >= self.limit or chars + size > BATCH_CHARS):
                 break
             batch.append((seq, payload))
             chars += size
@@ -245,6 +252,15 @@ class Forwarder:
         if not batch:
             return 0
         status, answer = self.post(self._body(batch))
+        while status == 422 and len(batch) > 1:
+            # Refused as a whole: the batch may be what the server cannot take, not its records.
+            # Its halves go again at once; only a record refused on its own is set aside.
+            log.warning(
+                "the server refused a batch of %d record(s): sending it in parts", len(batch)
+            )
+            self.limit = max(1, len(batch) // 2)
+            batch = self._batch()
+            status, answer = self.post(self._body(batch))
         if status == 422:
             # The server cannot read these records and never will: keep them for an administrator
             # and move on, rather than send them for ever.
@@ -258,6 +274,7 @@ class Forwarder:
         elif status != 200 or answer.get("accepted") != batch[-1][0]:
             raise ConnectionError(explain(status, answer))
         del self.pending[: len(batch)]
+        self.limit = BATCH_RECORDS
         self.cursor = batch[-1][0]
         _write(self.config.spool_dir / CURSOR_FILE, str(self.cursor))
         for path in spool.prunable(self.config.spool_dir, self.cursor):

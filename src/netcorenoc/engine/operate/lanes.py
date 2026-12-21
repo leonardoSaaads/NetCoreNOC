@@ -63,6 +63,7 @@ class Lane(ScorerLifecycleMixin):
         self.challengers: tuple[league_model.Member, ...] = ()
         self.league_members: league_model.League | None = None
         self.league_view: dict[str, Any] | None = None
+        self.league_key = ""  # what the last judgement was made on (`league_loop._inputs`)
         self.scorer_config_id: int | None = None
         self.scorer_model_version_id: int | None = None
         self.scorer_warnings: list[str] = []

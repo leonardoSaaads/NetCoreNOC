@@ -1,8 +1,11 @@
 {{- $name := include "netcorenoc.fullname" . -}}
 {{- $ns := .Release.Namespace -}}
 NetCoreNOC {{ .Chart.AppVersion }} — release {{ .Release.Name }} in namespace {{ $ns }}.
-
-Which pod leads (the other waits as a standby and takes over when it stops):
+{{ if gt (int .Values.replicas) 1 }}
+Which pod leads (the others wait as standbys and take over when it stops):
+{{- else }}
+The appliance (one replica: replicas 2 or more, on separate nodes, keeps a standby):
+{{- end }}
   kubectl -n {{ $ns }} get pods -l app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=appliance -L netcorenoc-role
 {{- if eq .Values.database.mode "cnpg" }}
 
@@ -21,11 +24,18 @@ The console:
   no Gateway: kubectl -n {{ $ns }} port-forward svc/{{ $name }} 8443:{{ .Values.appliance.httpPort }}
 {{- end }}
   First sign-in: the bootstrap administrator's password is in the leader's log, once:
-  kubectl -n {{ $ns }} logs -l app.kubernetes.io/instance={{ .Release.Name }},netcorenoc-role=leader | grep -i bootstrap
-
+  kubectl -n {{ $ns }} logs -l app.kubernetes.io/instance={{ .Release.Name }},netcorenoc-role=leader -c netcorenoc --tail=-1 | grep -A3 'bootstrap admin'
+  (a label selector shows the last 10 lines unless --tail=-1). Installed by netcorenoc-install:
+  sudo netcorenoc password
+{{ if eq .Values.traps.service.type "LoadBalancer" }}
 Traps: point the devices (or, better, a broker proxy, which resends what a failover would lose) at
   kubectl -n {{ $ns }} get svc {{ $name }}-traps   (EXTERNAL-IP, UDP {{ .Values.traps.service.port }})
-{{- if not .Values.traps.service.loadBalancerSourceRanges }}
+{{- else }}
+Traps: the traps Service is {{ .Values.traps.service.type }} (inside the cluster only): they arrive through
+  broker proxies over HTTPS. In the console, Brokers → a broker with intake "proxy" → Token; then on
+  the host that receives the site's traps, the installer with --mode proxy.
+{{- end }}
+{{- if and (eq .Values.traps.service.type "LoadBalancer") (not .Values.traps.service.loadBalancerSourceRanges) }}
 
 WARNING: traps.service.loadBalancerSourceRanges is empty — any address the load balancer reaches
 may send traps. List the devices' networks there, or in appliance.allowlist.
@@ -37,7 +47,7 @@ WARNING: database.cnpg.backup.enabled is false — no backup, no point-in-time r
 {{- if not .Values.appliance.trustedProxies }}
 
 WARNING: appliance.trustedProxies is empty — every client looks like the Gateway's proxy, so the
-sign-in throttle and the audit log see one address. Set the pod network's CIDR.
+sign-in throttle and the audit log see one address. Set the pod network's CIDR (k3s: 10.42.0.0/16).
 {{- end }}
 
 Back up the two key files (Secret {{ include "netcorenoc.keysSecret" . }}) apart from the database:

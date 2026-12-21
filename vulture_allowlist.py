@@ -447,3 +447,6 @@ _._ordered  # pydantic `model_validator` (netcorenoc/api/models/settings.py)
 # ADR #542: the pods' size — a route registered by decorator, and its model's validator.
 set_pod_size  # unused function (netcorenoc/api/settings/availability.py) — a route
 _._both_or_neither  # pydantic `model_validator` (netcorenoc/api/models/settings.py)
+# The leader's next tick picks up a Kubernetes step's result by itself; the tests wait for the
+# step instead of ticking twice (ADR #558).
+_.settle  # unused method (netcorenoc/engine/model/search_job.py)

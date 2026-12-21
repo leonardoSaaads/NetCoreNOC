@@ -90,4 +90,6 @@ proxy::apply() {
   [ -n "${CFG[proxy_sha256]:-}" ] && args+=(--sha256 "${CFG[proxy_sha256]}")
   sys::run sh "$work/install.sh" "${args[@]}"
   [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+  finish::record
+  finish::done
 }

@@ -37,16 +37,16 @@ from netcorenoc.engine.correlate import severity
 from netcorenoc.engine.correlate.varbind_profile import MAX_ENTITIES_PER_NE
 from netcorenoc.engine.dataset import census, seal
 from netcorenoc.engine.dataset.retention_policy import RETENTION_META_KEY, RetentionPolicy
-from netcorenoc.engine.model import site_search
+from netcorenoc.engine.model import search_job
 from netcorenoc.engine.operate import league_loop, pruning
 from netcorenoc.engine.operate.window_sweep import WindowSweepMixin
 
 log = logging.getLogger("netcorenoc")
 
 MAINT_INTERVAL_S = 5.0
-# Train once every this many maintenance ticks. The fit reads the whole labelled corpus and runs a
-# fixed number of passes over it; at the 5 s maintenance cadence that would be constant work for a
-# quantity that moves when an operator clicks — which is minutes or hours apart, not seconds.
+# Train once every this many ticks: the fit reads the whole labelled corpus and passes over it, for
+# a quantity that moves when an operator clicks (minutes or hours apart). Half a period after the
+# league's judge (ADR #558), so the two never take the leader's CPU on the same tick.
 TRAIN_EVERY_TICKS = 60
 
 # The pre-registration that authorises cutting the seal, recorded ON the seal row so a later reader
@@ -90,16 +90,16 @@ class MaintenanceMixin(WindowSweepMixin):
                     await league_loop.judge_step(self, time.time())  # type: ignore[arg-type]
                 except Exception:  # the slow loop's failure never reaches the fast loop
                     log.exception("the league judge step failed; the champion stays")
-            if self.shadow.enabled and tick % TRAIN_EVERY_TICKS == 0:
+            if self.shadow.enabled and tick % TRAIN_EVERY_TICKS == TRAIN_EVERY_TICKS // 2:
                 await self.shadow.train(self.store, time.time(), self.store.lock)
                 await self._seal_once(time.time())
 
     @property
-    def search_runner(self) -> site_search.Runner:
-        """The in-product search's one worker slot, created on first use (v0.26.0, ADR #413)."""
-        runner: site_search.Runner | None = self.__dict__.get("_search_runner")
+    def search_runner(self) -> search_job.AnyRunner:
+        """The search's one slot, made on first use (ADR #413; a Kubernetes Job's, ADR #558)."""
+        runner: search_job.AnyRunner | None = self.__dict__.get("_search_runner")
         if runner is None:
-            runner = site_search.Runner()
+            runner = search_job.runner_for()
             self.__dict__["_search_runner"] = runner
         return runner
 

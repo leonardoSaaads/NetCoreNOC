@@ -9361,3 +9361,316 @@ From this release an entry is about six lines: decision, reason, release.*
   times — the node race, the webhook, the hook — and this one, run once over what they left,
   installed (the console answering through the Gateway); on a fresh host, once and clean; a rerun
   changes nothing. Tests: `tests/repo/test_installer.py`, the CI chart job (renders, refusal).
+
+## 554. The installer says what it does, why it stopped, and what comes next; it sizes the host for two years (unreleased)
+
+- **Context**: the owner's k3s install of 0.30.0 succeeded, and its log showed what a person new to
+  Docker and Kubernetes meets next. Every command's output scrolled past; `curl https://…` failed
+  with "unable to get local issuer certificate", unexplained; the documented `kubectl logs -l … |
+  grep bootstrap` found nothing (a label selector prints 10 lines); the chart's notes spoke of a
+  standby that one replica does not have and of a load balancer the traps do not use. The owner
+  asked for two ways to watch the install — one step a line, as `docker compose up` shows, with
+  the probable cause of a failure, and a debug mode with everything — for first steps after Done,
+  for the host to be sized for two years from the number of devices (Zabbix's table for
+  comparison), for settings at install time, and for tests on Ubuntu and Debian servers. Decided
+  with the owner: a helper command plus a guide (as `gitlab-ctl` and GitLab's "Steps after
+  installing"); below the advice, warn and go on.
+- **Decision**:
+  - **Output** (`lib/ui.sh`): standard by default, one line a step with a spinner and its time,
+    every command's output in `/var/log/netcorenoc/install-*.log` (0600, ten kept); `--debug` or
+    `NETCORENOC_DEBUG=1` streams everything with each command and the step's clock, and crosses
+    sudo as a flag. A failure prints the probable cause and what to do (`lib/diagnose.sh`: the
+    failed step's output read against known causes — specific ones first, then the appliance's own
+    last error, JSON or plain or a traceback's exception, then symptoms), the step's last lines and
+    the log; when nothing matches, it says to run again with `--debug` (npm prints its debug log's
+    path on failure; kubeadm suggests `--v=5`). What a container or a pod logged is shown with the
+    first administrator's password masked.
+  - **After Done** (`lib/finish.sh`, `netcorenoc-ctl`): `/etc/netcorenoc/install.conf` (data, read
+    never sourced) and `netcorenoc` in `/usr/local/bin`: `status` (and `/healthz` asked as a browser
+    would, certificate checked), `logs`, `password`, `ca [--install]`, `keys DIR`, `doctor`,
+    `restart`, `url`, each printing the command it runs. Done lists the console, the sign-in, the
+    certificate to trust, where traps go (SNMPv3 advised), the key files, the log and
+    `docs/first-steps.md`, which explains each line and every hop's protection (NSA's 2026 SNMP
+    guidance, CISA TA17-156A).
+  - **Sizing** (`lib/sizing.sh`): `--devices N` (100 by default) picks a step — 50, 500, 2 000,
+    10 000 devices; beyond, Kubernetes on three nodes — from measured figures (`tools/db_bench.py`:
+    203.6 traps/s worst case, 4.2 CPU-s and about 3 KB a trap) and stated assumptions (200 traps a
+    device a day, 7 days kept, 14 days of backups, 30 % spare). The host's CPUs, memory, disk, the
+    disk's synchronous write time and NTP are checked against it and a shortfall is a warning.
+    Compose's limits and the chart's database volumes follow the step; `net.core.rmem_max` is raised
+    to the 32 MiB the trap socket asks for; containers' logs rotate (Docker's `local` driver).
+  - **Settings** (`lib/settings.sh`): `--env NAME=VALUE` and an advanced step for fourteen settings
+    the installer does not decide itself, each checked (addresses, numbers, ranges, the KPI pair)
+    before anything is done; a secret, a port, a path or a role is refused. Kept in
+    `settings.env`; Compose's override and the chart's values carry them. k3s's pod network is the
+    trusted proxies' default.
+  - Tests on lab hosts found and fixed: Docker Hub's "429 Too Many Requests" unrecognised; a
+    failure reported twice (the EXIT trap's status re-entered the ERR trap); "the containers did
+    not come up" said of a build that made none; Debian 13 told to install `docker-compose-v2`
+    (Ubuntu's name; Debian's is `docker-compose`); a corrupt certificate kept, which stopped the
+    appliance at its next start after an install that said Done (now checked, made anew, and its
+    container recreated); terminal codes in `netcorenoc password`; `sysctl` exiting 0 on a refusal.
+- **Consequences**: on Ubuntu 24.04 (Compose and k3s) and Debian 13 (Compose, started by an
+  ordinary user through sudo) the installer ran to Done, a rerun kept the settings and changed
+  nothing else, and each failure met on the way — Docker Hub's limit, a mirror the proxy refused,
+  a certificate made unusable on purpose — was named by its probable cause. In the lab the
+  appliance's image was laid over a prebuilt one (the sandbox's proxy forwards no plain HTTP, which
+  Debian's mirror uses inside the build). Tests: `tests/repo/test_installer.py` (the causes, both
+  modes and their log, the masked password, `--debug` through sudo, the helper, sizing, settings).
+
+## 555. Two Kubernetes nodes ride out the loss of the worker; the installer shapes the release to the cluster it finds (unreleased)
+
+- **Context**: the owner asked, before approving #554, for a critical scenario on real Kubernetes
+  rather than k3s: two servers, Ubuntu Server 24.04 and Debian 13, a node powered off under load.
+  The lab built it with kubeadm 1.37.0 (the Ubuntu node the control plane, untainted, the Debian
+  node a worker), Calico 3.33, MetalLB 0.15.3 in L2 mode and local-path storage, and ran the
+  installer's `--mode kubernetes` on it, unchanged, with 10 numbered traps a second straight at the
+  trap address. What it found, in order:
+  - **The install failed after 20 minutes**: the chart's three database instances need three nodes
+    (one stayed Pending), and its sizes — 2 CPUs for the appliance, 1 for the database — did not fit
+    beside a kubeadm control plane on a 4-CPU node ("Insufficient cpu"). The probable cause was
+    named right; the shape was the chart's, not the cluster's.
+  - **No trap arrived while the leader ran on the control plane**: kubeadm labels it
+    `node.kubernetes.io/exclude-from-external-load-balancers`, MetalLB honours the label, and the
+    trap Service keeps the devices' addresses (`externalTrafficPolicy: Local`), so only the
+    leader's node may announce it. kubeadm and Talos document removing the label with the taint.
+  - **The worker's loss cost 431 s and 4 310 of 6 000 traps**: the operators ran one pod each,
+    all on the worker. Kubernetes evicts a pod from a silent node after 300 s; until CloudNativePG's
+    operator ran again nothing promoted the replica, and the standby had no database to lead.
+  - After the database's promotion the standby waited its grace (30 s, #542) for a leader that was
+    gone with its node.
+  - The control plane's loss stops everything: no API server, nothing is rescheduled or relabelled,
+    and CloudNativePG's primary on the surviving node steps down within seconds because its primary
+    lease cannot be renewed (it will not risk two primaries). The appliance spooled what it
+    received for its watchdog's 60 s, then stepped down.
+  - On the way, two causes the catalog did not know: Debian's containerd looks for CNI plugins in
+    `/usr/lib/cni` (add-ons install to `/opt/cni/bin`), and "failed calling webhook … connection
+    refused" (a pod network that does not cross nodes). And `kubectl rollout status` gives up at
+    once on a Deployment past its progress deadline, so a rerun failed on an operator that had since
+    started.
+- **Decision**:
+  - **The installer reads the cluster** (`k8s::_shape`): the nodes that take workloads (Ready, not
+    cordoned, no NoSchedule or NoExecute taint) and what the smallest of them can still allocate —
+    its allocatable less what its pods already ask for, this release's own aside, so a rerun
+    measures as the first run did. One node: one of each (as k3s). Two: two appliance pods and two
+    database instances, one of each on each node, with `dataDurability: preferred` — `required`
+    would stop every write while the replica's node is down, and after a failover until the old
+    primary returns (CloudNativePG documents `preferred` as the self-healing choice; a failover may
+    then lose the last commits, which the spool replays). Three or more: the chart's. Below what the
+    chart asks of one node (about 3.2 CPUs and 4 GiB) the pods are sized down, as #553 did for k3s.
+    A two-node cluster is warned about the control plane.
+  - **The operators survive a node**: with two nodes or more, CloudNativePG's operator and Envoy
+    Gateway's controller run two replicas each, on two nodes where they can, through kubectl's own
+    kustomize over the projects' manifests (a rerun applies the same). Both elect their leader
+    through a Lease; CloudNativePG documents more replicas as its operator's high availability.
+  - **The label is said, and offered**: a node that takes workloads but is excluded from load
+    balancers is named, with the command; asked interactively whether to remove it (default no —
+    the cluster's decision), never assumed.
+  - **The standby's grace ends when the leader is gone** (`Standby.leader_gone`, which
+    `store/standby.may_try` asks only during the grace): when no other appliance pod is Ready —
+    its node stopped reporting, or it was deleted — there is nobody to leave the lock to. A leader
+    that only lost the database stays Ready (`/healthz` answers while its process runs) and keeps
+    its grace; not known is not gone.
+  - Operators are waited for with `kubectl wait --for=condition=Available`, and a timeout prints the
+    namespace's pods and latest warnings for the probable cause; the chart's failure is reported
+    under its own step.
+  - Not changed: the appliance's watchdog (60 s). Raising it would spool longer through a control
+    plane's loss, and also leave a frozen leader holding the lock longer (#542's fence); that is a
+    choice for the owner.
+- **Consequences**: on two nodes the installer runs to Done in about a minute (operators on both
+  nodes, one appliance pod and one database instance each). Powered off with the leader, the
+  primary and both operators' leaders on it, the worker cost 110 s and 1 100 of 4 800 traps with the
+  operators on both nodes, then **84 s and 813 of 4 800** with the grace ended: the floor is
+  Kubernetes' own (the node controller's grace, 50 s) plus CloudNativePG's promotion (18 s). It came
+  back with nothing lost. The control plane's node is the one two nodes cannot lose (2 396 of
+  4 800, until 29 s after it returned): three control-plane nodes for that, and broker proxies at
+  the sites, which lost no trap through any switch in the k3d drills (#546). In the lab, a container
+  stood for each server: IP-in-IP was not available in its kernel (Calico routed directly), mounts
+  were made shared and disk eviction thresholds lowered, and the control-plane images were loaded
+  from a local copy (registry.k8s.io was not reachable). Found and left for the NOC QA round:
+  Settings → Availability shows the reader pool's `synchronous_commit` (off, by design for its side
+  writes), not what the spool's checkpoint commits with (on). Tests:
+  `tests/repo/test_installer.py` (shapes, free capacity in every unit, the label, the operators'
+  replicas, the causes), `tests/store/test_standby.py` and `tests/ops/test_takeover.py` (the grace).
+  `takeover.py` stood at the 400-line guard, so the leader's watch (`Leader`) moved, unchanged, to
+  `engine/operate/watchdog.py` in a commit of its own.
+
+## 556. Settings → Availability draws where it runs, and each check carries the button that fixes it (unreleased)
+
+- **Context**: the owner found the Availability screen hard to read for the person it is for, who is
+  not an operator: cards of text (*Database failover*, *Outside monitors*, *Brokers*), half the
+  screen empty, and an *Act now* that said what was wrong but offered nothing to press. Docker
+  Compose, k3s and Kubernetes were all drawn the same way, so none of them showed what runs where.
+  Headlamp's Map view (2025) and the owner's reference — the cluster, its nodes, the pods on each
+  and their containers, nested — showed the shape a reader recognises.
+- **Decision**:
+  - **A picture first** (`ui/…/availtopo.js`): on Kubernetes the cluster (`k3s` named when the
+    kubelets say so), a box per node (its OS shortened, *control plane* when it is one), the
+    release's pods on each node and their containers; on Compose the containers in two columns, the
+    appliances and then the database with what streams from it. On the left what feeds it: the
+    brokers' traps and an outside monitor. Lines are the relations the server reports: the leader
+    *writes* to the primary, the primary *streams* to each replica and to the backup service
+    (*waits* when synchronous). Every box is a button whose name says its state in words; colour is
+    never alone. The first thing shown is what needs attention.
+  - **Details beside it** (`availdetail.js`): a click on a box shows what was a card — the
+    database's failover and replicas, the monitors' calls and the address to give one, each broker's
+    silence, a container's image, restarts and why it last stopped, a node's size and pressure, and
+    the leader's hand-over and pod size (#542). No card of its own any more.
+  - **One button per check that is not OK** (`engine/operate/availfix.py`, `availfixes.js`): *act*
+    (the appliance does it now), *go* (the screen where it is set), *copy* (a server command, one
+    click) or *monitor* (the address an uptime monitor should call). *Back up now*: on Kubernetes a
+    CloudNativePG `Backup` (the chart's Role may `create` backups only); on Compose a request the
+    backup service takes within 30 s (`backup_request`, migration 0062, taken once through
+    `take_backup_request()`, SECURITY DEFINER, the backup role's only new grant). *Rehearse a
+    restore* on Compose: the backup service restores the newest chain into a scratch folder, starts
+    a server on it with no listener, reads the schema back, records the drill and removes the copy.
+    Where the appliance must not act itself (it holds no Docker socket and no cluster-admin token),
+    the button copies `sudo netcorenoc restore-drill`, `restart backup` or `reconfigure --backup s3`
+    — new everyday commands. `POST /api/availability/act` is `config.write`, admin, audited
+    (`backup.request`); asking twice while one waits is asking once.
+  - **What the picture reads**: the appliance lists the release's pods by label and reads the nodes
+    through a read-only `ClusterRole` (`rbac.nodes`, on by default; off, the nodes are named from
+    the pods and their health is *unknown*, never drawn as healthy). A pod's environment, volumes and
+    annotations are never read into it.
+  - The screen spans the width the settings column leaves; the System → Availability note is one
+    line.
+  - Found by the round and fixed: the database detail showed the reader pool's
+    `synchronous_commit` (off, for its side writes); it now shows the writer's, what the traps are
+    committed with (#555). Compose names the appliance's container `netcorenoc`, not its random id.
+- **Consequences**: in the Compose lab, *Back up now* ran an incremental base backup and a logical dump in 9 s and *Rehearse a
+  restore* restored and read back 92 tables in 2 s; both turned their checks *OK*. The first drill
+  found a real fault: a scratch server started with `max_connections=10` is refused recovery
+  ("insufficient parameter settings") — the limits recovery checks now stay the primary's. Tests:
+  `tests/ops/test_topology.py`, `tests/api/settings/test_availability_act.py`, the DOM tests in
+  `tests/ui/test_settings_dom.py` (Compose and a three-node k3s cluster), `tests/store/
+  test_privileges.py` (the backup role takes a request, once, and updates nothing) and the chart's
+  render in CI (`rbac.nodes`).
+
+## 557. Three k3s servers from one command each; the cluster's first server says what to run on the others (unreleased)
+
+- **Context**: one k3s node is one point of failure, and the owner's NOC will run on three hosts of
+  different families (Debian 13, Ubuntu Server, RHEL) on an internal network, set up by someone who
+  is not a Kubernetes operator. k3s's own guidance for high availability with embedded etcd: an odd
+  number of servers, the first started with `--cluster-init`, the others with `--server` and the
+  cluster's token; flags such as `--disable` the same on all; TCP 6443 and 2379-2380 between the
+  servers, 10250 and VXLAN (UDP 8472) between all nodes, never from outside (k3s docs, *High
+  Availability Embedded etcd*, *Requirements*, *Networking services*, *Embedded registry mirror*).
+- **Decision**:
+  - **The first server** (`--mode k3s`) writes its k3s settings as a drop-in,
+    `/etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml`: `cluster-init: true`, the components it
+    disables, `embedded-registry: true`, and `node-ip` when given. A single node is therefore
+    already a one-member etcd cluster that can grow; an older single node is converted by
+    `reconfigure` (k3s moves SQLite to etcd on the restart).
+  - **`sudo netcorenoc nodes add`** on the first server prints the one command to run on each other
+    server (the installer fetched at the same version, `--mode k3s --join ADDRESS
+    --join-token-file FILE`) and the cluster's token, marked secret, to put in that file. It then
+    waits for three Ready servers and spreads the release over them (`reconfigure`: replicas,
+    database instances and the anti-affinity follow the nodes, #555).
+  - **A joining server** is asked for the token file and nothing else: no release, no database, no
+    console settings — those live in the cluster. It checks it reaches the first server's 6443
+    before installing, writes the token at 0600, the same drop-in with `server:` and `token-file:`,
+    and waits for its own node to be Ready. `netcorenoc status` and `nodes` work on it;
+    `reconfigure` refuses and names the first server.
+  - **Images without a registry**: the appliance's image is tagged `netcorenoc.invalid/netcorenoc:…`
+    and pinned in containerd; k3s's embedded mirror (Spegel) serves it to the other servers.
+    `.invalid` never resolves (RFC 6761) and `disable-default-registry-endpoint` keeps k3s from
+    trying it: the lab caught nodes asking the network for the first name, `netcorenoc.local`
+    (mDNS's, which any machine could answer). A `registries.yaml` of the host's own is kept.
+  - **The firewall**: firewalld (RHEL) gets the servers' subnet and the pod and service networks as
+    trusted sources and 80/443/tcp, 162/udp open; ufw (Ubuntu, Debian when present) the same
+    allowances. Asked once, shown in the plan.
+  - **The host checks** warn of an unsynchronised clock (etcd and every certificate need the
+    servers to agree), a hostname of `localhost` (two nodes of the same name are refused), RHEL 10
+    without `kernel-modules-extra`, and SELinux enforcing (k3s's installer adds `k3s-selinux` from
+    rpm.rancher.io; only then — elsewhere it is skipped). Diagnose names a duplicate hostname, a
+    token from another cluster and an etcd peer port that is closed.
+  - A secret the cluster already holds is created again only when its file is given again
+    (`k8s::_fresh`): a rerun asks for none.
+  - Kubernetes mode is unchanged: an existing cluster's nodes are its administrator's; `nodes add`
+    prints the kubeadm guidance.
+  - **The mirror heals itself**: k3s's embedded mirror (Spegel) does not recover from a start
+    while the server it bootstraps from is unreachable — after the lab's power loss it stayed
+    closed (TCP 5001, "image state tracker exited: provider manager closed" every second) on the
+    two servers that came up first, until their k3s restarted; no upstream report was found. Every
+    server gets `netcorenoc-mirror-check` (a systemd timer, every five minutes, a random delay of
+    up to two): on a k3s up five minutes with 5001 closed it restarts k3s — the pods keep running —
+    at most once an hour. The image's spread waits up to twelve minutes for a mirror that does so,
+    remaking its pull pod every 30 s, before it names the server and the command.
+- **Consequences**: the lab — three servers on one internal network (Debian 13 with firewalld,
+  Ubuntu 24.04 with ufw, RHEL 10 from UBI with SELinux off), 4 GiB and 2 CPUs each:
+  - the first server installed in about 4 minutes; the joins took 30 s (token file) and 28 s
+    (token typed at the prompt); `nodes add` spread two appliances and three database instances,
+    one per server; RHEL got the image through the mirror (284 MB in 2.4 s);
+  - the leader's server lost for 3 minutes under traps: 3 600 of 3 600 stored, the standby leading
+    in 5 s. The first server (leader, primary and the cluster's DNS) lost for 4 minutes, a second
+    server's k3s restarted meanwhile: 4 200 of 4 200 stored; the replica promoted at +99 s, the
+    standby leading at +107 s, the console away 0–110 s and 162–192 s (etcd lost its majority
+    while two servers were down);
+  - the same drill before two fixes lost 2 700 traps: a broker proxy's backlog went in one batch
+    over the server's 2 000-record limit and was set aside whole (it is now split until the server
+    takes it, and only a record the server cannot read is set aside), and the cluster's only CoreDNS
+    was on the lost server (now one per server, three at most);
+  - a power loss of the whole lab came back with no hand on it, apart from the mirror above;
+  - CloudNativePG shows "Cluster is unrecoverable and needs manual intervention" for about 10 s while
+    a replica rejoins, and "Failing over" until the old primary is back while the new one already
+    serves: the console reads the instances, not that phrase; ServiceLB's status listed two of the
+    three addresses while all three served 443.
+
+## 558. On Kubernetes the site search runs as a Job, in a pod of its own (unreleased)
+
+- **Context**: the site search (#413) fits in a child process of the leader, so on Kubernetes the
+  fit and the trap receiver share the leader pod's CPU limit, and a fit can slow classification
+  (the plan's open item: "site training as a Job"). Kubernetes' answer for finite work is a
+  `batch/v1` Job: its own requests and limits, `activeDeadlineSeconds`, `backoffLimit`,
+  `ttlSecondsAfterFinished`; a ValidatingAdmissionPolicy (CEL, GA since 1.30) can hold a create
+  right that RBAC cannot limit by name to one shape.
+- **Decision**:
+  - The chart renders the search's Job as a template (a ConfigMap, JSON) and mounts it in the
+    appliance (`NETCORENOC_SEARCH_JOB`). With it, the leader's runner (`engine/model/search_job.py`)
+    creates one Job per run, named `<release>-search-<run>` so a new leader finds the old one's,
+    with the run's label, argument and a deadline of the budget plus 15 minutes; it reads the
+    template again for each run.
+  - The Job runs `python -m netcorenoc search run <id>`: the same `site_search.Runner`, in the pod,
+    to the run's end — rows, trials, judgement, `model_version`, the run's status. It never
+    activates the model. It reads an admin's stop from the database every two seconds; a
+    `SIGTERM` (a drain, a deleted Job) ends the run as `failed`, saying so, and keeps no model
+    fitted in a hurry.
+  - The leader fails the run when Kubernetes says the Job failed (its reason: a deadline, a lost
+    pod), when it ended without writing a result, or when it was deleted by hand; a stopped run's
+    Job still active a minute later is deleted (`Background`).
+  - The pod: the appliance's image and runtime role, an account of its own with no token and no
+    Role, `restricted` security context, requests 250m/1Gi and limits 1 CPU/1Gi, and a preference
+    for a node the leader is not on. A NetworkPolicy lets nothing in and, with egress restricted,
+    only DNS and the database out.
+  - The appliance's Role gains `create`, `get` and `delete` on Jobs; the admission policy refuses
+    any Job its account sends that is not the template: the release's image and the search
+    command, the search's account without a token, the database's two Secrets and nothing else
+    mounted or read into the environment, no host namespace, no privilege.
+  - Compose and a chart with `search.job.enabled: false` keep the child process; a template that
+    cannot be read is logged and the search runs in-process.
+  - **No Kubernetes call under the ingest lock**: the leader's runner makes its API calls in a task
+    of its own, and the next tick writes what it found; the first lab run made them under
+    `store.lock` every 5 s.
+  - **The league's judge recomputes only when something it judges on changed** (labels, members,
+    champion, pin, which members are over the latency budget): `choose` is deterministic, and the
+    lab measured 21 s of it on 24 000 labels at the leader's 500m, every five minutes — the
+    receiver fell 13–30 s behind each time, with or without a search. Its rows are built off the
+    event loop, and the shadow fit runs half a period after it, never on the same tick.
+  - The Job prefers a node without the leader, then one without the database's primary.
+- **Consequences**: the lab — three k3s servers (2 CPUs, 4 GiB), the leader's pod at 500m, 20 traps
+  a second through a broker proxy, a search of 24 000 labelled rows and 6 minutes of budget:
+
+  | Phase | Oldest trap waiting | p95 at the end | Over the KPI target | Trials |
+  |---|---|---|---|---|
+  | traps only, before | 13 s (the judge) | 7.5 s | 0 | — |
+  | search in the leader's pod | 104 s | 103 s | 5 782 | 24 |
+  | search as a Job | 30 s (the judge) | 1.9 s | 0 | 56 |
+  | search as a Job, the judge fixed | 3.4 s | 1.6 s | 0 | 56 |
+
+  The leader stayed near 300m of its 500m while the Job used a whole core on another server
+  (noc-1: neither the leader's nor the primary's). The admission policy admitted the template and
+  refused ten altered Jobs (another name, image, command, account, a token, the keys' Secret, a
+  Secret in the environment, the host's network, privilege, a second container). Tests:
+  `tests/model/test_search_job.py` (the leader against a fake API server; the Job's side running the
+  real search, a `SIGTERM`, the lock), `tests/model/test_league.py` (the judge recomputes only on a
+  change), the chart's render in CI.

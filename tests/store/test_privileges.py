@@ -256,6 +256,15 @@ async def test_the_backup_role_records_its_runs_and_writes_nothing_else(roles: R
                     await raw.execute(sql)
             with pytest.raises(asyncpg.exceptions.CheckViolationError):
                 await raw.fetchval("SELECT record_backup_run('nightly', 'x', 1, 2, true, NULL, '')")
+            # ADR #556: it takes what the console asked for through `take_backup_request` alone.
+            assert await raw.fetchval("SELECT take_backup_request()") is None
+            async with store.lock:
+                assert await store.request_backup("restore_drill", "adm", 100.0)
+                await store.commit()
+            assert await raw.fetchval("SELECT take_backup_request()") == "restore_drill"
+            assert await raw.fetchval("SELECT take_backup_request()") is None, "taken once"
+            with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
+                await raw.execute("UPDATE backup_request SET taken_at = NULL")
         finally:
             await raw.close()
         async with store.reading():

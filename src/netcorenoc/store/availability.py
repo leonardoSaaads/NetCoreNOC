@@ -3,6 +3,8 @@
 * **`backup_run`** is append-only (`migrations/0058_availability.sql`): what was backed up, what
   restore was rehearsed and how long it took, and whether the key files kept apart still open this
   database. The newest of each kind is what the overdue warnings compare against.
+* **`backup_request`** (ADR #556): a backup or a restore drill asked for from the console, one row
+  per kind, until the backup service takes it (`take_backup_request()`).
 * **The thresholds** an admin sets are one JSON document in ``meta``, merged over the defaults, so
   a release that adds one keeps every value an admin already chose.
 * **The server's role** — primary or standby, synchronous standbys, WAL archiving, replication
@@ -103,6 +105,25 @@ class AvailabilityMixin(StoreBase):
         )
         return {str(r["kind"]): dict(r) for r in await cur.fetchall()}
 
+    async def request_backup(self, kind: str, by: str, at: float) -> bool:
+        """Ask the backup service for a ``backup`` or a ``restore_drill`` (ADR #556); False when
+        one of that kind already waits, untaken (asking twice is asking once)."""
+        cur = await self.conn.execute(
+            "INSERT INTO backup_request (kind, requested_by, requested_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (kind) DO UPDATE SET requested_by = EXCLUDED.requested_by, "
+            "requested_at = EXCLUDED.requested_at, taken_at = NULL "
+            "WHERE backup_request.taken_at IS NOT NULL",
+            (kind, by, at),
+        )
+        return cur.rowcount == 1
+
+    async def backup_requests(self) -> dict[str, dict[str, Any]]:
+        """Per kind, the last request from the console: who, when, and when it was taken."""
+        cur = await self.conn.execute(
+            "SELECT kind, requested_by, requested_at, taken_at FROM backup_request ORDER BY kind"
+        )
+        return {str(r["kind"]): dict(r) for r in await cur.fetchall()}
+
     async def set_broker_silence(self, broker_id: int, seconds: int | None, at: float) -> bool:
         """A broker's silence alert (None: off); False when there is no such broker."""
         cur = await self.conn.execute(
@@ -153,6 +174,9 @@ class AvailabilityMixin(StoreBase):
         )
         row = await cur.fetchone()
         out: dict[str, Any] = dict(row) if row is not None else {}
+        # The reader pool commits its side writes with synchronous_commit off (`store/db.py`); what
+        # the traps are committed with is the writer's, read when it connected (ADR #556).
+        out["synchronous_commit"] = self._db.writer_commit or out.get("synchronous_commit")
         out["replicas"] = await self._rows(
             "SELECT application_name AS name, state, sync_state, "
             "replay_lsn IS NOT NULL AS replays, EXTRACT(EPOCH FROM "

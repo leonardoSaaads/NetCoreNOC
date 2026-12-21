@@ -25,11 +25,19 @@ thinks.
 on every labelled pair, which is the only expensive part — runs in a worker thread with the lock
 released; the decision is written under the lock in its own transaction. A failure anywhere is
 logged and rolled back, and the champion stays what it was.
+
+**Only when something changed** (ADR #558). The judgement is a function of the labels, the members,
+the champion, the pin and which members are over the latency budget; when none of them changed
+since the last pass, the last view stands and nothing is recomputed. The lab measured why: 24 000
+labelled pairs took `choose` 21 s on the leader's 500m of CPU, every five minutes, and the
+receiver, sharing that CPU, fell 25 s behind each time.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -66,11 +74,14 @@ async def _judge(engine: Engine, lane: Lane, now: float) -> dict[str, Any] | Non
     store, broker = engine.store, lane.broker_id
     async with store.lock:
         pairs = await site_labels.label_pairs(store, broker)
-        features = await store.pair_features([int(p["pair_id"]) for p in pairs])
         latest = await store.latest_league_decision(broker)
         pinned = await store.decider_pin(broker)
-    rows = site.rows_from(pairs, features)
-    current = None if latest is None else str(latest["champion"])
+        current = None if latest is None else str(latest["champion"])
+        key = _inputs(pairs, members, current, pinned, engine.latency_us)
+        if key == lane.league_key and lane.league_view is not None:
+            return lane.league_view  # nothing it judges on changed: the same choice, unrecomputed
+        features = await store.pair_features([int(p["pair_id"]) for p in pairs])
+    rows = await asyncio.to_thread(site.rows_from, pairs, features)
     choice = await asyncio.to_thread(
         league_judge.choose,
         members,
@@ -92,7 +103,9 @@ async def _judge(engine: Engine, lane: Lane, now: float) -> dict[str, Any] | Non
         "pinned": pinned,
         "broker": broker,
     }
+    # Keyed on the champion this pass leaves recorded: the next pass reads it back as `current`.
     lane.league_view = view
+    lane.league_key = _inputs(pairs, members, choice.champion, pinned, engine.latency_us)
     unchanged = (
         latest is not None
         and str(latest["champion"]) == choice.champion
@@ -140,3 +153,29 @@ async def _judge(engine: Engine, lane: Lane, now: float) -> dict[str, Any] | Non
             log.exception("the league judge could not record its decision; the champion stays")
             return None
     return view
+
+
+def _inputs(
+    pairs: list[dict[str, Any]],
+    members: Any,
+    current: str | None,
+    pinned: str | None,
+    latency_us: dict[str, float],
+) -> str:
+    """What a judgement depends on, as one digest: the labels (each pair, its verdict, its time and
+    the operator's confidence), the members, the champion, the pin and which members are over the
+    latency budget. The same digest is the same choice: `league_judge.choose` is deterministic."""
+    labels = sorted(
+        (
+            int(p["pair_id"]),
+            str(p.get("verdict")),
+            str(p.get("source", "feedback")),
+            float(p.get("label_at") or 0.0),
+            str(p.get("confidence")),
+        )
+        for p in pairs
+    )
+    over = sorted(ref for ref, us in latency_us.items() if us > league_judge.LATENCY_BUDGET_US)
+    refs = [m.ref for m in members.members]
+    document = json.dumps([labels, refs, current, pinned, over], separators=(",", ":"))
+    return hashlib.sha256(document.encode()).hexdigest()

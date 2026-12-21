@@ -27,7 +27,7 @@ measured in seconds rather than a restore measured in hours.
 | Compose healthchecks | `startupProbe` and `livenessProbe` on `/healthz`, `readinessProbe` on `/readyz` | both endpoints, unchanged |
 | `deploy/monitoring/` (Prometheus files) | `ServiceMonitor` and `PrometheusRule` (kube-prometheus-stack) | `/api/metrics` and the 18 alert rules, converted |
 | TLS in the process or a reverse proxy | Gateway API with cert-manager | `NETCORENOC_TLS_*` for clusters without an ingress |
-| site training and the offline reports run inside the appliance's process | a **Job** with its own CPU and memory, so a model fit never throttles the receiver (ADR #541 measured neither in a live run) | `engine/model/*_fit.py`, `engine/report/`, unchanged |
+| site training and the offline reports run inside the appliance's process | a **Job** with its own CPU and memory, so a model fit never throttles the receiver — site training since ADR #558 (104 s → 3.4 s of oldest wait in the lab); the reports still in the appliance | `engine/model/search_job.py`; `engine/model/*_fit.py`, `engine/report/` unchanged |
 | UDP 162 published on the host | `Service` type `LoadBalancer`, `externalTrafficPolicy: Local` (keeps the device's source address, which the allowlist and the element's identity need: `ingest/receiver.py`) | the receiver, unchanged |
 
 ## 3. The appliance, active-passive (built)
@@ -121,9 +121,12 @@ What each item became (ADR #543; the lab's tables are in
   ([runbook §8](../runbook.md#upgrading-the-nodes-one-zone-at-a-time)), and 2 of 7 500 traps were
   lost inside the appliance while the first zone drained — **open**, not explained yet. A real Kubernetes minor
   version upgrade needs a cluster that offers one (kind's nodes are replaced, not upgraded).
-- **Site training and the offline reports as a Job** — **open**: it is a design, not a test —
-  what starts the Job, how the leader reloads the model it wrote, and the receiver's latency
-  during a fit measured before and after.
+- **Site training as a Job** — **done** ([ADR #558](../adr/DECISIONS.md)): the leader creates a
+  `batch/v1` Job per search run from the chart's template; the Job runs the search to its end and
+  registers the model, which stays an admin's to activate, so there is nothing for the leader to
+  reload. On three k3s servers at 20 traps a second the oldest trap waited 104 s with the fit in the
+  leader's pod and 3.4 s with it in the Job, once the league's judge stopped recomputing unchanged
+  labels. **The offline reports** (`engine/report/`) stay in the appliance — **open**.
 - **The chart as an OCI artifact, installed by digest; a CI job in kind** — **done**: pushed to a
   registry, installed and upgraded by digest, a wrong digest refused; the release workflow
   packages the chart; the `kind` job (`deploy/helm/lab/ci.sh`) installs it with Calico, checks the
@@ -131,4 +134,8 @@ What each item became (ADR #543; the lab's tables are in
 - **A longer soak** — **compressed**: an hour of traffic with a hand-over every 10 minutes and the
   database's primary deleted once: 18 000 of 18 000 traps counted, the leader's memory flat
   (276–302 MiB), each spool pruned after its hand-over (the lab's README). A day with a hand-over
-  every hour remains for a machine that can run a day.
+  every hour remains for a machine that can run a day — **deferred**: round 9 started it twice on
+  the three k3s servers, and twice the lab's cloud machine stopped minutes later, the three
+  servers with it, for up to two hours. Each time the cluster was Ready about 2 minutes after the
+  machine came back, and every trap the site's proxy had received was stored (7 415 of 7 415; the
+  proxy kept on disk the ones it could not deliver meanwhile).

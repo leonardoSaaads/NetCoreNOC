@@ -45,7 +45,7 @@ firewall, SELinux, a local Ollama — and each lack is said with the command for
 
 | Distribution | Its words |
 |---|---|
-| Debian, Ubuntu | `apt` (`docker.io docker-compose-v2`), ufw's rules for k3s |
+| Debian, Ubuntu | `apt`: Ubuntu `docker.io docker-compose-v2`, Debian 13 `docker.io docker-compose`, Debian 12 Docker's own packages; ufw's rules for k3s |
 | Fedora, RHEL, AlmaLinux, Rocky, Oracle | `dnf`, Docker's own repository, firewalld's rules for k3s, `kernel-modules-extra` on RHEL 10, SELinux labels set for the mounted files |
 | openSUSE, SLES | `zypper` |
 | Alpine | `apk` (`bash` first), OpenRC — k3s's installer takes it |
@@ -62,6 +62,62 @@ last good revision, or, if it never ran and made no database, removed so the run
 Where it stops, it names the step's file and line, the command and its exit status, and what in
 the namespace is not ready ([troubleshoot](troubleshoot.md#installing)).
 
+### k3s on three servers
+
+Three servers ride out the loss of any one (ADR #557): etcd keeps its majority, and the appliance's
+standby and a database replica run on the others. They need one network between them (TCP 6443,
+2379–2380, 10250 and 5001, UDP 8472), synchronised clocks and distinct hostnames; Debian, Ubuntu
+and the RHEL family were tested together. On the **first server**, install with `--mode k3s` as
+above, then:
+
+```sh
+sudo netcorenoc nodes add
+```
+
+It prints the one command to run on each other server, and the cluster's token (a secret: put it in
+a file only root can read, or paste it when asked). On **each other server**:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh | sudo sh -s -- --mode k3s --join FIRST-SERVER-ADDRESS --join-token-file /root/netcorenoc-join.token
+```
+
+A joining server asks nothing else: it opens its firewall (firewalld or ufw) to the others, joins,
+and waits to be Ready. Back on the first server, `nodes add` sees three servers and spreads
+NetCoreNOC over them: two appliances and three database instances, one per server. The image is
+built once and shared by k3s's own registry mirror; `netcorenoc-mirror-check` on every server
+restarts k3s if that mirror stays down after a power loss (the pods keep running). `sudo netcorenoc
+nodes` lists the servers on any of them. Point devices and the console at all three addresses (one
+DNS name with three A records), and send traps through a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker),
+which keeps them while a server is lost.
+
+**What you see** (ADR #554). By default, one line a step, as `docker compose up` shows its work:
+a spinner and the step's time while it runs, a ✔ when it is done. Every command's own output goes
+to a log, `/var/log/netcorenoc/install-YYYYmmdd-HHMMSS.log` (root only, the last ten kept). When a
+step fails, the installer prints the **probable cause** and what to do — read from that step's
+output against the causes installs have met (a full disk, DNS, a TLS-inspecting proxy, Docker Hub's
+rate limit, a port taken, a node too small, a certificate that cannot be used, the appliance's own
+last error…) — then the step's last lines and where the log is. When no known cause matches, it
+says to run it again with **`--debug`** (or `NETCORENOC_DEBUG=1`): every command and its output as
+it happens, the time of each step, and what the containers or the cluster report. Running it again
+is safe: it keeps what it did.
+
+**After Done**, the installer prints the first steps — the console's address, how to sign in, how
+to trust its certificate, where traps go, how to keep the two key files — and leaves one command,
+`netcorenoc`, for every day: `sudo netcorenoc status | logs | password | ca | keys | doctor |
+restart`, each printing the `docker` or `kubectl` command it runs. [first-steps.md](first-steps.md)
+explains each line for someone new to Docker and Kubernetes, and how the connections are protected.
+
+**Settings at install time** (ADR #554): `--env NAME=VALUE`, repeatable, for the settings of
+[configure.md](configure.md) the installer does not decide itself — `ALLOWLIST`,
+`TRUSTED_PROXIES`, `RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `REARM_S`, `KPI_TARGET_S`,
+`KPI_LIMIT_S`, `NOC_CHECK_S`, `SPOOL_MAX_MB`, `DB_READERS`, `DB_STATEMENT_CACHE`,
+`DB_CONNECT_TIMEOUT_S`, `DB_TCP_USER_TIMEOUT_S`, `LOG_JSON` — or the "advanced settings" step at the
+terminal. Each is checked before anything is done; a secret, a port or a path is refused (those are
+files, questions or the deployment's). They are kept in `/etc/netcorenoc/settings.env`, so a later
+run keeps them; `--env NAME=` removes one. Compose gets them in `docker-compose.override.yml`, the
+chart in its values (`appliance.*`, `extraEnv`). On k3s, `TRUSTED_PROXIES` is k3s's pod network
+(10.42.0.0/16) unless given.
+
 `--check` runs the checks alone and changes nothing:
 
 ```sh
@@ -74,6 +130,49 @@ runs unattended (`… | sh -s -- --mode compose --yes`); secrets are typed or re
 from a flag. It installs the latest release, checked against the release's `SHA256SUMS`, or the
 exact commit a branch points to. Each module and each choice:
 [`deploy/install`](../deploy/install/README.md).
+
+## Sizing
+
+The installer asks **how many devices will send traps** (`--devices N`, 100 by default) and sizes
+the host for **two years** at that size. Below the advice it warns and goes on; it stops only below
+what the install needs (k3s: 2 CPUs and 3 GB). Compose's containers get the step's limits; on
+Kubernetes and k3s, the database's volumes grow with it.
+
+| Devices | vCPU | Memory | SSD disk | Compose limits (appliance · database) |
+|---|---|---|---|---|
+| up to 50 | 2 | 4 GB | 40 GB | 2 CPUs, 512 MiB · 2 CPUs, 1 GiB (the file's own) |
+| up to 500 | 4 | 8 GB | 100 GB | 2 CPUs, 1 GiB · 2 CPUs, 2 GiB |
+| up to 2 000 | 8 | 16 GB | 200 GB | 4 CPUs, 2 GiB · 4 CPUs, 4 GiB; database volume 50 GiB on Kubernetes |
+| up to 10 000 | 16 | 32 GB | 800 GB | 4 CPUs, 3 GiB · 8 CPUs, 8 GiB; database volume 200 GiB on Kubernetes |
+| more | Kubernetes on three nodes and a managed database | | | |
+
+It also measures **the disk's speed** — the time of one synchronous 8 KiB write where the data
+goes, what a database commit waits for: up to 2 ms is an SSD, up to 10 ms is slow, beyond is too slow
+(k3s asks under 10 ms of its datastore) — and whether **the clock** is kept by NTP (certificates and
+the authenticator codes at sign-in depend on it). `sudo netcorenoc doctor` runs the same checks later.
+
+**How the table is reckoned** — conservative on purpose:
+
+- **Traps**: 200 a device a day on average. A storm is 20 traps/s from one device (the threshold
+  Broadcom's Spectrum uses to call a device's traps a storm). Classification is one process: about
+  **200 traps/s sustained**, measured worst case (every trap a distinct alarm; `tools/db_bench.py`,
+  PostgreSQL 18, 4 vCPUs at 2.1 GHz: 203.6 traps/s, 4.2 CPU-seconds per 1 000 traps, console reads at
+  p95 38 ms meanwhile). Above that rate the spool, on disk, holds the backlog until it is cleared:
+  nothing is dropped while it has room (`NETCORENOC_SPOOL_MAX_MB`, 2 GB).
+- **Disk**: 3 KB a trap kept (measured worst case: 52.7 MB for 20 000 distinct alarms and their
+  samples), 7 days of traps (`RETENTION_DAYS`), the write-ahead log, 14 days of backups, 20 GB for
+  the system and the images, 30 % spare: about **20 GB + 65 MB a device**. A year of audit log
+  (`AUDIT_RETENTION_DAYS`) is small beside it.
+- **Memory**: the database's working set (a week of traps) in its cache, the appliance's three
+  processes, the console's readers and the agents.
+- **CPUs**: the database, the console and the agents beside classification at a storm's peak.
+
+Compared with a poller: Zabbix sizes by the metrics it collects — 1 000 metrics on 2 CPUs and 8 GB,
+10 000 on 4 CPUs and 16 GB, 100 000 on 16 CPUs and 64 GB ([Zabbix requirements](https://www.zabbix.com/documentation/current/en/manual/installation/requirements)).
+NetCoreNOC polls nothing: its load is the traps the devices send, which is why the same host holds
+more devices here. Kernel buffers: the installer raises `net.core.rmem_max` to 32 MiB
+(`/etc/sysctl.d/90-netcorenoc.conf`) so a burst of traps waits in the socket instead of being dropped
+by the kernel. Containers' logs are rotated (Docker's `local` driver, 5 × 20 MB each).
 
 ## Kubernetes
 
@@ -168,6 +267,65 @@ and [Using a KMS provider](https://kubernetes.io/docs/tasks/administer-cluster/k
 [Talos WatchdogTimerConfig](https://www.talos.dev/v1.12/reference/configuration/runtime/watchdogtimerconfig);
 CloudNativePG, [Failover](https://cloudnative-pg.io/docs/1.30/failover) and
 [Instance manager](https://cloudnative-pg.io/docs/1.30/instance_manager).
+
+### Two nodes
+
+Two servers — a control plane that also runs workloads, and a worker — are the smallest cluster
+that rides out the loss of a server, and only of one: the one **without** the control plane. The
+installer reads the cluster and shapes the release for it (ADR #555):
+
+| Nodes that take workloads | Appliance pods | Database instances | CloudNativePG's and Envoy Gateway's operators |
+|---|---|---|---|
+| 1 | 1 | 1 | one pod each |
+| 2 | 2, one on each | 2, one on each, `dataDurability: preferred` | two pods each, one on each node |
+| 3 or more | 2 | 3, `required` | two pods each |
+
+Pods are sized by what the smallest node can still allocate — its allocatable less what is already
+asked for there (a kubeadm control plane asks for about 1 CPU). With `preferred`, the database keeps
+writing while one instance is away; `required` would stop every write until it returned.
+
+What the platform does for two nodes (kubeadm sets both on its control plane):
+
+```sh
+kubectl taint nodes <control-plane> node-role.kubernetes.io/control-plane:NoSchedule-
+kubectl label nodes <control-plane> node.kubernetes.io/exclude-from-external-load-balancers-
+```
+
+With the label left on, MetalLB never announces the trap address from that node, and **while the
+leader runs there no trap arrives**; the installer names such a node and offers to remove the label.
+
+Measured on Ubuntu Server 24.04 (control plane) and Debian 13 (worker), kubeadm 1.37.0, Calico,
+MetalLB 0.15.3, CloudNativePG 1.31.0 and Envoy Gateway 1.9.0, with 10 numbered traps a second
+straight at the trap address and a server powered off holding the leader, the database's primary
+and both operators' leaders:
+
+| Lost | Database promoted | New leader | Console back | Traps lost |
+|---|---|---|---|---|
+| the worker, before ADR #555 (one operator pod each) | +399 s | +430 s | +431 s | 4 310 of 6 000 |
+| the worker | +74 s | +83 s | +84 s | 813 of 4 800 |
+| the control plane's node (leader and primary on the worker) | — | +329 s, after it returned | — | 2 396 of 4 800 |
+
+About 80 s is Kubernetes' own floor: the node controller marks a silent node's pods not Ready after
+its grace (`node-monitor-grace-period`, 50 s), CloudNativePG promotes the replica then, and the
+standby takes the lock at once. Nothing was lost when the node came back. **Broker proxies** at the
+sites hold the traps through such a switch and send them after: none was lost through any server's
+loss in the k3d drills ([the lab](../deploy/helm/lab/README.md#k3s-three-servers-on-k3d-adr-546-547)).
+
+**The control plane's node is the one two nodes cannot lose.** With no API server nothing is
+rescheduled or relabelled, and CloudNativePG's primary — on the surviving node too — steps down
+within seconds, its primary lease not renewed, rather than risk a second primary. The appliance
+spools what arrives for its watchdog's 60 s, then steps down until the control plane returns. For
+that, three control-plane nodes: etcd keeps a majority with one of three gone, never with one of
+two.
+
+Sources: Kubernetes, [Options for highly available topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/)
+and [taint-based evictions](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions);
+CloudNativePG, [Replication](https://cloudnative-pg.io/docs/1.30/replication) (`dataDurability`),
+[Failover](https://cloudnative-pg.io/docs/1.30/failover) and
+[Installation](https://cloudnative-pg.io/documentation/preview/installation_upgrade) (the operator's
+replicas); [Talos, workloads on the control plane](https://docs.siderolabs.com/talos/v1.14/deploy-and-manage-workloads/workloads-on-controlplane)
+(the load-balancer label); [Testing CloudNativePG preferred data durability](https://ardentperf.com/2025/10/05/testing-cloudnativepg-preferred-data-durability/)
+(two instances, third-party).
 
 **A laptop rehearsal**, with every dependency and the failover drills measured:
 [`deploy/helm/lab`](../deploy/helm/lab/README.md). Failover, restore and resizing:

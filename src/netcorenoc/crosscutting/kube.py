@@ -12,11 +12,17 @@ ADR #542. Two things, both on the StatefulSet's own pods and nothing else:
   Kubernetes 1.35), without restarting the container and without patching the StatefulSet.
 
 The chart's ``Role`` grants ``get`` and ``patch`` on ``pods`` and ``patch`` on ``pods/resize``, all
-limited by ``resourceNames`` to this release's own pods: the service account can touch no other
-pod, and can create, delete, list or exec into nothing at all.
+limited by ``resourceNames`` to this release's own pods: the service account can patch no other
+pod, and can delete or exec into nothing at all. For Settings → System → Availability (ADR #556) it
+may also ``list`` the namespace's pods by label (the release's and its database's: where they run),
+read the nodes through a read-only ``ClusterRole`` (``rbac.nodes``), and ``create`` a
+CloudNativePG ``Backup`` (*Back up now*). ADR #558 adds ``create``, ``get`` and ``delete`` on
+Jobs: the site search's, which the chart's admission policy keeps to that one shape.
 
 This is deliberately not a client library, nor a new dependency: three calls, made every ten
-seconds at most, are the standard library's ``urllib`` in a thread, against the cluster's CA, never
+seconds at most (and a standby's ``GET`` of the other pods every two seconds, only during the grace
+after its own reconnect: `engine/operate/takeover.py`, ADR #555), are the standard library's
+``urllib`` in a thread, against the cluster's CA, never
 through an egress proxy and never following a redirect — as the appliance's other outbound calls are
 (`engine/noc/webhook.py`, `engine/noc/llm_http.py`). The service-account token is read again on
 every call, because the kubelet rotates projected tokens (about hourly) and a token cached at start
@@ -33,6 +39,7 @@ import os
 import re
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -68,6 +75,13 @@ _RESIZING = {"PodResizePending": "pending", "PodResizeInProgress": "in_progress"
 #: in a request's path.
 _API = re.compile(r"^[a-z0-9]([-a-z0-9.]*[a-z0-9])?/v[0-9]+((alpha|beta)[0-9]+)?$")
 _NAME = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")
+#: A label's key (an optional DNS prefix, then a name) and its value, as the API defines them.
+_LABEL_KEY = re.compile(
+    r"^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
+)
+_LABEL_VALUE = re.compile(r"^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$")
+#: The most objects one list asks for: a release has a handful of pods, a cluster a few nodes.
+LIST_LIMIT = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,6 +308,51 @@ class Kube:
 
     async def pod(self, name: str) -> dict[str, Any]:
         return await self._send("GET", self._path(name))
+
+    async def labelled_pods(self, labels: dict[str, str]) -> list[dict[str, Any]]:
+        """``list`` this namespace's pods that carry every label in ``labels`` (ADR #556): the
+        release's own and its database's, for the console's picture of where they run."""
+        if (
+            not labels
+            or not _NAME.match(self.namespace)
+            or not all(
+                _LABEL_KEY.match(k) and len(k) <= 316 and _LABEL_VALUE.match(v)
+                for k, v in labels.items()
+            )
+        ):
+            raise KubeError(f"not a label selector: {sorted(labels)[:4]!r}")
+        query = urllib.parse.urlencode(
+            {
+                "labelSelector": ",".join(f"{k}={v}" for k, v in sorted(labels.items())),
+                "limit": str(LIST_LIMIT),
+            }
+        )
+        answer = await self._send("GET", f"/api/v1/namespaces/{self.namespace}/pods?{query}")
+        return [item for item in answer.get("items") or [] if isinstance(item, dict)]
+
+    async def nodes(self) -> list[dict[str, Any]]:
+        """``list`` the cluster's nodes (ADR #556; the chart's ``ClusterRole``, read-only)."""
+        answer = await self._send("GET", f"/api/v1/nodes?limit={LIST_LIMIT}")
+        return [item for item in answer.get("items") or [] if isinstance(item, dict)]
+
+    async def create(self, api: str, plural: str, document: dict[str, Any]) -> dict[str, Any]:
+        """``POST`` one namespaced object of an operator's API: a CloudNativePG ``Backup`` taken
+        now (ADR #556). The chart's Role grants ``create`` on that one resource."""
+        if not (_API.match(api) and _NAME.match(plural) and _NAME.match(self.namespace)):
+            raise KubeError(f"not a resource: {api}/{plural}")
+        path = f"/apis/{api}/namespaces/{self.namespace}/{plural}"
+        return await self._send("POST", path, document, "application/json")
+
+    async def delete(self, api: str, plural: str, name: str) -> dict[str, Any]:
+        """``DELETE`` one namespaced object, its dependents after it (``Background``): a search's
+        Job and its pod (ADR #558). The chart's Role grants ``delete`` on Jobs alone."""
+        if not (_API.match(api) and _NAME.match(plural) and _NAME.match(name)) or len(name) > 253:
+            raise KubeError(f"not an object: {api}/{plural}/{name[:64]!r}")
+        if not _NAME.match(self.namespace):
+            raise KubeError(f"not a namespace: {self.namespace[:64]!r}")
+        path = f"/apis/{api}/namespaces/{self.namespace}/{plural}/{name}"
+        body = {"kind": "DeleteOptions", "apiVersion": "v1", "propagationPolicy": "Background"}
+        return await self._send("DELETE", path, body, "application/json")
 
     async def label(self, name: str, role: str) -> dict[str, Any]:
         """Set ``name``'s role label (a JSON merge patch: no other label or field is touched)."""

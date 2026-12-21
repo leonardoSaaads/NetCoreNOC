@@ -20,10 +20,17 @@
 #   --cf-tunnel-token-file FILE   --cf-api-token-file FILE
 #   --trap-port 162|1162     --console-port PORT (compose; default 8080)
 #   --namespace NS  --image REF  --traps loadbalancer|proxy
+#   --join ADDRESS  --join-token-file FILE (k3s: this host joins the cluster whose first server is at
+#                   ADDRESS; `sudo netcorenoc nodes add` there prints this command)   --node-ip IP
+#   --devices N (about how many devices send traps: the host is sized for them, for two years)
+#   --env NAME=VALUE (repeatable: a setting of docs/configure.md, such as ALLOWLIST=10.0.0.0/8 or
+#                    RETENTION_DAYS=30; never a secret; kept for the next run; NAME= removes it)
 #   --server URL  --listen ADDR:PORT  --proxy-token-file FILE  --ca-file FILE  --proxy-sha256 HEX
 #   --no-build (compose: use the images already built or pulled)
 #   --check (only check this host for the mode: what it lacks, and the command for each; no change)
 #   --yes (no questions)     --dry-run (print what it would do; change nothing)    -h, --help
+#   --debug (every command and its output as it happens; NETCORENOC_DEBUG=1 does the same). Without
+#           it, one line a step and the commands' output in the log (/var/log/netcorenoc).
 #
 # A mode that changes the host (compose, k3s, proxy) needs root: started as another user, the
 # installer asks to go on through sudo, doas or run0 right after the mode is chosen (ADR #552).
@@ -51,11 +58,20 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/k3s.sh"
 # shellcheck source=lib/proxy.sh
 . "$HERE/lib/proxy.sh"
+# shellcheck source=lib/diagnose.sh
+. "$HERE/lib/diagnose.sh"
+# shellcheck source=lib/finish.sh
+. "$HERE/lib/finish.sh"
+# shellcheck source=lib/sizing.sh
+. "$HERE/lib/sizing.sh"
+# shellcheck source=lib/settings.sh
+. "$HERE/lib/settings.sh"
 # shellcheck source=lib/host.sh
 . "$HERE/lib/host.sh"
 
 declare -A CFG=()
 YES=0 DRY_RUN=0 CHECK_ONLY=0
+case ${NETCORENOC_DEBUG:-0} in 1 | true | yes) UI_MODE=debug ;; esac
 INSTALLER_PATH="$HERE/$(basename "${BASH_SOURCE[0]}")"
 ORIGINAL_ARGS=("$@")
 # ADR #553: where it stopped, the command that ran there and its exit status (sys::stopped).
@@ -69,9 +85,11 @@ parse_args() {
       -h | --help) usage; exit 0 ;;
       --yes) YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
+      --debug) UI_MODE=debug ;;
       --check) CHECK_ONLY=1 YES=1 ;;
       --no-build) CFG[build]=--no-build ;;
       --dir) CFG[source]=${2:?--dir needs a value}; shift ;;
+      --env) SETTINGS_ARGS+=("${2:?--env needs NAME=VALUE}"); shift ;;
       --state-dir) CFG[state]=${2:?--state-dir needs a value}; shift ;;
       --*)
         local key=${1#--}
@@ -81,7 +99,7 @@ parse_args() {
           mode | db | db_url | db_password_file | backup | s3_bucket | s3_prefix | s3_region | s3_endpoint | \
             s3_key_id_file | s3_secret_file | exposure | hostname | email | allowed | tls_cert | tls_key | \
             cf_tunnel_token_file | cf_api_token_file | trap_port | console_port | namespace | image | traps | server | \
-            listen | proxy_token_file | ca_file | proxy_sha256) CFG[$key]=$2 ;;
+            listen | proxy_token_file | ca_file | proxy_sha256 | devices | join | join_token_file | node_ip) CFG[$key]=$2 ;;
           *) ui::die "unknown option $1 (see --help)" ;;
         esac
         shift
@@ -98,9 +116,10 @@ parse_args() {
 summary() {
   ui::step "The plan"
   local key
-  for key in mode db db_url backup s3_bucket s3_prefix s3_endpoint exposure hostname allowed trap_port namespace image traps server listen; do
+  for key in mode join node_ip devices db db_url backup s3_bucket s3_prefix s3_endpoint exposure hostname allowed trap_port namespace image traps server listen; do
     [ -n "${CFG[$key]:-}" ] && printf '  %-10s %s\n' "$key" "${CFG[$key]}"
   done
+  settings::summary
   printf '  %-10s %s\n' source "${CFG[source]}"
   [ "$DRY_RUN" = 1 ] && ui::say "  (dry run: the commands are printed, nothing is changed)"
   return 0
@@ -116,22 +135,29 @@ main() {
     "k3s|On this host, with k3s, a minimal Kubernetes (Gateway API, cert-manager)" \
     "kubernetes|On an existing Kubernetes cluster (high availability: three nodes)" \
     "proxy|Only a broker proxy here, forwarding this site's traps to an appliance"
+  [ -z "${CFG[join]:-}" ] || [ "${CFG[mode]}" = k3s ] || ui::die "--join is for --mode k3s: another server of a k3s cluster"
   # ADR #552: root and the host's readiness first, before a single further question.
   host::escalate
   if ! host::preflight; then exit 1; fi
-  case ${CFG[mode]} in
-    proxy) proxy::ask ;;
-    compose) compose::ask; db::ask; backup::ask; exposure::ask ;;
-    k3s) k3s::ask; db::ask; backup::ask; exposure::ask; k8s::ask ;;
-    kubernetes) db::ask; backup::ask; exposure::ask; k8s::ask ;;
+  [ "${CFG[mode]}" = proxy ] || [ -n "${CFG[join]:-}" ] || settings::load
+  case ${CFG[mode]}:${CFG[join]:+join} in
+    proxy:) proxy::ask ;;
+    compose:) sizing::ask; compose::ask; db::ask; backup::ask; exposure::ask; settings::ask ;;
+    # ADR #557: a server joining a k3s cluster is asked for its token and nothing else.
+    k3s:join) k3s::ask ;;
+    k3s:) sizing::ask; k3s::ask; db::ask; backup::ask; exposure::ask; k8s::ask; settings::ask ;;
+    kubernetes:) sizing::ask; db::ask; backup::ask; exposure::ask; k8s::ask; settings::ask ;;
   esac
+  [ -n "${CFG[join]:-}" ] || settings::defaults
   if ! host::preflight late; then exit 1; fi
+  [ -n "${CFG[join]:-}" ] || sizing::report
   if [ "$CHECK_ONLY" = 1 ]; then ui::ok "checked: nothing was changed"; exit 0; fi
   summary
   ui::confirm "Go ahead?" || ui::die "nothing was changed"
+  ui::log_start
   case ${CFG[mode]} in
     compose) compose::apply ;;
-    k3s) k3s::apply; k8s::apply ;;
+    k3s) k3s::apply; [ -n "${CFG[join]:-}" ] || k8s::apply ;;
     kubernetes) k8s::apply ;;
     proxy) proxy::apply ;;
   esac

@@ -37,11 +37,19 @@ class FakeServer:
         self.spooled: list[bytes] = []
         self.down = False
         self.lose_answer = False
+        self.max_records = 2000  # the door's MAX_PROXY_RECORDS
+        self.unreadable: set[int] = set()  # records the door cannot read (their trap number)
+        self.batches: list[int] = []
 
     def post(self, body: bytes) -> tuple[int, dict[str, object]]:
         if self.down:
             raise ConnectionError("link down")
         batch = json.loads(body)
+        self.batches.append(len(batch["records"]))
+        if len(batch["records"]) > self.max_records:
+            return 422, {"detail": [{"type": "too_long", "loc": ["body", "records"]}]}
+        if self.unreadable & set(_ids([base64.b64decode(r) for r in batch["records"]])):
+            return 422, {"detail": "a record that is not a trap"}
         seen = self.seq.get(batch["stream"], 0)
         fresh = max(0, batch["last"] - max(seen, batch["first"] - 1))
         payloads = [base64.b64decode(r) for r in batch["records"]]
@@ -88,6 +96,48 @@ def test_a_link_that_drops_loses_nothing_and_duplicates_nothing(tmp_path: Path) 
         _drain(proxy)
         assert _ids(server.spooled) == list(range(1200)), "each trap once, in order"
         assert proxy.cursor == 1200
+    finally:
+        proxy.close()
+
+
+def test_a_backlog_after_an_outage_goes_in_batches_the_server_takes(tmp_path: Path) -> None:
+    """ADR #557, found in the three-server lab: the spool's reader returns about what it is asked
+    for, a whole chunk; 2 700 traps that waited out an outage left as one batch, the door refused
+    it (over MAX_PROXY_RECORDS) and the proxy set all of them aside. Now no batch is over
+    BATCH_RECORDS, and a batch refused as a whole goes again in halves."""
+    server = FakeServer()
+    proxy = forwarder.Forwarder(_config(tmp_path), post=server.post)
+    try:
+        proxy.admit(_datagrams(0, 2700))
+        server.down = True
+        with pytest.raises(ConnectionError):
+            proxy.send_once()
+        server.down = False
+        _drain(proxy)
+        assert _ids(server.spooled) == list(range(2700)), "each trap once, in order"
+        assert max(server.batches) <= forwarder.BATCH_RECORDS
+        assert not (tmp_path / "spool" / "dead-letter.jsonl").exists()
+        # A server that takes fewer per batch than the proxy sends: halves, then on as before.
+        server.max_records = 120
+        proxy.admit(_datagrams(2700, 3300))
+        _drain(proxy)
+        assert _ids(server.spooled) == list(range(3300))
+        assert not (tmp_path / "spool" / "dead-letter.jsonl").exists()
+    finally:
+        proxy.close()
+
+
+def test_only_the_record_the_server_cannot_read_is_set_aside(tmp_path: Path) -> None:
+    server = FakeServer()
+    server.unreadable = {137}
+    proxy = forwarder.Forwarder(_config(tmp_path), post=server.post)
+    try:
+        proxy.admit(_datagrams(0, 300))
+        _drain(proxy)
+        assert _ids(server.spooled) == [i for i in range(300) if i != 137]
+        kept = (tmp_path / "spool" / "dead-letter.jsonl").read_text().splitlines()
+        assert len(kept) == 1 and json.loads(kept[0])["seq"] == 138  # the spool counts from 1
+        assert proxy.cursor == 300
     finally:
         proxy.close()
 

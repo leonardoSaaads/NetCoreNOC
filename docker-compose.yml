@@ -38,13 +38,20 @@
 #
 # Requires Docker Compose 2.24 or newer.
 
-# The posture every long-running service shares (ADRs #452, #453, #532).
+# The posture every long-running service shares (ADRs #452, #453, #532), and its logs kept from
+# filling the disk over the years (ADR #554): Docker's `local` driver, compressed, rotated at 20 MB,
+# five files a container (the default `json-file` driver never rotates).
 x-hardened: &hardened
   read_only: true
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+  logging:
+    driver: local
+    options:
+      max-size: 20m
+      max-file: "5"
 
 services:
   # Runs once, before the rest: writes the random database passwords into a volume only these
@@ -269,6 +276,9 @@ services:
     build: .
     image: netcorenoc:local
     container_name: netcorenoc
+    # The instance's name in the lock, the audit and Settings → Availability's picture: a word,
+    # not the container's random id (ADR #556).
+    hostname: netcorenoc
     restart: unless-stopped
     # A stop drains what is queued and flushes learned state (about 15 s under a storm), cut at 60 s
     # by the process itself; Docker's default 10 s would kill it mid-drain (ADR #498).

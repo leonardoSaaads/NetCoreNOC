@@ -10,7 +10,40 @@ systemd unit, whose database URL is the default:
 The installer ([`deploy/install`](../deploy/install/README.md)) keeps what it did when it stops:
 fix the cause and run it again. It says where it stopped — the step's file and line, the command
 and its exit status — and, for a chart that did not come up, the pods, the database, this attempt's
-warnings and the migrations' last lines.
+warnings and the migrations' last lines. Since ADR #554 it also prints the **probable cause** and
+what to do, read from the failed step's output, and the log's path
+(`/var/log/netcorenoc/install-*.log`); when no cause matches, run it again with `--debug`. On an
+installed host, `sudo netcorenoc doctor` runs the host's checks and reads the containers' or the
+pods' reports the same way ([first-steps.md](first-steps.md#when-something-is-wrong)).
+
+### Behind a proxy, the image's build cannot download
+
+The build runs in its own container, which does not see the host's `HTTPS_PROXY`. Give the proxy
+to Docker's client, which passes it to builds, in `~/.docker/config.json` (root's, as the installer
+runs as root):
+
+```json
+{"proxies": {"default": {"httpProxy": "http://proxy:3128", "httpsProxy": "http://proxy:3128", "noProxy": "localhost,127.0.0.1"}}}
+```
+
+The build reaches `deb.debian.org` (over plain HTTP, through the proxy), `pypi.org`,
+`files.pythonhosted.org`, `dl-cdn.alpinelinux.org` and Docker Hub (or the mirror in
+`/etc/docker/daemon.json`'s `registry-mirrors`). A proxy that inspects TLS breaks the build's
+downloads unless its CA is in the images: build them where that proxy is not in the way, push them
+to a registry, and run the installer with `--no-build` (Compose) or `--image` (k3s, Kubernetes).
+
+### "429 Too Many Requests" from registry-1.docker.io
+
+Docker Hub limits anonymous pulls by address. `docker login` (a free account has a higher limit),
+wait, or give Docker a mirror: `{"registry-mirrors": ["https://mirror.gcr.io"]}` in
+`/etc/docker/daemon.json`, then `sudo systemctl restart docker`, and run the installer again.
+
+### "[SSL] PEM lib" in the appliance's log
+
+Its certificate or key cannot be used. On the LAN, run the installer again: it makes a new one when
+the one in `tls/` is not a certificate, is not its key's, or expires within 30 days, and recreates
+the appliance's container (browsers must then trust the new one: `sudo netcorenoc ca`). With your
+own files, the installer refuses them before anything until they are a PEM certificate and its key.
 
 ### "admission webhook vcluster.cnpg.io denied … the number of synchronous replicas must be less than the total number of instances"
 
@@ -290,6 +323,26 @@ the folder already holds another cluster's WAL; give `database.cnpg.backup.serve
 If only the instances on one node fail to reach the object store, look at that node's network
 before the store's keys.
 
+### "… cannot get the image from the other servers (k3s's mirror there has lost its peers)"
+
+A k3s server whose k3s started while the server it bootstraps from was down keeps a registry mirror
+with no peers (TCP 5001 closed; `journalctl -u k3s` repeats *image state tracker exited: provider
+manager closed*). `netcorenoc-mirror-check` restarts k3s there within ten minutes, and the installer
+waits that long; if it still fails, run `sudo systemctl restart k3s` on the server it names (its
+pods keep running), then the same command again. `journalctl -u netcorenoc-mirror-check` says when
+the check restarted k3s.
+
+### A site search ends *failed*: "the search's Job failed (DeadlineExceeded)" or "(BackoffLimitExceeded)"
+
+On Kubernetes each search runs as a Job, `<release>-search-<run>` (ADR #558): `kubectl -n noc get
+jobs,pods -l app.kubernetes.io/component=search` and `kubectl -n noc logs job/<name>`. A deadline
+is the budget plus 15 minutes; a pod that could not start (`ErrImagePull`, `Pending` for lack of CPU
+or memory: `search.job.resources`) or was lost with its node fails the run with Kubernetes' reason,
+and starting the search again makes a new Job. *Kubernetes stopped the search's pod* is a drain or a
+deleted Job. A Job the appliance asks for and the cluster refuses names the admission policy
+(`<release>-search.<namespace>`): the template and the policy come from the same chart, so an
+upgrade of one without the other is the usual cause.
+
 ### Every trap carries a node's address
 
 The load balancer replaced the device's address with a node's or a pod's: the trap Service needs
@@ -314,6 +367,32 @@ on a kernel without `CONFIG_NFT_QUEUE` (it logs `netlink receive: no such file o
 second). Test a policy by what it must refuse — from a database pod, the appliance's console port
 must time out. Pods started before an enforcing plugin was installed are covered only once
 re-created.
+
+### No trap arrives while the leader runs on the control plane
+
+kubeadm labels its control plane `node.kubernetes.io/exclude-from-external-load-balancers`, and
+MetalLB (and the clouds' load balancers) honour it. The trap Service keeps the devices' addresses
+(`externalTrafficPolicy: Local`), so only the leader's own node may announce it: with the leader on
+that node, nobody does. Where the control plane takes workloads (two nodes), remove the label —
+`kubectl label nodes <node> node.kubernetes.io/exclude-from-external-load-balancers-` — as kubeadm
+and Talos document beside removing its taint; the installer names such a node
+([install, two nodes](install.md#two-nodes)).
+
+### Pods on one node stay ContainerCreating: *failed to find plugin "calico" in path [/usr/lib/cni]*
+
+That node's containerd looks for the network add-on's plugins where its distribution keeps them —
+Debian's package says `/usr/lib/cni` — while Calico, Cilium and Flannel install theirs in
+`/opt/cni/bin`. In `/etc/containerd/config.toml` set `bin_dir = "/opt/cni/bin"` (the CRI plugin's
+`cni` section), then `sudo systemctl restart containerd`. The operators the installer waits for
+stay unready meanwhile, and their pods' events name the plugin.
+
+### *failed calling webhook "webhook.cert-manager.io" … connect: connection refused*
+
+The API server could not reach an operator's webhook: just started (run the installer again in a
+minute), or the pod network does not cross the nodes — the API server runs on the control plane,
+the webhook's pod may be on another node. `kubectl -n kube-system get pods -o wide` shows the
+network add-on's pods; Calico's log names the cause (IP-in-IP needs the `ipip` kernel module where
+nodes share no layer 2; VXLAN or direct routing otherwise).
 
 ## The database
 

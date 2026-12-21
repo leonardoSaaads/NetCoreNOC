@@ -57,10 +57,7 @@ _UI_MODULES = (
     "app/markdown.js",  # ADR #509
     "app/mailwizard.js",  # ADR #510
     "app/mssignin.js",  # ADR #510
-    # v0.16.6: the chart vocabulary (DECISIONS #305, #307). `charts.js` is the three types every
-    # screen draws with; `chartdata.js` is the arithmetic behind them — where a line breaks, what
-    # the axis reads, what span the data covers — kept separate because it is pure and is driven
-    # directly by tests with no DOM.
+    # v0.16.6 (#305, #307): the chart types, and `chartdata.js`, their pure arithmetic (no DOM).
     "app/charts.js",
     "app/compare.js",
     "app/chartdata.js",
@@ -228,6 +225,9 @@ _UI_MODULES = (
     "app/views/admin/parts/availability.js",  # ADR #540: System → Availability, a broker's own
     "app/views/admin/parts/availrecords.js",
     "app/views/admin/parts/availcluster.js",  # ADR #542: instances, hand-over, pod size
+    "app/views/admin/parts/availfixes.js",  # ADR #556: each check's fix
+    "app/views/admin/parts/availtopo.js",  # ADR #556: where it runs, drawn
+    "app/views/admin/parts/availdetail.js",  # ADR #556: the details of what is picked
     "app/views/broker/parts/brokeravail.js",
     "app/views/admin/parts/apiref.js",
     "app/views/admin/parts/scopeexamples.js",

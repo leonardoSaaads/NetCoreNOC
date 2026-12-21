@@ -1,0 +1,447 @@
+#!/usr/bin/env bash
+# netcorenoc — everyday commands for an installed NetCoreNOC (ADR #554). The installer puts a
+# two-line `netcorenoc` in /usr/local/bin that starts this file from the installed source, and
+# writes what it installed to /etc/netcorenoc/install.conf. Each command first shows the docker,
+# kubectl or systemctl command it runs, so the same can be done by hand.
+#
+#   netcorenoc status          what runs, and whether the console answers
+#   netcorenoc logs [-f] [db]  the appliance's log (db: the database's); -f follows it
+#   netcorenoc password        the first administrator's one-time password
+#   netcorenoc ca [--install]  the certificate authority to trust; --install trusts it on this host
+#   netcorenoc keys DIR        copies the two key files into DIR (0600), to keep apart
+#   netcorenoc doctor          checks this host and the installation, with the probable cause
+#   netcorenoc restart [backup]  restarts the appliance (backup: starts the backup service)
+#   netcorenoc restore-drill   restores the newest backup apart, reads it back, records the drill
+#   netcorenoc reconfigure …   the installer again with this installation's answers; a flag
+#                              given changes one (reconfigure --backup s3: backups off the host)
+#   netcorenoc nodes [add]     the cluster's nodes; add: what joins another k3s server, then
+#                              NetCoreNOC spread over them (three servers survive one lost)
+#   netcorenoc url             where the console is
+#   netcorenoc help            this text; first steps: docs/first-steps.md
+set -Eeuo pipefail
+umask 077
+
+HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+# shellcheck source=lib/ui.sh
+. "$HERE/lib/ui.sh"
+# shellcheck source=lib/sys.sh
+. "$HERE/lib/sys.sh"
+# shellcheck source=lib/diagnose.sh
+. "$HERE/lib/diagnose.sh"
+
+CONF=${NETCORENOC_CONF:-/etc/netcorenoc/install.conf}
+declare -A C=()
+
+ctl::usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
+
+# What the installer recorded: KEY=VALUE lines, read as data (never sourced).
+ctl::load() {
+  [ -r "$CONF" ] || ui::die "$CONF cannot be read: run this as root (sudo netcorenoc …), or install first"
+  local key value
+  while IFS='=' read -r key value; do
+    case $key in
+      MODE | NAMESPACE | SOURCE | URL | TLS | TRAPS | TRAP_PORT | DEVICES | LOG | INSTALLED | DB | BACKUP | \
+        EXPOSURE | HOSTNAME | CONSOLE_PORT | IMAGE | EMAIL | ALLOWED | JOINED) C[$key]=$value ;;
+    esac
+  done <"$CONF"
+  [ -n "${C[MODE]:-}" ] || ui::die "$CONF names no mode"
+  if [ "${C[MODE]}" = k3s ] && [ -z "${KUBECONFIG:-}" ]; then export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; fi
+}
+
+# ctl::run COMMAND... — shown, then run: the way to do it by hand.
+ctl::run() {
+  printf '%s→ %s%s\n' "$_D" "$(printf '%q ' "$@")" "$_N" >&2
+  "$@"
+}
+
+ctl::compose() {
+  local dir=${C[SOURCE]}
+  ctl::run docker compose --project-directory "$dir" -f "$dir/docker-compose.yml" \
+    -f "$dir/docker-compose.override.yml" "$@"
+}
+
+ctl::kubectl() { ctl::run kubectl -n "${C[NAMESPACE]}" "$@"; }
+
+ctl::leader() {
+  kubectl -n "${C[NAMESPACE]}" get pods -l netcorenoc-role=leader -o name 2>/dev/null | head -n 1 ||
+    true
+}
+
+# Does the console answer? Asked from this host, the name resolved to where it is served, and the
+# certificate checked against the CA it was issued by: what a browser would see.
+ctl::probe() {
+  local url=${C[URL]:-} host port at=127.0.0.1 ca code
+  [ -n "$url" ] || { ui::hint "the console is the first server's: \`netcorenoc status\` there"; return 0; }
+  [ "${C[TLS]}" != tunnel ] || url="https://127.0.0.1:8080/"  # the tunnel's own way in, from here
+  host=${url#*://} host=${host%%/*}
+  port=443
+  case $host in *:*) port=${host##*:} host=${host%:*} ;; esac
+  if [ "${C[MODE]}" != compose ]; then
+    at=$(kubectl -n "${C[NAMESPACE]}" get gateway -o jsonpath='{.items[0].status.addresses[0].value}' 2>/dev/null || true)
+    [ -n "$at" ] || at=127.0.0.1
+  fi
+  ca=$(mktemp)
+  ctl::ca_pem >"$ca" 2>/dev/null || true
+  local args=(-sS -o /dev/null -w '%{http_code}' --max-time 10 --noproxy '*' --resolve "$host:$port:$at")
+  local checked="its certificate checked"
+  if [ -s "$ca" ]; then args+=(--cacert "$ca"); else args+=(-k); checked="its certificate not checked here"; fi
+  code=$(curl "${args[@]}" "${url%/}/healthz" 2>/dev/null || true)
+  rm -f "$ca"
+  if [ "$code" = 200 ]; then ui::ok "the console answers at $url (HTTP 200, $checked)"
+  else ui::warn "the console does not answer at $url (HTTP ${code:-none}): \`netcorenoc doctor\` says why"; return 1
+  fi
+}
+
+ctl::status() {
+  case ${C[MODE]} in
+    compose) ctl::compose ps -a ;;
+    proxy)
+      ctl::run systemctl --no-pager --lines=0 status netcorenoc-proxy || true
+      ctl::run netcorenoc-proxy status
+      return
+      ;;
+    *)
+      ctl::kubectl get pods -o wide -L netcorenoc-role
+      ctl::kubectl get clusters.postgresql.cnpg.io 2>/dev/null || true
+      ctl::kubectl get gateway
+      ;;
+  esac
+  ctl::probe
+}
+
+ctl::logs() {
+  local follow=() what=appliance
+  for arg in "$@"; do
+    case $arg in -f | --follow) follow=(-f) ;; db | database) what=db ;; *) ui::die "logs: $arg? (logs [-f] [db])" ;; esac
+  done
+  case ${C[MODE]}:$what in
+    compose:appliance) ctl::compose logs --tail 200 "${follow[@]}" netcorenoc | ctl::mask ;;
+    compose:db) ctl::compose logs --tail 200 "${follow[@]}" postgres ;;
+    proxy:*) ctl::run journalctl -u netcorenoc-proxy -n 200 --no-pager "${follow[@]}" ;;
+    *:appliance) ctl::kubectl logs -l app.kubernetes.io/instance=netcorenoc,app.kubernetes.io/component=appliance \
+      --tail=200 --prefix "${follow[@]}" | ctl::mask ;;
+    *:db) ctl::kubectl logs -l cnpg.io/cluster=netcorenoc-db --tail=200 --prefix "${follow[@]}" ;;
+  esac
+}
+
+# The appliance writes its first administrator's password to its log once; shown only by
+# `netcorenoc password`. awk flushes each line, so `logs -f` stays live.
+ctl::mask() {
+  awk '{ if (match($0, /[Pp]assword[[:space:]]*[:=][[:space:]]*/)) $0 = substr($0, 1, RSTART + RLENGTH - 1) "(hidden: netcorenoc password)"; print; fflush() }'
+}
+
+# The lines of the leader's log that hold it; nothing when the log no longer does.
+ctl::first_block() {
+  local pod
+  case ${C[MODE]} in
+    compose) ctl::compose --ansi never logs --no-log-prefix netcorenoc 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true ;;
+    proxy) ;;
+    *)
+      pod=$(ctl::leader)
+      [ -z "$pod" ] || ctl::kubectl logs "$pod" -c netcorenoc --tail=-1 2>/dev/null | grep -A3 'bootstrap admin' | tail -n 4 || true
+      ;;
+  esac
+}
+
+# Compose may draw its lines with terminal codes even into a pipe: only the text is kept.
+ctl::first_show() {
+  printf '%s\n' "$1" | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | sed -n '/username\|password/p' | sed 's/^[[:space:]]*/  /'
+}
+
+ctl::password() {
+  local block
+  case ${C[MODE]} in
+    proxy) ui::die "a broker proxy has no console: its password is the appliance's" ;;
+    compose) ;;
+    *) [ -n "$(ctl::leader)" ] || ui::die "no pod leads yet: \`netcorenoc status\`" ;;
+  esac
+  block=$(ctl::first_block)
+  if [ -z "$block" ]; then
+    ui::warn "no first-run password in the log: it is printed once, at the first start, and the log has turned over since (or the appliance was restarted)."
+    ui::hint "An admin who cannot sign in resets it (a new one-time password):"
+    case ${C[MODE]} in
+      compose) ui::hint "  sudo docker exec -it netcorenoc python -m netcorenoc admin reset-password admin" ;;
+      *) ui::hint "  sudo kubectl -n ${C[NAMESPACE]} exec -it \$(netcorenoc leader) -- python -m netcorenoc admin reset-password admin" ;;
+    esac
+    return 1
+  fi
+  ctl::first_show "$block"
+  ui::hint "Sign in at ${C[URL]} with it: the console then asks for your own password and recovery email."
+}
+
+# The certificate the console's is checked against: k3s and Kubernetes, the CA cert-manager made
+# for this installation; Compose, the certificate itself (made here, or yours).
+ctl::ca_pem() {
+  case ${C[MODE]}:${C[TLS]:-} in
+    compose:tunnel) return 1 ;;
+    compose:*) cat "${C[SOURCE]}/tls/tls.crt" ;;
+    proxy:*) return 1 ;;
+    *:public) return 1 ;;
+    *) kubectl -n cert-manager get secret netcorenoc-ca -o jsonpath='{.data.ca\.crt}' | base64 -d ;;
+  esac
+}
+
+ctl::ca() {
+  local pem
+  pem=$(ctl::ca_pem 2>/dev/null) || pem=""
+  if [ -z "$pem" ]; then
+    ui::say "This console's certificate is a public one (Let's Encrypt, Cloudflare): browsers trust it already."
+    return 0
+  fi
+  if [ "${1:-}" != --install ]; then
+    printf '%s\n' "$pem"
+    ui::hint "Save it (sudo netcorenoc ca > netcorenoc-ca.crt) and import it on each computer that opens the" >&2
+    ui::hint "console — docs/first-steps.md#trust-the-certificate says how on Windows, macOS, Linux and Firefox." >&2
+    return 0
+  fi
+  local dir update
+  if [ -d /usr/local/share/ca-certificates ]; then dir=/usr/local/share/ca-certificates update=(update-ca-certificates)
+  elif [ -d /etc/pki/ca-trust/source/anchors ]; then dir=/etc/pki/ca-trust/source/anchors update=(update-ca-trust extract)
+  elif [ -d /etc/pki/trust/anchors ]; then dir=/etc/pki/trust/anchors update=(update-ca-certificates)
+  elif command -v trust >/dev/null 2>&1; then dir="" update=()
+  else ui::die "this host keeps its trusted certificates somewhere this does not know: add the PEM above by hand"
+  fi
+  if [ -n "$dir" ]; then
+    printf '%s\n' "$pem" >"$dir/netcorenoc-ca.crt"
+    chmod 0644 "$dir/netcorenoc-ca.crt"
+    ctl::run "${update[@]}" >/dev/null
+  else
+    printf '%s\n' "$pem" >/tmp/netcorenoc-ca.crt
+    ctl::run trust anchor --store /tmp/netcorenoc-ca.crt
+    rm -f /tmp/netcorenoc-ca.crt
+  fi
+  ui::ok "this host now trusts the console's certificate: \`curl ${C[URL]}\` works without -k"
+}
+
+ctl::keys() {
+  local dest=${1:-}
+  [ -n "$dest" ] || ui::die "keys DIR: where to copy them (then move them to a safe, apart from the backups)"
+  mkdir -p "$dest"
+  chmod 0700 "$dest"
+  case ${C[MODE]} in
+    compose)
+      ctl::run docker cp netcorenoc:/home/netcorenoc/secret.key "$dest/netcorenoc-secret.key"
+      ctl::run docker cp netcorenoc:/var/lib/netcorenoc-vault/secrets.key "$dest/netcorenoc-secrets.key"
+      ;;
+    proxy) ui::die "a broker proxy keeps no key files" ;;
+    *)
+      local file
+      for file in secret.key secrets.key; do
+        ctl::kubectl get secret netcorenoc-keys -o jsonpath="{.data.${file//./\\.}}" | base64 -d >"$dest/netcorenoc-$file"
+      done
+      ;;
+  esac
+  chmod 0600 "$dest"/netcorenoc-*.key
+  # Through sudo, into the user's own folder: theirs to move, not root's.
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then chown -R "$SUDO_USER": "$dest"; fi
+  ui::ok "the two key files are in $dest (0600): keep them apart from the database's backups (docs/runbook.md, the two key files)"
+}
+
+ctl::doctor() {
+  local text found=0
+  if [ "${C[MODE]}" = proxy ]; then
+    ctl::run netcorenoc-proxy test
+    return
+  fi
+  ui::step "This host"
+  ctl::run bash "$HERE/netcorenoc-install" --check --mode "${C[MODE]}" --dir "${C[SOURCE]}" \
+    ${C[DEVICES]:+--devices "${C[DEVICES]}"} || found=1
+  ui::step "The installation"
+  ctl::status || found=1
+  ui::step "What it reports"
+  case ${C[MODE]} in
+    compose)
+      text=$(ctl::compose ps -a 2>&1; docker logs --tail 80 netcorenoc 2>&1 | ctl::mask)
+      ;;
+    *)
+      text=$([ "${C[MODE]}" != k3s ] || journalctl -u k3s -n 60 --no-pager 2>/dev/null
+        kubectl -n "${C[NAMESPACE]}" get events --field-selector type=Warning --sort-by=.lastTimestamp 2>&1 | tail -n 20
+        kubectl -n "${C[NAMESPACE]}" get pods 2>&1
+        kubectl -n "${C[NAMESPACE]}" logs -l app.kubernetes.io/component=appliance --tail=80 2>&1 | ctl::mask)
+      ;;
+  esac
+  if printf '%s\n' "$text" | diag::cause; then found=1
+  elif [ "$found" = 0 ]; then ui::ok "nothing is failing (any warning above is advice)"
+  else ui::hint "No known cause matched: \`netcorenoc logs\` and docs/troubleshoot.md."
+  fi
+  return 0
+}
+
+ctl::restart() {
+  case ${C[MODE]}:${1:-} in
+    compose:backup)
+      [ "${C[DB]:-bundled}" != managed ] || ui::die "a managed database is backed up by its provider: no backup service runs here"
+      ctl::compose up -d --no-deps backup
+      ;;
+    *:backup) ui::die "restart backup: Compose only (on Kubernetes CloudNativePG takes the backups)" ;;
+    *:?*) ui::die "restart $1? (restart [backup])" ;;
+    compose:) ctl::compose restart netcorenoc ;;
+    proxy:) ctl::run systemctl restart netcorenoc-proxy ;;
+    *) ctl::kubectl rollout restart statefulset/netcorenoc && ctl::kubectl rollout status statefulset/netcorenoc --timeout=5m ;;
+  esac
+}
+
+# A restore rehearsed and recorded (ADR #556), as Settings → Availability's *Rehearse a restore*.
+# Compose: the backup service restores its newest backup into a scratch folder, starts a server on
+# it, reads it back and records the drill. k3s and Kubernetes: CloudNativePG restores the archive
+# into a new cluster beside the running one (docs/runbook.md), which is read, recorded and deleted.
+ctl::drill() {
+  case ${C[MODE]} in
+    compose)
+      [ "${C[DB]:-bundled}" != managed ] || ui::die "a managed database is restored by its provider: rehearse it there"
+      ctl::run docker exec netcorenoc-backup sh /usr/local/bin/netcorenoc-backup drill
+      ;;
+    proxy) ui::die "a broker proxy keeps no database" ;;
+    *) ctl::drill_cnpg ;;
+  esac
+}
+
+DRILL=netcorenoc-db-drill
+
+ctl::drill_cnpg() {
+  local ns=${C[NAMESPACE]} db=netcorenoc-db image size server started count leader
+  kubectl -n "$ns" get objectstores.barmancloud.cnpg.io "$db-backup" >/dev/null 2>&1 ||
+    ui::die "no backup leaves this cluster, so none can be restored: sudo netcorenoc reconfigure --backup s3"
+  image=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.imageName}')
+  size=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.storage.size}')
+  server=$(kubectl -n "$ns" get cluster "$db" -o jsonpath='{.spec.plugins[?(@.isWALArchiver==true)].parameters.serverName}')
+  started=$(date +%s)
+  # shellcheck disable=SC2064  # the namespace now: the trap runs after the function's locals are gone
+  trap "kubectl -n '$ns' delete cluster '$DRILL' --ignore-not-found --wait=false >/dev/null 2>&1" EXIT
+  ui::step "Restoring the newest backup into $DRILL, beside the running database"
+  printf '%s\n' \
+    "apiVersion: postgresql.cnpg.io/v1" \
+    "kind: Cluster" \
+    "metadata: {name: $DRILL, labels: {app.kubernetes.io/managed-by: netcorenoc}}" \
+    "spec:" \
+    "  instances: 1" \
+    "  imageName: $image" \
+    "  storage: {size: $size}" \
+    "  bootstrap: {recovery: {source: origin, database: netcorenoc, owner: netcorenoc}}" \
+    "  externalClusters:" \
+    "    - name: origin" \
+    "      plugin:" \
+    "        name: barman-cloud.cloudnative-pg.io" \
+    "        parameters: {barmanObjectName: $db-backup, serverName: ${server:-$db}}" |
+    ctl::kubectl apply -f -
+  ctl::kubectl wait --for=condition=Ready "cluster/$DRILL" --timeout=60m
+  count=$(kubectl -n "$ns" exec "$DRILL-1" -c postgres -- psql -d netcorenoc -tAc \
+    "SELECT count(*) FROM pg_tables WHERE schemaname = 'netcorenoc'")
+  [ "${count:-0}" -gt 0 ] || ui::die "the restored database holds no NetCoreNOC table: the drill failed"
+  leader=$(ctl::leader)
+  ctl::kubectl exec "${leader#pod/}" -c netcorenoc -- python -m netcorenoc availability record restore-drill \
+    --tool cloudnative-pg --started "$started" --finished "$(date +%s)" \
+    --detail "newest backup into a new cluster: $count tables read back"
+  ui::ok "restored and read back in $(($(date +%s) - started)) s: the drill is recorded, $DRILL is deleted"
+}
+
+# The installer again, with what this installation answered; a flag given here wins (the installer
+# reads its flags in order). Secrets are asked again, or read from a *-file flag: none is recorded.
+ctl::reconfigure() {
+  local args=(--mode "${C[MODE]}" --dir "${C[SOURCE]}") key flag first
+  [ -z "${C[JOINED]:-}" ] || ui::die "this server joined ${C[JOINED]}: run it on the first server, where the release is"
+  for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT IMAGE EMAIL ALLOWED; do
+    flag=${key,,}
+    [ -z "${C[$key]:-}" ] || args+=("--${flag//_/-}" "${C[$key]}")
+  done
+  first=$(ctl::first_block 2>/dev/null || true)
+  ctl::run bash "$HERE/netcorenoc-install" "${args[@]}" "$@"
+  # A restart takes the first administrator's password out of the log (ADR #557): kept to say again.
+  if [ -n "$first" ] && [ -z "$(ctl::first_block 2>/dev/null || true)" ]; then
+    ui::say "Until someone signs in, the first sign-in is still:"
+    ctl::first_show "$first"
+  fi
+}
+
+# The cluster's nodes (ADR #557): each with its role, whether it is Ready, its address and its OS.
+ctl::nodes() {
+  case ${C[MODE]}:${1:-} in
+    k3s: | kubernetes:)
+      ctl::run kubectl get nodes -o wide
+      ctl::nodes_said
+      ;;
+    k3s:add) ctl::nodes_add ;;
+    kubernetes:add)
+      ui::say "This cluster's nodes are its own: on kubeadm, \`kubeadm token create --print-join-command\` on a"
+      ui::say "control plane prints what joins one; on a managed cluster, its node pool. Then"
+      ui::say "\`sudo netcorenoc reconfigure\` spreads NetCoreNOC over the nodes it finds (docs/install.md#three-servers)."
+      ;;
+    *:add | *:) ui::die "nodes: k3s and Kubernetes only (Compose runs on one host)" ;;
+    *) ui::die "nodes $1? (nodes [add])" ;;
+  esac
+}
+
+# How many servers, and what that survives: one survives nothing, two nothing either (etcd needs a
+# majority of its members), three the loss of any one.
+ctl::nodes_said() {
+  local servers ready
+  servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name 2>/dev/null | grep -c . || true)
+  ready=$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | grep -c . || true)
+  case $servers in
+    0 | 1) ui::hint "One server: a lost server is an outage. \`sudo netcorenoc nodes add\` adds two more." ;;
+    2) ui::warn "two servers lose the cluster with either one (etcd needs a majority): add a third (\`sudo netcorenoc nodes add\`)" ;;
+    *) ui::ok "$servers servers, $ready node(s) Ready: the cluster rides out the loss of $(((servers - 1) / 2)) server(s)" ;;
+  esac
+}
+
+# On the first server: what joins another (the command and the token), then waits for it and
+# spreads NetCoreNOC over the servers (the installer again, its own answers).
+ctl::nodes_add() {
+  local token=/var/lib/rancher/k3s/server/token ip version servers want i
+  [ -r "$token" ] || ui::die "this host is not a k3s server, or this is not root: run \`sudo netcorenoc nodes add\` on the first server"
+  [ -z "${C[JOINED]:-}" ] || ui::die "run it on the first server (${C[JOINED]}): the release and its settings are there"
+  if ! grep -qs '^cluster-init: true' /etc/rancher/k3s/config.yaml.d/50-netcorenoc.yaml; then
+    ui::step "This k3s was installed as one node: turning it into the first server of a cluster"
+    ctl::reconfigure --yes
+  fi
+  ip=$(sys::primary_ip)
+  version=$(cat "${C[SOURCE]}/.netcorenoc-version" 2>/dev/null || true)
+  servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name 2>/dev/null | grep -c . || true)
+  want=$((servers < 3 ? 3 : servers + 1))
+  ui::section "Adding servers: $servers now, $want wanted"
+  ui::say "On each new server — Debian, Ubuntu or RHEL, on this network, named apart from the others — run:"
+  ui::say ""
+  printf '  curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh |\n'
+  printf '    sudo %ssh -s -- --mode k3s --join %s\n' "${version:+NETCORENOC_VERSION=$version }" "${ip:-THIS-SERVER}"
+  ui::say ""
+  ui::say "It asks for this cluster's join token. Paste this one, and keep it secret: it lets a machine join."
+  printf '  %s\n\n' "$(cat "$token")"
+  [ "$want" = 3 ] && [ "$servers" -lt 2 ] && ui::hint "Add both: two servers lose the cluster with either one; three ride out the loss of one."
+  ui::step "Waiting for $want servers (Ctrl-C stops waiting; \`sudo netcorenoc nodes add\` waits again)"
+  for i in $(seq 1 720); do
+    servers=$(kubectl get nodes -l node-role.kubernetes.io/control-plane --no-headers 2>/dev/null | awk '$2 == "Ready"' | grep -c . || true)
+    [ "$servers" -ge "$want" ] && break
+    [ "$i" -lt 720 ] || ui::die "not $want Ready servers in an hour: \`sudo netcorenoc nodes\` shows which are missing"
+    sleep 5
+  done
+  ui::ok "$servers servers Ready"
+  ui::step "Spreading NetCoreNOC over them: the installer again, with its own answers"
+  ctl::reconfigure --yes
+  ctl::nodes_said
+}
+
+main() {
+  local command=${1:-help}
+  [ $# -gt 0 ] && shift
+  case $command in
+    help | -h | --help) ctl::usage; return 0 ;;
+  esac
+  ctl::load
+  case $command in
+    status) ctl::status ;;
+    logs) ctl::logs "$@" ;;
+    password) ctl::password ;;
+    ca) ctl::ca "$@" ;;
+    keys) ctl::keys "$@" ;;
+    doctor) ctl::doctor ;;
+    restart) ctl::restart "$@" ;;
+    restore-drill) ctl::drill ;;
+    reconfigure) ctl::reconfigure "$@" ;;
+    nodes) ctl::nodes "$@" ;;
+    url) printf '%s\n' "${C[URL]}" ;;
+    leader) ctl::leader ;;
+    *) ui::die "unknown command $command: netcorenoc help" ;;
+  esac
+}
+
+main "$@"

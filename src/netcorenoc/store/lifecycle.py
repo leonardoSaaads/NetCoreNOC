@@ -28,6 +28,7 @@ from netcorenoc.crosscutting import posture
 from netcorenoc.store.base import StoreBase
 from netcorenoc.store.errors import STORAGE_ERRORS
 from netcorenoc.store.privileges import grant_backup, grant_runtime
+from netcorenoc.store.standby import may_try
 from netcorenoc.store.types import MIGRATIONS_DIR
 
 # `MIGRATIONS_DIR` is re-exported deliberately. It is *defined* in `types.py`, but the code that
@@ -151,7 +152,7 @@ class LifecycleMixin(StoreBase):
         leader's connection too, and an advisory lock is not replicated, so the first to reach
         the new primary would win it. The grace gives it to the leader, which reconnects within
         seconds (`Supervisor.transient_max`), instead of turning every database failover into an
-        appliance failover.
+        appliance failover; not for a leader gone with its node (`standby.may_try`, ADR #555).
         """
         key = _lock_key(self._db.schema, "instance")
         seen, grace = self._db.follow.reconnects, 0.0
@@ -159,7 +160,7 @@ class LifecycleMixin(StoreBase):
             if self._db.follow.reconnects != seen:  # here or in the hook's own rollback
                 seen, grace = self._db.follow.reconnects, time.monotonic() + STANDBY_GRACE_S
             try:
-                if time.monotonic() >= grace and await self._db.writer_raw().fetchval(
+                if await may_try(grace, self.standby) and await self._db.writer_raw().fetchval(
                     "SELECT pg_try_advisory_lock($1)", key
                 ):
                     self.led_since, self.instance_lost = time.time(), False

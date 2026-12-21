@@ -21,6 +21,7 @@ from netcorenoc.ingest.snmpconf import MAX_PASSPHRASE, MIN_PASSPHRASE
 from netcorenoc.store.availability import BOUNDS
 
 __all__ = [
+    "AvailabilityActIn",
     "AvailabilityThresholdsIn",
     "BackupRecordIn",
     "BrokerAvailabilityIn",
@@ -155,6 +156,15 @@ class BackupRecordIn(BaseModel):
         if self.finished_at < self.started_at:
             raise ValueError("finished_at is before started_at")
         return self
+
+
+class AvailabilityActIn(BaseModel):
+    """ADR #556: what a check's button asks the appliance to do now — take a backup, or rehearse
+    a restore (on Docker Compose, through the backup service)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    act: Literal["backup", "drill"]
 
 
 class BrokerAvailabilityIn(BaseModel):

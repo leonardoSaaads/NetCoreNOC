@@ -23,7 +23,7 @@ import kubefake
 from netcorenoc.crosscutting import standby_http
 from netcorenoc.crosscutting.kube import Kube
 from netcorenoc.crosscutting.settings import Settings, SettingsError
-from netcorenoc.engine.operate import spoolid, takeover
+from netcorenoc.engine.operate import spoolid, takeover, watchdog
 from netcorenoc.ingest import records, spool
 from netcorenoc.ingest.process import IngestProcess
 from netcorenoc.store import Store
@@ -144,13 +144,13 @@ async def test_the_leader_drains_what_was_handed_over_into_its_spool_then_forget
 async def test_the_leader_steps_down_when_the_database_is_silent_past_the_watchdog(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(takeover, "HEARTBEAT_S", 0.1)
+    monkeypatch.setattr(watchdog, "HEARTBEAT_S", 0.1)
 
     async def unreachable() -> bool:
         raise ConnectionRefusedError("no route")
 
     monkeypatch.setattr(store, "in_recovery", unreachable)
-    leader = takeover.Leader(store, watchdog_s=0.5)
+    leader = watchdog.Leader(store, watchdog_s=0.5)
     started = time.monotonic()
     with pytest.raises(takeover.StepDownError, match=r"NETCORENOC_WATCHDOG_S=0\.5"):
         await asyncio.wait_for(leader.watch(), timeout=10)
@@ -161,8 +161,8 @@ async def test_the_leader_steps_down_when_the_database_is_silent_past_the_watchd
 async def test_the_leader_heartbeats_and_steps_down_at_once_when_it_lost_the_schema(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(takeover, "HEARTBEAT_S", 0.1)
-    leader = takeover.Leader(store, watchdog_s=0.0)  # 0: no watchdog
+    monkeypatch.setattr(watchdog, "HEARTBEAT_S", 0.1)
+    leader = watchdog.Leader(store, watchdog_s=0.0)  # 0: no watchdog
     watching = asyncio.create_task(leader.watch())
     await asyncio.sleep(1.5)
     assert not watching.done(), "a healthy leader keeps leading"
@@ -313,6 +313,46 @@ async def test_a_new_leader_is_labelled_once_its_receiver_is_bound_and_its_peers
         pass
     _close(await takeover.release_probes())
     await takeover.lead()  # refused: logged, and the leader's loop tries again
+
+
+def _with_ready(pod: dict[str, Any], ready: str, deleting: bool = False) -> dict[str, Any]:
+    pod["status"]["conditions"] = [{"type": "Ready", "status": ready}]
+    if deleting:
+        pod["metadata"]["deletionTimestamp"] = "2026-12-20T17:00:00Z"
+    return pod
+
+
+@pytest.mark.parametrize(
+    ("others", "gone"),
+    [
+        ([("netcorenoc-1", "True", False)], False),  # the leader is up: its grace stays
+        ([("netcorenoc-1", "False", False)], True),  # its node stopped reporting
+        ([("netcorenoc-1", "True", True)], True),  # being deleted
+        ([], True),  # deleted: a 404
+        ([("netcorenoc-1", "Unknown", False)], True),
+    ],
+)
+async def test_a_standby_knows_the_leader_is_gone_when_no_other_pod_is_ready(
+    store: Store, tmp_path: Path, others: list[tuple[str, str, bool]], gone: bool
+) -> None:
+    """ADR #555: what ends the grace after a reconnect (`lifecycle._take_instance`)."""
+    pods = [kubefake.pod(takeover.INSTANCE)] + [
+        _with_ready(kubefake.pod(name), ready, deleting) for name, ready, deleting in others
+    ]
+    api = kubefake.FakeApi(*pods)
+    client = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE, "netcorenoc-1"))
+    assert await takeover.Standby(store, None, client).leader_gone() is gone
+    assert [r.method for r in api.requests] == ["GET"]  # the other pod only, never this one
+
+
+async def test_a_standby_that_cannot_tell_keeps_the_grace(store: Store, tmp_path: Path) -> None:
+    api = kubefake.FakeApi(kubefake.pod(takeover.INSTANCE), kubefake.pod("netcorenoc-1"))
+    api.forbidden.add("netcorenoc-1")  # the API refuses: not known is not gone
+    client = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE, "netcorenoc-1"))
+    assert await takeover.Standby(store, None, client).leader_gone() is False
+    assert await takeover.Standby(store, None, None).leader_gone() is False  # no cluster
+    alone = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE,))
+    assert await takeover.Standby(store, None, alone).leader_gone() is False  # one replica
 
 
 class _Receiver(IngestProcess):
