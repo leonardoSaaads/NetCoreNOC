@@ -137,13 +137,24 @@ def test_k3s_switches_off_traefik_and_its_gateway_crds_and_takes_the_proxy(tmp_p
     assert "kind: Namespace" in out and "pod-security.kubernetes.io/enforce=restricted" in out
 
 
-def _node(tmp_path: Path, allocatable: str) -> Path:
-    """A kubectl that answers only for the node's allocatable CPU and memory."""
+def _cluster(
+    tmp_path: Path, nodes: list[str], pods: list[str] | None = None, excluded: str = ""
+) -> Path:
+    """A kubectl that answers only k8s::_shape's queries: the nodes (name|cpu|memory|
+    unschedulable|taint effects|Ready), the pods (node|namespace|phase|cpu,memory;…) and the nodes
+    labelled exclude-from-external-load-balancers (name|taint effects)."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
+    (tmp_path / "nodes").write_text("".join(f"{n}\n" for n in nodes))
+    (tmp_path / "pods").write_text("".join(f"{p}\n" for p in pods or []))
+    (tmp_path / "excluded").write_text(excluded)
     kubectl = bin_ / "kubectl"
-    answer = f'case "$*" in *allocatable*) echo "{allocatable}" ;; *) exit 1 ;; esac'
-    kubectl.write_text(f"#!/bin/sh\n{answer}\n")
+    kubectl.write_text(
+        "#!/bin/sh\n"
+        f'case "$*" in *exclude-from-external*) cat {tmp_path / "excluded"} ;;'
+        f' "get nodes"*) cat {tmp_path / "nodes"} ;; "get pods -A"*) cat {tmp_path / "pods"} ;;'
+        " *) exit 1 ;; esac\n"
+    )
     kubectl.chmod(0o755)
     return bin_
 
@@ -151,19 +162,94 @@ def _node(tmp_path: Path, allocatable: str) -> Path:
 def test_k3s_on_a_small_node_is_sized_to_what_it_allocates(tmp_path: Path) -> None:
     """ADR #553: 2 vCPUs and 4 GiB (a lab VM) left the appliance Pending ("Insufficient cpu"): it
     asked for 2 CPUs, the database for 1 and 2 GiB, two Envoy proxies for 512 MiB each."""
-    node = _node(tmp_path, "2 3890216Ki")
+    node = _cluster(tmp_path, ["k3s|2|3890216Ki|||True"])
     out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan", path=node)
-    assert "Sized for this node (2.0 CPUs and 3.7 GiB)" in out
+    assert "Sized for 2.0 CPUs and 3.7 GiB free" in out
     assert "resources: {cpu: 500m, memory: 1Gi}" in out  # the database
     assert "resources: {cpu: 500m, memory: 768Mi}" in out  # the appliance
     assert "proxyReplicas: 1" in out and "requests: {cpu: 100m, memory: 128Mi}" in out
+    assert "instances: 1" in out and "replicas: 1" in out
 
 
 def test_k3s_on_a_larger_node_keeps_the_chart_s_figures(tmp_path: Path) -> None:
-    node = _node(tmp_path, "8 16303108Ki")
+    node = _cluster(tmp_path, ["k3s|8|16303108Ki|||True"])
     out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan", path=node)
-    assert "Sized for this node" not in out and "768Mi" not in out
+    assert "Sized for" not in out and "768Mi" not in out
     assert "proxyReplicas: 1" in out  # one node: one Envoy proxy, whatever its size
+
+
+def test_two_kubernetes_nodes_get_two_of_each_and_a_database_that_keeps_writing(
+    tmp_path: Path,
+) -> None:
+    """ADR #555, the two-node drill: the chart's three instances left one Pending, its 2 CPUs for
+    the appliance did not fit next to a kubeadm control plane, and `required` durability would
+    stop every write while one node is down. The release's own pods do not count (a rerun)."""
+    control_plane = "cp|kube-system|Running|250m,;200m,;100m,;100m,100Mi;250m,;100m,70Mi;"
+    cluster = _cluster(
+        tmp_path,
+        ["cp|3900m|6933544Ki|||True", "worker|3900m|6933544Ki|||True"],
+        [control_plane, "worker|netcorenoc|Running|2,1Gi;", "worker|kube-system|Succeeded|4,4Gi;"],
+        excluded="cp|\n",  # kubeadm's label, left on an untainted control plane
+    )
+    out = _dry(tmp_path, "--mode", "kubernetes", "--hostname", "noc.lan", "--backup", "local",
+               path=cluster)  # fmt: skip
+    assert "instances: 2" in out and "dataDurability: preferred" in out
+    assert "replicas: 1" not in out and "proxyReplicas" not in out  # two of each, one per node
+    assert "Sized for 2.9 CPUs and 6.4 GiB free (the smallest of 2 nodes): the appliance" in out
+    assert "resources: {cpu: 500m, memory: 768Mi}" in out
+    assert "warning: two nodes" in out and "docs/install.md#two-nodes" in out
+    # The drill: the operators' one pod each, lost with its node, held the database's failover
+    # for six minutes; with two nodes each runs two, on two nodes where it can.
+    assert out.count("kubectl apply --server-side --force-conflicts -k") == 1  # Envoy Gateway
+    assert re.search(r"kubectl apply --server-side -k \S+/cnpg\n", out), out
+    assert "target: {kind: Deployment, name: cnpg-controller-manager}" in out
+    assert "{op: add, path: /spec/replicas, value: 2}" in out
+    assert "labelSelector: {matchLabels: {app.kubernetes.io/name: cloudnative-pg}}" in out
+    # The drill: with the leader on that node no trap arrived (MetalLB honours the label).
+    assert "cp: takes workloads but is excluded from load balancers" in out
+    assert "kubectl label node cp node.kubernetes.io/exclude-from-external-load-balancers-" in out
+
+
+def test_three_workers_keep_the_chart_s_shape_and_a_tainted_control_plane_is_no_node(
+    tmp_path: Path,
+) -> None:
+    cluster = _cluster(
+        tmp_path,
+        ["cp|4|8Gi||NoSchedule|True"]
+        + [f"w{i}|8|16Gi|||True" for i in range(3)]
+        + ["cordoned|8|16Gi|true||True", "down|8|16Gi|||False"],
+        excluded="cp|NoSchedule\n",  # a tainted control plane takes no workload: nothing to say
+    )
+    out = _dry(tmp_path, "--mode", "kubernetes", "--hostname", "noc.lan", "--backup", "local",
+               path=cluster)  # fmt: skip
+    assert "instances:" not in out and "dataDurability" not in out and "replicas: 1" not in out
+    assert "Sized for" not in out and "two nodes" not in out and "excluded from" not in out
+
+
+def test_one_schedulable_kubernetes_node_gets_one_of_each(tmp_path: Path) -> None:
+    cluster = _cluster(tmp_path, ["cp|4|8Gi||NoSchedule|True", "w|8|16Gi|||True"])
+    out = _dry(tmp_path, "--mode", "kubernetes", "--hostname", "noc.lan", "--backup", "local",
+               path=cluster)  # fmt: skip
+    assert "instances: 1" in out and "replicas: 1" in out and "proxyReplicas: 1" in out
+    assert " -k " not in out and "kustomization" not in out  # one node: one of each operator
+
+
+@pytest.mark.parametrize(
+    ("allocatable", "requests", "free"),
+    [
+        ("4|8Gi", "250m,128Mi;", "1 3750 8064"),
+        ("3900m|6933544Ki", "1,512M;", "1 2900 6282"),
+        ("2|2097152Ki", "500m,1G;1,1073741824;", "1 500 70"),
+        ("1|1Gi", "2,2Gi;", "1 0 0"),  # more asked than allocatable: nothing left, not less
+    ],
+)
+def test_what_a_node_can_still_allocate_is_read_in_any_unit(
+    allocatable: str, requests: str, free: str
+) -> None:
+    rows = f"n|{allocatable}|||True\n--\nn|ns|Running|{requests}\n"
+    done = _lib(f"printf %b {rows!r} | k8s::_free mine")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == free
 
 
 def test_a_step_that_fails_is_named_by_its_line_and_its_command(tmp_path: Path) -> None:
@@ -358,6 +444,14 @@ def test_the_installer_folder_holds_only_text() -> None:
          "ssl.SSLError: [SSL] PEM lib (_ssl.c:4236)", "certificate or its key cannot be used"),
         ("Traceback (most recent call last):\n  File \"x.py\", line 1\n"
          "ValueError: the spool is not a directory", "stopped with: ValueError: the spool"),
+        # ADR #555, the two-node lab: Debian's containerd and a cluster's pod network.
+        ('eg-gateway-helm-certgen-mx6md  FailedCreatePodSandBox  plugin type="calico" '
+         'failed (add): failed to find plugin "calico" in path [/usr/lib/cni]',
+         'bin_dir = "/opt/cni/bin"'),
+        ('Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to '
+         'call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate": '
+         "dial tcp 10.104.241.253:443: connect: connection refused",
+         "pod network between the nodes"),
     ],
 )  # fmt: skip
 def test_a_failure_is_read_for_its_probable_cause(printed: str, cause: str) -> None:

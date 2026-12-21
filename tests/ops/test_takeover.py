@@ -315,6 +315,46 @@ async def test_a_new_leader_is_labelled_once_its_receiver_is_bound_and_its_peers
     await takeover.lead()  # refused: logged, and the leader's loop tries again
 
 
+def _with_ready(pod: dict[str, Any], ready: str, deleting: bool = False) -> dict[str, Any]:
+    pod["status"]["conditions"] = [{"type": "Ready", "status": ready}]
+    if deleting:
+        pod["metadata"]["deletionTimestamp"] = "2026-12-20T17:00:00Z"
+    return pod
+
+
+@pytest.mark.parametrize(
+    ("others", "gone"),
+    [
+        ([("netcorenoc-1", "True", False)], False),  # the leader is up: its grace stays
+        ([("netcorenoc-1", "False", False)], True),  # its node stopped reporting
+        ([("netcorenoc-1", "True", True)], True),  # being deleted
+        ([], True),  # deleted: a 404
+        ([("netcorenoc-1", "Unknown", False)], True),
+    ],
+)
+async def test_a_standby_knows_the_leader_is_gone_when_no_other_pod_is_ready(
+    store: Store, tmp_path: Path, others: list[tuple[str, str, bool]], gone: bool
+) -> None:
+    """ADR #555: what ends the grace after a reconnect (`lifecycle._take_instance`)."""
+    pods = [kubefake.pod(takeover.INSTANCE)] + [
+        _with_ready(kubefake.pod(name), ready, deleting) for name, ready, deleting in others
+    ]
+    api = kubefake.FakeApi(*pods)
+    client = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE, "netcorenoc-1"))
+    assert await takeover.Standby(store, None, client).leader_gone() is gone
+    assert [r.method for r in api.requests] == ["GET"]  # the other pod only, never this one
+
+
+async def test_a_standby_that_cannot_tell_keeps_the_grace(store: Store, tmp_path: Path) -> None:
+    api = kubefake.FakeApi(kubefake.pod(takeover.INSTANCE), kubefake.pod("netcorenoc-1"))
+    api.forbidden.add("netcorenoc-1")  # the API refuses: not known is not gone
+    client = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE, "netcorenoc-1"))
+    assert await takeover.Standby(store, None, client).leader_gone() is False
+    assert await takeover.Standby(store, None, None).leader_gone() is False  # no cluster
+    alone = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE,))
+    assert await takeover.Standby(store, None, alone).leader_gone() is False  # one replica
+
+
 class _Receiver(IngestProcess):
     def __init__(self) -> None:  # no process: only when it is closed matters here
         self.closed_at: float | None = None

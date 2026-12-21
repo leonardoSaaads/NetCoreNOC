@@ -105,6 +105,59 @@ async def test_a_standby_does_not_take_the_lock_right_after_its_own_reconnect(
         await standby.close()
 
 
+class _Hook:
+    """A standby hook that knows whether the leader is gone (`Standby.leader_gone`)."""
+
+    def __init__(self, gone: bool) -> None:
+        self.gone, self.asked = gone, 0
+
+    async def __call__(self) -> None:
+        await asyncio.sleep(0.05)
+
+    async def leader_gone(self) -> bool:
+        self.asked += 1
+        return self.gone
+
+
+@pytest.mark.parametrize("gone", [True, False])
+async def test_a_leader_gone_with_its_node_ends_the_grace_after_a_reconnect(
+    db_url: str, monkeypatch: pytest.MonkeyPatch, gone: bool
+) -> None:
+    """ADR #555, the two-node drill: the leader's node and the database's primary were lost
+    together; the replica was promoted, and the standby left the lock to nobody for 30 s — traps
+    lost all the while. A hook that knows the leader's pod is not Ready ends the grace; one that
+    does not keep it."""
+    monkeypatch.setattr(lifecycle, "STANDBY_GRACE_S", 3.0)
+    monkeypatch.setattr(lifecycle, "STANDBY_RETRY_S", 0.05)
+    leader = Store(db_url)
+    await leader.open()
+    kept = await leader._db.writer_raw().fetchval("SELECT pg_backend_pid()")
+    standby = Store(db_url)
+    hook = _Hook(gone)
+    standby.standby = hook
+    opening = asyncio.create_task(standby.open())
+    try:
+        await asyncio.sleep(0.3)
+        assert hook.asked == 0, "asked only during a grace: no API call while it simply waits"
+        await _terminate(db_url, keep=kept)
+        async with asyncio.timeout(10):
+            while standby.reconnects < 1:
+                await asyncio.sleep(0.02)
+        cut = time.monotonic()
+        await leader.close()
+        await asyncio.wait_for(opening, timeout=10)
+        took = time.monotonic() - cut
+        assert hook.asked >= 1
+        if gone:
+            assert took < 1.5, f"waited {took:.1f}s for a leader that was gone"
+        else:
+            assert took >= 2.0, "a leader that may come back keeps its grace"
+    finally:
+        opening.cancel()
+        await leader.close()
+        await standby.close()
+
+
 async def test_a_leader_that_lost_the_lock_is_fenced_not_reconnected_beside_it(
     db_url: str,
 ) -> None:

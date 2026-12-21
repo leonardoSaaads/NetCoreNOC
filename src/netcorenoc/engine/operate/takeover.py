@@ -101,6 +101,14 @@ class StepDownError(RuntimeError):
     """This process stops leading. A sentence for the log, then a non-zero exit (`main.py`)."""
 
 
+def _ready(pod: dict[str, Any]) -> bool:
+    """A pod the API calls Ready, and not being deleted."""
+    if pod.get("metadata", {}).get("deletionTimestamp"):
+        return False
+    conditions = pod.get("status", {}).get("conditions") or []
+    return any(c.get("type") == "Ready" and c.get("status") == "True" for c in conditions)
+
+
 async def hand_over(store: Store, directory: Path, limit: int = HAND_OVER_MAX) -> int:
     """Copy what this spool holds past its cursor into ``spool_handoff``; how many records.
 
@@ -158,6 +166,34 @@ class Standby:
             if self._said != str(exc):
                 self._said = str(exc)
                 log.warning("standby: could not report itself or hand its spool over: %s", exc)
+
+    async def leader_gone(self) -> bool:
+        """Whether no other appliance pod is Ready: its node stopped reporting (the node
+        controller marks that node's pods not Ready after its grace, about 50 s) or it was deleted
+        (ADR #555). Its database session went with it, so the grace after a reconnect
+        (`lifecycle.STANDBY_GRACE_S`) would leave the lock to nobody: in the two-node drill it cost
+        30 s of lost traps after the database's failover. Every pod's ``/healthz`` answers while
+        its process runs, so a leader that only lost the database stays Ready and keeps its grace.
+        Not known — no cluster, the API not answering — is not gone."""
+        if self.kube is None:
+            return False
+        others = sorted(set(self.kube.pods) - {INSTANCE})
+        if not others:
+            return False
+        try:
+            async with asyncio.timeout(LABEL_WAIT_S):
+                for name in others:
+                    try:
+                        pod = await self.kube.pod(name)
+                    except KubeError as exc:
+                        if exc.status == 404:  # deleted: not Ready
+                            continue
+                        raise
+                    if _ready(pod):
+                        return False
+        except KubeError, TimeoutError:
+            return False
+        return True
 
     async def lead(self) -> None:
         """Label this pod the leader, and every other pod a standby, the moment its receiver is

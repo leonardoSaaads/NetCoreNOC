@@ -16,7 +16,9 @@ limited by ``resourceNames`` to this release's own pods: the service account can
 pod, and can create, delete, list or exec into nothing at all.
 
 This is deliberately not a client library, nor a new dependency: three calls, made every ten
-seconds at most, are the standard library's ``urllib`` in a thread, against the cluster's CA, never
+seconds at most (and a standby's ``GET`` of the other pods every two seconds, only during the grace
+after its own reconnect: `engine/operate/takeover.py`, ADR #555), are the standard library's
+``urllib`` in a thread, against the cluster's CA, never
 through an egress proxy and never following a redirect — as the appliance's other outbound calls are
 (`engine/noc/webhook.py`, `engine/noc/llm_http.py`). The service-account token is read again on
 every call, because the kubelet rotates projected tokens (about hourly) and a token cached at start

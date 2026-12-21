@@ -11,6 +11,9 @@ diag::_specific() {
     'no space left on device' \
     'The disk is full.' \
     'Free space (df -h; docker system prune -f; journalctl --vacuum-size=500M), then run the installer again.' \
+    'failed to find plugin .* in path|cni plugin not initialized|networkpluginnotready|network plugin is not ready' \
+    "A node's container runtime has no working network add-on (CNI): no pod starts there." \
+    'Install the network add-on (Calico, Cilium …) and check its pods on each node. Debian'"'"'s containerd looks for the plugins in /usr/lib/cni, the add-ons put them in /opt/cni/bin: set bin_dir = "/opt/cni/bin" in /etc/containerd/config.toml and restart containerd (docs/troubleshoot.md#kubernetes).' \
     'insufficient (cpu|memory)|0/[0-9]+ nodes are available' \
     'The node has less CPU or memory than the pods ask for.' \
     'Give this machine more (docs/install.md#sizing), or lower the sizes in values.yaml; `kubectl describe node` shows what is asked for.' \
@@ -65,9 +68,9 @@ diag::_specific() {
     'pre-upgrade hooks failed' \
     'An earlier attempt left a release whose database never came up.' \
     'Run the current installer again: it settles that release first (ADR #553).' \
-    'admission webhook.*(connection refused|no endpoints available|context deadline exceeded)' \
-    "An operator's webhook was not ready yet." \
-    'Wait a minute and run the installer again: what was done is kept.' \
+    '(admission webhook|failed calling webhook).*(connection refused|no endpoints available|context deadline exceeded|no route to host|i/o timeout)' \
+    "An operator's webhook could not be reached: not ready yet, or the control plane cannot reach pods on other nodes." \
+    'Wait a minute and run the installer again (what was done is kept). If it repeats, the pod network between the nodes is broken: the network add-on'"'"'s pods (`kubectl -n kube-system get pods -o wide`) and its log say why (docs/troubleshoot.md#kubernetes).' \
     'exec format error' \
     "An image was built for another processor (amd64 or arm64)." \
     'Use an image for this machine (uname -m), or build it here (the installer does when --image is a local name).'

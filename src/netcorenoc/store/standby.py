@@ -3,16 +3,31 @@
 Every method here runs on the writer, and the caller holds `store.lock` and commits, as for every
 other write (`StoreBase.lock`). A standby has no engine and holds no instance lock, but it has a
 writer connection: it writes nothing but its own rows here and its own spool cursor in ``meta``.
+`may_try` writes nothing: it is when the standby's wait (`lifecycle._take_instance`) tries.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from typing import Any
 
 from netcorenoc.store.base import StoreBase
 
-__all__ = ["StandbyMixin"]
+__all__ = ["StandbyMixin", "may_try"]
+
+
+async def may_try(grace: float, hook: object) -> bool:
+    """Whether to try for the instance lock now: past the grace after this store's reconnect
+    (`lifecycle.STANDBY_GRACE_S`), or the hook knows the leader is gone (ADR #555). On Kubernetes
+    the hook's ``leader_gone`` asks whether any other appliance pod is Ready: one whose node
+    stopped reporting is not, and its database session went with it, so the grace would leave the
+    lock to nobody (30 s of lost traps in the two-node drill). A hook without it never knows, and
+    the grace stays; outside the grace the hook is not asked."""
+    if time.monotonic() >= grace:
+        return True
+    gone = getattr(hook, "leader_gone", None)
+    return gone is not None and bool(await gone())
 
 
 class StandbyMixin(StoreBase):
