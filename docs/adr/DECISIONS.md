@@ -9806,12 +9806,17 @@ From this release an entry is about six lines: decision, reason, release.*
   - **A backlog handed over is drained batch after batch.** Another pod's spool was read at one
     batch per tick, 250 traps a second; now a full batch is followed by the next at once.
   - **The proxy tries again within 10 s**, not 30, and paces what it kept, 0.1 s between batches: a
-    backlog no longer earns itself HTTP 429 from the appliance it has just found again.
-- **Consequences**: measured on k3s, 1,600 traps at 40/s through a proxy across a restart: a graceful
-  delete and a forced one both end with 1,600 classified and none missing, no 429, and the web back
-  in 11.0 s and 7.8 s. `kill -9` still depends on the spool, as #452 says.
-- Tests: `tests/ingest/test_stop.py`, `tests/ops/test_takeover.py`,
-  `tests/ingest/test_proxy_forwarder.py`.
+    backlog no longer earns itself HTTP 429 from the appliance it has just found again. A server that
+    says nothing for 10 s is asked again too: a pod that dies with a batch in hand held it for 30.
+  - **A proxy's batch in flight is answered.** The process that spools it stops first, and nobody
+    answered for it: the web server waited 3 s, cancelled the request, and the proxy was told HTTP
+    500. What was sent before the stop is acknowledged as that process ends, and what comes after is
+    refused at once (503: the proxy keeps it).
+- **Consequences**: measured on k3s, 1,600 traps at 200/s through a proxy, the pod deleted halfway:
+  after a graceful delete and a forced one every trap is classified, once, with no 429; the web is
+  back in 11.0 s and 7.6 s. `kill -9` still depends on the spool, as #452 says.
+- Tests: `tests/ingest/test_stop.py`, `tests/ingest/test_ingest_process.py`,
+  `tests/ops/test_takeover.py`, `tests/ingest/test_proxy_forwarder.py`.
 
 ## 564. A screen asks only what it cannot guess (unreleased)
 

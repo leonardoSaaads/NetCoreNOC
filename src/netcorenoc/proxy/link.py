@@ -16,6 +16,11 @@ from netcorenoc.proxy.config import ProxyConfig, check_server
 
 __all__ = ["Link", "explain", "probe_body"]
 
+#: A server that says nothing for this long is asked again. Not a limit on the whole batch: on
+#: k3s a pod that died with the batch in hand kept it waiting 30 s (ADR #563). Sending it twice is
+#: harmless: it is recognised by its numbers.
+SILENCE_S = 10
+
 
 class Link:
     """The HTTPS link to the server: one batch posted, its answer read. The token goes only here,
@@ -49,7 +54,7 @@ class Link:
             },
         )
         try:
-            with self.opener.open(request, timeout=30) as response:  # nosec B310 - https (check_server)
+            with self.opener.open(request, timeout=SILENCE_S) as response:  # nosec B310
                 return int(response.status), dict(json.loads(response.read() or b"{}"))
         except urllib.error.HTTPError as exc:
             try:

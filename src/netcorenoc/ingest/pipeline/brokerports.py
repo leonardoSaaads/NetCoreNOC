@@ -83,8 +83,8 @@ class BrokerPortsMixin:
         return await self._spool("handoff", payloads, timeout_s)
 
     async def _spool(self, kind: str, payloads: list[bytes], timeout_s: float) -> bool:
-        if self._loop is None or self._control is None:
-            return False
+        if self._loop is None or self._control is None or self._closing:
+            return False  # closing: nobody would answer, and the stop waited 3 s for it (#563)
         self._request += 1
         request = self._request
         future: asyncio.Future[bool] = self._loop.create_future()

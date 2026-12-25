@@ -29,6 +29,7 @@ from netcorenoc.ingest.pipeline import decoder as decoder_module
 from netcorenoc.ingest.pipeline import process, records, spool, worker
 from netcorenoc.ingest.pipeline.decoder import Decoder, DecoderError
 from netcorenoc.ingest.pipeline.process import IngestProcess
+from netcorenoc.ingest.pipeline.rawrecord import raw
 from netcorenoc.ingest.wire import snmpconf
 from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent
 from netcorenoc.ingest.wire.receiver import parse_allowlist, parse_trap, quarantine_packet
@@ -296,6 +297,25 @@ async def test_a_graceful_stop_spools_what_was_received(tmp_path: Path) -> None:
     ingest.close()
     await ingest.wait_closed()
     assert len(_spooled(directory)) == 200
+
+
+async def test_a_proxys_batch_is_answered_while_the_process_stops(tmp_path: Path) -> None:
+    """ADR #563: one in flight at the stop waited 10 s for an answer nobody would give; the web
+    server cancelled it after 3, the proxy was told HTTP 500, and the stop took that much longer.
+    Now what was sent before the stop is answered as it ends, and what comes after, at once."""
+    directory = tmp_path / "spool"
+    ingest, sender, _port, _heads = await _started(directory)
+    sender.close()
+    payload = records.for_broker(7, raw("192.0.2.1", 162, 1.0, _wire(1)))
+    before = asyncio.create_task(ingest.append([payload]))
+    await asyncio.sleep(0)
+    ingest.close()
+    started = time.monotonic()
+    assert await ingest.append([payload]) is False, "after: refused, the proxy keeps it"
+    assert time.monotonic() - started < 0.1
+    await ingest.wait_closed()
+    accepted = await asyncio.wait_for(before, 1.0)
+    assert len(_spooled(directory)) == int(accepted), "before: acknowledged only if it is on disk"
 
 
 async def test_a_spool_that_refuses_writes_is_reported_and_its_drops_counted(

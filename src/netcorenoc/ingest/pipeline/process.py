@@ -353,11 +353,11 @@ class IngestProcess(BrokerPortsMixin):
         if self._ready is not None and not self._ready.done():
             self._ready.set_exception(RuntimeError("the ingest process exited before it was ready"))
             return
-        if self._closing or self._loop is None:
-            return
         for future in self._pending.values():  # its outbox went with it: the proxy sends again
             if not future.done():
                 future.set_result(False)
+        if self._closing or self._loop is None:
+            return
         if self._swapping:  # ADR #494: stopped to take a broker's port, not a failure
             self._swapping = False
             for name in _COUNTERS:

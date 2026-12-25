@@ -55,7 +55,8 @@ stored device credential is unreadable (#455).
 Stopping the appliance under load lost the traps the worker had in hand: 41 of 3,000 at 120 a second
 on k3s. They are now classified before it exits, and so is a write already on its way to the database.
 With one replica the web is back in 11 s instead of 23, another pod's backlog is drained without a
-pause between batches, and a proxy tries again within 10 s and never answers itself with HTTP 429.
+pause between batches, and a proxy tries again within 10 s, is told 503 at once while the appliance
+stops, and never answers itself with HTTP 429.
 
 ### Changed — a screen asks only what it cannot guess (#564)
 
