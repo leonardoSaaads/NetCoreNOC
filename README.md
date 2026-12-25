@@ -17,8 +17,13 @@
 </p>
 
 <p align="center">
-  <a href="docs/media/netcorenoc-promo.mp4"><img src="docs/media/netcorenoc-promo.gif" width="800" alt="NetCoreNOC in one minute: install, sign in, a fibre cut becomes one situation, and an AI agent works the case"></a><br>
-  <sub>▶ <a href="docs/media/netcorenoc-promo.mp4">Watch the one-minute video</a>: install on Linux, sign in, a fibre cut becomes one situation, an AI agent works the case.</sub>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/film-poster.webp">
+    <img src="docs/media/film.webp" width="960" alt="A five-minute film of NetCoreNOC: a fibre is cut and 450 traps become one situation; one command installs it and it loses no trap when its leader is killed; each network's traps reach its own Broker and a person approves what becomes work; AI agents take the case, read both ends of a fibre and find where its light is lost, and a person sends the update to the customer">
+  </picture><br>
+  <sub>Five minutes, no sound: 0:21 Install · 1:11 Broker · 2:27 NOC.<br>
+  The product running on a simulated network with invented names; the waits are cut, and the week
+  behind the KPIs was simulated. The agents run an open model (gpt-oss 20B) on the same machine.</sub>
 </p>
 
 ## What it does

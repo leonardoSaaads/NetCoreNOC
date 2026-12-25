@@ -9860,7 +9860,8 @@ From this release an entry is about six lines: decision, reason, release.*
   - **One film, in the page** (`docs/media/film.webp`): an animated WebP, which GitHub shows
     since August 2025, plays in the README without a click. It follows one night: a fibre is cut and
     450 traps become one situation (the first five seconds), then the installation, the Broker, the
-    NOC. A visitor who asks their system for less motion sees a still (`film-poster.webp`).
+    NOC. A visitor who asks their system for less motion sees a still (`film-poster.webp`). It is
+    kept under 10 MB: GitHub sent a 12 MB one as a plain download, without its image type.
   - **Everything in it is the product running**, on a simulated network with invented names. The
     numbers are measured: 3,000 traps sent and 3,000 stored with the leader killed under load; 450
     traps, 76 alarms, one situation; the case worked by an open model (gpt-oss 20B) on the same

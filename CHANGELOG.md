@@ -58,6 +58,14 @@ With one replica the web is back in 11 s instead of 23, another pod's backlog is
 pause between batches, and a proxy tries again within 10 s, is told 503 at once while the appliance
 stops, and never answers itself with HTTP 429.
 
+### Changed — the README shows the product working, for five minutes (#565)
+
+One film in the page itself (`docs/media/film.webp`): a fibre cut that becomes one situation, the
+installation and a leader killed with no trap lost, a Broker for each network and the person who
+approves its work, an AI agent that finds why a fibre loses light. It replaces a five-second GIF and
+a video GitHub does not play. `docs/findings.md` holds only what is open, ten findings, and the
+plan for Kubernetes left `docs/plans/`, since it is built.
+
 ### Fixed — a routine's note on a case names the command it ran
 
 A routine whose command takes an input (`display transceiver interface {port} verbose`) left that
