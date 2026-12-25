@@ -24,16 +24,16 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from netcorenoc.crosscutting.supervisor import Supervisor
+from netcorenoc.crosscutting.process.supervisor import Supervisor
 from netcorenoc.engine.operate import engine as engine_module
 from netcorenoc.engine.operate import spoolid
 from netcorenoc.engine.operate.intake import SpoolFeed
-from netcorenoc.ingest import records, spool
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.pipeline import records, spool
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import STORAGE_ERRORS, Store
-from netcorenoc.store.failover import NoServerError
+from netcorenoc.store.core.failover import NoServerError
 
 import util
 

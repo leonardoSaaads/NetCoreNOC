@@ -2,10 +2,10 @@
 
 An agent never receives a password, a key or a community. It asks for a **lease** on one credential
 and gets a compact JWS — a JWT signed HS256 under a subkey of the secrets key
-(`crosscutting/secretbox.py`) — that **carries no secret material at all**: which credential, which
-host and port, what access level, who it was issued to, when it expires, and a random id. Whatever
-acts on the device for the agent (the executor, next) checks the lease, opens the seal itself and
-keeps the secret on its side; the agent only ever holds the lease.
+(`crosscutting/sealing/secretbox.py`) — that **carries no secret material at all**: which
+credential, which host and port, what access level, who it was issued to, when it expires, and a
+random id. Whatever acts on the device for the agent (the executor, next) checks the lease, opens
+the seal itself and keeps the secret on its side; the agent only ever holds the lease.
 
 Why each property is there:
 
@@ -29,7 +29,7 @@ import secrets
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from netcorenoc.crosscutting import secretbox
+from netcorenoc.crosscutting.sealing import secretbox
 
 __all__ = [
     "AUDIENCE",

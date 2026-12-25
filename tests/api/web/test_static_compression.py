@@ -34,7 +34,9 @@ async def _get(app: object, path: str, headers: dict[str, str]) -> Sent:
         return answer.status_code, dict(answer.headers), raw
 
 
-@pytest.mark.parametrize("asset", ["app.js", "app/views/noc/cases.js", "styles/core/base.css"])
+@pytest.mark.parametrize(
+    "asset", ["app.js", "app/views/noc/cases/cases.js", "styles/core/base.css"]
+)
 async def test_a_module_or_stylesheet_goes_gzipped_to_a_browser_that_accepts_it(
     store: Store, asset: str
 ) -> None:
@@ -52,26 +54,28 @@ async def test_a_module_or_stylesheet_goes_gzipped_to_a_browser_that_accepts_it(
 async def test_a_browser_that_refuses_gzip_gets_the_file_as_it_is(store: Store) -> None:
     _engine, _queue, app = await authutil.make_env(store)
     for refusal in (NONE, {"Accept-Encoding": "gzip;q=0, *;q=1"}, {"Accept-Encoding": "br"}):
-        status, headers, raw = await _get(app, "/app/dom.js", refusal)
+        status, headers, raw = await _get(app, "/app/core/dom.js", refusal)
         assert status == 200
         assert "content-encoding" not in headers, refusal
         assert headers["vary"] == "Accept-Encoding", "a cache must still keep the two apart"
-        assert raw == (UI_DIR / "app/dom.js").read_bytes()
+        assert raw == (UI_DIR / "app/core/dom.js").read_bytes()
 
 
 async def test_each_representation_has_its_own_validator_and_revalidates(store: Store) -> None:
     """A different content coding is a different representation (RFC 9110 §8.8.3): one ETag each,
     and a 304 only for the representation the browser holds."""
     _engine, _queue, app = await authutil.make_env(store)
-    _s, packed, _r = await _get(app, "/app/api.js", GZIP)
-    _s, plain, _r = await _get(app, "/app/api.js", NONE)
+    _s, packed, _r = await _get(app, "/app/core/api.js", GZIP)
+    _s, plain, _r = await _get(app, "/app/core/api.js", NONE)
     assert packed["etag"] != plain["etag"]
     assert packed["etag"].endswith('-gzip"')
 
-    status, headers, raw = await _get(app, "/app/api.js", GZIP | {"If-None-Match": packed["etag"]})
+    status, headers, raw = await _get(
+        app, "/app/core/api.js", GZIP | {"If-None-Match": packed["etag"]}
+    )
     assert (status, raw) == (304, b"")
     assert headers["vary"] == "Accept-Encoding" and headers["etag"] == packed["etag"]
-    status, _h, _r = await _get(app, "/app/api.js", NONE | {"If-None-Match": packed["etag"]})
+    status, _h, _r = await _get(app, "/app/core/api.js", NONE | {"If-None-Match": packed["etag"]})
     assert status == 200, "the identity bytes are not what that validator named"
 
 
@@ -131,6 +135,6 @@ def test_accept_encoding_is_read_with_its_weights(header: str, gzip_ok: bool) ->
 def test_the_compressed_bytes_are_the_same_in_every_process() -> None:
     """`mtime=0`: no timestamp in the gzip header, so the bytes — and the validator a browser
     holds — do not change when the appliance restarts."""
-    path = UI_DIR / "app/format.js"
+    path = UI_DIR / "app/core/format.js"
     assert gzipped(path) == gzip.compress(path.read_bytes(), compresslevel=9, mtime=0)
     assert gzipped(path)[4:8] == b"\x00\x00\x00\x00"

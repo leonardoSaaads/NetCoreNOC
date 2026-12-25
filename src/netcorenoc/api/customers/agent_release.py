@@ -23,7 +23,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.customers.customer_view import editor_of, visible_customer
 from netcorenoc.api.models.customers import ReleaseIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 
 ONLY_PEOPLE = "only a person releases a customer's information to its agents — never a program"
 

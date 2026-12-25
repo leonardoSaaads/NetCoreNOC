@@ -26,7 +26,7 @@ from typing import Any, ClassVar
 import pytest
 
 from netcorenoc.api.web import proxy_download
-from netcorenoc.proxy import config, diagnose, package
+from netcorenoc.proxy import config, credential, diagnose, package
 from netcorenoc.store import Store
 
 import authutil
@@ -87,7 +87,7 @@ def test_the_configuration_refuses_each_mistake_by_name(tmp_path: Path) -> None:
         f"token_file = {token}\nlisten = [::]:1162\nspool_dir = {tmp_path / 'spool'}\n"
     )
     loaded = config.load(conf, {})
-    assert (loaded.server, loaded.token, loaded.host, loaded.port) == (
+    assert (loaded.server, loaded.credential(), loaded.host, loaded.port) == (
         "https://noc.example.com",
         TOKEN,
         "::",
@@ -105,8 +105,8 @@ def test_the_configuration_refuses_each_mistake_by_name(tmp_path: Path) -> None:
         with pytest.raises(config.ConfigError, match=words):
             config.load(conf, {key: value})
     token.chmod(0o644)
-    with pytest.raises(config.ConfigError, match="chmod 600"):
-        config.load(conf, {})
+    with pytest.raises(credential.TokenError, match="chmod 600"):
+        config.load(conf, {}).credential()
 
 
 class _Door(BaseHTTPRequestHandler):
@@ -228,11 +228,12 @@ async def test_the_appliance_serves_the_proxy_its_installers_and_their_sums(stor
     for line in listed.splitlines():
         digest, name = line.split("  ")
         sums[name] = digest
-    assert set(sums) == set(proxy_download.DOWNLOADS) - {"SHA256SUMS"}
+    own = {"SHA256SUMS", "ca.pem"}  # the sums themselves, and what is this appliance's alone
+    assert set(sums) == set(proxy_download.DOWNLOADS) - own
     for name in proxy_download.DOWNLOADS:
         resp = await anyone.get(f"/proxy/{name}")
         assert resp.status_code == 200, name
-        if name != "SHA256SUMS":
+        if name not in own:
             assert hashlib.sha256(resp.content).hexdigest() == sums[name], name
         again = await anyone.get(f"/proxy/{name}", headers={"If-None-Match": resp.headers["etag"]})
         assert again.status_code == 304

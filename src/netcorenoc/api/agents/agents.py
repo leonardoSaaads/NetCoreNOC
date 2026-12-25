@@ -30,7 +30,7 @@ from netcorenoc.api.agents.agent_view import agent_view, catalogue, org_tree, ru
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.agents import AgentIn, AgentPatchIn, FinishIn, InvokeIn, PauseIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import agents, routing
 
 NO_SUCH = "no such agent"

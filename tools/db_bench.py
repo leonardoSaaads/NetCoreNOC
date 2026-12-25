@@ -40,10 +40,10 @@ from typing import Any
 import httpx
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.operate.engine import Engine
-from netcorenoc.ingest.events import TrapEvent, Varbind
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import Store
 
 import pgtemp

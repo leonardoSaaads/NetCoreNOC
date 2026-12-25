@@ -80,10 +80,10 @@ from netcorenoc.api.models.settings import ResetConfirmIn as ResetConfirmIn
 from netcorenoc.api.models.settings import ResetRequestIn as ResetRequestIn
 from netcorenoc.api.models.settings import SnmpIn as SnmpIn
 from netcorenoc.api.models.settings import SnmpUserIn as SnmpUserIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.operate.deadline import MAX_KPI_S, Kpi
-from netcorenoc.ingest.receiver import parse_allowlist
+from netcorenoc.ingest.wire.receiver import parse_allowlist
 
 MAX_LABEL_CHARS = 120
 MAX_NOTE_CHARS = 500

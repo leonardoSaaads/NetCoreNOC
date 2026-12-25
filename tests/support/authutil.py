@@ -8,8 +8,8 @@ import time
 import httpx
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import administration, auth, totp
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.crosscutting.identity import administration, auth, totp
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

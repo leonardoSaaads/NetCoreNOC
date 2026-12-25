@@ -16,7 +16,7 @@
  *
  * v0.12.0 read `esc` off the sandbox's global object, because the UI was a classic script. An ES
  * module exports nothing to the global, so the proof now calls `esc` **on the evaluated module
- * namespace of `app/dom.js`** — the same module instance the running UI imported. That cannot be
+ * namespace of `app/core/dom.js`** — the same module instance the running UI imported. That cannot be
  * produced without linking and evaluating the real graph, and it additionally proves the graph
  * linked at all. `proof.mounted` is the second half: the UI rendered something into `#root`.
  */
@@ -53,7 +53,7 @@ async function boot(params) {
 
 /** Proof that the UI's own code ran in this context. */
 function proofOf(env) {
-  const domModule = [...env.modules.entries()].find(([file]) => file.endsWith("app/dom.js"));
+  const domModule = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/dom.js"));
   const namespace = domModule ? domModule[1].namespace : null;
   return {
     modulesEvaluated: env.modules.size,
@@ -164,7 +164,7 @@ const scenarios = {
    */
   async health(params) {
     const env = await boot(params);
-    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
     const store = entry[1].namespace;
     const read = () => {
       const tiles = [...env.document.querySelectorAll(".stat")];
@@ -268,7 +268,7 @@ const scenarios = {
    */
   async charts(params) {
     const env = await boot(params);
-    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
     const store = entry[1].namespace;
     if (params.navigate) { env.navigate(params.navigate); await settle(env); }
     for (const update of params.updates ?? []) { store.applyUpdate(update); await settle(env); }
@@ -318,7 +318,7 @@ const scenarios = {
   },
 
   /**
-   * **Drive `app/chartdata.js` directly** — no DOM, no fixture, no render (v0.16.6).
+   * **Drive `app/charts/chartdata.js` directly** — no DOM, no fixture, no render (v0.16.6).
    *
    * The honesty rules of this release are arithmetic: where a line breaks, what the axis reads,
    * what span the data covers. Arithmetic can be asserted on its own, which is why it is a module
@@ -329,7 +329,7 @@ const scenarios = {
    * makes this a fact about the shipped UI rather than about a copy of it.
    */
   /**
-   * **Drive `views/broker/parts/correlation.js`'s verdict rule directly** (v0.18.0).
+   * **Drive `views/broker/overview/correlation.js`'s verdict rule directly** (v0.18.0).
    *
    * The collapsed line is a *derived grade*, and the one thing that must hold of it is that it
    * states the number it judged. Asserting that through a render would test the payload the
@@ -339,12 +339,12 @@ const scenarios = {
   async correlationverdict(params) {
     const env = await boot(params);
     const found = [...env.modules.entries()].find(([file]) =>
-      file.endsWith("views/broker/parts/correlation.js"),
+      file.endsWith("views/broker/overview/correlation.js"),
     );
-    if (!found) throw new Error("views/broker/parts/correlation.js was not in the module graph");
+    if (!found) throw new Error("views/broker/overview/correlation.js was not in the module graph");
     const summarise = found[1].namespace.summarise;
     if (typeof summarise !== "function") {
-      throw new Error("views/broker/parts/correlation.js exports no summarise()");
+      throw new Error("views/broker/overview/correlation.js exports no summarise()");
     }
     const out = {};
     for (const [name, data] of Object.entries(params.cases ?? {})) {
@@ -357,8 +357,8 @@ const scenarios = {
 
   async chartmath(params) {
     const env = await boot(params);
-    const found = [...env.modules.entries()].find(([file]) => file.endsWith("app/chartdata.js"));
-    if (!found) throw new Error("app/chartdata.js was not in the evaluated module graph");
+    const found = [...env.modules.entries()].find(([file]) => file.endsWith("app/charts/chartdata.js"));
+    if (!found) throw new Error("app/charts/chartdata.js was not in the evaluated module graph");
     const m = found[1].namespace;
     const out = {};
     for (const [name, call] of Object.entries(params.calls ?? {})) {
@@ -428,7 +428,7 @@ const scenarios = {
     // v0.26.0: live updates pushed through the store, as the stream would push them — the top
     // bar's autonomy mark reads `stats.autonomy` from there and nowhere else.
     if (params.updates) {
-      const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+      const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
       for (const update of params.updates) { entry[1].namespace.applyUpdate(update); await settle(env); }
     }
     return {
@@ -471,31 +471,40 @@ const scenarios = {
     await type("#lp", params.password);
     q("form.login-card").dispatchEvent(new env.DomEvent("submit"));
     await settle(env);
-    const panel = q(".tf-panel");
-    const out = {
-      panel: Boolean(panel),
-      enrol: Boolean(panel && String(panel.getAttribute("class")).includes("is-enrol")),
-      qrPaths: panel ? panel.querySelectorAll(".qr-code path").length : 0,
-      recovery: panel ? panel.querySelectorAll(".recovery-codes li").length : 0,
-      cardLocked: q("#lu")?.getAttribute("disabled") != null,
-      codeLockedUntilSaved: q("#tfCode")?.getAttribute("disabled") != null,
-      step: dumpTree(env.document.getElementById("root")).join("\n"),
-    };
-    // The recovery codes are hidden until asked for, twice: "Show codes", then "I'm ready".
+    // One card, one thing at a time (ADR #561): the screen as it stood at each step.
+    const screen = () => dumpTree(env.document.getElementById("root")).join("\n");
     const press = async (selector) => {
       q(selector).dispatchEvent(new env.DomEvent("click"));
       await settle(env);
-      return dumpTree(env.document.getElementById("root")).join("\n");
+      return screen();
     };
+    const next = async () => { q("form.tf-card").dispatchEvent(new env.DomEvent("submit")); await settle(env); };
+    const locked = () => q("#tfBtn").getAttribute("disabled") != null;
+    const out = {
+      cards: env.document.querySelectorAll(".login-card").length,
+      enrol: Boolean(q(".tf-card.is-enrol")),
+      passwordGone: !q("#lp"),
+      stages: env.document.querySelectorAll(".tf-stage").map((s) => s.textContent.trim()),
+      qrPaths: env.document.querySelectorAll(".qr-code path").length,
+      scan: screen(),
+    };
+    await next();
+    out.keep = screen();
+    out.listed = env.document.querySelectorAll(".recovery-codes li").length;
+    out.lockedUntilKept = locked();
+    await next(); // not kept yet: the card stays where it is
+    out.held = Boolean(q(".recovery-box"));
+    // The recovery codes are hidden until asked for, twice: "Show", then "I'm ready".
     out.masked = await press(".recovery-show");
     out.shown = await press(".recovery-ready");
-    if (params.saved) {
-      const box = q(".tf-saved input");
-      box.checked = true;
-      box.dispatchEvent(new env.DomEvent("change"));
-      await settle(env);
-    }
+    out.lockedOnceShown = locked();
+    await next();
     env.network.routes["GET /api/me"] = params.me;
+    if (params.wrong) {
+      await type("#tfCode", params.wrong);
+      out.refused = q("#tfErr")?.textContent.trim() ?? null;
+      env.network.routes["POST /api/login/code"] = params.accepted;
+    }
     await type("#tfCode", params.code);
     await settle(env);
     return {
@@ -504,6 +513,72 @@ const scenarios = {
       signedIn: !q("#login"),
       proof: proofOf(env),
     };
+  },
+
+  /** The forced first change: what the card asks for once the password was accepted (ADR #561). */
+  async forcedChange(params) {
+    const env = await boot(params);
+    const q = (selector) => env.document.querySelector(selector);
+    const type = async (selector, value) => {
+      const node = q(selector);
+      node.value = value;
+      node.dispatchEvent(new env.DomEvent("input"));
+      await settle(env);
+    };
+    const submit = async () => { q("form.login-card").dispatchEvent(new env.DomEvent("submit")); await settle(env); };
+    await type("#lu", params.username);
+    await type("#lp", params.password);
+    await submit();
+    const out = {
+      asksAgain: Boolean(q("#lu") || q("#lp")),
+      who: q(".login-who")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+      fields: ["#lp2", "#lp3", "#le"].map((id) => Boolean(q(id))),
+    };
+    await type("#lp2", params.next);
+    await type("#lp3", params.next);
+    await type("#le", params.email);
+    await submit();
+    return {
+      ...out,
+      posts: env.network.requests.filter((r) => r.method === "POST").map((r) => r.body),
+      proof: proofOf(env),
+    };
+  },
+
+  /**
+   * Add a proxy broker through the wizard, then read what its screen gives to copy (ADR #562): the
+   * command under each tab, and the same after another address is typed into it.
+   */
+  async proxyBroker(params) {
+    const env = await boot(params);
+    const q = (selector) => env.document.querySelector(selector);
+    const all = (selector) => env.document.querySelectorAll(selector);
+    const type = async (selector, value) => {
+      const node = q(selector);
+      node.value = value;
+      node.dispatchEvent(new env.DomEvent("input"));
+      await settle(env);
+    };
+    const press = async (node) => { node.dispatchEvent(new env.DomEvent("click")); await settle(env); };
+    env.navigate("#/brokers");
+    await settle(env);
+    await press(buttonIn(env.document.getElementById("root"), "Add a broker"));
+    await press(all(".brk-mode")[1]);
+    await type(".brk-form input", params.name);
+    await press(q(".brk-nav .primary"));
+    const commands = {};
+    for (const tab of all(".px-install .access-tab")) {
+      await press(tab);
+      commands[tab.textContent.trim()] = q(".px-cmd")?.textContent ?? null;
+    }
+    await press(all(".px-install .access-tab")[0]);
+    const typed = {};
+    for (const address of params.addresses ?? []) {
+      await type(".px-server input", address);
+      typed[address] = { command: q(".px-cmd")?.textContent ?? null,
+        said: q(".px-install .err")?.textContent.trim() ?? q(".px-install .px-warn")?.textContent.trim() ?? null };
+    }
+    return { commands, typed, path: q(".px-path")?.textContent.replace(/\s+/g, " ").trim() ?? null, proof: proofOf(env) };
   },
 
   async judge(params) {

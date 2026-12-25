@@ -22,8 +22,8 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.ingest import records
-from netcorenoc.proxy import forwarder
+from netcorenoc.ingest.pipeline import records
+from netcorenoc.proxy import forwarder, link
 from netcorenoc.store import Store
 
 import authutil
@@ -258,3 +258,21 @@ def test_a_quiet_proxy_says_it_is_alive(tmp_path: Path) -> None:
         assert server.seq[proxy.stream] == 3 and len(server.spooled) == 3
     finally:
         proxy.close()
+
+
+def test_a_server_that_goes_silent_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #563: a pod that died with a batch in hand said nothing more, and held it for 30 s."""
+    assert forwarder.BACKOFF_S[-1] >= link.SILENCE_S
+    monkeypatch.setattr(link, "SILENCE_S", 0.2)
+    with socket.create_server(("127.0.0.1", 0)) as mute:  # connects, and never answers
+        config = forwarder.ProxyConfig(
+            server=f"http://127.0.0.1:{mute.getsockname()[1]}",
+            token="ncp_test",
+            spool_dir=tmp_path / "spool",
+        )
+        started = time.monotonic()
+        with pytest.raises(OSError, match="timed out"):  # `forward` keeps the batch, tries again
+            link.Link(config).post(b"{}")
+        assert time.monotonic() - started < 5

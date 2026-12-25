@@ -23,76 +23,24 @@ from __future__ import annotations
 
 import asyncio
 
-from netcorenoc.store.alarms import AlarmMixin
-from netcorenoc.store.attention import AttentionMixin
-from netcorenoc.store.audit_log import AuditLogMixin
-from netcorenoc.store.auth import AuthMixin
-from netcorenoc.store.autonomy import AutonomyMixin
-from netcorenoc.store.availability import AvailabilityMixin
-from netcorenoc.store.base import StoreBase
-from netcorenoc.store.batch_writes import BatchWriteMixin, LinkRow
-from netcorenoc.store.brokers import BrokerMixin
-from netcorenoc.store.catalogue_reads import CatalogueReadMixin
-from netcorenoc.store.class_rules import ClassRuleMixin
-from netcorenoc.store.dataset import (
-    MAX_CLIENT_MEMBERS,
-    DatasetMixin,
-)
-from netcorenoc.store.db import OPEN_ERRORS, STORAGE_ERRORS, Database, OutOfRangeError
-from netcorenoc.store.decider import DeciderMixin
-from netcorenoc.store.devices import DeviceMixin
-from netcorenoc.store.entities import EntityMixin
-from netcorenoc.store.feedback import FeedbackMixin
-from netcorenoc.store.governance import GovernanceMixin
-from netcorenoc.store.host_samples import HostSampleMixin
-from netcorenoc.store.idle import IdleMixin
-from netcorenoc.store.ingest_gaps import IngestGapMixin
-from netcorenoc.store.inventory import InventoryMixin
-from netcorenoc.store.keyring import KeyringMixin
-from netcorenoc.store.league import LeagueMixin
-from netcorenoc.store.learned import LearnedMixin
-from netcorenoc.store.lifecycle import (
+from netcorenoc.store.access.audit_log import AuditLogMixin
+from netcorenoc.store.access.auth import AuthMixin
+from netcorenoc.store.access.governance import GovernanceMixin
+from netcorenoc.store.access.people import PeopleMixin
+from netcorenoc.store.access.recovery import RecoveryMixin
+from netcorenoc.store.access.second_factor import SecondFactorMixin
+from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.core.db import OPEN_ERRORS, STORAGE_ERRORS, Database, OutOfRangeError
+from netcorenoc.store.core.keyring import KeyringMixin
+from netcorenoc.store.core.lifecycle import (
     LifecycleMixin,
     MissingSchemaError,
     PendingMigrationsError,
     StoreRefusedError,
 )
-from netcorenoc.store.maintenance_windows import MaintenanceWindowMixin
-from netcorenoc.store.mw_compile import MaintenanceCompileMixin
-from netcorenoc.store.mw_ledger import MaintenanceLedgerMixin
-from netcorenoc.store.mw_reads import MaintenanceReadMixin
-from netcorenoc.store.noc_access import NocAccessMixin
-from netcorenoc.store.noc_agents import NocAgentMixin
-from netcorenoc.store.noc_cases import NocCaseMixin
-from netcorenoc.store.noc_circuits import NocCircuitMixin
-from netcorenoc.store.noc_customers import NocCustomerMixin
-from netcorenoc.store.noc_feed import NocFeedMixin
-from netcorenoc.store.noc_hearing import NocHearingMixin
-from netcorenoc.store.noc_mail import NocMailMixin
-from netcorenoc.store.noc_overview import NocOverviewMixin
-from netcorenoc.store.noc_playbooks import NocPlaybookMixin
-from netcorenoc.store.noc_priority import NocPriorityMixin
-from netcorenoc.store.noc_routing import NocRoutingMixin
-from netcorenoc.store.noc_vault import NocVaultMixin
-from netcorenoc.store.occurrences import OccurrenceMixin
-from netcorenoc.store.organizations import OrganizationMixin
-from netcorenoc.store.people import PeopleMixin
-from netcorenoc.store.promotion import PromotionMixin
-from netcorenoc.store.proposals import ProposalMixin
-from netcorenoc.store.read_models import ReadModelsMixin
-from netcorenoc.store.recovery import RecoveryMixin
-from netcorenoc.store.restructure import RestructureMixin
-from netcorenoc.store.retention import RetentionMixin
-from netcorenoc.store.scoring_config import ScoringConfigMixin
-from netcorenoc.store.seal import SealMixin
-from netcorenoc.store.sealing import SealingMixin
-from netcorenoc.store.second_factor import SecondFactorMixin
-from netcorenoc.store.shadow import ShadowMixin
-from netcorenoc.store.situation_reads import SituationReadsMixin
-from netcorenoc.store.standby import StandbyMixin
-from netcorenoc.store.state_clears import StateClearMixin
-from netcorenoc.store.timeline_models import TimelineMixin
-from netcorenoc.store.types import (
+from netcorenoc.store.core.sealing import SealingMixin
+from netcorenoc.store.core.standby import StandbyMixin
+from netcorenoc.store.core.types import (
     MAX_SCOPE_PARAMS,
     MIGRATIONS_DIR,
     TOUCH_INTERVAL_S,
@@ -100,6 +48,58 @@ from netcorenoc.store.types import (
     FeedbackResult,
     IngestResult,
 )
+from netcorenoc.store.learning.autonomy import AutonomyMixin
+from netcorenoc.store.learning.dataset import (
+    MAX_CLIENT_MEMBERS,
+    DatasetMixin,
+)
+from netcorenoc.store.learning.decider import DeciderMixin
+from netcorenoc.store.learning.feedback import FeedbackMixin
+from netcorenoc.store.learning.league import LeagueMixin
+from netcorenoc.store.learning.learned import LearnedMixin
+from netcorenoc.store.learning.promotion import PromotionMixin
+from netcorenoc.store.learning.scoring_config import ScoringConfigMixin
+from netcorenoc.store.learning.seal import SealMixin
+from netcorenoc.store.learning.shadow import ShadowMixin
+from netcorenoc.store.maintenance.compiled import MaintenanceCompileMixin
+from netcorenoc.store.maintenance.ledger import MaintenanceLedgerMixin
+from netcorenoc.store.maintenance.reads import MaintenanceReadMixin
+from netcorenoc.store.maintenance.windows import MaintenanceWindowMixin
+from netcorenoc.store.network.brokers import BrokerMixin
+from netcorenoc.store.network.catalogue_reads import CatalogueReadMixin
+from netcorenoc.store.network.class_rules import ClassRuleMixin
+from netcorenoc.store.network.devices import DeviceMixin
+from netcorenoc.store.network.entities import EntityMixin
+from netcorenoc.store.network.inventory import InventoryMixin
+from netcorenoc.store.network.organizations import OrganizationMixin
+from netcorenoc.store.network.timeline_models import TimelineMixin
+from netcorenoc.store.noc.access import NocAccessMixin
+from netcorenoc.store.noc.agents import NocAgentMixin
+from netcorenoc.store.noc.cases import NocCaseMixin
+from netcorenoc.store.noc.circuits import NocCircuitMixin
+from netcorenoc.store.noc.customers import NocCustomerMixin
+from netcorenoc.store.noc.feed import NocFeedMixin
+from netcorenoc.store.noc.hearing import NocHearingMixin
+from netcorenoc.store.noc.mail import NocMailMixin
+from netcorenoc.store.noc.overview import NocOverviewMixin
+from netcorenoc.store.noc.playbooks import NocPlaybookMixin
+from netcorenoc.store.noc.priority import NocPriorityMixin
+from netcorenoc.store.noc.routing import NocRoutingMixin
+from netcorenoc.store.noc.vault import NocVaultMixin
+from netcorenoc.store.situations.alarms import AlarmMixin
+from netcorenoc.store.situations.batch_writes import BatchWriteMixin, LinkRow
+from netcorenoc.store.situations.idle import IdleMixin
+from netcorenoc.store.situations.occurrences import OccurrenceMixin
+from netcorenoc.store.situations.proposals import ProposalMixin
+from netcorenoc.store.situations.read_models import ReadModelsMixin
+from netcorenoc.store.situations.restructure import RestructureMixin
+from netcorenoc.store.situations.situation_reads import SituationReadsMixin
+from netcorenoc.store.situations.state_clears import StateClearMixin
+from netcorenoc.store.upkeep.attention import AttentionMixin
+from netcorenoc.store.upkeep.availability import AvailabilityMixin
+from netcorenoc.store.upkeep.host_samples import HostSampleMixin
+from netcorenoc.store.upkeep.ingest_gaps import IngestGapMixin
+from netcorenoc.store.upkeep.retention import RetentionMixin
 
 __all__ = [
     "MAX_CLIENT_MEMBERS",

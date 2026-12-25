@@ -6,8 +6,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.receiver import (
+from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.receiver import (
     QueueItem,
     TrapParseError,
     TrapReceiver,
@@ -93,7 +93,7 @@ def test_a_bgp_session_is_its_peer_not_its_state() -> None:
 def test_row_indexed_tables_name_the_row() -> None:
     """Cisco's and Juniper's BGP tables and an OSPF neighbour name the row by index too; an OID of
     the entry without an index, and any other table, keep the value rule."""
-    from netcorenoc.ingest import instance
+    from netcorenoc.ingest.wire import instance
 
     cisco = "1.3.6.1.4.1.9.9.187.1.2.5.1.3.1.4.10.0.0.9"
     assert instance.row_index(cisco) == "1.4.10.0.0.9"

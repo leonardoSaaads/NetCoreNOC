@@ -291,7 +291,7 @@
    the markup, so the last item has none and a wrapped row does not start with one. */
 .health-sub .metric { white-space: nowrap; }
 /* `.metric-sep` is a real span carrying a real `·`, never `content:` on a pseudo-element — see
-   F112 and the note in `views/broker/parts/pulse.js`. Generated content is invisible to `textContent`. */
+   F112 and the note in `views/broker/overview/pulse.js`. Generated content is invisible to `textContent`. */
 .health-sub .metric-sep { color: var(--line-strong); }
 /* **No margin between the name and the value, and that is F112's lesson** (v0.16.6).
  *
@@ -299,7 +299,7 @@
  * `p95 latency0.0000 s` — Bug 2's family (F110) in this release's own new markup, found in a
  * browser. A `margin-right` here was the first repair and it fixed the **pixels only**:
  * `textContent` stayed glued, which is what a screen reader announces and what an operator pastes
- * into a ticket. The space is in the markup instead (`views/broker/parts/pulse.js`), so the rendering,
+ * into a ticket. The space is in the markup instead (`views/broker/overview/pulse.js`), so the rendering,
  * the accessible text and the clipboard all agree. */
 .health-sub .metric-name { color: var(--fg-dim); }
 .health-sub .metric-note { font-size: var(--fs-xs); color: var(--fg-dim); }

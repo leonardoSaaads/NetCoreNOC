@@ -204,9 +204,9 @@ def test_every_test_cited_in_src_resolves_to_a_test_that_exists() -> None:
     The exact sibling of `test_every_decision_number_cited_in_the_tree_resolves_to_an_entry`, and
     it exists because the same dangling-pointer failure had already happened in the other register
     and nothing could see it. Measured when this was written (F101): **five of twenty citations in
-    `src/` named a test that did not exist**, including `LIVE`'s in `store/situations.py`, which
-    claimed since v0.16.0 that a guard read the module to assert the fragment was written once.
-    No such guard existed anywhere in the tree.
+    `src/` named a test that did not exist**, including `LIVE`'s in
+    `store/situations/situations.py`, which claimed since v0.16.0 that a guard read the module to
+    assert the fragment was written once. No such guard existed anywhere in the tree.
 
     That is worse than an ordinary stale comment. A citation of this shape is a claim that a
     property is *checked*, and a reader who follows it finds nothing while the property goes on

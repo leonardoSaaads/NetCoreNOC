@@ -14,8 +14,8 @@ from pathlib import Path
 
 from netcorenoc.engine.operate import spoolid
 from netcorenoc.engine.operate.intake import SpoolFeed
-from netcorenoc.ingest import records, spool
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.pipeline import records, spool
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import Store
 
 import util

@@ -23,7 +23,7 @@ import pytest
 from test_site_search import _feed, _open_run
 
 from kubefake import NAMESPACE, FakeApi, kube
-from netcorenoc.crosscutting.kube import Kube
+from netcorenoc.crosscutting.process.kube import Kube
 from netcorenoc.engine.model import gam, search_job
 from netcorenoc.engine.model.search_job import (
     GONE,

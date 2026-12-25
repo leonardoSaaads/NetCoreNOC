@@ -31,7 +31,9 @@ from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.customers.customer_view import editor_of
 from netcorenoc.api.noc import noc_gate as gate
 from netcorenoc.api.settings import signin_flows
-from netcorenoc.crosscutting import auth, inbox, mail, mailauth, secretbox
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.mailing import inbox, mail, mailauth
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import custmail, kinds, mail_loop
 
 #: The wizard's security words → the vault's protocol versions for each kind.

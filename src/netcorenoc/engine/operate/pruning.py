@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import asyncpg
 
-from netcorenoc.store.retention import PRUNE_BATCH, PruneCursor
+from netcorenoc.store.upkeep.retention import PRUNE_BATCH, PruneCursor
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

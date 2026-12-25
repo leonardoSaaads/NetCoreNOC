@@ -48,9 +48,10 @@ from netcorenoc.api.network.mw_shape import (
     restatus,
     shape,
 )
-from netcorenoc.crosscutting import auth, rbac
-from netcorenoc.store.maintenance_windows import LIVE_STATUSES, WindowDraft
-from netcorenoc.store.mw_reads import MAX_WINDOW_LIMIT
+from netcorenoc.crosscutting import rbac
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.maintenance.reads import MAX_WINDOW_LIMIT
+from netcorenoc.store.maintenance.windows import LIVE_STATUSES, WindowDraft
 
 #: D7's three sizes are 5 / 10 / 20; this is the default a caller who names none gets, and
 #: `MAX_WINDOW_LIMIT` in the store is the ceiling they cannot exceed.
@@ -268,7 +269,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "targets": await store.window_targets(wid, ne_ids),
             "rules": await store.window_rules(wid, ne_ids),
             # Counts only, and behind `mw.ledger`: the ledger is not a view of the network and
-            # this is not a way to make it one (`store/mw_ledger.py`). Resolved through
+            # this is not a way to make it one (`store/maintenance/ledger.py`). Resolved through
             # `rbac.resolve_capabilities` rather than compared against a role, which is F28 — a
             # role test in a handler is an authorization decision nobody reviewing the capability
             # table can see.

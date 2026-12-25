@@ -4,8 +4,9 @@ A customer's host fetches the proxy from the server it will talk to — the one 
 ``netcorenoc-proxy.pyz`` built from this appliance's own code (so the two always agree), its
 installers, its service unit, its sample configuration, its guide, and ``SHA256SUMS`` to verify
 them. As Zabbix publishes its proxy packages, these are **public**: they are code and documents,
-no secret is in any of them (the token is pasted on the customer's host, never downloaded), and a
-host about to be installed has no session to sign in with. Every one is served under the same
+no secret is in any of them (the token is in the command the broker's page gives, never in a file
+downloaded), and a host about to be installed has no session to sign in with. ``ca.pem`` is the
+appliance's own certificate, when it signed it itself (`own_certificate.py`). Each has the same
 security headers as the console, with a content hash for an ETag.
 """
 
@@ -18,6 +19,7 @@ from fastapi import FastAPI, Request, Response
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
+from netcorenoc.api.web import own_certificate
 from netcorenoc.proxy import package
 
 __all__ = ["DOWNLOADS", "register"]
@@ -28,25 +30,28 @@ DOWNLOADS: dict[str, str] = {
     "netcorenoc-proxy.pyz": "application/octet-stream",
     "SHA256SUMS": _TEXT,
     "README.md": _TEXT,  # read in the browser tab the console opens, not downloaded
+    "ca.pem": _TEXT,
     **dict.fromkeys(package.PACKAGING, _TEXT),
 }
 
 
 def body(name: str) -> bytes:
-    """A download's bytes. Code and documents only: nothing here is per appliance or secret."""
+    """A download's bytes. Code, documents and a public certificate: nothing here is secret."""
     if name == "netcorenoc-proxy.pyz":
         return package.build()
     if name == "SHA256SUMS":
         return sums()
     if name == "README.md":
         return package.readme()
+    if name == "ca.pem":
+        return own_certificate.pem()
     return package.packaging_file(name)
 
 
 @cache
 def sums() -> bytes:
-    """``sha256sum``'s format: what `install.sh` and `install.ps1` verify the download against."""
-    names = [n for n in DOWNLOADS if n != "SHA256SUMS"]
+    """``sha256sum``'s format: what the installers verify each download against."""
+    names = [n for n in DOWNLOADS if n not in ("SHA256SUMS", "ca.pem")]  # code and documents
     lines = [f"{hashlib.sha256(body(n)).hexdigest()}  {n}" for n in sorted(names)]
     return ("\n".join(lines) + "\n").encode("ascii")
 

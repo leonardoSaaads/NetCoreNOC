@@ -14,7 +14,7 @@ import socket
 
 import pytest
 
-from netcorenoc.ingest import process
+from netcorenoc.ingest.pipeline import process
 
 import storm_check
 

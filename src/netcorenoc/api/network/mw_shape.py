@@ -8,7 +8,7 @@ asking *"who sees a window's name?"* should find one answer rather than searchin
 ⚠ **Nothing here is the redaction.** :func:`shape` returns less for a caller who may not see the
 details, and that is the *presentation* of a decision already made. The claim prime directive 6
 makes — *"scope filters in the query, never the render"* — is satisfied one layer down: every role
-reads a window's existence from `store/mw_reads.py::window_markers`, which is a different
+reads a window's existence from `store/maintenance/reads.py::window_markers`, which is a different
 statement selecting different columns, and no caller is handed a full row to have fields removed
 from it. `tests/api/network/test_maintenance_api.py` asserts that against the SQL rather than
 against this module, in `test_the_visibility_filter_is_in_the_query_and_not_in_the_render`.
@@ -21,8 +21,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.store.maintenance_windows import CONFIRMATION_THRESHOLD_S, STATUSES
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.maintenance.windows import CONFIRMATION_THRESHOLD_S, STATUSES
 
 
 @dataclass(frozen=True)

@@ -113,12 +113,12 @@ role_allows  # unused function (netcorenoc/rbac.py) - the ceiling oracle for the
 # would leave that proof with nothing to assert against, and would make a future release re-derive
 # a query this one already got right.
 #
-# **v0.9.1: the path in the comment below was `store/dataset.py` until DECISIONS #128 moved the
-# label row's children to `store/feedback.py`.** Vulture matches by NAME, not by path, so this
+# **v0.9.1: the path in the comment below was `store/learning/dataset.py` until DECISIONS #128 moved the
+# label row's children to `store/learning/feedback.py`.** Vulture matches by NAME, not by path, so this
 # exemption followed the method silently and the gate stayed green while the comment pointed at the
 # wrong file. Corrected here, and recorded in `docs/ROADMAP.md` — an allowlist that cannot notice a
 # move is an allowlist whose provenance decays without anything going red.
-feedback_members  # unused method (netcorenoc/store/feedback.py) - the recovered-bag accessor
+feedback_members  # unused method (netcorenoc/store/learning/feedback.py) - the recovered-bag accessor
 
 # v0.9.1. `feedback_exclusion` is the exact structural analogue for the child table migration `0010`
 # added: the read path for **which members the operator marked as not belonging**. It is unused in
@@ -133,7 +133,7 @@ feedback_members  # unused method (netcorenoc/store/feedback.py) - the recovered
 # marking rather than merging it. Without the accessor those assertions would each hand-roll the
 # same `SELECT ... ORDER BY position`, putting schema knowledge in the test suite and leaving
 # v0.10.0 to re-derive a query this release already got right.
-feedback_exclusion  # unused method (netcorenoc/store/feedback.py) - the marked-members accessor
+feedback_exclusion  # unused method (netcorenoc/store/learning/feedback.py) - the marked-members accessor
 
 # The two dataset-retention handlers, for the same reason as the governance handlers above:
 # they are registered through `DeclaredRoutes`' decorators, so nothing calls them by name.
@@ -190,10 +190,10 @@ event_members
 # read. It is a named constant rather than a bare `""` for the reason `0011`'s three-state columns
 # are: a sentinel with a meaning belongs beside the code that would otherwise repeat the literal,
 # and `tests/dataset/test_bag_identity.py` asserts against the name so the two cannot drift.
-UNKEYED_BAG  # the pre-0015 sentinel (netcorenoc/store/feedback.py)
+UNKEYED_BAG  # the pre-0015 sentinel (netcorenoc/store/learning/feedback.py)
 # --- v0.17.1, the bundled tables' citations ------------------------------------------------------
 # `BUNDLED_SOURCES` names the standard or registry behind every public-data table in
-# `ingest/known_oids.py` (DECISIONS #344). Nothing in `src/` reads it yet — the console's source
+# `ingest/vocabulary/known_oids.py` (DECISIONS #344). Nothing in `src/` reads it yet — the console's source
 # line is the reader it is for — and `tests/ingest/test_known_oids.py` reaches it through `vars()` while
 # deriving the table set from the module, which is an access no static scan can see.
 #
@@ -202,7 +202,7 @@ UNKEYED_BAG  # the pre-0015 sentinel (netcorenoc/store/feedback.py)
 # hand-written list this repository keeps getting wrong (F92, F98, F112, F113, F114, F121). Folded
 # into one mapping, adding a table needs no change to this file at all: the guard fails until the
 # citation is written, which is the thing that should be required.
-BUNDLED_SOURCES  # every bundled table's citation (netcorenoc/ingest/known_oids.py)
+BUNDLED_SOURCES  # every bundled table's citation (netcorenoc/ingest/vocabulary/known_oids.py)
 # --- v0.21.0, maintenance windows -----------------------------------------------------------
 # **Route handlers, registered by a decorator and never called by name.** `split_situation` above
 # is here for the identical reason and has been since v0.16.0: FastAPI holds the reference, `src/`
@@ -227,7 +227,7 @@ _check_tz  # _WindowBody: the zone must be one THIS host can resolve
 _check_window  # _WindowBody: starts before ends, and the duration is sane
 # **The index horizons**, read by `tests/lifecycle/test_maintenance_window.py` and by nothing in `src/` —
 # they are the engine's declaration of how far either side of now the snapshot reaches, and
-# `store/mw_compile.py` restates them as literals because the layer model forbids the store
+# `store/maintenance/compiled.py` restates them as literals because the layer model forbids the store
 # importing the engine. The test asserts the two against each other, so a scan that could see it
 # would find them used; this file is what stands in for that.
 TRAILING_GRACE_S  # netcorenoc/engine/mw/index.py
@@ -241,7 +241,7 @@ delete_rule  # netcorenoc/api/network/catalogue.py
 import_file  # netcorenoc/api/network/catalogue.py
 clear_imported  # netcorenoc/api/network/catalogue.py
 element  # netcorenoc/api/network/elements.py
-grade  # netcorenoc/ingest/trappack.py — called by tools/trappack_build.py, which builds the pack
+grade  # netcorenoc/ingest/vocabulary/trappack.py — called by tools/trappack_build.py, which builds the pack
 set_subject_access  # netcorenoc/api/access/governance.py
 set_my_avatar  # netcorenoc/api/access/people.py
 drop_my_avatar  # netcorenoc/api/access/people.py
@@ -271,7 +271,7 @@ set_at  # netcorenoc/engine/operate/autonomy.py — Settings, shown in the auton
 # `tests/lifecycle/test_lifecycle.py` asserts against what the route wrote (the history route
 # reads the count in SQL, so nothing in `src/` calls it by name).
 _one_form  # netcorenoc/api/models/restructure.py
-event_moved  # netcorenoc/store/situation_events.py
+event_moved  # netcorenoc/store/situations/situation_events.py
 # v0.30.0: route handlers registered by decorator (ADRs #444-#446)
 get_snmp  # netcorenoc/api/settings/snmp.py
 set_snmp  # netcorenoc/api/settings/snmp.py
@@ -286,8 +286,8 @@ openapi_schema  # netcorenoc/api/web/apidoc.py
 
 # ADR #448 — `LinkRow` is the `link` table's column order, handed whole to `executemany`; these two
 # fields are positional and nothing reads them by name.
-_.alarm_a  # unused variable (netcorenoc/store/batch_writes.py)
-_.alarm_b  # unused variable (netcorenoc/store/batch_writes.py)
+_.alarm_a  # unused variable (netcorenoc/store/situations/batch_writes.py)
+_.alarm_b  # unused variable (netcorenoc/store/situations/batch_writes.py)
 # ADR #448 — `pick_root` inlines these two in its hot loop; they remain the definition the loop is
 # held to (`tests/correlation/test_rootcause.py`) and the readable statement of what it computes.
 _.class_lead_prob  # unused method (netcorenoc/engine/correlate/rootcause.py)

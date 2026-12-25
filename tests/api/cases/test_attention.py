@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from netcorenoc.crosscutting import posture
+from netcorenoc.crosscutting.process import posture
 from netcorenoc.store import Store
-from netcorenoc.store.attention import notice_digest
+from netcorenoc.store.upkeep.attention import notice_digest
 
 import authutil
 import util
@@ -137,7 +137,7 @@ async def test_a_changed_warning_returns_and_a_digest_nobody_is_shown_is_refused
 
 async def _surfaced(store: Store, engine: Any, queue: Any) -> tuple[int, int, int]:
     """A situation whose first alarm was surfaced from a window: `(sid, alarm_id, window_id)`."""
-    from netcorenoc.store.maintenance_windows import WindowDraft
+    from netcorenoc.store.maintenance.windows import WindowDraft
 
     await util.drive(engine, queue, util.fixture_events("fiber_cut.json", BASE))
     async with store.lock:

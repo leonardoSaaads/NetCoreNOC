@@ -9674,3 +9674,176 @@ From this release an entry is about six lines: decision, reason, release.*
   `tests/model/test_search_job.py` (the leader against a fake API server; the Job's side running the
   real search, a `SIGTERM`, the lock), `tests/model/test_league.py` (the judge recomputes only on a
   change), the chart's render in CI.
+
+## 559. Every layer in folders by subject, every screen in a folder of its own (unreleased)
+
+- **Context**: `store/` held 49 modules side by side, `crosscutting/` 25, `ingest/` 15 and
+  `ui/app/` 41 beside `views/<plane>/parts/`, a folder of 114 parts whose names alone said which
+  screen each belonged to. `noc_`, `mw_` and `maintenance_` prefixes did a folder's work, and the
+  console's test of 4 800 lines and 480 lines of pinned hashes inside a test did the same to
+  `tests/`. #536 had already done this for `api/`.
+- **Decision**: moves only, as #536 — nothing rewritten, names kept but for a prefix the folder now
+  says (`store/noc_cases.py` → `store/noc/cases.py`).
+  - `store/`: `core`, `situations`, `learning`, `network`, `maintenance`, `access`, `noc`,
+    `upkeep`, `cli`. `crosscutting/`: `identity`, `rbac`, `shaping`, `auditing`, `mailing`,
+    `sealing`, `process`. `ingest/`: `wire`, `vocabulary`, `pipeline`.
+  - `ui/app/`: `core`, `shell`, `signin`, `widgets`, `charts`, and `views/<plane>/<screen>/` with
+    the screen and the parts only it uses.
+  - `migrations/` stays flat and its files untouched: each installed database holds their SHA-256,
+    and the runner reads that one folder. It gains an index (`README.md`) and a guard: gapless
+    numbers, one file each — the runner would skip the second in silence — and no change after
+    release.
+  - `tests/`: the console's test is one module per screen; the byte pins are files under
+    `fixtures/`, rewritten by `make pins`.
+  - `eval/` and `tools/` keep their layout: their paths are commands people type and guides quote,
+    and nine tools with a table are not a tree to search.
+- **Consequences**: an import of a moved module changes; the package's own API (`netcorenoc.store`,
+  the CLI, the HTTP surface) does not — the behaviour record differs only in the moved files' paths.
+  History (the changelog, these entries, `docs/analysis/`) keeps the paths it was written with.
+  A database whose address is a socket or a loopback reads "postgres" on Availability, not its
+  address, which also makes that record the same on every developer's machine.
+
+## 560. One set of versions, tested and shipped: `uv.lock`, and the trap decoder declared (unreleased)
+
+- **Context**: the image installed `.[noc,agents]` and CI installed `.[dev]`, each resolving the
+  newest release of everything on the day it ran. What a customer ran was not necessarily what the
+  suite had passed on, no file named it, and Dependabot could only move floors. Reading the 2026
+  advisories against the tree found one that mattered more than its place in the list: `pyasn1`
+  decodes every trap — bytes any host can send to UDP 162 — is called directly by
+  `ingest/wire/receiver.py` and `usm.py`, and was not declared. Seven denials of service were
+  published against it in 2026 (CVE-2026-30922, -59884 to -59886, -119194 to -119197), the last
+  fixed in 0.6.5.
+- **Decision**:
+  - `pyasn1>=0.6.5` is a dependency; `setuptools>=84.1` (GHSA-xmj3-9gf7-h52w); every other floor is
+    the release this version is tested with.
+  - `uv.lock` holds the exact version and hashes of all 94 packages. The image exports it and
+    installs with `--require-hashes`; CI and contributors run `make install`; `make lock` re-resolves.
+    uv is a build tool here: nothing of it is in the running image, and `pip install .` still works.
+  - Actions at their current majors, by commit: checkout 7.0.1, setup-python 7.1.0,
+    action-gh-release 3.1.1. The base image is Python 3.14.11.
+  - Dependabot follows the lock (`uv`), groups minor and patch releases and waits seven days before
+    a version update; a security update waits for nothing. It applies its own labels: two that the
+    file named did not exist in the repository.
+- **Consequences**: two builds of one commit carry the same packages. A dependency reaches users only
+  through a commit that changed the lock, and the suite runs on exactly that. PostgreSQL stays on
+  its Alpine 3.24 build: 3.25 changes ICU, and with it the collation version of every existing
+  database — a migration, not a bump. The platform's own pins (Envoy, cert-manager, the operator)
+  move together after the lab passes, as `deploy/helm/lab/README.md` says.
+
+## 561. Signing in is one card that never scrolls, asking one thing at a time (unreleased)
+
+- **Context**: the first sign-in put the password card and the whole enrolment — QR code, recovery
+  codes, checkbox, code — side by side. At 1768x892, an ordinary laptop, the second panel ran past
+  the window and its last field, the code, was below the fold. The forced change asked again for the
+  username and one-time password typed a second earlier. A wrong code answered *"Your session has
+  ended. Sign in again."*: the client words every 401 that way, and dropped the server's *"That code
+  is not right. 4 more tries."*
+- **Decision** (replaces the layouts of #446 and #482, not their rules):
+  - One centred card for every step; the second step takes the first one's place. The product's
+    column of text goes: somebody signing in already has the product.
+  - The first time is three stages with a mark each — **Scan, Recovery, Code** — one on screen. The
+    sixth digit submits. "I've kept them" opens once the codes were copied, saved or shown, in place
+    of a checkbox that recorded a claim.
+  - The forced change shows who is signing in and asks only what is new.
+  - Three heights in the stylesheet: ordinary, `short` (680 px) and `flat` (480 px, a phone on its
+    side, two columns). `100svh`, so a phone's address bar is counted.
+  - A 401 before a session exists is the server's sentence (`signingIn`), never an ended session.
+- **Consequences**: measured in Chromium, all ten states at eight sizes from 1768x892 to 320x568 and
+  667x375: none scrolls. The server's contract is untouched — the challenge, its five tries and the
+  codes shown once are #482's. Password managers file the new password under the right name.
+
+## 562. The proxy is one command with its token in it, and one script of its own (unreleased)
+
+- **Context**: the owner installed the first proxy from the broker's page and it never started. The
+  Docker recipe was five commands, one of which wrote the token by hand; the page printed
+  `'ncp_…'` for it, so the file held an example, and the container stopped and was restarted for
+  ever on *"this is not a proxy token"*. The page said only *Waiting for its proxy*. There was also
+  no way to install the proxy without reading how the rest of NetCoreNOC is installed.
+- **Decision** (replaces the recipes of #527 and #512; the program and its protocol are theirs):
+  - **One command, complete.** The page gives a line with the real token, for Linux, Docker or
+    Windows, and the address this console is open at, which can be corrected in place. It never
+    prints a placeholder. Under it, the path of a trap — devices, proxy, NetCoreNOC — turns green as
+    each step works: the proxy now calls the moment it starts, not a minute later.
+  - **One script of its own**, `src/netcorenoc/proxy/install_proxy.sh`, served by the appliance as
+    `/proxy/install.sh` and fetched from the repository for *only the proxy*. It asks for what is
+    missing, uses systemd or Docker as the host has, tests every step, and run again it upgrades
+    with nothing typed. The *program* always comes from the appliance, so the two always agree.
+  - **The token is an environment variable, never an argument**: `ps` shows the second to every
+    user of the host. It reaches a container through standard input into its volume.
+  - **A wrong token never stops the proxy.** The file is read at use: the proxy starts, receives and
+    stores traps, says what is wrong, and `netcorenoc-proxy token` replaces it with no restart. An
+    example is recognised as one. A wrong *setting* still stops it, once: exit 2 is not restarted.
+  - **A certificate the appliance signed itself is pinned.** `/proxy/ca.pem` publishes it with the
+    SHA-256 of its public key; the command carries that key for curl and for the installer, which
+    then trusts that certificate alone. The page reached the admin over their own session, so it
+    vouches for the key as #527's hashes did for the files — which every download is still checked
+    against. A CA's certificate is never offered: a pin on it would break at its renewal.
+  - **UDP 162 in a container.** It starts as root with three capabilities, binds, and becomes uid
+    10162 with none before it reads a packet. A port above 1023 is never root. The redirect rule
+    and port 1162 of #527 are gone from the guide.
+- **Rejected**: a short-lived enrolment code exchanged for the token (a second secret and a public
+  route to redeem it, for the same exposure: whoever reads the line can redeem it first); an image
+  in a public registry (a customer's host often reaches the appliance alone, and it would drift
+  from it).
+- **Consequences**: the token can stay in a shell's history. The page's command is for the moment it
+  is shown, the bare one asks on the terminal, and *New token…* ends either. Verified on a host with
+  systemd and one with Docker, over HTTP on loopback and HTTPS with a self-signed certificate: about
+  8 s from the paste to the first call; a new token taken up live; a cut-short script runs nothing.
+
+## 563. A stop loses no trap, and a lone replica stops at once (unreleased)
+
+- **Context**: on k3s, a pod deleted while 120 traps a second arrived lost 41 of 3,000, and the web
+  took 23 s to come back. The worker was cancelled in the middle of a trap it
+  had taken off the queue; that trap was neither classified nor on disk. It is the likely cause of the
+  two traps the zone drill of #543 lost; that drill was not run again.
+- **Decision**:
+  - **What is in hand is finished.** A cancelled worker leaves the traps it holds in `in_hand`; the
+    stop classifies them first, then the queue, within `STOP_GRACE_S`. A write already sent to the
+    database is awaited to its end (`crosscutting/process/finish.py`), never abandoned halfway.
+  - **A replica alone does not linger.** The 20 s a receiver stays open after its web closes is for
+    the load balancer to move the traffic to another replica. With `replicas: 1` there is none, so
+    it only delayed the next pod: it stops at once.
+  - **A backlog handed over is drained batch after batch.** Another pod's spool was read at one
+    batch per tick, 250 traps a second; now a full batch is followed by the next at once.
+  - **The proxy tries again within 10 s**, not 30, and paces what it kept, 0.1 s between batches: a
+    backlog no longer earns itself HTTP 429 from the appliance it has just found again. A server that
+    says nothing for 10 s is asked again too: a pod that dies with a batch in hand held it for 30.
+  - **A proxy's batch in flight is answered.** The process that spools it stops first, and nobody
+    answered for it: the web server waited 3 s, cancelled the request, and the proxy was told HTTP
+    500. What was sent before the stop is acknowledged as that process ends, and what comes after is
+    refused at once (503: the proxy keeps it).
+- **Consequences**: measured on k3s, 1,600 traps at 200/s through a proxy, the pod deleted halfway:
+  after a graceful delete and a forced one every trap is classified, once, with no 429; the web is
+  back in 11.0 s and 7.6 s. `kill -9` still depends on the spool, as #452 says.
+- Tests: `tests/ingest/test_stop.py`, `tests/ingest/test_ingest_process.py`,
+  `tests/ops/test_takeover.py`, `tests/ingest/test_proxy_forwarder.py`.
+
+## 564. A screen asks only what it cannot guess (unreleased)
+
+- **Context**: every screen was driven in a real browser, following a trap — brokers by port, range
+  and proxy, situations, a case, its customer, routines, agents, people — at 1280 and 390 px, light
+  and dark. The numbers were right and the screens said too much: forms of fifteen fields for one
+  answer, a sentence under each tile, empty tables with headings over nothing, a review step
+  repeating what had just been typed, a removal pressed twice before it asked for its proof.
+- **Decision**:
+  - **A default is shown, not asked.** What a form can guess is a closed part (`widgets/fold.js`):
+    its mark, its name, and the value it holds. A field refused inside one opens it. Hiring an agent
+    asks for its name; the connected AI provider, its model and its place are already chosen. A
+    broker is added on one screen (amends #494's three steps).
+  - **An empty screen is one sentence and the button for what comes next**, with the mark of its
+    kind. A customer added opens its page; a provider connected offers to hire; a situations list
+    with nothing new links to the pending and the open.
+  - **A number is where it is used.** The situations' counts are on their tabs, not on tiles above
+    them. The ranking of assets shows every severity when nothing is that severe and nobody chose
+    one: it said *none* over eight active alarms. The catalogue opens on the vendors seen.
+  - **Work before the explanation of it.** Learning puts the judgements waiting first and the
+    diagram of how they teach the models under them (amends #484's order).
+  - **A removal asks for its proof on the first press**, the consequence still first.
+  - A run that succeeded says how many of its tool calls were refused.
+- **Bugs found on the way**: a second scroll bar over blank space on every long screen (a visually
+  hidden label placed against the document); a customer's handle breaking a word at each accent
+  (`s-o-joa-o`); copy buttons with the same name for a screen reader; `#/people` with no id saying
+  *No such person* (it opens your own account).
+- **Rejected**: a guided tour (a layer of text over a screen that still needs explaining); a
+  component library (the console has no build step, and these are five rules, not widgets).
+- Tests: `tests/ui/test_screens_dom.py`, `tests/ui/test_stylesheet.py`.

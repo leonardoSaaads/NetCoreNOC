@@ -30,7 +30,7 @@ from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.learning.league_view import brief_block, decider_payload, finite, member_block
 from netcorenoc.api.learning.shipped_view import search_blocked
 from netcorenoc.api.models import AutonomyIn, DeciderIn, SearchIn, SituationSeverityIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.model import site, site_labels, site_search
 from netcorenoc.engine.operate import autonomy, autonomy_view
 

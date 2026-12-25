@@ -8,7 +8,7 @@ resolver states they were checked on the device and are no longer active**
 which a hand clear is a true fact — the clear trap never arrived — rather than a convenience.
 Otherwise the situation is closed as an operator closes it (`resolution='operator'`), alarms
 untouched, so no `manual_clear` fact is manufactured about an alarm nobody cleared
-(`store/situations.py`, #274).
+(`store/situations/situations.py`, #274).
 
 Both paths are the broker's own gestures, recorded exactly as `situations/annotate.py` and
 `situations/operate.py` record them — `manual_clear` per alarm, `operator_close` for the close —
@@ -28,7 +28,9 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import Request
 
-from netcorenoc.crosscutting import audit, auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.dataset import gestures
 from netcorenoc.engine.noc.runbook import Broker
 from netcorenoc.engine.operate import membership

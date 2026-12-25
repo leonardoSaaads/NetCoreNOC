@@ -23,7 +23,8 @@ from fastapi.responses import StreamingResponse
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.situations.livestats import live_stats
-from netcorenoc.crosscutting import auth, rbac, shaping
+from netcorenoc.crosscutting import rbac, shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate.learn import MIN_EDGE_N
 from netcorenoc.engine.operate.engine import IDLE_CLOSE_S
 

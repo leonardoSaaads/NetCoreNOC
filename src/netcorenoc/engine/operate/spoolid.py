@@ -24,7 +24,7 @@ import re
 import uuid
 from pathlib import Path
 
-from netcorenoc.ingest import spool as spool_files
+from netcorenoc.ingest.pipeline import spool as spool_files
 from netcorenoc.store import Store
 
 __all__ = ["ID_FILE", "LEGACY_KEY", "cursor_key", "identity", "resume"]

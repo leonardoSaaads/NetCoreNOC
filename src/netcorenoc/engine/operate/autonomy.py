@@ -42,11 +42,11 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.dataset import gestures
 from netcorenoc.engine.operate import membership
 from netcorenoc.engine.operate.autonomy_judge import judge
-from netcorenoc.ingest import trappack
+from netcorenoc.ingest.vocabulary import trappack
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge
     from netcorenoc.engine.operate.engine import Engine

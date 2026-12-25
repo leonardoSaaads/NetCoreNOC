@@ -7,7 +7,7 @@ Each tool runs with the project's virtual environment and needs no extra depende
 |---|---|---|
 | `trap_replay.py` | Sends real SNMPv2c traps over UDP: replays a scenario file, or generates synthetic load. | Feed a running appliance without network equipment; load tests. |
 | `trap_sim.py` | Runs a declarative scenario (`eval/simulation/scenario_dsl.py`) against a running appliance, or writes it as a scenario file. | Reproduce a specific alarm pattern. |
-| `trappack_build.py` | Builds the built-in trap pack (`src/netcorenoc/ingest/trappack.tsv.gz`, `trapobjects.tsv.gz`) from vendors' MIB files. | Refresh trap names and default severities. |
+| `trappack_build.py` | Builds the built-in trap pack (`src/netcorenoc/ingest/vocabulary/trappack.tsv.gz`, `trapobjects.tsv.gz`) from vendors' MIB files. | Refresh trap names and default severities. |
 | `corpus_census.py` | Replays the whole corpus through one engine and reports what the promotion gate would decide. | `make census`. |
 | `login_art.py` | Draws the sign-in artwork, `src/netcorenoc/ui/login-bg.svg`, deterministically; a test checks the shipped file is its output. | After changing the picture: `python tools/login_art.py`. |
 | `storm_check.py` | Sends a storm of distinct alarms over UDP through the real path — receiver, raw spool, decoder, engine — and reports each trap's decision latency against the KPI; `--restart-at` restarts the engine mid-storm; exits 1 if any trap was not kept (kernel drops included), or past the limit with `--require-kpi`. `make storm`. | Sizing a host for the per-trap KPI and proving nothing is lost (#447-#451). |

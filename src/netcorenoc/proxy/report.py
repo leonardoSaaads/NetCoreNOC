@@ -27,6 +27,7 @@ from typing import Any
 
 from netcorenoc.proxy import diagnose
 from netcorenoc.proxy.config import ConfigError, ProxyConfig
+from netcorenoc.proxy.credential import TokenError
 
 __all__ = ["ago", "build", "redact", "status_rows", "tail"]
 
@@ -111,8 +112,8 @@ def tail(path: Path, lines: int = 40) -> list[str]:
 def _settings(config: ProxyConfig) -> list[str]:
     token = (
         "from NETCORENOC_PROXY_TOKEN"
-        if os.environ.get("NETCORENOC_PROXY_TOKEN")
-        else "from the token file (content not shown)"
+        if config.token
+        else f"from {config.token_file} (content not shown)"
     )
     return [
         f"source          {config.source or 'command line / environment'}",
@@ -148,8 +149,10 @@ def build(
     config: ProxyConfig | None = None
     try:
         config = load()
-        exact = config.token
         out += _settings(config)
+        exact = config.credential()
+    except TokenError as exc:
+        out.append(f"                {exc}")
     except ConfigError as exc:
         out.append(f"cannot be read: {exc}")
     out += ["", "== test"]

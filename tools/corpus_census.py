@@ -53,11 +53,11 @@ from pathlib import Path
 from typing import Any
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import auth, totp
+from netcorenoc.crosscutting.identity import auth, totp
 from netcorenoc.engine.dataset import incidents
 from netcorenoc.engine.dataset.labels import Exclusion, LabelContext, LabelScope
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import parse_trap
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import parse_trap
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

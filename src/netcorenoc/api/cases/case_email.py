@@ -27,7 +27,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from netcorenoc.api.cases.case_view import actor_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth, mail, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.mailing import mail
 from netcorenoc.engine.noc import cases, custmail, feed, mail_loop, richtext
 
 NO_SUCH = "no such case"

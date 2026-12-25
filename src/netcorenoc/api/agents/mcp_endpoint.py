@@ -28,7 +28,7 @@ from netcorenoc.api.agents import asgi_call, mcp, mcp_tools
 from netcorenoc.api.core import advisor_gate
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 
 #: The request headers a tool call carries on: who is asking, and what a cookie needs to pass.
 FORWARD = ("authorization", "cookie", "origin", "host", "x-netcorenoc-client")

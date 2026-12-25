@@ -16,13 +16,15 @@ from typing import Any
 import pytest
 
 from netcorenoc import __main__ as cli
-from netcorenoc.crosscutting import audit, auth, secretbox, totp, vault
-from netcorenoc.crosscutting.audit_seal import REKEY_ACTION
-from netcorenoc.crosscutting.avatar import Avatar
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.auditing.audit_seal import REKEY_ACTION
+from netcorenoc.crosscutting.identity import auth, totp
+from netcorenoc.crosscutting.identity.avatar import Avatar
+from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.engine.noc import kinds
 from netcorenoc.engine.operate import rekey
 from netcorenoc.store import Store
-from netcorenoc.store.sealing import KID_META, ROTATION_META, SECRETS_ROTATION_META
+from netcorenoc.store.core.sealing import KID_META, ROTATION_META, SECRETS_ROTATION_META
 
 A, B = b"rotation test key A, 32 bytes!!!", b"rotation test key B, 32 bytes!!!"
 BOX_A, BOX_B = b"rotation secrets key A, 32 byte!", b"rotation secrets key B, 32 byte!"

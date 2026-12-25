@@ -23,7 +23,9 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 import walls
-from netcorenoc.crosscutting import audit, auth, rbac, shaping
+from netcorenoc.crosscutting import rbac, shaping
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.store import Store
 
 import apisource
@@ -574,7 +576,7 @@ def test_f32_scoping_is_not_tenant_isolation_is_documented() -> None:
         # module that renders the Governance screen, which is where an operator reads it — and
         # that is what this control is about, not which file it lives in.
         # v0.25.0: the Visibility tab of People & access (ADR #403).
-        "src/netcorenoc/ui/app/views/admin/parts/visibility.js",
+        "src/netcorenoc/ui/app/views/admin/people/visibility.js",
         "src/netcorenoc/crosscutting/shaping/__init__.py",
     ):
         # Normalise typesetting before matching: strip Markdown/HTML emphasis and collapse
@@ -600,7 +602,7 @@ def test_f33_datagram_received_gained_nothing() -> None:
     """The v0.6.0 F24 assertion, extended with the governance identifiers."""
     import inspect
 
-    from netcorenoc.ingest.receiver import TrapReceiver
+    from netcorenoc.ingest.wire.receiver import TrapReceiver
 
     source = inspect.getsource(TrapReceiver.datagram_received)
     for forbidden in (
@@ -1725,7 +1727,7 @@ async def test_f38_the_large_scope_fallback_agrees_with_the_bound_path(
         bound_sits = await store.list_situations(None, 50, scope_ids)
         bound_open = await store.list_situations("open", 50, scope_ids)
         bound_marks = await store.timeline_marks(50, scope_ids)
-        monkeypatch.setattr("netcorenoc.store.read_models.MAX_SCOPE_PARAMS", 0)
+        monkeypatch.setattr("netcorenoc.store.situations.read_models.MAX_SCOPE_PARAMS", 0)
         fallback_sits = await store.list_situations(None, 50, scope_ids)
         fallback_open = await store.list_situations("open", 50, scope_ids)
         fallback_marks = await store.timeline_marks(50, scope_ids)

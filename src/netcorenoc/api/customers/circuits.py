@@ -26,7 +26,7 @@ from netcorenoc.api.customers.customer_view import (
 )
 from netcorenoc.api.models.customers import CircuitImportIn, CircuitIn, CircuitNotesIn
 from netcorenoc.api.noc.noc_gate import is_agent
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import circuits, customers, office
 from netcorenoc.engine.noc.circuits import CircuitError
 from netcorenoc.engine.noc.customers import CustomerError

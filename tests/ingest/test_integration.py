@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from netcorenoc.ingest.receiver import QueueItem, start_receiver
+from netcorenoc.ingest.wire.receiver import QueueItem, start_receiver
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

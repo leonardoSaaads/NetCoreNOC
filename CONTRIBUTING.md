@@ -24,7 +24,7 @@ Python **3.14** is required, and a **PostgreSQL 18** the suite can make throwawa
 
 ```sh
 python3.14 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+make install       # the exact versions CI and the image run, from uv.lock (hash-checked)
 make pg-test-up    # only without local PostgreSQL binaries; then:
 export NETCORENOC_TEST_DATABASE_URL=postgresql://netcorenoc:netcorenoc@127.0.0.1:55432/postgres
 make qa        # lint + typecheck + dead code + bandit + tests(+coverage) + eval non-regression
@@ -101,7 +101,7 @@ by hand and CI caught the fifth.
 ### If you touch a scored path, attach the `make eval` delta
 
 Any change to `receiver.py`, `correlate.py`, `learn.py`, `rootcause.py`, `severity.py`,
-`varbind_profile.py`, `store/alarms.py`, `store/situations.py` or `engine.py` can move the metrics.
+`varbind_profile.py`, `store/situations/alarms.py`, `store/situations/situations.py` or `engine.py` can move the metrics.
 **Run `make eval` and paste the delta in your PR.** A change intending no behavioural change must
 show a byte-identical delta; a change intending to improve a metric must show it and explain why it
 is correct rather than metric-gaming.

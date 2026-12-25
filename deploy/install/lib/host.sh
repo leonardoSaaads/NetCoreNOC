@@ -284,9 +284,9 @@ host::_proxy() {
   done
   [ -n "$python" ] || host::error "Python 3.10 or newer is needed: $(host::fix python3)"
   if [ "$OS_FAMILY" = nixos ]; then
-    host::error "the proxy installs a systemd unit in /etc, which NixOS keeps read-only: run it in Docker instead (the proxy's README, \"Run it in Docker\")"
+    host::error "the proxy installs a systemd unit in /etc, which NixOS keeps read-only. Run it in Docker: the command on the broker's page does that here"
   elif [ "$INIT" != systemd ]; then
-    host::error "the proxy runs as a systemd service, and this host has none: run it in Docker (the proxy's README, \"Run it in Docker\")"
+    host::error "the proxy runs as a systemd service, and this host has none. Run it in Docker: the command on the broker's page does that here"
   fi
   sys::has curl || sys::has wget || host::error "curl or wget is needed: $(host::fix curl)"
 }

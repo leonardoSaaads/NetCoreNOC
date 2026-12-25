@@ -337,7 +337,8 @@ def test_every_link_decomposes_into_terms_that_sum_to_its_score(
     `[{"name": "temporal", "contribution": …}, …]` beside them on every link; measured on a
     1 051-member storm that restatement was **993 KiB of a 1 844 KiB response**, held in the
     browser for as long as the card was open. The named list is built in
-    `views/broker/parts/why.js::termsOf` now, from these columns, by a branch that always existed.
+    `views/broker/situations/why.js::termsOf` now, from these columns, by a branch that always
+    existed.
 
     What the mapping below duplicates is three names, and duplicating them is the point: a
     console that renamed a term would still pass a test that asked the console what the terms
@@ -345,11 +346,11 @@ def test_every_link_decomposes_into_terms_that_sum_to_its_score(
     sum to the score exactly.
 
     **v0.27.0: per basis.** This appliance is a real subprocess, so the league this build packages
-    decides here, and a model's link is explained by one term per feature (`store/link_terms.py`):
-    its contributions plus the base value are the score. That is the same contract; the three
-    columns are only the formula's decomposition. This test found that a model's links reached the
-    console as the formula's three columns, which did not sum — the explanation was stored and no
-    route read it.
+    decides here, and a model's link is explained by one term per feature
+    (`store/situations/link_terms.py`): its contributions plus the base value are the score. That is
+    the same contract; the three columns are only the formula's decomposition. This test found that
+    a model's links reached the console as the formula's three columns, which did not sum — the
+    explanation was stored and no route read it.
     """
     first, _second = drives
     links = [link for detail in first.details for link in detail.get("links", [])]

@@ -54,8 +54,8 @@ from netcorenoc.api.models import (
     PodSizeIn,
 )
 from netcorenoc.api.models.noc import StepUpOnly
-from netcorenoc.crosscutting import auth
-from netcorenoc.crosscutting.kube import KubeError
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.process.kube import KubeError
 from netcorenoc.engine.operate import availability as checks
 from netcorenoc.engine.operate import availfix, takeover, topology
 from netcorenoc.engine.operate import pods as keeper

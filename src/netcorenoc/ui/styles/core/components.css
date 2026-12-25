@@ -8,8 +8,27 @@
 /* ---------- states ---------- */
 
 .state { padding: var(--space-4); border: 1px dashed var(--line-strong); border-radius: var(--radius-2); }
-.state-empty { text-align: left; background: var(--bg-sunken); }
+/* An empty screen (ADR #564): its mark, a line, and the button that fills it, centred in the room
+   it has — a full-width grey box with three sentences read as an error. */
+.state-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-6) var(--space-4); text-align: center; border: 0; }
+.state-empty > * { margin: 0; }
 .state-empty h3 { text-transform: none; letter-spacing: 0; font-size: var(--fs-lg); color: var(--fg); }
+.state-empty .what-fills { color: var(--fg-muted); }
+.state-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 26px; }
+.state-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+/* A part of a form already answered (`widgets/fold.js`): one line, its value on it. */
+.folds { display: grid; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
+.folds .fold + .fold { border-top: 1px solid var(--line); }
+.fold > summary { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; border-radius: var(--radius-2); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { background: var(--bg-hover); }
+.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fold-mark { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--bg-hover); color: var(--fg-muted); font-size: 16px; }
+.fold[open] > summary .fold-mark { background: var(--accent-soft); color: var(--accent); }
+.fold-value { flex: 1; min-width: 0; color: var(--fg-muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold > summary > .icon-svg { flex: none; color: var(--fg-muted); transition: transform 120ms; }
+.fold[open] > summary > .icon-svg { transform: rotate(90deg); }
+.fold-body { display: grid; gap: var(--space-3); padding: var(--space-1) var(--space-3) var(--space-4); }
 .what-fills { color: var(--fg); max-width: 60ch; }
 .state-loading { display: flex; align-items: center; gap: var(--space-2); color: var(--fg-muted); border-style: solid; }
 /* It is called a spinner, it is drawn as one — a ring with one accent edge — and until v0.15.2 it
@@ -105,3 +124,6 @@ td.sev { white-space: nowrap; }
   background: var(--warn); color: var(--bg); border-color: var(--warn);
   font-weight: 600; cursor: help;
 }
+/* One button that copies (`widgets/copy.js`), and the field it borrows where there is no clipboard. */
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; }
+.copy-field { position: fixed; top: 0; left: -200vw; width: 1px; height: 1px; opacity: 0; }

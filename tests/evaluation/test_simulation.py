@@ -184,11 +184,11 @@ PROMOTION_ENTRY = PKG / "api" / "learning" / "promotion.py"
 
 #: The package the derivation closes over. It is a boundary rather than a convenience, and the
 #: reason is measurable: the unrestricted transitive closure from `learning/promotion.py` is **112
-#: modules** and four of them mention `entity_key` legitimately — `store/entities.py` and the three
-#: `engine/operate/` modules, where an entity key is a real domain concept and not the simulator's
-#: truth field. A guard over that set could never be green, which is precisely why the original was
-#: hand-written. `engine/evaluation/` is the package whose job is *deciding*, and a module added to
-#: the promotion path inside it joins this set without anyone remembering.
+#: modules** and four of them mention `entity_key` legitimately — `store/network/entities.py` and
+#: the three `engine/operate/` modules, where an entity key is a real domain concept and not the
+#: simulator's truth field. A guard over that set could never be green, which is precisely why the
+#: original was hand-written. `engine/evaluation/` is the package whose job is *deciding*, and a
+#: module added to the promotion path inside it joins this set without anyone remembering.
 PROMOTION_PACKAGE = "netcorenoc.engine.evaluation"
 
 

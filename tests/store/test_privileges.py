@@ -21,9 +21,9 @@ import asyncpg
 import pytest
 
 import walls
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.store import Store, StoreRefusedError
-from netcorenoc.store.privileges import append_only_tables
+from netcorenoc.store.core.privileges import append_only_tables
 
 import pgtemp
 

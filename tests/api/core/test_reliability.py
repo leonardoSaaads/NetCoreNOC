@@ -24,7 +24,7 @@ import httpx
 import pytest
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.main import Engine, Supervisor
 from netcorenoc.store import STORAGE_ERRORS, Store
 
@@ -284,7 +284,7 @@ async def test_a_failed_startup_closes_the_store_rather_than_hanging(
     a name `runner` does not re-export.
     """
     from netcorenoc import runner
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
 
     seen: list[Store] = []
 
@@ -308,7 +308,7 @@ async def test_the_control_a_clean_run_also_closes_the_store(
 ) -> None:
     """CONTROL. Without it the assertion above would pass for a `run()` that never opened one."""
     from netcorenoc import runner
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
 
     seen: list[Store] = []
 
@@ -396,7 +396,7 @@ async def test_a_stop_lets_the_http_server_shut_down(
     from netcorenoc import runner
     from netcorenoc.api import QuietServer
     from netcorenoc.api.models import HTTP_STOP_S
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
 
     shut: list[bool] = []
     servers: list[Any] = []

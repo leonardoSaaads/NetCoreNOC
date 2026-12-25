@@ -52,12 +52,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 
 if TYPE_CHECKING:  # no runtime edge: both are only needed for the signature of `observe_suppressed`
     from netcorenoc.engine.correlate.learn import Learner
     from netcorenoc.engine.mw.index import Decision, WindowIndex
-    from netcorenoc.ingest.events import TrapEvent
+    from netcorenoc.ingest.wire.events import TrapEvent
 
 
 @dataclass(frozen=True)

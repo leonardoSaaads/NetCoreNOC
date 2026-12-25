@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from netcorenoc.crosscutting import auth, qrcode, totp, twostep
+from netcorenoc.crosscutting.identity import auth, qrcode, totp, twostep
 from netcorenoc.store import Store
 
 import authutil

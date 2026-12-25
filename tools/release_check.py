@@ -1,10 +1,10 @@
 """Pre-tag release check: the version must agree across the places that declare it.
 
 Verifies that ``[project].version`` in ``pyproject.toml``, ``__version__`` in
-``src/netcorenoc/__init__.py``, the top version heading in ``CHANGELOG.md`` and the Helm chart's
-``version`` and ``appVersion`` (``deploy/helm/netcorenoc/Chart.yaml``, ADR #542) are identical, so a
-release can never be tagged with a mismatched version. Exits non-zero (naming the mismatch) if they
-disagree.
+``src/netcorenoc/__init__.py``, the top version heading in ``CHANGELOG.md``, the Helm chart's
+``version`` and ``appVersion`` (``deploy/helm/netcorenoc/Chart.yaml``, ADR #542) and the project's
+own entry in ``uv.lock`` (`make lock`, ADR #560) are identical, so a release can never be tagged
+with a mismatched version. Exits non-zero (naming the mismatch) if they disagree.
 ``tests/repo/test_structure.py::test_every_declared_version_is_one_the_release_check_reads``
 searches the tree for version declarations and fails on one this file does not read (F73,
 DECISIONS #230).
@@ -26,6 +26,11 @@ CHART = "deploy/helm/netcorenoc/Chart.yaml"
 def pyproject_version() -> str:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     return str(data["project"]["version"])
+
+
+def lock_version() -> str:
+    packages = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]
+    return next(str(p["version"]) for p in packages if p["name"] == "netcorenoc")
 
 
 def package_version() -> str:
@@ -67,6 +72,7 @@ def main() -> int:
         "pyproject.toml": pyproject_version(),
         "src/netcorenoc/__init__.py": package_version(),
         "CHANGELOG.md": changelog_version(),
+        "uv.lock": lock_version(),
         f"{CHART} version": chart,
         f"{CHART} appVersion": app,
     }

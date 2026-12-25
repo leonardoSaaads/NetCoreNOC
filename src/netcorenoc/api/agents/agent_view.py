@@ -66,6 +66,7 @@ def run_view(run: Mapping[str, Any]) -> dict[str, Any]:
         "cached_tokens": run["cached_tokens"],  # ADR #537: of input_tokens, from a prompt cache
         "cost_cents": float(run["cost_cents"]),
         "tool_calls": run["tool_calls"],
+        "tool_refused": run.get("tool_refused") or 0,  # counted on the agent's page only
     }
 
 

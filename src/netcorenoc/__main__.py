@@ -58,9 +58,10 @@ import sys
 import time
 from pathlib import Path
 
-from netcorenoc.crosscutting import audit, secretbox
-from netcorenoc.crosscutting.settings import Settings
-from netcorenoc.crosscutting.vault import VaultError
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.process.settings import Settings
+from netcorenoc.crosscutting.sealing import secretbox
+from netcorenoc.crosscutting.sealing.vault import VaultError
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.dataset import seal
 from netcorenoc.engine.evaluation import promotion
@@ -74,8 +75,8 @@ from netcorenoc.engine.report import (
     shadow_render,
     shadow_report,
 )
-from netcorenoc.store.account_cli import _reset_password, _reset_two_factor
-from netcorenoc.store.cli import (
+from netcorenoc.store.cli.account import _reset_password, _reset_two_factor
+from netcorenoc.store.cli.database import (
     _backup,
     _db_migrate,
     _db_status,
@@ -402,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "backup":
         return _backup(settings, args.target)
     if args.command == "availability":
-        from netcorenoc.store import availability_cli
+        from netcorenoc.store.cli import availability as availability_cli
 
         if args.availability_command == "record":
             print(f"recorded {args.kind} #{availability_cli.run_record(settings, args)}")

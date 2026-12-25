@@ -39,7 +39,7 @@ from typing import Literal
 
 # The arc-boundary predicate lives in the ingest layer since v0.22.0, because the alarm-class
 # catalogue needs the same rule one layer down (ADR #384). One implementation, imported by both.
-from netcorenoc.ingest.known_oids import under_subtree
+from netcorenoc.ingest.vocabulary.known_oids import under_subtree
 
 #: Where an OID rule looks. **Both, and the rule says which** (ADR #369).
 #:

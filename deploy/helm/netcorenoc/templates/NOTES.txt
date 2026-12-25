@@ -32,8 +32,8 @@ Traps: point the devices (or, better, a broker proxy, which resends what a failo
   kubectl -n {{ $ns }} get svc {{ $name }}-traps   (EXTERNAL-IP, UDP {{ .Values.traps.service.port }})
 {{- else }}
 Traps: the traps Service is {{ .Values.traps.service.type }} (inside the cluster only): they arrive through
-  broker proxies over HTTPS. In the console, Brokers → a broker with intake "proxy" → Token; then on
-  the host that receives the site's traps, the installer with --mode proxy.
+  broker proxies over HTTPS. In the console, Brokers → Add a broker → Remote proxy gives one command
+  to run on the host that receives the site's traps.
 {{- end }}
 {{- if and (eq .Values.traps.service.type "LoadBalancer") (not .Values.traps.service.loadBalancerSourceRanges) }}
 

@@ -1,8 +1,8 @@
 """A model's link is explained on the wire, and its terms sum to its score (v0.27.0).
 
-`store/link_terms.py` serves the `link.terms` column that `0026` added and no route read: before
-it, a link a trained model decided reached the console as the formula's three columns, which did
-not sum to its score — principle 2 broken on exactly the links the league now decides.
+`store/situations/link_terms.py` serves the `link.terms` column that `0026` added and no route read:
+before it, a link a trained model decided reached the console as the formula's three columns, which
+did not sum to its score — principle 2 broken on exactly the links the league now decides.
 """
 
 from __future__ import annotations
@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from netcorenoc.store import Store, link_terms
+from netcorenoc.store import Store
+from netcorenoc.store.situations import link_terms
 
 import authutil
 import domdriver

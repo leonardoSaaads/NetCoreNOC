@@ -18,8 +18,8 @@ import pytest
 
 import uicss
 from netcorenoc.api import CSP, UI_DIR, create_app
-from netcorenoc.ingest.events import Varbind
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.events import Varbind
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 
@@ -42,7 +42,7 @@ async def engine_env(store: Store) -> tuple[Engine, asyncio.Queue[QueueItem]]:
 async def client(
     engine_env: tuple[Engine, asyncio.Queue[QueueItem]],
 ) -> AsyncIterator[httpx.AsyncClient]:
-    from netcorenoc.crosscutting import auth
+    from netcorenoc.crosscutting.identity import auth
 
     store = engine_env[0].store
     async with store.lock:
@@ -113,7 +113,9 @@ async def test_api_responses_are_no_store(client: httpx.AsyncClient) -> None:
     assert (await client.get("/app.js")).headers.get("cache-control") != "no-store"
 
 
-@pytest.mark.parametrize("path", ["/", "/app.js", "/styles/core/tokens.css", "/app/widgets.js"])
+@pytest.mark.parametrize(
+    "path", ["/", "/app.js", "/styles/core/tokens.css", "/app/widgets/widgets.js"]
+)
 async def test_console_files_are_revalidated_so_an_upgrade_is_seen(
     client: httpx.AsyncClient, path: str
 ) -> None:
@@ -208,13 +210,15 @@ def test_ui_source_has_no_f1_antipatterns() -> None:
     assert "localStorage" not in index
 
     # The escaper survives, and is exported from the module the whole console imports.
-    dom_module = modules["app/dom.js"]
+    dom_module = modules["app/core/dom.js"]
     assert "export function esc(" in dom_module
     assert "htm.bind(h)" in dom_module
     # The control for `_code_only`: the forbidden tokens ARE discussed in the comments, so a
     # scanner that did not strip them would fail above. If this ever stops being true, the scan
     # has quietly become a scan of a tree that no longer explains itself.
-    assert "dangerouslySetInnerHTML" in (UI_DIR / "app" / "dom.js").read_text(encoding="utf-8")
+    assert "dangerouslySetInnerHTML" in (UI_DIR / "app" / "core" / "dom.js").read_text(
+        encoding="utf-8"
+    )
 
 
 # -- A.4 role-gated UI, v0.13.0 form ------------------------------------------------------
@@ -230,10 +234,10 @@ def test_ui_source_has_no_f1_antipatterns() -> None:
 # would have been worse than deleting it.** Its own docstring said why: a rewrite that changed the
 # *shape* of the map leaves the matcher finding nothing, and a matcher that finds nothing reports
 # no violations. v0.13.0 changed the shape completely — the map is now a list of objects in
-# `app/registry.js`, each carrying a component reference — so a regex would have had to be rewritten
-# from scratch **during the change it guards**, against a shape chosen an hour earlier.
+# `app/core/registry.js`, each carrying a component reference — so a regex would have had to be
+# rewritten from scratch **during the change it guards**, against a shape chosen an hour earlier.
 #
-# What replaces it is stronger and is still not a DOM test: `app/registry.js` is parsed as
+# What replaces it is stronger and is still not a DOM test: `app/core/registry.js` is parsed as
 # **structure** (a real tokeniser over its declarations, below), and every capability it names is
 # checked against `rbac.PERMISSIONS`. It runs with no Node. It cannot pass by matching nothing,
 # because it asserts the count it extracted against the count of views the file declares — the
@@ -242,7 +246,7 @@ def test_ui_source_has_no_f1_antipatterns() -> None:
 import json  # noqa: E402 - grouped with the tests it supports
 import re  # noqa: E402 - grouped with the tests it supports
 
-REGISTRY = UI_DIR / "app" / "registry.js"
+REGISTRY = UI_DIR / "app" / "core" / "registry.js"
 
 #: The views whose capability's minimum role must be `admin`. Named here so a view SILENTLY
 #: dropping out of the registry fails, which a set derived from the registry could not catch.
@@ -250,7 +254,7 @@ ADMIN_VIEWS = {"users", "tokens", "settings", "scorer", "governance", "quarantin
 
 
 def registry_entries() -> dict[str, list[str]]:
-    """`{view id: [capabilities]}`, extracted from `app/registry.js` by structure.
+    """`{view id: [capabilities]}`, extracted from `app/core/registry.js` by structure.
 
     Not `split("const VIEWS")`. Each entry is found by its `id:` key and its `capability:` value is
     parsed as JSON — so a single capability, a list of them, and a trailing comment all read
@@ -342,8 +346,8 @@ def test_the_router_and_the_sidebar_read_the_same_table() -> None:
     convention nothing enforced. This asserts the structural replacement: the sidebar renders
     `reachableViews(...)` and nothing else decides what it offers.
     """
-    sidebar = (UI_DIR / "app" / "sidebar.js").read_text(encoding="utf-8")
-    router = (UI_DIR / "app" / "router.js").read_text(encoding="utf-8")
+    sidebar = (UI_DIR / "app" / "shell" / "sidebar.js").read_text(encoding="utf-8")
+    router = (UI_DIR / "app" / "core" / "router.js").read_text(encoding="utf-8")
     assert "reachableViews" in sidebar, "the sidebar no longer renders from the router's table"
     assert "VIEWS" not in sidebar, "the sidebar reads the registry directly, bypassing the router"
     assert "export function reachableViews" in router
@@ -361,7 +365,7 @@ def test_capability_is_resolved_before_anything_is_constructed() -> None:
     that there is exactly **one** place where a routing decision becomes a mounted component. A
     second one would be a second authorisation surface, which is the shape of the finding.
     """
-    shell = (UI_DIR / "app" / "shell.js").read_text(encoding="utf-8")
+    shell = (UI_DIR / "app" / "shell" / "shell.js").read_text(encoding="utf-8")
     # The decision is consulted, and the component is only read out of a `view` decision.
     assert 'decision.kind === "refused"' in shell
     assert 'decision.kind === "unknown"' in shell
@@ -373,17 +377,18 @@ def test_capability_is_resolved_before_anything_is_constructed() -> None:
     # And no view module may resolve its own capability — that would be the 17-checks design the
     # ADR rejected, and the one that is forgotten is invisible until it is exploited.
     # ADR #504: the screens are in their plane's folder, `views/<plane>/<screen>.js`.
-    for path in sorted((UI_DIR / "app" / "views").glob("*/*.js")):
+    # ADR #559: and each screen has a folder there, with the parts it is made of.
+    for path in sorted((UI_DIR / "app" / "views").rglob("*.js")):
         source = path.read_text(encoding="utf-8")
         assert "reachableViews" not in source, path.name
         assert "resolve(" not in source, path.name
 
 
 def view_path(view_id: str) -> str:
-    """Where a screen lives: `app/views/<plane>/<id>.js` since ADR #504 put each plane's screens
-    in a folder of their own. One file per id, or none (an id that names no module)."""
+    """Where a screen lives: `app/views/<plane>/<screen>/<id>.js` since ADR #559 gave each screen
+    a folder with its parts. One file per id, or none (an id that names no module)."""
     found = sorted(
-        str(p.relative_to(UI_DIR)) for p in (UI_DIR / "app" / "views").glob(f"*/{view_id}.js")
+        str(p.relative_to(UI_DIR)) for p in (UI_DIR / "app" / "views").rglob(f"{view_id}.js")
     )
     assert len(found) <= 1, f"two screens are called {view_id}: {found}"
     return found[0] if found else f"app/views/{view_id}.js"
@@ -393,9 +398,10 @@ def _local_imports(name: str, source: str) -> set[str]:
     """The console modules `name` imports, as paths relative to `UI_DIR`.
 
     Resolved by **path** rather than by basename. v0.16.1 is what made the difference matter:
-    `views/broker/situations.js` imports `./parts/card.js` and `views/broker/parts/card.js` imports
-    `./lifecycle.js`, so a one-level `from "./{stem}.js"` scan attributed `lifecycle.js` to a
-    module that is not a registry view and concluded that nothing owned its writes.
+    `views/broker/situations/situations.js` imports `./card.js` and
+    `views/broker/situations/card.js` imports `./lifecycle.js`, so a one-level `from "./{stem}.js"`
+    scan attributed `lifecycle.js` to a module that is not a registry view and concluded that
+    nothing owned its writes.
     """
     here = (UI_DIR / name).parent
     out: set[str] = set()
@@ -411,8 +417,8 @@ def _local_imports(name: str, source: str) -> set[str]:
 def component_owners() -> dict[str, set[str]]:
     """`{module: {registry view ids that reach it}}` — **transitively, within `app/views/`**.
 
-    A module that is not itself a view (`views/admin/parts/retention.js`,
-    `views/broker/parts/card.js`) is a component of
+    A module that is not itself a view (`views/admin/settings/retention.js`,
+    `views/broker/situations/card.js`) is a component of
     whichever screens import it, directly or through another component, and its writes are
     attributed to every one of them. **Skipping it would be how a write escapes a guard that looks
     total** — the section that deletes the feedback corpus lives in exactly such a module, and the
@@ -420,8 +426,8 @@ def component_owners() -> dict[str, set[str]]:
 
     **The walk stops at `app/views/`, and that boundary is the guard rather than a convenience.**
     v0.16.1's first version of this function followed every local import, so a screen's "composed
-    source" reached `app/session.js` — where `can()` is *defined* — and every writing screen then
-    appeared to gate itself because a utility three hops away contained the string. Measured by
+    source" reached `app/core/session.js` — where `can()` is *defined* — and every writing screen
+    then appeared to gate itself because a utility three hops away contained the string. Measured by
     injection: deleting `classes.js`'s own `can("label.write")` left the whole suite **green**. A
     screen gates itself in its own module or in a part it owns; a helper it imports does not gate
     anything.
@@ -449,8 +455,8 @@ def composed_source(view_id: str) -> str:
     """A screen's source **plus every module it composes**, transitively.
 
     Three source-shape guards below read "the situations screen". Until v0.16.1 that was one file;
-    the card, the held payload and the labelling contract now live in `views/broker/parts/card.js`,
-    and a
+    the card, the held payload and the labelling contract now live in
+    `views/broker/situations/card.js`, and a
     guard keyed on a filename would have gone green on a file that no longer contains what it is
     asserting about. Derived from the same import graph `component_owners` walks, so a further
     split moves nothing here either.
@@ -579,11 +585,11 @@ def test_no_module_re_derives_permissions_from_role_rank() -> None:
     rank would be a second decision site that silently disagrees with the server the moment a
     policy exists. `session.js` owns the question; nothing else may re-derive it.
     """
-    session_module = (UI_DIR / "app" / "session.js").read_text(encoding="utf-8")
+    session_module = (UI_DIR / "app" / "core" / "session.js").read_text(encoding="utf-8")
     assert "capabilities.has(capability)" in session_module
     assert "me.capabilities" in session_module
     for name, source in ui_modules().items():
-        if name == "app/session.js":
+        if name == "app/core/session.js":
             continue
         assert 'role === "admin"' not in source, f"{name} compares role rank"
         assert "ROLE_RANK" not in source and "ROLES[" not in source, f"{name} compares role rank"
@@ -596,7 +602,7 @@ def test_the_client_refusal_is_never_the_only_refusal() -> None:
     no client-side copy of a bound anywhere — so the console cannot disagree with the appliance
     about where a floor is, and cannot become the only thing enforcing one.
     """
-    parameters = (UI_DIR / "app" / "parameters.js").read_text(encoding="utf-8")
+    parameters = (UI_DIR / "app" / "core" / "parameters.js").read_text(encoding="utf-8")
     assert "bounds.min_tau_s" in parameters and "bounds.max_tau_s" in parameters
     assert "bounds.min_weight_sum" in parameters and "bounds.threshold_margin" in parameters
     # No literal floor. A number here would be a second source of truth for a project floor.
@@ -604,7 +610,7 @@ def test_the_client_refusal_is_never_the_only_refusal() -> None:
         assert forbidden not in parameters, (
             f"{forbidden!r} looks like a hard-coded copy of a bound the server publishes"
         )
-    session_module = (UI_DIR / "app" / "session.js").read_text(encoding="utf-8")
+    session_module = (UI_DIR / "app" / "core" / "session.js").read_text(encoding="utf-8")
     assert "never a control" in session_module or "affordance" in session_module
 
 
@@ -637,9 +643,9 @@ def test_the_held_card_freezes_the_payload_and_says_so() -> None:
     and the hold must be released on collapse. A marker that outlived its hold would assert
     something false for as long as the card stayed shut.
     """
-    store = (UI_DIR / "app" / "store.js").read_text(encoding="utf-8")
+    store = (UI_DIR / "app" / "core" / "store.js").read_text(encoding="utf-8")
     # The screen AND everything it composes: v0.16.1 moved the card to
-    # `views/broker/parts/card.js`, and
+    # `views/broker/situations/card.js`, and
     # a guard keyed on a filename would have gone green on a file that no longer holds the marker.
     situations = composed_source("situations")
     assert "export function expand(" in store and "export function collapse(" in store
@@ -700,19 +706,19 @@ def test_every_destructive_control_goes_through_one_component() -> None:
     Twenty copies of a confirm dialogue is twenty chances to forget one, and the one that is
     forgotten is the one that deletes the corpus. Every destructive control imports `Destructive`.
     """
-    destructive = (UI_DIR / "app" / "destructive.js").read_text(encoding="utf-8")
+    destructive = (UI_DIR / "app" / "widgets" / "destructive.js").read_text(encoding="utf-8")
     assert "cannot be undone" in destructive
     # The apply step does not exist until a preview has been seen — absent, not disabled.
     assert 'stage === "previewed" || stage === "applying"' in destructive
     # v0.23.0 (#395): the Entities screen's two resets moved into the element it opens.
     for name in (
-        "admin/audit",
-        "admin/parts/system",  # ADR #516: Settings → System, where the retention tiers are
-        "admin/parts/people",
-        "admin/parts/tokenspanel",
-        "broker/parts/nedetail",
-        "broker/promotion",
-        "broker/scorer",
+        "admin/audit/audit",
+        "admin/settings/system",  # ADR #516: Settings → System, where the retention tiers are
+        "admin/people/people",
+        "admin/people/tokenspanel",
+        "broker/network/nedetail",
+        "broker/learning/promotion",
+        "broker/learning/scorer",
     ):
         source = (UI_DIR / "app" / "views" / f"{name}.js").read_text(encoding="utf-8")
         assert "Destructive" in source, f"{name}.js has no destructive-preview machinery"

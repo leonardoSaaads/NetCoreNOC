@@ -55,7 +55,14 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | **Docker Compose** | one server: a trial, a lab, a small network | the appliance, PostgreSQL 18 and its backups; HTTPS with a certificate made on the spot, your own, or a **Cloudflare Tunnel** (no port open) |
 | **k3s** | one server the Kubernetes way: a branch office, a **VPS** | k3s, Envoy Gateway (**Gateway API**), cert-manager with **Let's Encrypt** (or through **Cloudflare** DNS), CloudNativePG, and a broker proxy for the traps |
 | **Kubernetes** | production, 99.9 %: three nodes | the operators, the platform objects, the Secrets and the chart [`deploy/helm/netcorenoc`](deploy/helm/netcorenoc/README.md): a leader and a standby, PostgreSQL in three zones |
-| **Broker proxy** | a site's traps, to an appliance elsewhere | the proxy, downloaded from your appliance and checked against its SHA-256 |
+| **Broker proxy** | a site's traps, to an appliance elsewhere | the proxy alone, as a service or a container; the broker's page gives the command with everything filled in |
+
+**Only the proxy**, on a host of the network whose traps it receives. It asks for your appliance's
+address and the broker's token ([its guide](src/netcorenoc/proxy/README.md)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/src/netcorenoc/proxy/install_proxy.sh | sh
+```
 
 Any of them can use a managed PostgreSQL (**Supabase**, RDS, Cloud SQL, Neon) and back up to
 S3-compatible storage (**AWS S3**, Cloudflare R2, Backblaze B2, MinIO). Read the script before
@@ -115,7 +122,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 ## Development
 
 ```sh
-python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3.14 -m venv .venv && make install   # the exact versions CI runs, from uv.lock
 make qa         # lint, type check, tests and the evaluation gate (needs PostgreSQL: `make pg-test-up`)
 make dom        # the console's tests (Node 22+)
 ```

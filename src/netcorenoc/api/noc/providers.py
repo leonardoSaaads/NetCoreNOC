@@ -34,7 +34,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, secretbox
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import kinds, llm_http, ollama_chat, providers
 from netcorenoc.engine.noc.llm_http import ProviderCallError
 

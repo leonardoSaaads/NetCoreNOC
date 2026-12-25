@@ -23,7 +23,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import RoleIn, UserIn
 from netcorenoc.api.models.noc import StepUpOnly
-from netcorenoc.crosscutting import administration, auth
+from netcorenoc.crosscutting.identity import administration, auth
 
 
 def _within(request: Request, role: str) -> None:

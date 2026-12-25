@@ -128,7 +128,7 @@ async def test_a_routed_case_shows_its_milestones_and_who_holds_it(store: Store)
 @dom_test
 async def test_an_admin_moves_an_agent_by_dragging_it_and_no_loop_is_offered(store: Store) -> None:
     tables, ids, _sid = await _routes(store)
-    hint = "Drag an agent onto its new manager to move it."
+    hint = "drag an agent to move it"
     assert hint in _render(tables["admin"], "#/org")["dump"]
     assert hint not in _render(tables["editor"], "#/org")["dump"], "moving agents is an admin's"
     atlas, vega = ids["Atlas"], ids["Vega"]
@@ -151,7 +151,7 @@ async def test_an_admin_moves_an_agent_by_dragging_it_and_no_loop_is_offered(sto
     }
     out = domdriver.run_scenario(
         "moduleCalls",
-        {"routes": tables["admin"], "module": "app/views/noc/parts/orgmove.js", "calls": calls},
+        {"routes": tables["admin"], "module": "app/views/noc/agents/orgmove.js", "calls": calls},
     )["out"]
     assert out["below_atlas"] == sorted([vega, 99])
     assert out["atlas_onto_its_report"] is False, "a manager onto its own report is a loop"

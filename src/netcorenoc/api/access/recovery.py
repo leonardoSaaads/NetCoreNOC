@@ -31,7 +31,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import RateLimiter, _client_ip
 from netcorenoc.api.models import ResetConfirmIn, ResetRequestIn
-from netcorenoc.crosscutting import auth, mail
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.mailing import mail
 
 log = logging.getLogger("netcorenoc")
 

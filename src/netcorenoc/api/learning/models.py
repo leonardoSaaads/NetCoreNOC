@@ -43,7 +43,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ModelRegisterIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.dataset.census import CorpusStats, corpus_stats, resolve_identity
 from netcorenoc.engine.evaluation.shadow import FLOORS_META_KEY

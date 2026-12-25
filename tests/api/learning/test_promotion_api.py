@@ -17,7 +17,7 @@ import json
 import pytest
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.dataset import seal
 from netcorenoc.engine.evaluation import promotion
 from netcorenoc.engine.evaluation.shadow_cv import Interval, power_at

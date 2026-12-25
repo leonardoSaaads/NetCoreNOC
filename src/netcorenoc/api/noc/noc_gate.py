@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, Request
 
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import health, lease
 from netcorenoc.engine.noc.kinds import ACCESS_LEVELS, KINDS
 

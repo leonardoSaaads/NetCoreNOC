@@ -1,0 +1,48 @@
+/* ---------- A remote proxy (ADRs #512, #562): its path, its health, the command that installs it ---------- */
+.px-panel h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
+/* Devices → proxy → NetCoreNOC: a line turns green when what it stands for works. */
+.px-path { list-style: none; margin: var(--space-3) 0 var(--space-4); padding: var(--space-4); display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-sunken); }
+.px-node { flex: 0 1 9rem; min-width: 0; display: grid; justify-items: center; text-align: center; gap: 2px; }
+.px-node .muted { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.px-node-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--space-1); border-radius: 12px; border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--fg-muted); font-size: 22px; }
+.px-node.is-ok .px-node-icon { color: var(--quiet); border-color: color-mix(in srgb, var(--quiet) 55%, transparent); background: color-mix(in srgb, var(--quiet) 12%, var(--bg-raised)); }
+.px-node.is-warn .px-node-icon { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); background: color-mix(in srgb, var(--warn) 12%, var(--bg-raised)); }
+.px-node.is-wait .px-node-icon { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.px-line { flex: 1 1 2rem; height: 2px; margin-top: 21px; border-radius: 1px; background: var(--line-strong); }
+.px-line.is-ok { background: var(--quiet); }
+.px-line.is-warn { background: var(--warn); }
+.px-line.is-wait { background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 12px); animation: px-flow 0.9s linear infinite; }
+@keyframes px-flow { to { background-position: 12px 0; } }
+.px-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
+.px-fact dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin-bottom: 2px; }
+.px-fact dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.px-fact dd .muted { font-weight: 400; }
+.px-num-warn { color: var(--warn); }
+.px-num-bad { color: var(--alarm); }
+.px-warn { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-2); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.px-install > .px-warn { margin: 0; }
+.px-details { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.px-details > summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); }
+.px-install { margin-top: var(--space-3); display: grid; gap: var(--space-3); }
+.px-install .access-tabs { margin-bottom: 0; }
+.px-cmd-wrap { position: relative; }
+.px-cmd { margin: 0; padding: var(--space-3) 7rem var(--space-3) var(--space-3); line-height: 1.55; user-select: all; }
+.px-cmd-wrap .copy-btn { position: absolute; top: var(--space-2); right: var(--space-2); }
+.px-where { margin: 0; display: flex; gap: var(--space-2); align-items: flex-start; color: var(--fg-muted); }
+.px-where b { color: var(--fg); }
+.px-server { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--fg-muted); }
+.px-server input { flex: 1 1 16rem; max-width: 26rem; font-family: var(--mono); }
+.px-more > summary { cursor: pointer; color: var(--fg-muted); }
+.px-more[open] { display: grid; gap: var(--space-2); }
+.px-note, .px-sha { margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
+.px-sha code { overflow-wrap: anywhere; }
+.px-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
+.px-links a { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) {
+  .px-path { padding: var(--space-3) var(--space-2); }
+  .px-node-icon { width: 38px; height: 38px; font-size: 19px; }
+  .px-line { margin-top: 18px; flex-basis: 0.75rem; }
+  .px-cmd { padding: 3rem var(--space-3) var(--space-3); }
+  .px-cmd-wrap .copy-btn { left: var(--space-2); right: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .px-line.is-wait { animation: none; } }

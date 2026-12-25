@@ -41,7 +41,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.model import league_judge, site, site_labels
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)

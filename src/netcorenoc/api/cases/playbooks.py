@@ -34,7 +34,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.cases import PlaybookEnabledIn, PlaybookIn
 from netcorenoc.api.noc.noc_gate import is_lead, require_lead
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import cases, executor, playbook, routine_guide, runbook
 from netcorenoc.engine.noc.playbook import PlaybookError
 

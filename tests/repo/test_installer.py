@@ -351,7 +351,7 @@ def test_the_key_files_are_keys_the_appliance_takes(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     lines = done.stdout.splitlines()
     assert len(lines) == 8 and len(set(lines)) == 8
-    for line in lines:  # as src/netcorenoc/crosscutting/vault.py parses a key file's line
+    for line in lines:  # as src/netcorenoc/crosscutting/sealing/vault.py parses a key file's line
         assert len(base64.b64decode(line, validate=True)) == 32
 
 
@@ -775,7 +775,7 @@ def test_after_done_on_k3s_traps_take_the_proxy_from_the_appliance(tmp_path: Pat
     out = _dry(tmp_path, "--mode", "k3s", "--hostname", "noc.lan")
     done = out.split("==> Done")[-1]
     assert "| TLS=internal" in out and "| NAMESPACE=netcorenoc" in out
-    assert "--mode proxy --server https://noc.lan" in done
+    assert "Add a broker → Remote proxy" in done, "the page gives the command (ADR #562)"
     assert "netcorenoc ca --install" in done and "values.yaml" in done
 
 

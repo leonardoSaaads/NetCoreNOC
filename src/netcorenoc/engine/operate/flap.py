@@ -13,7 +13,7 @@ import statistics
 from collections import deque
 from dataclasses import dataclass, field
 
-from netcorenoc.ingest.events import Fingerprint
+from netcorenoc.ingest.wire.events import Fingerprint
 
 __all__ = ["FlapDetector"]
 

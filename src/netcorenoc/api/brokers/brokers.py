@@ -32,8 +32,9 @@ from netcorenoc.api.core import broker_view
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.brokers import BrokerIn, BrokerUpdateIn, ElementBrokerIn, check_update
-from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.process.settings import Settings
 from netcorenoc.engine.noc import providers
 from netcorenoc.engine.operate import routing
 

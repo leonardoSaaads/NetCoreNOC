@@ -41,4 +41,5 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/admin/audit.css",
     "styles/noc/ollama.css",
     "styles/broker/brokers.css",
+    "styles/broker/proxy.css",
 )

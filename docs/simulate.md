@@ -33,7 +33,7 @@ createdb netcorenoc_sim                          # a database for test traffic o
 git clone https://github.com/leonardoSaaads/NetCoreNOC.git
 cd NetCoreNOC
 ~/.local/bin/uv venv --seed --python 3.14 .venv
-.venv/bin/pip install -e ".[dev]"
+make install
 ```
 
 With Docker and no local PostgreSQL, `make pg-test-up` starts a throwaway one instead; use
@@ -143,7 +143,7 @@ and the tools then run exactly as on Linux, and the browser on Windows reaches t
    git clone https://github.com/leonardoSaaads/NetCoreNOC.git
    cd NetCoreNOC
    ~/.local/bin/uv venv --seed --python 3.14 .venv
-   .venv/bin/pip install -e ".[dev]"
+   make install
    ```
 
 4. Open a **second Ubuntu window** for step 3 (sending traps).

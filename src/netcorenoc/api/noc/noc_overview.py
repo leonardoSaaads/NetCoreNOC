@@ -2,8 +2,8 @@
 
 One read, `cases.read` and scoped as the queue is: a case outside the caller's scope is in no
 count, as it is in no list. What the counts mean is `engine/noc/overview.py`'s; what the console
-draws from them is `ui/app/views/noc/nocoverview.js`. An agent asks it too (`noc_overview`, an MCP
-tool): how much is waiting, at its tier, before it takes the next case.
+draws from them is `ui/app/views/noc/overview/nocoverview.js`. An agent asks it too (`noc_overview`,
+an MCP tool): how much is waiting, at its tier, before it takes the next case.
 """
 
 from __future__ import annotations
@@ -16,9 +16,10 @@ from fastapi import Depends, FastAPI, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import overview
-from netcorenoc.store.noc_vault import KEEP_CHECKS
+from netcorenoc.store.noc.vault import KEEP_CHECKS
 
 #: The window the overview counts resolutions over, and how far ahead "due soon" looks.
 RESOLVED_SINCE_S = 86400.0

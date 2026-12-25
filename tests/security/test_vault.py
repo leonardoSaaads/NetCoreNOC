@@ -1,4 +1,4 @@
-"""`crosscutting/vault.py` — secrets at rest (ADR #453).
+"""`crosscutting/sealing/vault.py` — secrets at rest (ADR #453).
 
 The claims are the ones a breach tests: a sealed value does not open without the key, does not open
 in another place, does not survive tampering, and says "wrong key" rather than "corrupt" when the
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.crosscutting import vault
+from netcorenoc.crosscutting.sealing import vault
 
 KEY = bytes(range(32))
 

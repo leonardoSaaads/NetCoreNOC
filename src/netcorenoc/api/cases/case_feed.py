@@ -30,7 +30,8 @@ from netcorenoc.api.cases.case_view import actor_of, post_view, reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.cases import PostIn, SendUpdateIn
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import case_ops, cases, feed
 from netcorenoc.engine.noc.cases import CaseError
 

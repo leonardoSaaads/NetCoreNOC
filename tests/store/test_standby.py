@@ -15,7 +15,8 @@ from urllib.parse import unquote, urlsplit
 import asyncpg
 import pytest
 
-from netcorenoc.store import STORAGE_ERRORS, Store, StoreRefusedError, lifecycle
+from netcorenoc.store import STORAGE_ERRORS, Store, StoreRefusedError
+from netcorenoc.store.core import lifecycle
 
 import pgtemp
 

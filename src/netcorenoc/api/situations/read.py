@@ -19,11 +19,12 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.network.mw_shape import situation_marker
 from netcorenoc.api.situations.livestats import live_stats
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate.learn import MIN_EDGE_N
 from netcorenoc.engine.operate.engine import IDLE_CLOSE_S
-from netcorenoc.ingest import known_oids
-from netcorenoc.store import link_terms
+from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.store.situations import link_terms
 
 #: The range the bucketed timeline covers when none is named: the health sampler's two hours.
 DEFAULT_TIMELINE_RANGE_S = 2 * 60 * 60.0
@@ -244,8 +245,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         # as the operator has the situation open, which is the memory growth the maintainer
         # reported and the reason the card is slow to arrive.
         #
-        # Nothing is lost. `views/broker/parts/why.js::termsOf` has always built the named list from
-        # the three columns when `terms` is absent — that is the path every link now takes —
+        # Nothing is lost. `views/broker/situations/why.js::termsOf` has always built the named list
+        # from the three columns when `terms` is absent — that is the path every link now takes —
         # and the names live in that file already, because `TERM_LABEL` and `TERM_KEY` are
         # keyed on them. What left the wire is the restatement; what carries the decomposition
         # is the columns, which is what the database stores and what DECISIONS #50 promised

@@ -22,7 +22,8 @@ from netcorenoc.api.cases.case_view import actor_of, case_view, fail, manages, r
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.agents import AssignIn, EscalateIn
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import agents, cases, routing
 from netcorenoc.engine.noc.cases import CaseError
 

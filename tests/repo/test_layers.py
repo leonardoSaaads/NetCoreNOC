@@ -128,7 +128,8 @@ def _imports(path: Path) -> list[tuple[str, bool]]:
                 # `from netcorenoc import audit, auth` — each alias names a submodule.
                 found.extend((alias.name, type_only) for alias in node.names)
             elif node.module.startswith("netcorenoc."):
-                # `from netcorenoc.store.types import X` — the layer key is the first component.
+                # `from netcorenoc.store.core.types import X` — the layer key is the first
+                # component.
                 found.append((node.module.split(".")[1], type_only))
         elif isinstance(node, ast.Import):
             type_only = node.lineno in type_only_lines

@@ -228,9 +228,9 @@ PERMISSIONS: dict[str, str] = {
     "mcp.use": "viewer",
     # **The poller's two capabilities are NOT here**, and their absence is the decision rather
     # than an oversight. D3 slips to v0.21.1 (ADR #373, HANDOFF §1), and a capability with no
-    # route behind it is a placeholder — which `ui/app/registry.js` already refuses, on the ground
-    # that a promise of a feature nobody has built teaches an operator that parts of the product
-    # do not work. They arrive with the routes that need them.
+    # route behind it is a placeholder — which `ui/app/core/registry.js` already refuses, on the
+    # ground that a promise of a feature nobody has built teaches an operator that parts of the
+    # product do not work. They arrive with the routes that need them.
 }
 
 # Sensitive capabilities whose *denied* (403) attempts are still audited. THIS is the single

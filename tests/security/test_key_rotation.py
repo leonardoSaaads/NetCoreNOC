@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.crosscutting import auth, secretbox, totp, vault
+from netcorenoc.crosscutting.identity import auth, totp
+from netcorenoc.crosscutting.sealing import secretbox, vault
 
 OLD, NEW = bytes(range(32)), bytes(range(32, 64))
 

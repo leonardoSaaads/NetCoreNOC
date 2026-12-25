@@ -28,10 +28,10 @@ beside `operator_name`, in the same card. The address is validated at ingest.
 
 ## Why this is in `crosscutting/shaping/`
 
-Because two layers call it and they may not call each other. `store/situations.py` writes the
-stored value from the **full** membership; `crosscutting/shaping/project.py` recomputes it from the
-membership a **restricted or below-editor** reader can actually see. A second implementation would
-be a scope leak waiting to happen — `Storm -> 10.0.0.1` served to a reader who may not see
+Because two layers call it and they may not call each other. `store/situations/situations.py` writes
+the stored value from the **full** membership; `crosscutting/shaping/project.py` recomputes it from
+the membership a **restricted or below-editor** reader can actually see. A second implementation
+would be a scope leak waiting to happen — `Storm -> 10.0.0.1` served to a reader who may not see
 `10.0.0.1` discloses an address the redaction elsewhere is careful never to carry — so there is one
 function and the projection is a different *input*, not a different rule.
 """

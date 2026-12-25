@@ -26,10 +26,10 @@ from zoneinfo import ZoneInfo
 from netcorenoc.engine.mw import index as mw_index
 from netcorenoc.engine.mw.ledger import LedgerKey
 from netcorenoc.engine.mw.rules import OidRule, SeverityRule, SlotRule, TargetRules, under_subtree
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
-from netcorenoc.store.maintenance_windows import CONFIRMATION_THRESHOLD_S, WindowDraft
+from netcorenoc.store.maintenance.windows import CONFIRMATION_THRESHOLD_S, WindowDraft
 
 import authutil
 import paths
@@ -720,7 +720,7 @@ def test_the_status_set_matches_what_the_migration_documents() -> None:
     PostgreSQL baseline `0031_postgresql.sql` since v0.31.0 (ADR #452), so that is what is read.
     """
 
-    from netcorenoc.store.maintenance_windows import STATUSES
+    from netcorenoc.store.maintenance.windows import STATUSES
 
     sql = paths.REPO_ROOT.joinpath("src/netcorenoc/migrations/0031_postgresql.sql").read_text(
         encoding="utf-8"
@@ -742,12 +742,12 @@ def test_the_index_refresh_is_bounded_by_the_horizon() -> None:
 def test_the_store_and_the_engine_agree_on_the_index_horizons() -> None:
     """The layer rule costs one duplicated pair of constants; this is what stops them drifting.
 
-    `store/mw_compile.py` may not import `engine/mw/index.py` — that would be an upward import —
-    so its two horizons are literals. A literal that disagreed with the engine's would make the
-    index cover a different span from the one the check believes, and the symptom would be a trap
-    at a boundary decided by a window the index had already forgotten.
+    `store/maintenance/compiled.py` may not import `engine/mw/index.py` — that would be an upward
+    import — so its two horizons are literals. A literal that disagreed with the engine's would make
+    the index cover a different span from the one the check believes, and the symptom would be a
+    trap at a boundary decided by a window the index had already forgotten.
     """
-    from netcorenoc.store import mw_compile
+    from netcorenoc.store.maintenance import compiled as mw_compile
 
     assert mw_compile.INDEX_LOOKAHEAD_S == mw_index.LEADING_HORIZON_S
     assert mw_compile.INDEX_LOOKBEHIND_S == mw_index.TRAILING_GRACE_S

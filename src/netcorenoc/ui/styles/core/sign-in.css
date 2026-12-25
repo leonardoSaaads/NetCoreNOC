@@ -55,125 +55,95 @@
 .note-line .icon-svg { flex: none; margin-top: 0.15em; color: var(--fg-dim); }
 .note-line b { color: var(--fg); font-weight: 600; }
 
-/* ---------- sign-in (v0.30.0, ADR #446) ----------
+/* ---------- sign-in: one card, never taller than the window (ADR #561) ----------
  *
- * Two columns over the artwork: what the product is, and the card. The scrim deepens toward the
- * card so the card's edge always reads against the picture, whatever part of it lands there. */
+ * One card in the middle of the artwork, for every step. Three heights: ordinary; `short`
+ * (max-height 680px — a laptop with the browser's bars, a small phone) closes the gaps; `flat`
+ * (max-height 480px, a phone on its side) puts the fields in two columns. Measured in Chromium at
+ * eight sizes, 1768x892 to 320x568 and 667x375: a line added here must still fit the last two.
+ * `100svh`: the height with a phone's address bar shown, which is the one a person has. */
 
 .login {
-  position: relative; isolation: isolate;
-  min-height: 100vh; display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
-  align-items: center; gap: var(--space-6);
-  padding: var(--space-6) clamp(var(--space-4), 6vw, 112px);
+  isolation: isolate; position: relative; display: grid; place-items: center;
+  min-height: 100vh; min-height: 100svh; padding: var(--space-4);
   background: var(--art-base) url("/login-bg.svg") center / cover no-repeat;
-  color: var(--art-ink);
-  transition: grid-template-columns 0.35s ease; /* ADR #482: the card moves for the second step */
 }
 .login::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, var(--art-scrim) 70%, var(--art-scrim) 100%);
+  background: radial-gradient(circle at center, var(--art-scrim) 0%, transparent 75%);
 }
-.login-hero { max-width: 34rem; }
-.login-brand { display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 600; letter-spacing: -0.03em; }
-.login-brand b { color: var(--art-ink-muted); font-weight: 500; }
-.login-brand .brand-mark { display: inline-flex; }
-.login-tagline { font-size: var(--fs-xl); color: var(--art-ink); margin: var(--space-3) 0 var(--space-5); }
-.login-points { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.login-points li {
-  position: relative; padding-left: var(--space-5); color: var(--art-ink-muted); line-height: 1.5;
-}
-.login-points li::before {
-  content: ""; position: absolute; left: 0; top: 0.5em; width: 8px; height: 8px;
-  border-radius: 50%; background: var(--art-accent); box-shadow: 0 0 10px var(--art-accent);
-}
-.login-panel { display: flex; justify-content: center; }
+.login-panel { width: 100%; display: flex; justify-content: center; }
 .login-card {
-  width: 100%; max-width: 420px; background: var(--bg-raised); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 12px;
-  padding: var(--space-6) var(--space-5); box-shadow: var(--shadow-2);
+  width: 100%; max-width: 380px; background: var(--bg-raised); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: var(--space-6) var(--space-5) var(--space-5); box-shadow: var(--shadow-2);
 }
-.login-head { margin-bottom: var(--space-4); }
-.login-head h1 { display: flex; align-items: center; gap: 8px; font-size: var(--fs-lg); font-weight: 600; letter-spacing: -0.02em; margin: 0 0 var(--space-4); color: var(--fg); }
+.login-head { margin-bottom: var(--space-5); text-align: center; }
+.login-head h1 {
+  display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 var(--space-4);
+  font-size: var(--fs-xl); font-weight: 600; letter-spacing: -0.02em; color: var(--fg);
+}
 .login-head h1 b { color: var(--fg-muted); font-weight: 500; }
-.login-head h2 { font-size: var(--fs-2xl); margin: 0 0 var(--space-1); }
-.login-head .hint { margin: 0; }
+.login-head h2 { font-size: var(--fs-lg); margin: 0; }
+.login-head .hint { margin: var(--space-1) 0 0; }
+.login-fields { display: grid; gap: var(--space-3); }
+.login-fields .pw-field { margin: 0; }
+.login-field > input { width: 100%; min-height: 40px; }
+.login-card .pw-row { min-height: 40px; }
+.login-new .pw-meter { margin-bottom: 0; }
+.login-who {
+  display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken);
+}
+.login-who .linkish { margin-left: auto; font-size: var(--fs-sm); }
+.login-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* DIRECT CHILDREN ONLY, and that is the whole of F86: a descendant selector reached the composed
    `PasswordInput`'s reveal button too, which then claimed the entire row. `>` says what these
    rules have always meant: the card's OWN field and the card's OWN submit button. */
-.login-card > input { width: 100%; margin-bottom: var(--space-3); min-height: 36px; }
-.login-card > button { width: 100%; margin-top: var(--space-3); min-height: 36px; }
-.login-card .pw-field { margin-bottom: var(--space-3); }
-.login-card .pw-row input { min-height: 36px; }
+.login-card > input { width: 100%; margin-bottom: var(--space-3); min-height: 40px; }
+.login-card > button { width: 100%; margin-top: var(--space-4); min-height: 40px; }
+.login-card > .err { margin: var(--space-3) 0 0; }
 .login-foot { margin: var(--space-4) 0 0; text-align: center; font-size: var(--fs-sm); }
-.login-foot code { font-size: var(--fs-xs); }
-@media (max-width: 899px) {
-  .login { grid-template-columns: 1fr; justify-items: center; padding: var(--space-4); }
-  .login-hero { display: none; }
-  .login::before { background: var(--art-scrim); }
-}
 
-/* ---------- the sign-in's second step (ADR #482) ----------
- *
- * The password card moves left and the second step slides in beside it: three columns while it is
- * open, the product's column narrowing to make room and leaving altogether below 1280 px; below
- * 900 px the card steps aside and the second step is the page. */
-.login.has-second {
-  grid-template-columns: minmax(0, 0.9fr) minmax(300px, 380px) minmax(360px, 540px);
-  gap: var(--space-5);
+/* The second step (ADR #482), in the same card. */
+.tf-card { animation: tf-in 0.2s ease-out; }
+@keyframes tf-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+.tf-stepper {
+  list-style: none; margin: 0 0 var(--space-4); padding: 0;
+  display: grid; grid-template-columns: repeat(3, 1fr);
 }
-.login-second { display: flex; justify-content: center; }
-.login-passed { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
-.login-tick {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none;
-  border-radius: 50%; background: var(--quiet-bg); color: var(--quiet);
+.tf-stage {
+  position: relative; display: grid; justify-items: center; gap: 4px;
+  font-size: var(--fs-xs); color: var(--fg-dim);
 }
-.has-second .login-card { opacity: 0.92; }
-@media (max-width: 1279px) {
-  .login.has-second { grid-template-columns: minmax(300px, 380px) minmax(360px, 540px); justify-content: center; }
-  .login.has-second .login-hero { display: none; }
+.tf-stage + .tf-stage::before {
+  content: ""; position: absolute; top: 15px; right: calc(50% + 20px); left: calc(-50% + 20px);
+  height: 2px; background: var(--line-strong);
 }
-@media (max-width: 899px) {
-  .login.has-second { grid-template-columns: 1fr; }
-  .login.has-second .login-panel { display: none; }
+.tf-stage.is-now::before, .tf-stage.is-done::before { background: var(--accent); }
+.tf-stage-mark {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--line-strong); font-size: 16px;
 }
-
-.tf-panel {
-  width: 100%; max-width: 540px; background: var(--bg-raised); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-2);
-  padding: var(--space-5); display: grid; gap: var(--space-4);
-  animation: tf-in 0.35s ease-out;
-}
-@keyframes tf-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
-.tf-head { display: flex; gap: var(--space-3); align-items: flex-start; }
-.tf-head h2 { margin: 0 0 2px; font-size: var(--fs-xl); letter-spacing: -0.01em; }
-.tf-head .hint { margin: 0; }
-.tf-badge {
-  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
-  border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 20px;
-}
-.tf-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.tf-step {
-  display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-3);
-  padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
-}
-.tf-num {
-  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
-  border: 1px solid var(--line-strong); font-size: var(--fs-sm); font-weight: 600; color: var(--fg-muted);
-}
-.tf-step-body { display: grid; gap: var(--space-2); min-width: 0; }
-.tf-step-body > p { margin: 0; }
-.tf-qr-row { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
-.qr-code { width: 168px; height: 168px; border-radius: 8px; flex: none; background: #fff; }
-.tf-qr-side { flex: 1 1 160px; display: grid; gap: var(--space-2); }
-.tf-qr-side p { margin: 0; font-size: var(--fs-sm); }
-.tf-manual { justify-self: start; font-size: var(--fs-sm); }
+.tf-stage.is-now { color: var(--fg); font-weight: 600; }
+.tf-stage.is-now .tf-stage-mark { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.tf-stage.is-done .tf-stage-mark { border-color: transparent; background: var(--quiet-bg); color: var(--quiet); }
+.tf-scan { display: grid; justify-items: center; gap: var(--space-3); }
+.qr-code { width: 184px; height: 184px; border-radius: 10px; background: #fff; }
+.tf-manual { font-size: var(--fs-sm); }
 .tf-key { display: flex; align-items: center; gap: var(--space-2); }
 .tf-key code {
   padding: 6px 8px; border: 1px dashed var(--line-strong); border-radius: 6px;
   font-size: var(--fs-xs); overflow-wrap: anywhere; background: var(--bg-sunken);
 }
 .recovery-box { border: 1px solid var(--line); border-radius: 8px; background: var(--bg-sunken); }
+/* The codes stay off the screen unless asked for, twice. */
+.recovery-hidden { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: 0; padding: var(--space-3); color: var(--fg-muted); }
+.recovery-hidden b { color: var(--fg); }
+.recovery-warn { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); }
+.recovery-box.is-masked .recovery-codes { color: var(--fg-muted); letter-spacing: 0.12em; }
+/* The ink is the card's own colour: white on the light theme's dark amber, dark on the dark one's. */
+.recovery-ready { background: var(--warn); border-color: var(--warn); color: var(--bg-raised); font-weight: 600; }
 .recovery-codes {
   margin: 0; padding: var(--space-3); list-style: none; display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--space-4); font-size: var(--fs-sm);
@@ -182,10 +152,9 @@
 .recovery-codes li { counter-increment: rc; display: flex; gap: var(--space-2); text-transform: uppercase; letter-spacing: 0.04em; }
 .recovery-codes li::before { content: counter(rc, decimal-leading-zero); color: var(--fg-dim); }
 .recovery-actions {
-  display: flex; gap: var(--space-2); justify-content: flex-end;
+  display: flex; gap: var(--space-2); justify-content: center; flex-wrap: wrap;
   padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line);
 }
-.tf-saved { margin: 0; font-size: var(--fs-sm); }
 .code-boxes { position: relative; display: grid; grid-template-columns: repeat(6, 44px); gap: 8px; width: max-content; }
 .code-boxes .code-real {
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text;
@@ -202,12 +171,35 @@
 }
 .code-boxes.is-disabled { opacity: 0.5; }
 .code-recovery { font-size: var(--fs-lg); letter-spacing: 0.08em; max-width: 220px; }
-.tf-verify { display: grid; gap: var(--space-3); justify-items: start; }
-.tf-actions { display: flex; justify-content: space-between; gap: var(--space-2); }
-.tf-actions .primary { min-height: 36px; padding-inline: var(--space-4); }
-@media (max-width: 520px) {
+.tf-code { display: grid; justify-items: center; }
+.tf-actions { display: flex; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-5); }
+.tf-actions .btn-ghost { min-height: 40px; }
+.tf-actions .primary { min-height: 40px; flex: 1; }
+
+/* `short`: a laptop with its browser bars, a small phone. */
+@media (max-height: 680px), (max-width: 360px) {
+  .login { padding: var(--space-3); }
+  .login-card { padding: var(--space-4); }
+  .login-head { margin-bottom: var(--space-3); }
+  .login-head h1 { margin-bottom: var(--space-2); font-size: var(--fs-lg); }
+  .login-foot, .tf-actions { margin-top: var(--space-3); }
+  .tf-stepper { margin-bottom: var(--space-3); }
+  .qr-code { width: 168px; height: 168px; }
   .code-boxes { grid-template-columns: repeat(6, 38px); gap: 6px; }
-  .recovery-codes { grid-template-columns: 1fr; }
+  .recovery-codes { padding: var(--space-2); gap: 4px var(--space-3); font-size: 12px; }
+  .recovery-actions { padding: var(--space-2); gap: 6px; }
+  .recovery-actions button { padding-inline: 8px; }
+}
+/* `flat`: a phone on its side. The heading beside the fields, the fields two by two. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .login-card { max-width: 620px; }
+  .login-head h1 { display: none; }
+  .login-head { display: flex; justify-content: center; align-items: baseline; gap: var(--space-3); }
+  .login-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .tf-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-5); align-items: center; }
+  .tf-card > .login-head, .tf-card > .err { grid-column: 1 / -1; }
+  .tf-card > .tf-scan, .tf-card > .recovery-box, .tf-card > .tf-code { grid-row: 2 / span 3; }
+  .tf-card > .tf-stepper, .tf-card > .tf-actions, .tf-card > .login-foot { grid-column: 2; }
 }
 
 .noscript { max-width: 60ch; margin: 10vh auto; padding: var(--space-4); }

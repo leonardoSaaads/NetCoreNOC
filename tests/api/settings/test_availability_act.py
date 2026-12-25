@@ -20,7 +20,7 @@ from kubefake import NAMESPACE, FakeApi, kube, pod
 from netcorenoc.api import create_app
 from netcorenoc.engine.operate import availdb, pods, takeover, topology
 from netcorenoc.engine.operate.availability import Availability
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

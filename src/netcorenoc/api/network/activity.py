@@ -17,9 +17,10 @@ from fastapi import Depends, FastAPI, HTTPException
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.store.active import ALL_BANDS
-from netcorenoc.store.narrow import OID, Narrow
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.network.active import ALL_BANDS
+from netcorenoc.store.network.narrow import OID, Narrow
 
 #: The longest window any of these answers: the operational retention's default, so a longer one
 #: could only be a request for rows the appliance has deleted.

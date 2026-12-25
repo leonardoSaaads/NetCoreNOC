@@ -6,7 +6,7 @@ from __future__ import annotations
 import ipaddress
 from pathlib import Path
 
-from netcorenoc.crosscutting import hostnet
+from netcorenoc.crosscutting.process import hostnet
 from netcorenoc.engine.operate.trapsources import check_sources
 
 # A container's routing table (/proc/net/route): default route via 172.18.0.1 on eth0.

@@ -27,7 +27,7 @@ It does not parse the traps: the appliance's decoder does that, with its SNMP po
 catalogue, so the proxy carries no configuration that could disagree with the appliance. It never
 sends its token anywhere but the server named, and only over HTTPS (or to a loopback address).
 
-The Python standard library alone: this module, `config.py` and the two `ingest` modules it uses
+The Python standard library alone: the modules of this folder and the two `ingest` modules it uses
 travel as one file to the customer's host (`package.py`).
 """
 
@@ -38,7 +38,6 @@ import json
 import logging
 import os
 import secrets
-import signal
 import socket
 import threading
 import time
@@ -46,7 +45,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from netcorenoc.ingest import rawrecord, spool
+from netcorenoc.ingest.pipeline import rawrecord, spool
 from netcorenoc.proxy.config import (
     ProxyConfig,
     allowed,
@@ -54,7 +53,8 @@ from netcorenoc.proxy.config import (
     parse_allowlist,
     plain_source,
 )
-from netcorenoc.proxy.link import Link, bind, explain, probe_body
+from netcorenoc.proxy.credential import stamp
+from netcorenoc.proxy.link import Link, explain, probe_body
 
 __all__ = [
     "BACKOFF_S",
@@ -64,13 +64,16 @@ __all__ = [
     "ProxyConfig",
     "check_server",
     "probe_body",
-    "run",
 ]
 
 log = logging.getLogger("netcorenoc.proxy")
 
 #: How long to wait before sending again after a failure, step by step, then the last for ever.
-BACKOFF_S = (1.0, 2.0, 5.0, 10.0, 30.0, 60.0)
+BACKOFF_S = (1.0, 2.0, 5.0, 10.0)  # the last one repeats: a server back is found within it
+SAID_EVERY = 30  # after those, one failure in so many is logged: every 5 minutes, not every 10 s
+#: Between two batches when the first was not full: ten a second carry any rate, and one batch per
+#: trap would pass the server's limit on calls — at 200 traps a second it did (ADR #563).
+PACE_S = 0.1
 #: With nothing to send for this long, the proxy says it is alive (an empty batch), so the server
 #: can tell a quiet network from a proxy that is down — Zabbix's proxy heartbeat, for that reason.
 HEARTBEAT_S = 60.0
@@ -295,9 +298,11 @@ class Forwarder:
         return self.post(probe_body(self.stream, self.config.version, probe_id, self._report()))
 
     def forward(self) -> None:
-        """Send until stopped; after a failure, wait longer each time, up to a minute."""
+        """Send until stopped; after a failure, wait longer each time, up to ten seconds."""
         step = 0
-        quiet_since = time.monotonic()
+        # The first thing it says is that it is alive: the broker's page shows it at once.
+        quiet_since = time.monotonic() - HEARTBEAT_S
+        greeted = False
         status_at = 0.0
         while not self.stop.is_set():
             if time.monotonic() - status_at >= STATUS_S:
@@ -315,20 +320,37 @@ class Forwarder:
                 self.last_error, self.last_error_at = str(exc), time.time()
                 wait = BACKOFF_S[min(step, len(BACKOFF_S) - 1)]
                 step += 1
-                log.warning(
+                said = step <= len(BACKOFF_S) or step % SAID_EVERY == 0
+                log.log(
+                    logging.WARNING if said else logging.DEBUG,
                     "cannot reach the server: %s; %d trap(s) wait on disk; trying again in %.0f s",
                     exc,
                     self.backlog,
                     wait,
                 )
-                self.stop.wait(wait)
+                self._pause(wait)
                 continue
             if step:
                 log.info("the server answers again after %d failed attempt(s)", step)
+            elif not greeted:
+                log.info("connected: %s accepted this proxy's token", self.server)
+            greeted = True
             step = 0
-            if not sent:
-                self.stop.wait(0.5)
+            if sent < BATCH_RECORDS:
+                self.stop.wait(PACE_S if sent else 0.5)
         self.write_status()
+
+    def _pause(self, seconds: float) -> None:
+        """Wait before trying again — less when the token file changes meanwhile: a new token is
+        used within a second or so, not after a minute (ADR #562)."""
+        path = self.config.token_file
+        before = stamp(path)
+        until = time.monotonic() + seconds
+        while not self.stop.is_set() and time.monotonic() < until:
+            self.stop.wait(min(1.0, max(0.05, until - time.monotonic())))
+            if not self.config.token and stamp(path) != before:
+                log.info("the token changed: trying again now")
+                return
 
     # -- status ---------------------------------------------------------------------------------
 
@@ -374,39 +396,3 @@ class Forwarder:
         self.stop.set()
         self.writer.close()
         self.reader.close()
-
-
-def run(config: ProxyConfig) -> int:
-    """Receive and forward until interrupted."""
-    sock = bind(config)
-    forwarder = Forwarder(config)
-    log.info(
-        "NetCoreNOC proxy %s listening on UDP %s:%d, forwarding to %s (buffer %s, %d trap(s) "
-        "waiting)",
-        config.version or "dev",
-        config.host,
-        config.port,
-        forwarder.server,
-        config.spool_dir,
-        forwarder.backlog,
-    )
-    # systemd and Docker stop a service with SIGTERM: finish the batch in hand, then stop.
-    signal.signal(signal.SIGTERM, lambda *_: forwarder.stop.set())
-    sender = threading.Thread(target=forwarder.forward, name="proxy-forward", daemon=True)
-    sender.start()
-    try:
-        forwarder.receive(sock)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        forwarder.stop.set()
-        sender.join(timeout=5)
-        sock.close()
-        forwarder.close()
-        log.info(
-            "stopped: %d received, %d forwarded, %d waiting on disk",
-            forwarder.received,
-            forwarder.forwarded,
-            forwarder.backlog,
-        )
-    return 0

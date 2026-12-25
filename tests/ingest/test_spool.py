@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.ingest import records, spool
-from netcorenoc.ingest import spool as spool_module
-from netcorenoc.ingest.spool import (
+from netcorenoc.ingest.pipeline import records, spool
+from netcorenoc.ingest.pipeline import spool as spool_module
+from netcorenoc.ingest.pipeline.spool import (
     HEADER,
     SpoolFullError,
     SpoolReader,

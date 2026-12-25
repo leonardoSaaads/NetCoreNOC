@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from netcorenoc.crosscutting.runtime import RuntimeConfig
-from netcorenoc.ingest import snmpconf
+from netcorenoc.crosscutting.process.runtime import RuntimeConfig
+from netcorenoc.ingest.wire import snmpconf
 from netcorenoc.store import Store
 
 import authutil

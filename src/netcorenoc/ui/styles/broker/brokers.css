@@ -27,15 +27,8 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-status.st-muted { color: var(--fg-muted); }
 .sit-broker { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--fg-muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 /* The wizard: three steps, the first three cards to choose from. */
-.brk-wizard-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.brk-wizard-head { display: flex; margin-bottom: var(--space-3); align-items: center; justify-content: space-between; gap: var(--space-2); }
 .brk-wizard-head h3 { margin: 0; }
-.brk-steps { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; }
-.brk-steps li { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-sm); color: var(--fg-muted); }
-.brk-steps li span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-strong); font-size: var(--fs-xs); font-weight: 700; }
-.brk-steps li.on { color: var(--fg); font-weight: 600; }
-.brk-steps li.on span { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.brk-steps li.done span { border-color: var(--quiet); color: var(--quiet); }
-.brk-steps li + li::before { content: ""; width: 18px; height: 1px; background: var(--line-strong); margin-right: var(--space-1); }
 .brk-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-3); }
 .brk-mode { display: grid; gap: var(--space-1); text-align: left; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg); color: var(--fg); cursor: pointer; align-content: start; }
 .brk-mode:hover { border-color: var(--line-strong); background: var(--bg-hover); }
@@ -51,6 +44,9 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3);
   align-items: start; }
 .brk-form .brk-wide { grid-column: 1 / -1; }
+.brk-wizard .fold { margin-top: var(--space-2); }
+.brk-more { display: grid; gap: var(--space-1); }
+.brk-more input, .brk-more textarea { width: 100%; box-sizing: border-box; }
 .brk-form .pe-field > label { font-size: var(--fs-xs); font-weight: 600; color: var(--fg-muted); }
 .brk-form input, .brk-form select, .brk-form textarea { width: 100%; box-sizing: border-box; }
 .brk-form textarea { resize: vertical; font-family: inherit; }
@@ -59,13 +55,19 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-form small { line-height: 1.4; }
 .brk-narrow { max-width: 12rem; }
 .brk-arrive { margin: 0; }
-.brk-aside { margin: 1.4rem 0 0; font-size: var(--fs-sm); }
 .brk-nav { display: flex; justify-content: flex-end; gap: var(--space-2); }
-.brk-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0 0; }
-.brk-facts dt { font-size: var(--fs-xs); font-weight: 600; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 2px; }
-.brk-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* A broker's facts as marks with values (ADR #564), read at a glance as a Grafana stat row is. */
+.brk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.brk-fact { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: center; min-width: 0; }
+.brk-fact dt { grid-row: 2; grid-column: 2; font-size: var(--fs-xs); color: var(--fg-muted); }
+.brk-fact dd { grid-row: 1; grid-column: 2; margin: 0; min-width: 0; font-weight: 600; font-size: var(--fs-lg); overflow-wrap: anywhere; }
+.brk-fact dd .mono { font-size: var(--fs-sm); }
 .brk-ready h3 { display: flex; align-items: center; gap: var(--space-2); }
 .brk-ready h3 .icon-svg { color: var(--quiet); }
+.brk-ready > .brk-nav { margin-top: var(--space-4); }
+.brk-dest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-sunken); }
+.brk-dest .icon-svg { font-size: 18px; }
+.brk-dest code { font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
 .brk-cmd { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-sunken); border: 1px solid var(--line); border-radius: var(--radius-1); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
 /* One broker's page. */
 .brk-home { display: grid; gap: var(--space-3); }
@@ -76,11 +78,10 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-card-head p { margin: 2px 0 0; }
 .brk-card-line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .brk-card-head button { display: inline-flex; align-items: center; gap: var(--space-1); }
-.brk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--space-3); }
-.brk-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: var(--space-2); row-gap: 2px; align-items: start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--fg); text-decoration: none; }
+.brk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-3); }
+.brk-tile { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--fg); text-decoration: none; }
 .brk-tile:hover { border-color: var(--accent); background: var(--bg-hover); }
-.brk-tile-icon { grid-row: span 2; align-self: center; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-size: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.brk-tile .muted { font-size: var(--fs-xs); }
+.brk-tile-icon { grid-row: span 2; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-size: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 /* ADR #511: one row per act — what it does on the left, its button at the row's end; the acts that
  * cannot be taken back in a red-edged zone at the foot, as large consoles keep them. */
 .brk-admin h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
@@ -97,34 +98,10 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-ask > .muted { margin: 0 0 var(--space-3); }
 .brk-ask-acts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .brk-learning > .access-tabs { margin-bottom: var(--space-3); }
-/* ADR #512: a proxy broker's health and its installers. */
-.px-panel h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
-.px-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
-.px-fact dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin-bottom: 2px; }
-.px-fact dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.px-fact dd .muted { font-weight: 400; }
-.px-num-warn { color: var(--warn); }
-.px-num-bad { color: var(--alarm); }
-.px-empty, .px-warn { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-2); border: 1px solid var(--line); background: var(--bg-sunken); }
-.px-warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
-.px-details { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.px-details > summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); }
-.px-install { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
-.px-install .access-tabs { margin-bottom: 0; }
-.px-cmd-wrap { position: relative; }
-.px-cmd { margin: 0; padding-right: 6.5rem; }
-.px-copy { position: absolute; top: var(--space-2); right: var(--space-2); display: inline-flex; align-items: center; gap: 4px; }
-.px-note, .px-sha { margin: 0; font-size: var(--fs-sm); }
-.px-sha code { overflow-wrap: anywhere; }
-.px-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.px-links a { display: inline-flex; align-items: center; gap: 6px; }
-.px-title { margin: var(--space-3) 0 0; }
 .mw-broker select { min-width: 10rem; }
 /* The sidebar's broker that is switched off reads as off, beside its words. */
 .nav-glyph.is-off { opacity: 0.5; }
 @media (max-width: 560px) {
-  .brk-facts { grid-template-columns: 1fr; }
-  .brk-facts dt { padding-top: var(--space-2); }
   .work-heading-aside, .brk-pick { width: 100%; }
   .brk-pick select { flex: 1; max-width: none; }
   .brk-admin-row { flex-wrap: wrap; }

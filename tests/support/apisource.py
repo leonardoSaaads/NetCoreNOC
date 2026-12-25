@@ -108,6 +108,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "brokers/__init__.py",
     "web/stylesheets.py",  # ADR #504: the console's stylesheets, in cascade order
     "web/compress.py",  # ADR #538: the modules and stylesheets gzipped, nothing else
+    "web/modules.py",  # the console's modules, by folder
     "web/static.py",
     "access/auth.py",
     # ADR #482: the sign-in's second step, registered right after the first.
@@ -177,6 +178,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "brokers/brokers.py",
     "brokers/broker_admin.py",  # ADR #511
     "brokers/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
+    "web/own_certificate.py",  # ADR #562: what `/proxy/ca.pem` answers
     "web/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
     "settings/availability.py",  # ADR #540: the checks, thresholds, records, broker silence
     "settings/metrics.py",  # ADR #540: the Prometheus exposition

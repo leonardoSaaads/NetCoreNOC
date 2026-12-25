@@ -16,13 +16,6 @@
 .stat-value { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: var(--fs-xs); font-weight: 500; color: var(--fg-muted); }
 .stat-note { font-size: var(--fs-xs); color: var(--fg-dim); }
-/* A tile that FILTERS is a button (v0.16.4, item 3). It has to look like the tiles beside it and
-   behave like the control it is: the same box, plus a pointer, a hover and a pressed state that
-   `aria-pressed` carries for anyone not looking at it. */
-.stat-filter { text-align: left; font: inherit; cursor: pointer; }
-.stat-filter:hover { background: var(--bg-hover); }
-.stat-on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.count-cards { margin-bottom: var(--space-3); }
 .stat-alarm .stat-value { color: var(--alarm); }
 .stat-warn .stat-value { color: var(--warn); }
 .stat-quiet .stat-value { color: var(--quiet); }

@@ -16,7 +16,7 @@ answer with ``reply``. Development tooling: never shipped, never imported by the
 
 SMTP on 127.0.0.1:2525 and 2465 (TLS) (AUTH PLAIN/LOGIN), IMAP on 127.0.0.1:1143 and 1993 (TLS)
 (LOGIN; SELECT/EXAMINE, UID SEARCH by UID range, UID FETCH of a message or its headers, UID STORE) —
-the subset `crosscutting/inbox.py` uses (ADR #549).
+the subset `crosscutting/mailing/inbox.py` uses (ADR #549).
 """
 
 from __future__ import annotations

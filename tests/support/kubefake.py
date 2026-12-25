@@ -1,8 +1,8 @@
 """A Kubernetes API that knows pods, their labels and their ``resize`` subresource (ADR #542).
 
-What `crosscutting/kube.py` calls and nothing more: ``GET`` a pod, ``PATCH`` its labels with a
-JSON merge patch, ``PATCH`` its ``resize`` subresource with a strategic-merge patch, and ``GET`` an
-operator's object by its path (``objects``: CloudNativePG's ``Cluster`` and ``ObjectStore``). For
+What `crosscutting/process/kube.py` calls and nothing more: ``GET`` a pod, ``PATCH`` its labels with
+a JSON merge patch, ``PATCH`` its ``resize`` subresource with a strategic-merge patch, and ``GET``
+an operator's object by its path (``objects``: CloudNativePG's ``Cluster`` and ``ObjectStore``). For
 the console's picture (ADR #556) it also lists the namespace's pods by ``labelSelector``, lists
 the cluster's ``nodes``, and ``POST``s an operator's object (``created``: a ``Backup``); for the
 site search's Job (ADR #558) it keeps what it created, by name, and ``DELETE``s it (``deleted``). It
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, parse_qs, urlsplit
 
-from netcorenoc.crosscutting.kube import CONTAINER, ApiRequest, Kube
+from netcorenoc.crosscutting.process.kube import CONTAINER, ApiRequest, Kube
 
 NAMESPACE = "noc"
 

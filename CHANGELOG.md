@@ -50,6 +50,59 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — a restart loses no trap (#563)
+
+Stopping the appliance under load lost the traps the worker had in hand: 41 of 3,000 at 120 a second
+on k3s. They are now classified before it exits, and so is a write already on its way to the database.
+With one replica the web is back in 11 s instead of 23, another pod's backlog is drained without a
+pause between batches, and a proxy tries again within 10 s, is told 503 at once while the appliance
+stops, and never answers itself with HTTP 429.
+
+### Changed — a screen asks only what it cannot guess (#564)
+
+Every screen was driven in a real browser, from the trap to the resolved case. Forms show their
+defaults as closed lines and ask for the rest: an agent is hired with a name, a broker is added on
+one screen. Empty screens are one sentence and the next button. The situations' counts sit on their
+tabs, the catalogue opens on the vendors seen, Learning puts what waits for you first, and a run
+says how many of its tools were refused. Fixed: a second scroll bar on long screens, a customer's
+handle broken at each accent, and `#/people` with no id.
+
+### Security — one set of versions, tested and shipped (#560)
+
+`pyasn1`, which decodes every trap, is declared at 0.6.5: seven denials of service were published
+against older releases in 2026. `uv.lock` names every package with its hash; the image, CI and
+`make install` use it, so what the suite tested is what ships. GitHub Actions, the Python base image
+(3.14.11) and every floor are current, and Dependabot follows the lock: grouped, a week after a
+release, security updates at once.
+
+### Changed — a proxy is one command, with its token in it (#562)
+
+A broker's page gives one line to paste — Linux, Docker or Windows — with the appliance's address and
+the real token already in it, and draws the path of a trap turning green as each step works. The
+Docker recipe it replaces printed `'ncp_…'` for the token, and the container restarted for ever.
+**Only the proxy** has a script of its own, `src/netcorenoc/proxy/install_proxy.sh`, which asks for
+what is missing and uses systemd or Docker, whichever the host has (NixOS included). A new token
+needs no restart (`netcorenoc-proxy token`); a missing or wrong one no longer stops the proxy, which
+keeps its traps and says what to do. An appliance that signed its own certificate is pinned by its
+public key, with nothing to copy by hand. **To upgrade a proxy**, run the page's command again; the
+container now binds UDP 162 itself, so remove any redirect from 162 to 1162.
+
+### Changed — signing in is one card that never scrolls (#561)
+
+The first sign-in is three short stages in one card — scan, recovery codes, code — instead of a
+panel taller than a laptop's window. The forced password change no longer asks again for the
+username and password just typed. A wrong code says so, with the tries left, instead of "Your session
+has ended".
+
+### Changed — every layer in folders by subject, every screen in a folder of its own (#559)
+
+Moves only. `store/` (nine domains), `crosscutting/` (seven) and `ingest/` (three) follow what
+#536 did for `api/`; in the console, `ui/app/` is `core`, `shell`, `signin`, `widgets`, `charts` and
+one folder per screen under `views/<plane>/`. `migrations/` stays flat, with an index and a guard
+against a step that changes, repeats a number or leaves a gap. The console's 4 800-line test is one
+module per screen, and `make pins` rewrites every byte pin. Availability names a database on the
+same host "postgres" rather than by its loopback address.
+
 ### Changed — on Kubernetes the site search runs as a Job, in a pod of its own (#558)
 
 On three k3s servers, under 20 traps a second through a broker proxy, the same search (24 000

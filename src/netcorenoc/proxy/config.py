@@ -12,6 +12,10 @@ alone, so the configuration can be shown, copied and versioned without a secret 
 
 Command-line flags override the file (``--server``, ``--listen`` …), and ``NETCORENOC_PROXY_TOKEN``
 overrides the token file — for a container, where a secret arrives as an environment variable.
+
+**The token is read when it is used, not when the proxy starts** (ADR #562): a proxy without one, or
+with the wrong one, receives and keeps its traps, says what is missing, and connects as soon as the
+file holds the right token — nothing to restart, no container that dies in a loop.
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from netcorenoc.proxy.credential import TokenError, clean_token, read_token
 
 __all__ = [
     "DEFAULT_CONFIG",
@@ -36,6 +42,7 @@ __all__ = [
     "parse_allowlist",
     "parse_listen",
     "plain_source",
+    "run_as",
 ]
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
@@ -54,6 +61,8 @@ _DATA = (
     if sys.platform == "win32"
     else Path("/var/lib/netcorenoc-proxy")
 )
+_DEFAULT_TOKEN = _default_root() / "proxy.token"
+#: The shape of a broker's token: `ncp_`, then 256 bits in URL-safe base64.
 LOG_LEVELS = ("debug", "info", "warning", "error")
 
 
@@ -64,7 +73,9 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class ProxyConfig:
     server: str
-    token: str
+    #: The token itself, from ``NETCORENOC_PROXY_TOKEN``; empty: it is in `token_file`.
+    token: str = ""
+    token_file: Path = _DEFAULT_TOKEN
     spool_dir: Path = _DATA / "spool"
     host: str = "0.0.0.0"  # nosec B104 - a trap receiver listens on the network it serves
     port: int = 162
@@ -83,6 +94,13 @@ class ProxyConfig:
     status_file: Path = field(default=_DATA / "status.json")
     #: Where the configuration was read from, for the messages that name it.
     source: str = ""
+    #: A numeric user the proxy becomes once the trap port is bound: in a container, binding UDP 162
+    #: takes root's one capability and nothing after it does. Empty: it stays who it is.
+    run_as: str = ""
+
+    def credential(self) -> str:
+        """The broker's token as it is now, or a `TokenError` that says what to do."""
+        return self.token or read_token(self.token_file)
 
 
 def normalize_server(text: str) -> str:
@@ -190,25 +208,12 @@ def allowed(networks: list[Network] | None, source: str) -> bool:
     return any(address in net for net in networks)
 
 
-def read_token(path: Path) -> str:
-    """The broker's token from its file, refused when other users could read it (POSIX)."""
-    try:
-        text = path.read_text(encoding="utf-8").strip()
-    except FileNotFoundError as exc:
-        raise ConfigError(
-            f"token_file = {path}: no such file — paste the broker's token into it "
-            "(NetCoreNOC → the broker → Administer → New token)"
-        ) from exc
-    except PermissionError as exc:
-        raise ConfigError(
-            f"token_file = {path}: this user cannot read it — give the file to the proxy's user "
-            "(in the container image: sudo chown 10162 on the host's file)"
-        ) from exc
-    if sys.platform != "win32" and path.stat().st_mode & 0o077:
-        raise ConfigError(f"token_file = {path}: other users can read it — run: chmod 600 {path}")
-    if not text.startswith("ncp_") or len(text) < 20:
-        raise ConfigError(f"token_file = {path}: this is not a proxy token (it starts with ncp_)")
-    return text
+def run_as() -> str:
+    """The user a container's proxy becomes after binding its port, or empty."""
+    user = os.environ.get("NETCORENOC_PROXY_RUN_AS", "").strip()
+    if user and not user.isdigit():
+        raise ConfigError(f"NETCORENOC_PROXY_RUN_AS = {user!r}: a numeric user, such as 10162")
+    return user
 
 
 def load(path: Path | None, overrides: dict[str, str] | None = None) -> ProxyConfig:
@@ -240,15 +245,16 @@ def load(path: Path | None, overrides: dict[str, str] | None = None) -> ProxyCon
     if level not in LOG_LEVELS:
         raise ConfigError(f"log_level = {level!r}: one of {', '.join(LOG_LEVELS)}")
     token = os.environ.get("NETCORENOC_PROXY_TOKEN", "").strip()
-    token_file = values.get("token_file", "")
-    if not token:
-        if not token_file:
-            raise ConfigError("token_file: name the file that holds the broker's token")
-        token = read_token(Path(token_file))
+    if token:
+        try:
+            token = clean_token(token)
+        except TokenError as exc:  # it cannot change while the proxy runs: said at once
+            raise ConfigError(f"NETCORENOC_PROXY_TOKEN: {exc}") from exc
     spool = Path(values.get("spool_dir", str(_DATA / "spool")))
     return ProxyConfig(
         server=server,
         token=token,
+        token_file=Path(values.get("token_file") or _DEFAULT_TOKEN),
         spool_dir=spool,
         host=host,
         port=port,
@@ -261,6 +267,7 @@ def load(path: Path | None, overrides: dict[str, str] | None = None) -> ProxyCon
         log_size_mb=_whole(values, "log_size_mb", 10, 1, 1024),
         status_file=Path(values.get("status_file", str(spool.parent / "status.json"))),
         source=source,
+        run_as=run_as(),
     )
 
 

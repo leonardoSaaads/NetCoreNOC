@@ -31,7 +31,7 @@ import pytest
 from netcorenoc.engine.dataset.gestures import CHANNEL_OF
 from netcorenoc.engine.model import confidence
 from netcorenoc.engine.model.training import LabelledPair, derive
-from netcorenoc.store.situation_events import ASSERTING_KINDS
+from netcorenoc.store.situations.situation_events import ASSERTING_KINDS
 
 import paths
 
@@ -319,10 +319,10 @@ def test_no_server_derivation_reaches_operator_name() -> None:
     server cannot tell a typed name from a pasted one — which is why the claim this release makes
     is about the *appliance*, and is checkable.
     """
-    # **The file, not the line** (v0.19.0). This pinned `store/situation_events.py:99` and went
-    # red when an unrelated SQL constant was added above the method — a guard failing for a reason
-    # it does not care about teaches people to update it without reading it, which is exactly how
-    # a real second writer would get waved through. The property is *one writer, and it is the
+    # **The file, not the line** (v0.19.0). This pinned `store/situations/situation_events.py:99`
+    # and went red when an unrelated SQL constant was added above the method — a guard failing for a
+    # reason it does not care about teaches people to update it without reading it, which is exactly
+    # how a real second writer would get waved through. The property is *one writer, and it is the
     # rename route's*; the line it sits on is not part of it.
     writers = sorted(
         f"{path.relative_to(PKG)}:{lineno}"
@@ -330,7 +330,7 @@ def test_no_server_derivation_reaches_operator_name() -> None:
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if "operator_name" in line and ("UPDATE" in line or "INSERT" in line)
     )
-    assert len(writers) == 1 and writers[0].startswith("store/situation_events.py:"), (
+    assert len(writers) == 1 and writers[0].startswith("store/situations/situation_events.py:"), (
         f"more than one statement writes `operator_name`: {writers}. A model does not propose a "
         "name in this release, and the way that stays true is that there is one writer and it is "
         "the rename route's."
@@ -347,7 +347,7 @@ def test_the_derived_name_never_carries_an_operator_supplied_string() -> None:
     operator's own words into a field the console renders beside `operator_name`, and the two would
     be indistinguishable — which is the whole reason there are two columns.
     """
-    source = (PKG / "store" / "situation_events.py").read_text(encoding="utf-8")
+    source = (PKG / "store" / "situations" / "situation_events.py").read_text(encoding="utf-8")
     whole = source[
         source.index("async def refresh_derived_name") : source.index("async def set_op")
     ]

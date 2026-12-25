@@ -233,7 +233,7 @@ def test_the_scenario_carries_severity_words_from_the_bundled_vocabulary() -> No
     trap carried instead of inferring one, so the same scenario now places every alarm that
     carries this column — see the test below for the ones that do not.
     """
-    from netcorenoc.ingest import known_oids
+    from netcorenoc.ingest.vocabulary import known_oids
 
     scen = scenario.load("pon_fiber_cut")
     values = {

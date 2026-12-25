@@ -28,9 +28,11 @@ from netcorenoc.api.cases import case_mentions
 from netcorenoc.api.cases.case_view import reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth, posture, rbac
+from netcorenoc.crosscutting import rbac
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.process import posture
 from netcorenoc.engine.noc import feed
-from netcorenoc.store.attention import notice_digest
+from netcorenoc.store.upkeep.attention import notice_digest
 
 
 class MentionsReadIn(BaseModel):

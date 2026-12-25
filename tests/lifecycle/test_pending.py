@@ -11,7 +11,7 @@ import asyncio
 from typing import Any
 
 from netcorenoc.engine.operate.engine import CLEAR_HOLD_S, IDLE_CLOSE_S
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

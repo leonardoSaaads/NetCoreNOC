@@ -54,14 +54,14 @@ from netcorenoc.api.core.perimeter import (
     Perimeter,
     RateLimiter,
 )
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.pods import Pods
-from netcorenoc.ingest import trappack
+from netcorenoc.ingest.vocabulary import trappack
 from netcorenoc.store import STORAGE_ERRORS, OutOfRangeError
 
 if TYPE_CHECKING:
-    from netcorenoc.crosscutting.runtime import RuntimeConfig
+    from netcorenoc.crosscutting.process.runtime import RuntimeConfig
     from netcorenoc.main import Engine
 
 log = logging.getLogger("netcorenoc")

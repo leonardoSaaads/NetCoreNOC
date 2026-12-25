@@ -1,16 +1,7 @@
 /* ---------- situations ---------- */
 
-/* ---------- the search and the tabs (v0.16.4, item 5) --------------------------------------
- *
- * The maintainer: *"too small, crowded, and touching the table."* Measured — the field was its
- * browser default width beside a count, and the tab row sat 12 px above the first card with
- * nothing between them, so at a glance the tabs read as part of the first situation rather than as
- * a filter over all of them.
- *
- * Three changes and no new control: the field **takes the row** (`flex: 1`, up to 34rem so it does
- * not become a 1 400 px input on a NOC wall); the tabs are a **grouped segmented control** with a
- * shared border, which is what makes four buttons read as one choice; and the whole block sits in
- * a bordered header with space under it. */
+/* The finder (ADR #564): one bordered row over the list — the states with their counts, the broker,
+ * the search and what is alarmed now. It wraps where it does not fit. */
 .filters {
   display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
   margin-bottom: var(--space-3);
@@ -19,12 +10,13 @@
 .filter-count { color: var(--fg-muted); font-size: var(--fs-xs); flex: none; }
 .finder {
   border: 1px solid var(--line); border-radius: var(--radius-2);
-  background: var(--bg-raised); padding: var(--space-3);
+  background: var(--bg-raised); padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-4);
 }
-.finder .filters:last-child { margin-bottom: 0; }
-/* A segmented control: one border around four buttons, so they read as one choice rather than as
-   four separate things to press. `overflow: hidden` is what lets the outer radius clip the ends. */
+.finder-search { flex: 1 1 14rem; min-width: 0; display: flex; }
+.finder-search input[type="search"] { max-width: none; }
+.tab-n { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--bg-hover); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tab-n-hot { background: var(--warn-bg); color: var(--warn); }
 /* The same segmented shape as `.seg` and `.ranges` (ADR #479): one control family. */
 .tabs {
   display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px;

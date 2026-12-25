@@ -22,7 +22,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import EmailIn, EmailTestIn
 from netcorenoc.api.settings import signin_flows
-from netcorenoc.crosscutting import auth, inbox, mail, mailauth, mailread
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.mailing import inbox, mail, mailauth, mailread
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:

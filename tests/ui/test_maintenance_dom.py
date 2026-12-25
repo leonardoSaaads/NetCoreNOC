@@ -258,7 +258,7 @@ def test_the_screen_is_reachable_and_names_a_capability_the_server_enforces() ->
     from netcorenoc.crosscutting import rbac
 
     registry = (
-        Path(netcorenoc.__file__).resolve().parent / "ui" / "app" / "registry.js"
+        Path(netcorenoc.__file__).resolve().parent / "ui" / "app" / "core" / "registry.js"
     ).read_text(encoding="utf-8")
     assert 'id: "maintenance"' in registry, "the Maintenance screen is not in the registry"
     assert 'capability: "mw.read"' in registry

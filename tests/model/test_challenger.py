@@ -304,7 +304,8 @@ def test_no_code_path_makes_the_challenger_the_active_scorer() -> None:
         source = path.read_text(encoding="utf-8")
         # `allowed` names modules, and v0.15.1 gave every module a directory. Matched on the
         # basename so the list stays a list of modules — but never for `store/` or `api/`, which
-        # have their own naming space: `store/shadow.py` must not inherit `shadow.py`'s exemption.
+        # have their own naming space: `store/learning/shadow.py` must not inherit `shadow.py`'s
+        # exemption.
         exempt = path.name in allowed and relative.parts[0] not in ("store", "api")
         if exempt or path.name == "__init__.py":
             continue

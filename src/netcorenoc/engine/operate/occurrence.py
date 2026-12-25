@@ -27,11 +27,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from netcorenoc.engine.dataset import gestures
-from netcorenoc.ingest.known_oids import OCCURRENCE_NOTIFICATIONS
+from netcorenoc.ingest.vocabulary.known_oids import OCCURRENCE_NOTIFICATIONS
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
     from netcorenoc.engine.operate.engine import Engine
-    from netcorenoc.ingest.events import TrapEvent
+    from netcorenoc.ingest.wire.events import TrapEvent
     from netcorenoc.store import IngestResult
 
 __all__ = ["INTERMITTENT_ACTIVATIONS", "REARM_S", "rearm", "settled"]

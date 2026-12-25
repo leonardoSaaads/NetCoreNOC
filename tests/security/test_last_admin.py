@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import pytest
 
-from netcorenoc.crosscutting import administration, auth
+from netcorenoc.crosscutting.identity import administration, auth
 from netcorenoc.store import Store
 
 import authutil
@@ -229,7 +229,7 @@ def test_no_route_can_write_the_disabled_column() -> None:
             # The one module allowed to name the column at all; it reads it and never sets it.
             text = path.read_text(encoding="utf-8")
             assert not re.search(r"(?i)\bUPDATE\s+user\s+SET[^\"']*\bdisabled\s*=", text), (
-                "store/auth.py now writes user.disabled; it must go through "
+                "store/access/auth.py now writes user.disabled; it must go through "
                 "administration.would_remove_last_admin(disabling=True) and this guard must be "
                 "updated"
             )

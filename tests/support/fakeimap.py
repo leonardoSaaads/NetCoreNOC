@@ -1,4 +1,5 @@
-"""An IMAP mailbox in memory, answering the `imaplib` calls `crosscutting/inbox.py` makes (#549).
+"""An IMAP mailbox in memory, answering the `imaplib` calls `crosscutting/mailing/inbox.py` makes
+(#549).
 
 Not a network server: it stands where `inbox._open` would return an `imaplib.IMAP4`, so what is
 checked is the conversation the appliance holds — which SEARCH it sends, what it FETCHes, that it

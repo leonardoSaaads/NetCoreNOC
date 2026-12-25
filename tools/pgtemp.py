@@ -133,7 +133,7 @@ def throwaway_vault() -> None:
 
     For the tools that run the engine or the store in process against a throwaway database: the
     engine seals each audit row and keys each password hash with the process's key."""
-    from netcorenoc.crosscutting import vault
+    from netcorenoc.crosscutting.sealing import vault
 
     try:
         vault.current()

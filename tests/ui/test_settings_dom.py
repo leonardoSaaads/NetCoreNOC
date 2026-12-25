@@ -35,7 +35,7 @@ def test_the_sign_in_card_offers_recovery_only_when_the_appliance_can_send() -> 
     assert offered["loginVisible"] and "Forgot your password?" in offered["dump"]
     assert "#forgotBtn" in offered["dump"]
     plain = _signed_out()
-    assert "#forgotBtn" not in plain["dump"] and "An admin can reset it" in plain["dump"]
+    assert "#forgotBtn" not in plain["dump"] and "Ask an admin." in plain["dump"]
     # The two declarations that made the card taller than a laptop are gone from it (ADR #446).
     assert "Two-factor" not in plain["dump"] and "Cannot get in" not in plain["dump"]
 

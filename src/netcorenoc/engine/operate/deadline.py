@@ -42,7 +42,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from netcorenoc.ingest.events import TrapEvent
+from netcorenoc.ingest.wire.events import TrapEvent
 
 __all__ = [
     "DELAY_EDGES",

@@ -6,8 +6,8 @@ Reads SMIv1/SMIv2 MIB modules as text and writes two gzipped TSVs into `<out-dir
 
 * `trappack.tsv.gz` — every NOTIFICATION-TYPE and TRAP-TYPE of a network vendor or a standard
   module, resolved to its numeric OID: `oid  name  module  vendor  severity`. `severity` is
-  `netcorenoc.ingest.trappack.grade(name)` — a published category table, not the vendor's word —
-  and empty where no category applies.
+  `netcorenoc.ingest.vocabulary.trappack.grade(name)` — a published category table, not the vendor's
+  word — and empty where no category applies.
 * `trapobjects.tsv.gz` — every leaf OBJECT-TYPE of a module that declares notifications, and every
   object a notification lists in OBJECTS/VARIABLES: `oid  name  module`, sorted by OID — the
   varbinds those traps carry, named by the module that DEFINES each.
@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from netcorenoc.ingest import known_oids, trappack
+from netcorenoc.ingest.vocabulary import known_oids, trappack
 
 ROOTS = {
     "ccitt": "0",

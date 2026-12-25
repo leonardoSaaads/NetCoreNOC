@@ -24,6 +24,7 @@ measuring nothing.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -115,9 +116,9 @@ def test_the_harness_evaluates_the_ui_module_graph_and_can_prove_it() -> None:
 
     `proof.escaped` is the output of the UI's own `esc()` — but v0.13.0's UI is an ES module
     graph, so it is no longer read off a global. It is called on the **evaluated namespace of
-    `app/dom.js`**, the same module instance the running console imported. That cannot be produced
-    without linking and evaluating the real graph, which makes the proof strictly stronger than
-    v0.12.0's: it additionally proves the graph linked.
+    `app/core/dom.js`**, the same module instance the running console imported. That cannot be
+    produced without linking and evaluating the real graph, which makes the proof strictly stronger
+    than v0.12.0's: it additionally proves the graph linked.
 
     `modulesEvaluated` counts the whole graph, **including the two vendored framework assets whose
     bytes `CHECKSUMS.txt` pins**. The framework a browser would run is the framework this ran.
@@ -251,8 +252,11 @@ def test_the_harness_is_a_test_tool_and_never_a_runtime_dependency() -> None:
     """
     config = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     dependencies = config.split("dependencies = [", 1)[1].split("]", 1)[0]
-    # Six since ADR #453 (`cryptography`, for the secret key); five from v0.2.0.
-    assert dependencies.count('"') == 12, f"the runtime dependency list changed: {dependencies}"
+    # Seven since ADR #560 (`pyasn1`, imported all along and now declared); six since #453
+    # (`cryptography`, for the secret key); five from v0.2.0.
+    assert len(re.findall(r'^    "', dependencies, re.MULTILINE)) == 7, (
+        f"the runtime dependency list changed: {dependencies}"
+    )
     for name in ("node", "jsdom", "playwright", "puppeteer"):
         assert name not in dependencies.lower()
     package_data = config.split("[tool.setuptools.package-data]", 1)[1].split("[tool.", 1)[0]

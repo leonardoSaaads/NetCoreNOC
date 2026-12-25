@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
-from netcorenoc.crosscutting import auth, secretbox
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import agents, providers
 
 if TYPE_CHECKING:

@@ -16,8 +16,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ConfigIn, RetentionIn, TokenIn
-from netcorenoc.crosscutting import administration, auth
-from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings, redact_url
+from netcorenoc.crosscutting.identity import administration, auth
+from netcorenoc.crosscutting.process.settings import ENV_PREFIX, Settings, redact_url
 from netcorenoc.engine.dataset import capture
 from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
 from netcorenoc.engine.operate.resources import read_limits

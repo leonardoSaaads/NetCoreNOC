@@ -38,13 +38,12 @@ jobs:
     name: static (lint, types, deadcode, security)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
       - name: Install
-        run: pip install -e .[dev]
+        run: make install PYTHON=python
       - name: Lint
         run: make lint PYTHON=python
       - name: Typecheck
@@ -62,13 +61,12 @@ jobs:
     name: tests (suite, coverage, eval, behaviour record)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
       - name: Install
-        run: pip install -e .[dev]
+        run: make install PYTHON=python
       - name: PostgreSQL 18 from PGDG, the runner's older cluster dropped
         run: |
           # The runner image may already ship 18: keep its cluster, drop any older one, and create
@@ -112,13 +110,12 @@ jobs:
     name: console (DOM tests, executed not skipped)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
       - name: Install
-        run: pip install -e .[dev]
+        run: make install PYTHON=python
       - name: Check the runner's Node, and say so rather than skipping
         # `ubuntu-latest` ships Node, so no `actions/setup-node` (every action must be pinned by a
         # verified commit SHA, `tests/ops/test_workflows.py`). A Node below the harness's floor FAILS
@@ -158,13 +155,12 @@ jobs:
     name: appliance (wheel, image, boot, /healthz, lab)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
       - name: Install
-        run: pip install -e .[dev]
+        run: make install PYTHON=python
 
       - name: Build sdist and wheel
         run: make dist PYTHON=python
@@ -223,7 +219,7 @@ jobs:
           echo
           # The console, from the wheel — this is the assertion F85 needed.
           curl -fsS -o /dev/null http://127.0.0.1:8080/app.js
-          curl -fsS -o /dev/null http://127.0.0.1:8080/app/views/broker/overview.js
+          curl -fsS -o /dev/null http://127.0.0.1:8080/app/views/broker/overview/overview.js
           curl -fsS -o /dev/null http://127.0.0.1:8080/styles/core/tokens.css
           # The schema version, as a literal: a release that adds a migration changes this line in
           # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
@@ -313,7 +309,7 @@ jobs:
           # And it is still active for the RIGHT reason: it carries no severity word at all, so
           # the appliance cannot place it and does not invent one.
           import json
-          from netcorenoc.ingest import known_oids
+          from netcorenoc.ingest.vocabulary import known_oids
           carried = known_oids.standard_severity(json.loads(still[0]["varbinds"]))
           assert carried is None, (
               f"the alarm meant to be unplaceable carries a severity word: {carried}"
@@ -363,7 +359,7 @@ jobs:
     name: compose (PostgreSQL, generated secret, health, backup, managed-db option)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Up, with a high trap port so no capability is needed
         run: |
           export NETCORENOC_TRAP_PORT=1162
@@ -480,7 +476,7 @@ jobs:
     name: chart (helm lint, every mode renders, the guards refuse)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Helm 4.3.3
         run: |
           GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
@@ -555,7 +551,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: kind 0.33.0, Helm 4.3.3, kubectl 1.37.4
         run: |
           set -euo pipefail

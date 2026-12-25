@@ -24,7 +24,7 @@ from fastapi import Depends, FastAPI, Request, Response
 from netcorenoc import __version__
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.engine.operate.pipeline import oldest_wait
 

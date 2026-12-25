@@ -17,8 +17,8 @@ from typing import Any
 
 import noc_estate
 from netcorenoc.engine.noc import executor
-from netcorenoc.ingest import known_oids
-from netcorenoc.ingest.receiver import parse_trap
+from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.ingest.wire.receiver import parse_trap
 
 PASSWORD = "lab-Passw0rd-for-the-estate"
 LOGIN = {"username": noc_estate.USERNAME, "password": PASSWORD}

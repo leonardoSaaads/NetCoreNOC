@@ -34,7 +34,7 @@ from netcorenoc.engine.correlate.varbind_accum import Accumulator as Accumulator
 from netcorenoc.engine.correlate.varbind_accum import Candidate as Candidate
 from netcorenoc.engine.correlate.varbind_accum import _CoOccur as _CoOccur
 from netcorenoc.engine.correlate.varbind_accum import value_hash as value_hash
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 
 # -- constants (one block, one line each) -------------------------------------------------
 W_R, W_X, W_D = 0.35, 0.45, 0.20  # entity-score term weights (X decisive)

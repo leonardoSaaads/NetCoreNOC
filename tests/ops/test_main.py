@@ -6,8 +6,8 @@ import os
 
 import pytest
 
-from netcorenoc.ingest.events import QuarantinedPacket
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.events import QuarantinedPacket
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import GAP_CLOSE_S, Engine, FlapDetector, GapTracker, Settings
 from netcorenoc.store import Store
 

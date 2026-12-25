@@ -1,12 +1,12 @@
 """`EngineBase` — the one declaration site for `Engine`'s attributes.
 
-The exact counterpart of `store/base.py`, for the same reason and on the same terms: it
+The exact counterpart of `store/core/base.py`, for the same reason and on the same terms: it
 **declares and does nothing else**. `Engine.__init__` is the only place any of these is assigned,
 and no mixin duplicates an annotation.
 
 It is a separate module rather than living in `engine.py` because the import graph forbids the
 alternative: `engine.py` imports the mixins in order to assemble `Engine`, so a mixin importing
-`EngineBase` from `engine.py` would be a cycle. `store/base.py` sits apart from
+`EngineBase` from `engine.py` would be a cycle. `store/core/base.py` sits apart from
 `store/__init__.py` for exactly this reason.
 
 Only the attributes the **may-leave** mixins touch are declared here — fifteen of them, measured

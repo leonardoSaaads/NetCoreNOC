@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting import mail
+from netcorenoc.crosscutting.mailing import mail
 from netcorenoc.store import Store
 
 import authutil

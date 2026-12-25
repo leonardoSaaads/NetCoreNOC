@@ -13,10 +13,10 @@ itself later be merged, so a chain can be longer than one hop and resolving iden
 ## Why this is a module and not four SQL expressions
 
 v0.10.0 measured four places computing incident identity independently:
-`store/shadow.py::labelled_pairs`, `store/shadow.py::labelled_bags`, `agreement.py`'s bag query and
-`bias.py`'s `distinct_incidents`. Two of them now call this function and the SQL stopped computing
-identity at all; the other two are named in the census as still one-hop
-(`docs/gates/v0.10.0-phase-2.md` §4).
+`store/learning/shadow.py::labelled_pairs`, `store/learning/shadow.py::labelled_bags`,
+`agreement.py`'s bag query and `bias.py`'s `distinct_incidents`. Two of them now call this function
+and the SQL stopped computing identity at all; the other two are named in the census as still
+one-hop (`docs/gates/v0.10.0-phase-2.md` §4).
 
 The reason this matters is specific and silent: the **estimator** and the **seal** both group by
 incident, and if they disagreed about which incidents exist, the seal would be reserving a different

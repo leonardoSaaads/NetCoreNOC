@@ -133,7 +133,7 @@ TA17-156A give the same advice, and this is how it applies here:
    the console, open the broker's **SNMP** screen, add the devices' SNMPv3 user, and switch v1 and
    v2c off once every device sends v3. A trap from an unknown user is set aside in Quarantine.
 2. **Keep traps on the inside.** Send them from a management network, never across the Internet.
-   For a remote site, install a **broker proxy** there (`--mode proxy`). It receives the traps
+   For a remote site, install a **broker proxy** there (the broker's page gives the command). It receives the traps
    locally and forwards them over HTTPS, and it keeps them on disk while the link is down.
 3. **Allow only the devices' networks.** Set the allowlist (`NETCORENOC_ALLOWLIST`, or the installer's
    advanced settings); while it is empty the console's bell says so. The host firewall should open

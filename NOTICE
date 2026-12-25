@@ -31,7 +31,7 @@ apply to their respective files:
     in src/netcorenoc/ui/vendor/CHECKSUMS.txt.
 
 This product also shows the marks of the AI providers an agent can run on, as
-path data in src/netcorenoc/ui/app/brands.js, to identify each provider beside
+path data in src/netcorenoc/ui/app/widgets/brands.js, to identify each provider beside
 its name:
 
   - Anthropic, OpenAI, xAI (Grok), Google (Gemini) and Ollama: from Lobe Icons

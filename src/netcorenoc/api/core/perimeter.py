@@ -35,7 +35,9 @@ from netcorenoc.api.core.ratelimit import (
 from netcorenoc.api.core.ratelimit import RATE_CAPACITY as RATE_CAPACITY
 from netcorenoc.api.core.ratelimit import RATE_REFILL as RATE_REFILL
 from netcorenoc.api.core.ratelimit import RateLimiter as RateLimiter
-from netcorenoc.crosscutting import audit, auth, rbac, shaping
+from netcorenoc.crosscutting import rbac, shaping
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.identity import auth
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

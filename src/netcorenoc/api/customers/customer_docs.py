@@ -25,7 +25,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.customers.customer_view import doc_view, editor_of, released, visible_customer
 from netcorenoc.api.noc.noc_gate import is_agent
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import customers, doctext
 from netcorenoc.engine.noc.doctext import DocError
 

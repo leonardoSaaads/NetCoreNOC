@@ -1,8 +1,8 @@
 """Two appliances on one schema: the standby's wait, the leader's watch (ADR #542).
 
 Kubernetes runs the appliance as a StatefulSet of two pods; the schema's instance lock
-(`store/lifecycle.py`) decides which one leads. This module is what either does about it, but the
-leader's watch (`watchdog.py`):
+(`store/core/lifecycle.py`) decides which one leads. This module is what either does about it, but
+the leader's watch (`watchdog.py`):
 
 * **The standby** (:class:`Standby`) is the hook the store awaits between two tries for the lock.
   It reports itself in ``appliance_instance`` and **hands its spool over**: a pod that led before —
@@ -17,7 +17,8 @@ leader's watch (`watchdog.py`):
   partitioned pod must not keep receiving traps nobody will classify, nor keep acting on cases.
 
 A trap handed over arrives late, out of order with what the leader received meanwhile; the alarm
-store keeps a late raise from reopening an alarm a later clear closed (`store/alarms.py`).
+store keeps a late raise from reopening an alarm a later clear closed
+(`store/situations/alarms.py`).
 """
 
 from __future__ import annotations
@@ -32,12 +33,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc import __version__
-from netcorenoc.crosscutting import standby_http
-from netcorenoc.crosscutting.kube import Kube, KubeError, summary
+from netcorenoc.crosscutting.process import standby_http
+from netcorenoc.crosscutting.process.kube import Kube, KubeError, summary
 from netcorenoc.engine.noc import agent_loop
 from netcorenoc.engine.operate import spoolid
-from netcorenoc.ingest.process import IngestProcess
-from netcorenoc.ingest.spool import SpoolReader
+from netcorenoc.ingest.pipeline.process import IngestProcess
+from netcorenoc.ingest.pipeline.spool import SpoolReader
 from netcorenoc.store import (
     OPEN_ERRORS,
     STORAGE_ERRORS,
@@ -48,7 +49,7 @@ from netcorenoc.store import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
     from netcorenoc.engine.operate.engine import Engine
 
 __all__ = [
@@ -266,9 +267,11 @@ async def close_receiver(transport: Any, settings: Settings) -> None:
     """Stop receiving traps: at once, or — a leader on Kubernetes, with a standby to follow it —
     once the lock is released and the traps' Service has moved (`linger`). The chart publishes
     the leader's address while it terminates, so what arrives meanwhile is spooled, not lost, and
-    handed over when this pod next starts; the lab lost ~3 s of traps without it."""
+    handed over when this pod next starts; the lab lost ~3 s of traps without it. One replica has
+    no successor: waiting for it added its 20 s to every restart (ADR #563)."""
     kube = Kube.from_environment(settings.kube_pods) if settings.standby else None
-    if kube is not None and isinstance(transport, IngestProcess):
+    alone = kube is not None and set(kube.pods) == {INSTANCE}
+    if kube is not None and not alone and isinstance(transport, IngestProcess):
         _receivers.append((transport, kube))
         return
     transport.close()
@@ -355,9 +358,10 @@ async def drain(store: Store, engine: Engine) -> None:
 
     Forgotten only once the spool took them, so a leader that stops between the two replays them
     after a restart — at least once, as a proxy's batches are (ADR #512)."""
-    refused = False
+    refused = more = False
     while True:
-        await asyncio.sleep(DRAIN_EVERY_S)
+        await asyncio.sleep(0 if more else DRAIN_EVERY_S)  # a full batch: the next at once (#563)
+        more = False
         append = engine.handoff_spool
         if append is None:  # the in-process receiver has no spool to put them in
             continue
@@ -370,7 +374,7 @@ async def drain(store: Store, engine: Engine) -> None:
                 log.warning("the spool refused %d handed-over trap(s): tried again", len(rows))
             refused = True
             continue
-        refused = False
+        refused, more = False, len(rows) == BATCH
         last: dict[str, int] = {}
         for spool, seq, _ in rows:
             last[spool] = max(last.get(spool, 0), seq)

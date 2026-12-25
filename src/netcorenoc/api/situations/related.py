@@ -27,7 +27,8 @@ from fastapi import Depends, FastAPI, HTTPException
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 
 #: How many situations of the asked status are read and ranked. A merge picker that has to page is
 #: a search problem, and the list beside it searches; the ranking only has to order the recent ones.

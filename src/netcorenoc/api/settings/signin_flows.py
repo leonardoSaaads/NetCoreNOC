@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 
-from netcorenoc.crosscutting import mailauth
+from netcorenoc.crosscutting.mailing import mailauth
 
 #: How many sign-ins may be in progress at once, appliance-wide.
 MAX_FLOWS = 20

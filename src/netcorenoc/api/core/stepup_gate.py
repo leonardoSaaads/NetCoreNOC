@@ -1,7 +1,7 @@
 """The step-up gate: an act refused unless its person just proved who they are (ADRs #456, #511).
 
-`crosscutting/stepup.py` decides whether the person at the keyboard just gave their own username,
-password and current authenticator code; this writes a refusal to the audit log **before**
+`crosscutting/identity/stepup.py` decides whether the person at the keyboard just gave their own
+username, password and current authenticator code; this writes a refusal to the audit log **before**
 refusing — a failed confirmation is an attempt on something worth protecting, and the log must have
 it although the request fails. The vault's reveal, change and delete use it (ADR #456), and so do a
 broker's removal and its proxy's new token (ADR #511): acts that cannot be taken back.
@@ -16,7 +16,7 @@ from fastapi import HTTPException, Request
 
 from netcorenoc.api.core.perimeter import _client_ip
 from netcorenoc.api.models.noc import StepUpIn
-from netcorenoc.crosscutting import auth, stepup
+from netcorenoc.crosscutting.identity import auth, stepup
 
 if TYPE_CHECKING:
     from netcorenoc.api.core.context import AppContext

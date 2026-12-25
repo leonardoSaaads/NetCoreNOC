@@ -3,20 +3,28 @@
 # read-only (see below). The database is PostgreSQL, a separate service (docker-compose.yml).
 #
 # Pin the base image by digest in production for a reproducible, tamper-evident build:
-#   docker pull python:3.14.10-slim-trixie && docker inspect --format='{{index .RepoDigests 0}}' python:3.14.10-slim-trixie
+#   docker pull python:3.14.11-slim-trixie && docker inspect --format='{{index .RepoDigests 0}}' python:3.14.11-slim-trixie
 # then replace the tag below with  python@sha256:<digest>.  A specific patch tag **and** distribution
 # are pinned here (not floating 3.14-slim), so the shipped default is reproducible per patch release
 # and a new Debian never arrives unannounced. Python 3.14 on Debian 13 (trixie) is the only
 # supported runtime (ADR #532).
-ARG PYTHON_IMAGE=python:3.14.10-slim-trixie
+ARG PYTHON_IMAGE=python:3.14.11-slim-trixie
 FROM ${PYTHON_IMAGE} AS build
 WORKDIR /src
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 # `noc` (ADR #462): the executor's SSH client, so the image can act on equipment out of the box; a
 # pip install without it answers "unavailable" for SSH. `agents` (ADR #467): the Anthropic SDK, so a
 # `claude` agent runs out of the box once a key is in the vault.
-RUN pip install --no-cache-dir --prefix=/install ".[noc,agents]"
+#
+# From `uv.lock` (ADR #560): the versions CI tested, each file checked against its hash, so the same
+# commit builds the same packages on any day. `--locked` refuses a lock pyproject.toml outran.
+ARG UV_VERSION=0.14.0
+RUN pip install --no-cache-dir "uv==${UV_VERSION}" \
+    && uv export --quiet --locked --no-dev --extra noc --extra agents --no-emit-project \
+         --output-file /tmp/requirements.txt \
+    && pip install --no-cache-dir --prefix=/install --require-hashes --requirement /tmp/requirements.txt \
+    && pip install --no-cache-dir --prefix=/install --no-deps .
 
 FROM ${PYTHON_IMAGE}
 # The IANA time-zone database (v0.21.0, D2). **An operating-system package, not a Python runtime

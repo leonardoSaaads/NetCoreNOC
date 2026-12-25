@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from netcorenoc.engine.noc import providers
-from netcorenoc.ingest import records
+from netcorenoc.ingest.pipeline import records
 from netcorenoc.store import Store
 
 import authutil

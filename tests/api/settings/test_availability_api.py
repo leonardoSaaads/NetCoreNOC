@@ -15,13 +15,13 @@ import pytest
 
 import walls
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.crosscutting.process.settings import Settings
 from netcorenoc.engine.operate import availdb
 from netcorenoc.engine.operate.availability import Availability
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
-from netcorenoc.store import availability_cli as cli
+from netcorenoc.store.cli import availability as cli
 
 import authutil
 

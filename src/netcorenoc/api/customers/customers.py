@@ -31,7 +31,7 @@ from netcorenoc.api.customers.customer_view import (
     visible_customer,
 )
 from netcorenoc.api.models.customers import ContactIn, CustomerEndIn, InstructionsIn, MemoryIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import customers
 from netcorenoc.engine.noc.customers import CustomerError
 

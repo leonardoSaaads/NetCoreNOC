@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from kubefake import FakeApi, kube, pod
-from netcorenoc.crosscutting import kube as k8s
-from netcorenoc.crosscutting.kube import Kube, KubeError, Size
+from netcorenoc.crosscutting.process import kube as k8s
+from netcorenoc.crosscutting.process.kube import Kube, KubeError, Size
 from netcorenoc.engine.operate import pods, takeover
 from netcorenoc.store import Store
 

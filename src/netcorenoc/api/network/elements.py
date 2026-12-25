@@ -20,7 +20,8 @@ from fastapi import Depends, FastAPI, HTTPException
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:

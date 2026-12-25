@@ -3,9 +3,9 @@
 The quarantine was a list of hashes: true, and of no use to the person who has to make traps
 arrive. Read as Zabbix reads its unsupported items — grouped, each reason in words with what to
 do about it — the same rows answer the questions that matter: *who is sending what we refuse, why,
-and since when?* Each reason the decoder writes (`ingest/receiver.py`, `ingest/usm.py`) has here its
-label, a sentence of advice and the screen that fixes it; one this table does not know reads as
-itself, so a new reason is never hidden.
+and since when?* Each reason the decoder writes (`ingest/wire/receiver.py`, `ingest/wire/usm.py`)
+has here its label, a sentence of advice and the screen that fixes it; one this table does not know
+reads as itself, so a new reason is never hidden.
 """
 
 from __future__ import annotations

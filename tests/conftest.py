@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import settings
 
-from netcorenoc.crosscutting import auth, secretbox, totp, vault
+from netcorenoc.crosscutting.identity import auth, totp
+from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.store import Store
 
 import authutil
 import paths
 import pgtemp
+import uifixtures
 
 FIXTURES = paths.FIXTURES
 
@@ -181,3 +184,9 @@ def test_model(monkeypatch: pytest.MonkeyPatch) -> Iterator[object]:
     monkeypatch.setattr(shipped, "load", lambda: model)
     monkeypatch.setattr(league, "load", lambda: league.League((member,)))
     yield model
+
+
+@pytest.fixture
+async def routes(store: Store) -> dict[str, dict[str, Any]]:
+    """The DOM tests' server: every role's captured route table, from one real corpus."""
+    return await uifixtures.all_routes(store)

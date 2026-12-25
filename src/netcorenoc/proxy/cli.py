@@ -4,6 +4,7 @@
 
     netcorenoc-proxy run      receive traps and forward them (what the service runs)
     netcorenoc-proxy test     check configuration, DNS, firewall, TLS, token, listener, buffer
+    netcorenoc-proxy token    paste the broker's token (or a new one): used at once
     netcorenoc-proxy status   what the running proxy received, forwarded and keeps on disk
     netcorenoc-proxy report   all of the above on one page for the NOC, without the token
     netcorenoc-proxy version
@@ -15,6 +16,7 @@ override it. ``python -m netcorenoc proxy`` on the appliance's own host runs the
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import logging.handlers
@@ -24,8 +26,16 @@ from dataclasses import replace
 from pathlib import Path
 
 from netcorenoc import __version__
-from netcorenoc.proxy import diagnose, forwarder, report
-from netcorenoc.proxy.config import DEFAULT_CONFIG, ConfigError, ProxyConfig, load
+from netcorenoc.proxy import diagnose, report
+from netcorenoc.proxy.config import (
+    DEFAULT_CONFIG,
+    ConfigError,
+    ProxyConfig,
+    load,
+    run_as,
+)
+from netcorenoc.proxy.credential import TokenError, save_token
+from netcorenoc.proxy.service import drop_privileges, run
 
 __all__ = ["main"]
 
@@ -62,6 +72,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("run", help="receive and forward (what the service runs)")
     test = sub.add_parser("test", help="check every step between this host and the server")
     test.add_argument("--probe", help="the test identifier to send (default: a random one)")
+    sub.add_parser("token", help="paste the broker's token, or a new one (nothing to restart)")
     status = sub.add_parser("status", help="what the running proxy received and forwarded")
     status.add_argument("--json", action="store_true", help="the raw status, as JSON")
     report_cmd = sub.add_parser(
@@ -114,12 +125,31 @@ def _status(config: ProxyConfig, as_json: bool) -> int:
     return 0 if fresh else 1
 
 
+def _token(config: ProxyConfig) -> int:
+    """Keep the token typed (not shown) or piped in. The running proxy uses it within a second."""
+    typed = sys.stdin.isatty()
+    text = getpass.getpass("The broker's token (ncp_…, not shown): ") if typed else sys.stdin.read()
+    try:
+        save_token(config.token_file, text, config.spool_dir.parent)
+    except (TokenError, OSError) as exc:
+        print(f"netcorenoc-proxy: {exc}", file=sys.stderr)
+        return 2
+    print(f"saved in {config.token_file}: the proxy uses it now — netcorenoc-proxy test checks it")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     command = args.command or "run"
     if command == "version":
         print(f"netcorenoc-proxy {__version__} (Python {sys.version.split()[0]})")
         return 0
+    if command != "run":  # which binds the trap port first, as root in a container (ADR #562)
+        try:
+            drop_privileges(run_as())
+        except ConfigError as exc:
+            print(f"netcorenoc-proxy: {exc}", file=sys.stderr)
+            return 2
     if command == "test":
         print(f"NetCoreNOC proxy {__version__} — testing the path to the server\n")
         results = list(diagnose.checks(lambda: _load(args), probe_id=args.probe))
@@ -141,8 +171,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if command == "status":
         return _status(config, args.json)
+    if command == "token":
+        return _token(config)
     _logging(config)
-    return forwarder.run(config)
+    return run(config)
 
 
 if __name__ == "__main__":

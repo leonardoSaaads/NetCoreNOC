@@ -25,7 +25,8 @@ from pydantic import BaseModel, Field
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.network import catalogue_import as importer
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 
 MAX_PAGE = 200
 
