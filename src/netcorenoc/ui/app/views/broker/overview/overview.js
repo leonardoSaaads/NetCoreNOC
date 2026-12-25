@@ -169,7 +169,7 @@ export class Overview extends Component {
     const quiet = stats.active_alarms === 0 && situations.length === 0 && stats.devices === 0;
     // ADR #483: before the first trap, three pictures of what to do instead of a paragraph.
     if (quiet && this.broker()) {
-      return html`<${Empty} title=${`Nothing from ${brokerName(this.broker())} yet`}
+      return html`<${Empty} icon="signal" title=${`Nothing from ${brokerName(this.broker())} yet`}
         will="Its alarms, situations and devices appear here as its traps arrive."
         meanwhile="Its page says how its traps reach this server, and whether they are arriving." />`;
     }

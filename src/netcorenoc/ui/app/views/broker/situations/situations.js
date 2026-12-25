@@ -42,7 +42,7 @@ import { withBroker } from "../../../core/brokers.js";
 import { BrokerSelect } from "../brokers/brokerpick.js";
 import { Loading, Failed, routeKey } from "../../../widgets/widgets.js";
 import { plural } from "../../../core/format.js";
-import { Counts, NoRows, SEARCH_NOTE, TABS } from "./finder.js";
+import { NoRows, SEARCH_NOTE, StateTabs, TABS } from "./finder.js";
 import * as store from "../../../core/store.js";
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -265,33 +265,17 @@ export class Situations extends Component {
     const rows = [...linked, ...listed];
 
     return html`<div class="situations">
-      <${Counts} stats=${live.stats} status=${status} onPick=${(v) => this.pickTab(v)} />
-
-      ${/* **The finder** (v0.16.4, item 5). The search and the tabs are one block with a border
-            and space under it, because the maintainer's report was that they were *"too small,
-            crowded, and touching the table"* — and the third of those was structural: the tabs
-            sat 12 px above the first card with nothing between them, so they read as part of that
-            situation rather than as a filter over all of them. */ null}
-      <div class="finder">
-        <div class="filters" role="search">
+      <div class="finder filters">
+        <${StateTabs} stats=${live.stats} status=${status} onPick=${(v) => this.pickTab(v)} />
+        <${BrokerSelect} value=${this.broker()} onChange=${(id) => this.pickBroker(id)} />
+        <div class="finder-search" role="search">
           <label class="visually-hidden" for="fltText">Search situations</label>
-          <input id="fltText" type="search" value=${filter}
-                 placeholder="search by name, device, OID or instance"
+          <input id="fltText" type="search" value=${filter} placeholder="Name, device, OID or instance"
+                 title="Matched by the server: names, devices, trap OIDs and instances you may see"
                  onInput=${(e) => this.onSearch(e.target.value)} />
-          <span class="filter-count">${searching ? "searching…" : plural(rows.length, "situation")}</span>
         </div>
-
-        <div class="filters">
-          <${BrokerSelect} value=${this.broker()} onChange=${(id) => this.pickBroker(id)} />
-          <div class="tabs" role="tablist" aria-label="Situation state">
-            ${TABS.map(([value, label, hint]) => html`<button key=${value} type="button" role="tab"
-                id=${`tab-${value || "any"}`}
-                class=${cx("tab", status === value && "tab-on")}
-                aria-selected=${status === value ? "true" : "false"}
-                aria-controls="sits" title=${hint}
-                onClick=${() => this.pickTab(value)}>${label}</button>`)}
-          </div>
-        </div>
+        <span class="filter-count">${searching ? "searching…" : query ? plural(rows.length, "situation")
+          : live.stats ? plural(live.stats.active_alarms ?? 0, "active alarm") : null}</span>
       </div>
 
       ${query ? html`<p class="hint search-note">${SEARCH_NOTE}</p>` : null}
@@ -300,7 +284,8 @@ export class Situations extends Component {
 
       ${!query && live.situations === null ? html`<${Loading} label="Reading situations" />` : null}
       ${rows.length === 0 && !searching && !searchError
-        ? html`<${NoRows} query=${query} status=${status} />` : null}
+        ? html`<${NoRows} query=${query} status=${status} stats=${live.stats}
+            onPick=${(v) => this.pickTab(v)} />` : null}
 
       <div id="sits" class="cards" role="tabpanel"
            aria-labelledby=${`tab-${status || "any"}`}>

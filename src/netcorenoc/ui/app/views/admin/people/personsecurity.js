@@ -9,12 +9,13 @@
 
 import { html, Component } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
+import { CopyButton } from "../../../widgets/copy.js";
 
 /** An administrator's one power over someone's password: replace it, and hand over the new one. */
 export class PasswordReset extends Component {
   constructor(props) {
     super(props);
-    this.state = { open: false, busy: false, issued: null, copied: false, error: null };
+    this.state = { open: false, busy: false, issued: null, error: null };
   }
 
   async reset() {
@@ -27,14 +28,7 @@ export class PasswordReset extends Component {
     }
   }
 
-  async copy() {
-    try {
-      await globalThis.navigator.clipboard.writeText(this.state.issued);
-      this.setState({ copied: true });
-    } catch { /* the value is selectable in the field */ }
-  }
-
-  render({ user, onDone }, { open, busy, issued, copied, error }) {
+  render({ user, onDone }, { open, busy, issued, error }) {
     if (issued) {
       return html`<div class="token-issued pw-reset" role="status">
         <p><b>Give ${user.username} this one-time password now.</b> It will not be shown again;
@@ -42,7 +36,7 @@ export class PasswordReset extends Component {
         <div class="token-value">
           <input readonly value=${issued} aria-label="One-time password" autocomplete="off"
             onFocus=${(e) => e.currentTarget.select()} />
-          <button type="button" class="primary" onClick=${() => this.copy()}>${copied ? "Copied" : "Copy"}</button>
+          <${CopyButton} text=${issued} primary=${true} />
         </div>
         <button type="button" onClick=${onDone}>Done</button>
       </div>`;

@@ -397,6 +397,8 @@ const HANDLER_EVENTS = [
   // ADR #477: an admin drags an agent onto its new manager in the organization chart, and the
   // confirmation is a <dialog> whose Esc (`cancel`) closes it the console's way.
   "dragstart", "dragend", "dragover", "dragleave", "drop", "cancel",
+  // ADR #564: a field refused inside a closed part of a form opens that part.
+  "invalid",
 ];
 for (const type of HANDLER_EVENTS) {
   Object.defineProperty(Element.prototype, `on${type}`, {

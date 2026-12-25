@@ -26,7 +26,9 @@ export class Profile extends Component {
   }
 
   async read() {
-    const id = Number((this.props.params || [])[0]);
+    const asked = (this.props.params || [])[0];
+    if (!asked && this.props.navigate) { this.props.navigate("#/account"); return; }
+    const id = Number(asked);
     if (!Number.isInteger(id) || id < 1) { this.setState({ person: null, error: "No such person." }); return; }
     this.setState({ person: null, error: null });
     try { this.setState({ person: await get(`/api/people/${id}`) }); }

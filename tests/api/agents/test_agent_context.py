@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.api.agents import agent_openai, mcp_tools
+from netcorenoc.api.agents import agent_openai, agent_view, mcp_tools
 from netcorenoc.api.agents.agent_context import (
     CLEAR_AT_LEAST,
     DEFERRED,
@@ -264,3 +264,18 @@ async def test_a_group_is_loaded_and_old_answers_cleared(store: Store) -> None:
     assert all("was cleared" not in a for a in answers[4:]), "the newest five stay whole"
     assert steps.count("cleared") == 1, "cleared once, together"
     assert steps.count(LOAD_TOOLS) == 1
+
+
+async def test_a_refused_tool_call_is_counted_beside_the_run(store: Store) -> None:
+    """ADR #564: a run that succeeded can still have been told no, and its page says so."""
+    script = _Script(
+        [
+            (("noc_me", {}), _usage(10)),
+            (("noc_case_feed", {"sid": 999_999}), _usage(10)),
+            ("Nothing to do.", _usage(10)),
+        ]
+    )
+    run, steps = await _run(store, script)
+    assert run["status"] == "succeeded" and {"noc_me", "noc_case_feed"} <= set(steps)
+    assert run["tool_calls"] == 2 and run["tool_refused"] == 1
+    assert agent_view.run_view(run)["tool_refused"] == 1

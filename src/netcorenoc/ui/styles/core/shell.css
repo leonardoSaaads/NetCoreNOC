@@ -12,7 +12,9 @@
    a horizontal strip and there is nothing to retract. */
 .shell.nav-collapsed { grid-template-columns: var(--nav-w-collapsed) minmax(0, 1fr); }
 .main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
-.work { flex: 1; overflow: auto; padding: var(--space-5) var(--space-5) var(--space-6); min-width: 0; }
+/* `relative`: an absolutely placed child (a hidden label, a chart's) is measured inside this scroller.
+   Without it the document grew as tall as the page and scrolled into blank space. */
+.work { position: relative; flex: 1; overflow: auto; padding: var(--space-5) var(--space-5) var(--space-6); min-width: 0; }
 .work:focus-visible { outline-offset: -3px; }
 .work-heading { margin-bottom: var(--space-5); }
 .work-heading h1 { margin-bottom: var(--space-1); }

@@ -16,6 +16,7 @@
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
+import { CopyButton } from "../../../widgets/copy.js";
 import { get, post } from "../../../core/api.js";
 import { Destructive } from "../../../widgets/destructive.js";
 import { can } from "../../../core/session.js";
@@ -106,10 +107,6 @@ class Revealed extends Component {
 
   componentWillUnmount() { clearInterval(this.timer); }
 
-  async copy(value) {
-    try { await globalThis.navigator.clipboard.writeText(value); } catch { /* selectable */ }
-  }
-
   render({ revealed, kind, onHide }, { shown, left }) {
     return html`<div class="revealed" role="status">
       <p><b>Shown to you, and recorded.</b> Hidden again in ${left} s.${" "}
@@ -125,7 +122,7 @@ class Revealed extends Component {
               ${f.secret ? html`<button type="button" class="linkish"
                 onClick=${() => this.setState({ shown: { ...shown, [f.name]: !shown[f.name] } })}>
                 ${shown[f.name] ? "Mask" : "Show"}</button>` : null}
-              <button type="button" class="linkish" onClick=${() => this.copy(value)}>Copy</button>
+              <${CopyButton} text=${value} what=${f.label} />
             </dd>
           </div>`;
         })}
@@ -231,7 +228,7 @@ export class SecretDetail extends Component {
             ? html` · <a href=${`#/customers/${d.customer_id}/access`}>${d.customer_name}</a>` : ""}</p>
         </div>
         <div class="sd-acts">
-          ${can("secrets.reveal") ? html`<button type="button" class="primary"
+          ${can("secrets.reveal") ? html`<button type="button"
             onClick=${() => this.setState({ mode: "reveal", revealed: null })}>Reveal…</button>` : null}
           <button type="button" disabled=${busy}
             onClick=${() => this.act(() => post(`/api/noc/secrets/${d.id}/check`))}>Check now</button>

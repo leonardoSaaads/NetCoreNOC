@@ -16,6 +16,13 @@ import { Markdown } from "../../../core/markdown.js";
 const KIND = { wake: "Woken", tool: "Tool", text: "Said", error: "Error" };
 const INLINE = 80;
 
+/** How many tools a run called, and how many said no: a run that ended well may have done nothing. */
+export function Tools({ run }) {
+  const n = run.tool_refused || 0;
+  return html`<span>${run.tool_calls} tool${run.tool_calls === 1 ? "" : "s"}${n
+    ? html` · <span class="warn-text">${n} refused</span>` : null}</span>`;
+}
+
 /** A run's tokens, as one string: htm drops whitespace that spans a line break in a template. */
 function usage(r) {
   const cached = r.cached_tokens ? ` (${count(r.cached_tokens)} from the provider's cache)` : "";
@@ -75,7 +82,7 @@ export class AgentRuns extends Component {
           <span class="run-row-why">${r.trigger_label}${r.situation_id ? ` · case #${r.situation_id}` : ""}</span>
           <span class="muted" title=${timeTitle(r.queued_at)}>${relative(r.queued_at)}</span>
           <span class="muted wide-only">${took}</span>
-          <span class="muted wide-only">${r.tool_calls} tool${r.tool_calls === 1 ? "" : "s"}</span>
+          <span class="muted wide-only"><${Tools} run=${r} /></span>
           <span class="muted wide-only">${money(r.cost_cents)}</span>
         </button>
         ${shown ? html`<div class="run-body">

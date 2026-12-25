@@ -57,6 +57,15 @@ on k3s. They are now classified before it exits, and so is a write already on it
 With one replica the web is back in 11 s instead of 23, another pod's backlog is drained without a
 pause between batches, and a proxy tries again within 10 s and never answers itself with HTTP 429.
 
+### Changed — a screen asks only what it cannot guess (#564)
+
+Every screen was driven in a real browser, from the trap to the resolved case. Forms show their
+defaults as closed lines and ask for the rest: an agent is hired with a name, a broker is added on
+one screen. Empty screens are one sentence and the next button. The situations' counts sit on their
+tabs, the catalogue opens on the vendors seen, Learning puts what waits for you first, and a run
+says how many of its tools were refused. Fixed: a second scroll bar on long screens, a customer's
+handle broken at each accent, and `#/people` with no id.
+
 ### Security — one set of versions, tested and shipped (#560)
 
 `pyasn1`, which decodes every trap, is declared at 0.6.5: seven denials of service were published

@@ -25,14 +25,14 @@
  * cannot read its own route renders **one quiet line** and the other five panels are untouched.
  * A blank Overview during an incident is the worst thing this console can do.
  *
- * ## ADR #490: counted from every window, a week at a glance, and a picture when there is none
+ * ## ADR #490: counted from every window, a week at a glance
  *
  * The card read ten windows and counted those: with fifty planned it said "10 scheduled". It now
  * reads the live ones (running, scheduled, to confirm — up to the store's 200) and counts from
  * them, beside the server's `total`. Between the counts and the next three rows sits the coming
  * week as seven columns — how much work starts each day — because fifty windows read as a list are
- * a scroll, and read as a week they are a shape. With none, the card shows a sleeping moon and one
- * line, not a bare sentence: nothing is suppressed anywhere, which is itself the reading.
+ * a scroll, and read as a week they are a shape. With none, the card is one line (ADR #564): nothing
+ * is suppressed anywhere, which is itself the reading, and what is alarmed moves up the screen.
  */
 
 import { Component, html } from "../../../core/dom.js";
@@ -118,13 +118,10 @@ export class PlannedWork extends Component {
     }
     if (windows === null) return null;  // first read in flight; no skeleton for one line
     if (!windows.length) {
-      return html`<section class="panel-block mwsum" data-role="planned-work">${head}
-        <div class="mwsum-empty" data-role="planned-none">
-          <${Asleep} />
-          <div><b>Nothing planned</b>
-            <p class="muted">No maintenance window is running or scheduled — no alarm is suppressed.</p>
-            ${can("mw.write") ? html`<a class="btn-ghost" href="#/maintenance">Plan a window</a>` : null}</div>
-        </div>
+      return html`<section class="panel-block mwsum mwsum-none" data-role="planned-work">
+        <${SectionMark} icon="maintenance" /><b data-role="planned-none">Nothing planned</b>
+        <span class="muted">No maintenance window: no alarm is suppressed.</span>
+        ${can("mw.write") ? html`<a class="btn-ghost" href="#/maintenance">Plan a window</a>` : null}
       <//>`;
     }
 
@@ -177,13 +174,4 @@ export class PlannedWork extends Component {
       </div>
     <//>`;
   }
-}
-
-/* A crescent moon asleep, in the console's own line weight — the empty state's picture. */
-function Asleep() {
-  return html`<svg class="mwsum-asleep" viewBox="0 0 96 72" aria-hidden="true" focusable="false">
-    <path class="mwsum-moon" d="M44 12a24 24 0 1 0 26 33A20 20 0 1 1 44 12z" />
-    <path class="mwsum-lid" d="M27 41q4 4 8 0" />
-    <text x="66" y="22" class="mwsum-z">z</text><text x="76" y="13" class="mwsum-z mwsum-z2">z</text>
-  </svg>`;
 }

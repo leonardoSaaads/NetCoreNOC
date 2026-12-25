@@ -34,16 +34,17 @@ export function Loading({ label = "Loading" }) {
 }
 
 /**
- * The empty state. `will` is what will fill this screen; `meanwhile` is what to do until then.
- * Both are required by the call sites rather than by a runtime check — a missing one is visible
- * in review, which is where it should be caught.
+ * The empty state (ADR #564): the screen's own mark, one line of what will fill it (`will`), and —
+ * where the person can do something about it — the button that does it, as `children`. `meanwhile`
+ * is for the rare screen whose emptiness needs a check elsewhere.
  */
-export function Empty({ title, will, meanwhile, children }) {
+export function Empty({ icon, title, will, meanwhile, children }) {
   return html`<div class="state state-empty">
+    ${icon ? html`<span class="state-mark"><${Icon} name=${icon} /></span>` : null}
     <h3>${title}</h3>
     ${will ? html`<p class="what-fills">${will}</p>` : null}
     ${meanwhile ? html`<p class="hint">${meanwhile}</p>` : null}
-    ${children}
+    ${children ? html`<div class="state-acts">${children}</div>` : null}
   </div>`;
 }
 

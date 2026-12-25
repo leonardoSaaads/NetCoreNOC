@@ -57,12 +57,12 @@ export class Destructive extends Component {
 
   render(props, { stage, preview, error, result }) {
     const { title, hint, consequence, previewLabel, confirmLabel, renderPreview } = props;
-    // v0.25.0: `compact` — inside a list row, the control at rest is one small button. It opens the
-    // whole card below, consequence first, and the sequence from there is unchanged: nothing is
-    // previewed on render, and the apply button does not exist until the preview has been seen.
+    // v0.25.0: `compact` — the control at rest is one small button. Pressing it opens the card below,
+    // consequence first, and asks for the preview: the same button twice was one press too many
+    // (ADR #564). Nothing is previewed on render, and there is no apply button before the preview.
     if (props.compact && stage === "idle" && !this.state.open) {
       return html`<button type="button" class="linkish danger-link"
-        onClick=${() => this.setState({ open: true })}>${previewLabel || "Delete…"}</button>`;
+        onClick=${() => { this.setState({ open: true }); this.runPreview(); }}>${previewLabel || "Delete…"}</button>`;
     }
     return html`<section class="panel-block destructive" data-stage=${stage}>
       <${SectionHeading} title=${title} hint=${hint} />
@@ -85,7 +85,7 @@ export class Destructive extends Component {
             ${stage === "applying" ? "Applying…" : (confirmLabel || "Apply")}
           </button>
           <button type="button" disabled=${stage === "applying"}
-                  onClick=${() => this.setState({ stage: "idle", preview: null })}>Cancel</button>
+                  onClick=${() => this.setState({ stage: "idle", preview: null, open: false, error: null })}>Cancel</button>
         </div>
       </div>` : null}
 

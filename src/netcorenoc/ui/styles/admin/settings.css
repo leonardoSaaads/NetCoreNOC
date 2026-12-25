@@ -367,7 +367,6 @@
 .avl-fix-act { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .avl-copy { display: grid; justify-items: end; gap: 4px; font-size: var(--fs-sm); }
 .avl-copy code { padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); font-size: var(--fs-xs); user-select: all; overflow-wrap: anywhere; }
-.avl-copy button { display: inline-flex; align-items: center; gap: 4px; }
 .avl-detail .avl-copy { justify-items: start; }
 /* ADR #557: the inputs above, the cluster below; --lanes keeps room for the routed lines. */
 .topo { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); padding: var(--space-4); }

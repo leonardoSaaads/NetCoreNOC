@@ -91,9 +91,8 @@ export class GraphView extends Component {
   render(_props, { live, all }) {
     const graph = live.graph;
     if (!graph || !graph.nodes.length) {
-      return html`<${Empty} title="No network elements yet."
-        will="An element appears for each device the appliance hears from; a line joins two once
-              their alarms have appeared together often enough." />`;
+      return html`<${Empty} icon="graph" title="No network elements yet."
+        will="Devices appear as they are heard, joined once their alarms come together." />`;
     }
     const selected = this.selected();
     const known = graph.nodes.some((node) => node.id === selected);

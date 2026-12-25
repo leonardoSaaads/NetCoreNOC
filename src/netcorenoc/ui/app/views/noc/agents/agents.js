@@ -107,10 +107,10 @@ export class Agents extends Loader {
         </div>
       </div>
       ${live.length ? this.month(live) : null}
-      ${!live.length ? html`<${Empty} title="No agents yet"
-        will=${can("agents.manage")
-          ? "Hire the first one: a NOC engineer at Tier 1 that takes cases from the queue, with a supervisor above it to escalate to."
-          : "An admin hires the NOC's agents; each then appears here, and in the sidebar."} />`
+      ${!live.length ? html`<${Empty} icon="bot" title="No agents yet"
+        will=${can("agents.manage") ? "An agent takes cases from the queue, works them and escalates."
+          : "An admin hires the NOC's agents."}>
+        ${can("agents.manage") ? html`<a class="btn-link primary" href="#/agents?hire=1"><${Icon} name="bot" /> Hire an agent</a>` : null}<//>`
         : !shown.length ? html`<p class="muted">No agent is ${filter} now.</p>`
           : html`<ul class="agent-rows">${shown.map((a) => html`<li key=${a.id}>${this.row(a)}</li>`)}</ul>`}
       ${can("agents.manage") && live.length ? html`<${McpConnect} mcpPath=${data.mcp_path} />` : null}
@@ -189,11 +189,11 @@ class Providers extends Component {
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!data) return html`<p class="muted">Reading the AI providers…</p>`;
     if (!data.custodian) {
-      return html`<${Empty} title="Only the vault's custodians connect AI providers" will=${data.explanation} />`;
+      return html`<${Empty} icon="bot" title="Only the vault's custodians connect AI providers" will=${data.explanation} />`;
     }
     const selected = this.selected();
     return html`<div class="agents-providers">
-      <${AiProviders} data=${data} selected=${selected} onOpen=${(id) => this.open(id)}
+      <${AiProviders} data=${data} connect=${this.props.query && this.props.query.get("connect")} selected=${selected} onOpen=${(id) => this.open(id)}
         onChanged=${() => this.load()} />
       ${selected ? html`<${SecretDetail} key=${selected} id=${selected} catalogue=${data.catalogue}
         secondFactor=${data.second_factor} onClose=${() => this.open(null)}

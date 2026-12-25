@@ -1,34 +1,12 @@
-/* The controls that NARROW the list: the counts, the search box and the four tabs.
+/* The controls that NARROW the list: the states with their counts, the broker and the search.
  *
- * **Split out of `views/broker/situations/situations.js` in v0.16.4**, on a seam that release created and then had
- * to honour. That module's own header says it owns *"finding a situation — the list, the three
- * tabs and the search"*, and this release added a fourth narrowing control (the count cards, which
- * are filters rather than figures) and gave all of them a bordered block to sit in. At 19 006
- * bytes the file went past the module-graph guard's ceiling — a third of the 52 738-byte file
- * v0.12.0 replaced — and the honest repair to a file over budget is to notice what it had become
- * two of. The screen keeps the **list**; this keeps everything that decides which rows are in it.
+ * **One control per question** (ADR #564). The counts were cards above the tabs, each a filter that
+ * selected the tab with the same name two rows below: the same choice, twice, before the first
+ * situation. The number is now on the tab, so the queue's size and the way into it are one thing.
  *
- * ## Why the tiles are here rather than on the Overview (item 3)
- *
- * They were five tiles on the Overview — active alarms, open situations, devices, alarm classes,
- * p95 latency — where an operator reads a number and then navigates somewhere else to act on it.
- * Three arrive here instead, and the difference is not where they sit: **each one is a filter**.
- * Pressing *New* selects the New tab, which is the gesture the number was making an operator want.
- * A tile that only displays is a tile that costs a screen row for nothing.
- *
- * ## Why the counts come from the server and not from the list beside them
- *
- * The live list this screen renders is capped at **50 rows**, so counting the statuses in it would
- * report a floor and call it a count — the invented number the health control refuses one file
- * over. `new_situations` and `working_situations` are two more `COUNT(*)` on a route that already
- * ran five, scoped by the same rule the listing uses.
- *
- * ## The block, and what the maintainer reported about it (item 5)
- *
- * *"Too small, crowded, and touching the table."* The third was structural: the tab row sat 12 px
- * above the first card with nothing between them, so it read as part of that situation rather than
- * as a filter over all of them. The field now takes the row, the tabs are one segmented control
- * with a shared border, and the whole thing is a bordered header with space under it.
+ * **The counts are the server's**, over the whole estate and scoped as the listing is: the live
+ * list is capped at 50 rows, so counting it would report a floor and call it a count (v0.16.4).
+ * Resolved and Any have none: they are history, not a queue.
  */
 
 import { html, cx } from "../../../core/dom.js";
@@ -56,78 +34,28 @@ export const TABS = [
 ];
 
 
-/**
- * The three counts an operator working situations needs, **on the screen where they act on them**
- * (v0.16.4, item 3).
- *
- * They were five tiles on the Overview — active alarms, open situations, devices, alarm classes,
- * p95 latency — where an operator reads them and then navigates somewhere else to do anything
- * about them. Three arrive here instead, and the difference is not where they sit: **each one is a
- * filter**. Pressing *New* selects the New tab, which is the gesture the number was making an
- * operator want. A tile that only displays is a tile that costs a screen row for nothing.
- *
- * **Every figure is counted server-side over the whole estate and scoped by the same rule the
- * listing uses.** The live list this screen renders from is capped at 50 rows, so counting the
- * statuses in it would report a floor and call it a count — which is the invented number the
- * health control refuses one file over. `new_situations` and `working_situations` are two more
- * `COUNT(*)` on a route that already ran five.
- *
- * `devices`, `classes` and the p95 latency do not follow them here. They are facts about the
- * appliance rather than about the queue, they are still on the Overview, and the health control in
- * the top bar holds the latency now — on every screen rather than on one.
- */
-export function Counts({ stats, status, onPick }) {
-  if (!stats) return null;
-  const tiles = [
-    ["active alarms", stats.active_alarms, null, "alarm",
-     "Alarms the appliance believes are still on. Not situations — one situation can hold many."],
-    ["new", stats.new_situations, "new", "warn",
-     "Formed by the model and nobody has looked at them yet. This is the queue."],
-    ["pending", stats.pending_situations, "pending", "warn",
-     "Alarms the model proposes adding to a confirmed situation. They wait for your answer."],
-    ["open", stats.working_situations, "open", null,
-     "Confirmed by an operator. The model never adds to them on its own."],
-  ];
-  return html`<div class="stat-row count-cards">
-    ${tiles.map(([label, value, tab, tone, why]) => {
-      const selected = tab != null && tab === status;
-      // A tile that filters is a BUTTON, and one that does not is a div. The difference is not
-      // decoration: a control an operator can press must be reachable by keyboard and must say
-      // what pressing it does, and a `<div onClick>` is neither.
-      if (tab == null) {
-        return html`<div key=${label} class=${cx("stat", tone && `stat-${tone}`)} title=${why}>
-          <div class="stat-value">${count(value ?? 0)}</div>
-          <div class="stat-label">${label}</div>
-        </div>`;
-      }
-      return html`<button key=${label} type="button"
-          class=${cx("stat", "stat-filter", tone && `stat-${tone}`, selected && "stat-on")}
-          aria-pressed=${selected ? "true" : "false"}
-          title=${`${why} Press to show only these.`}
-          onClick=${() => onPick(tab)}>
-        <div class="stat-value">${count(value ?? 0)}</div>
-        <div class="stat-label">${label}</div>
-      </button>`;
-    })}
+/** The states as one row of tabs, each with how many are waiting in it. */
+export function StateTabs({ stats, status, onPick }) {
+  const counts = stats ? { new: stats.new_situations, pending: stats.pending_situations,
+    open: stats.working_situations } : {};
+  return html`<div class="tabs" role="tablist" aria-label="Situation state">
+    ${TABS.map(([value, label, hint]) => html`<button key=${value} type="button" role="tab"
+        id=${`tab-${value || "any"}`} class=${cx("tab", status === value && "tab-on")}
+        aria-selected=${status === value ? "true" : "false"} aria-controls="sits" title=${hint}
+        onClick=${() => onPick(value)}>${label}${counts[value] == null ? null
+          : html` <b class=${cx("tab-n", counts[value] > 0 && value !== "open" && "tab-n-hot")}>${count(counts[value])}</b>`}</button>`)}
   </div>`;
 }
 
-/** What an empty list says: no match for this filter, or a quiet network (moved from the list). */
-export function NoRows({ query, status }) {
+/** What an empty list says: no match, or a quiet queue — and where the open work is. */
+export function NoRows({ query, status, stats, onPick }) {
   const quiet = !query && status === "new";
-  return html`<${Empty}
-    title=${quiet ? "The network is quiet." : "No situations match this filter."}
-    will=${query
-      ? "The search reads the operator's name, the derived name, the device, the trap OID " +
-        "and the instance — and only the ones your account is shown. Clearing the box " +
-        "returns to the live list."
-      : !quiet
-      ? "Clearing the filter will show everything the appliance currently holds."
-      : "Situations appear here the moment two or more alarms correlate. Nothing has to be " +
-        "configured first: the appliance learns alarm classes, network elements and their " +
-        "affinities from the trap stream itself."}
-    meanwhile=${quiet
-      ? "Point your devices' trap destination at this appliance. The Alarm classes screen " +
-        "fills in as soon as the first trap arrives, before any grouping happens."
-      : null} />`;
+  const working = quiet && stats ? stats.working_situations || 0 : 0;
+  const waiting = quiet && stats ? stats.pending_situations || 0 : 0;
+  return html`<${Empty} icon=${quiet ? "check" : "search"}
+    title=${query ? "No situation matches." : quiet ? "Nothing new." : "None here."}
+    will=${quiet ? "Alarms that belong together appear here as one situation." : null}>
+    ${waiting ? html`<button type="button" class="primary" onClick=${() => onPick("pending")}>${plural(waiting, "pending answer")}</button>` : null}
+    ${working ? html`<button type="button" onClick=${() => onPick("open")}>${plural(working, "open situation")}</button>` : null}
+  <//>`;
 }

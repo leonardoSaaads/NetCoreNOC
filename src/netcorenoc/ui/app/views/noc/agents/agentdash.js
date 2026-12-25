@@ -20,6 +20,7 @@ import { html, cx } from "../../../core/dom.js";
 import { relative, timeTitle } from "../../../core/format.js";
 import { Series } from "../../../charts/charts.js";
 import { RunState, Tier, money } from "../overview/nocui.js";
+import { Tools } from "./agentruns.js";
 import { span } from "../cases/caseclock.js";
 import { Markdown } from "../../../core/markdown.js";
 
@@ -39,8 +40,7 @@ function days(window, createdAt, now) {
 function LatestRun({ run, onRuns }) {
   if (!run) {
     return html`<section class="panel-block latest-run"><h3>Latest run</h3>
-      <p class="muted">It has not run yet. It runs when a case is routed to it, on its heartbeat, or
-        when someone runs it now.</p></section>`;
+      <p class="muted">It runs when a case reaches it.</p></section>`;
   }
   const took = run.ended_at && run.started_at ? span(run.ended_at - run.started_at) : null;
   return html`<section class="panel-block latest-run" aria-label="Latest run">
@@ -51,7 +51,7 @@ function LatestRun({ run, onRuns }) {
     <p class="muted latest-run-facts">${run.trigger_label}${run.situation_id
       ? html` · case <a href=${`#/cases/${run.situation_id}`}>#${run.situation_id}</a>` : null}${" · "}<span
         title=${timeTitle(run.started_at || run.queued_at)}>${relative(run.started_at || run.queued_at)}</span>${
-      `${took ? ` · took ${took}` : ""} · ${run.tool_calls} tool call${run.tool_calls === 1 ? "" : "s"} · ${money(run.cost_cents)}`}</p>
+      took ? ` · took ${took}` : ""} · <${Tools} run=${run} /> · ${money(run.cost_cents)}</p>
     ${/* ADR #509: an agent answers in Markdown; drawn as what it means, never as markup. */ null}
     ${run.summary ? html`<${Markdown} text=${run.summary} className="run-summary" />` : null}
     ${run.error ? html`<p class="err">${run.error}</p>` : null}
@@ -146,8 +146,8 @@ function CaseMix({ activity }) {
       <b>${n}</b></li>`)}</ul>`;
   };
   const statuses = Object.entries(status).filter(([, n]) => n);
-  return html`<section class="panel-block agent-card" aria-label="Its cases">
-    <header class="agent-card-head"><h3>Its cases</h3><span class="muted">${activity.days} days</span></header>
+  return html`<section class="panel-block agent-card" aria-label="Cases by priority and status">
+    <header class="agent-card-head"><h3>Cases</h3><span class="muted">${activity.days} days</span></header>
     ${activity.cases.length ? html`<div class="agent-mixes">
       <div><h4>By priority</h4>${list(["critical", "major", "minor"].map((k) => [k, prio[k] || 0]),
         (k) => `agent-prio-${k}`)}</div>
@@ -195,19 +195,15 @@ function Chain({ agent }) {
         <a href=${`#/agents/${b.id}`}>${b.name}</a></li>`)}
       <li class="chain-self" aria-current="true">${agent.name}</li>
     </ol>
-    <p class="muted">${agent.reports.length
-      ? `${agent.reports.length} agent${agent.reports.length === 1 ? " reports" : "s report"} to it.`
-      : "Nobody reports to it."}</p>
+    ${agent.reports.length ? html`<p class="muted">${agent.reports.length} agent${agent.reports.length === 1
+      ? " reports" : "s report"} to it.</p>` : null}
   </section>`;
 }
 
-/** How its spend is counted, in a sentence — so $0.00 never reads as "free" when it is unpriced. */
+/** Where its price comes from. An agent with none has no forecast: the strip says why (ADR #564). */
 const PRICED_NOTE = {
-  published: "Priced at Anthropic's published rates, cache reads and writes included.",
-  set: "Priced at the rate its admin set per million tokens.",
-  local: "Runs on your own hardware: its tokens are counted, no charge is.",
-  unpriced: "No price is set: its tokens are counted, its spend is not, so a budget cannot stop it. Set its price per million tokens under Configuration.",
-  elsewhere: "It runs elsewhere: what it spends there is not counted here.",
+  published: "At Anthropic's published rates, cache included.",
+  set: "At the rate its admin set.",
 };
 
 /* ADR #509: the side panel forecasts the month. The strip above already says what was spent so
@@ -243,7 +239,7 @@ function Forecast({ agent }) {
         ? `Would reach its ${money(budget)} budget around ${reachDay.getUTCDate()} ${MONTHS[reachDay.getUTCMonth()].slice(0, 3)} (UTC) — then it is paused until someone resumes it.`
         : `${Math.round(share)}% of its ${money(budget)} budget.`}</p>`
       : html`<p class="muted">No budget is set.</p>`}
-    <p class="hint">${PRICED_NOTE[agent.priced] || PRICED_NOTE.elsewhere}</p>
+    <p class="hint">${PRICED_NOTE[agent.priced]}</p>
   </section>`;
 }
 
@@ -259,11 +255,11 @@ export function AgentOverview({ d, onRuns }) {
         ${["published", "set"].includes(d.agent.priced)
           ? html`<${SpendActivity} activity=${d.activity} agent=${d.agent} now=${now} />` : null}
       </div>
-      <section class="agent-cases" aria-label="Its cases"><h3>Its cases</h3><${Cases} cases=${d.cases} /></section>
+      <section class="agent-cases" aria-label="Latest cases"><h3>Latest cases</h3><${Cases} cases=${d.cases} /></section>
     </div>
     <aside class="agent-overview-side">
       <${Chain} agent=${d.agent} />
-      <${Forecast} agent=${d.agent} />
+      ${PRICED_NOTE[d.agent.priced] ? html`<${Forecast} agent=${d.agent} />` : null}
       ${d.agent.capabilities ? html`<section class="panel-block"><h3>What it can do</h3>
         <p class="case-text">${d.agent.capabilities}</p></section>` : null}
     </aside>

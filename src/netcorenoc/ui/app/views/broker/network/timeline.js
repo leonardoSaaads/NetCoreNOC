@@ -145,7 +145,7 @@ export class Timeline extends Component {
           </p>`
         : null}
       ${groups.total === 0
-        ? html`<${Empty} title=${groups.repeated
+        ? html`<${Empty} icon="timeline" title=${groups.repeated
               ? "Nothing new was raised or cleared in this window."
               : "Nothing was raised or cleared in this window."}
             will="A longer window, or fewer filters, may show more." />`

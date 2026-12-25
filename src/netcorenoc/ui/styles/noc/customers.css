@@ -13,6 +13,7 @@
 .cust-card-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); color: var(--fg); text-decoration: none; border-bottom: 1px solid var(--line); }
 .cust-card-head:hover { background: var(--bg-hover); }
 .cust-card-name { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.cust-card-name .badge { justify-self: start; }
 .cust-card-name b { font-size: var(--fs-lg); overflow-wrap: anywhere; }
 .cust-card-name .muted { font-size: var(--fs-sm); }
 .cust-open { font-size: var(--fs-xs); font-weight: 600; color: var(--alarm); white-space: nowrap; }
@@ -166,8 +167,7 @@ td.ckt-acts .linkish + .linkish { margin-left: var(--space-3); }
 .agents-tabs { justify-self: start; }
 .agents-tabs .icon-svg { width: 14px; height: 14px; }
 .agents-providers { display: grid; gap: var(--space-3); }
-.vault-moved { display: flex; align-items: center; gap: 6px; }
-.vault-moved .icon-svg { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.vault-moved { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .sf-plain { grid-column: 1 / -1; margin: 0; }
 
 /* ---------- a customer's head and what the NOC operates by (ADR #507) ---------- */

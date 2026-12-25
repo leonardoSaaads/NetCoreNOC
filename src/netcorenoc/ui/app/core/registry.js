@@ -235,7 +235,7 @@ export const VIEWS = [
     // nothing. Every write below it is gated in the screen on its own capability.
     id: "secrets", label: "Vault access", icon: "vault", group: "noc", plane: "noc",
     capability: "secrets.read", component: Secrets,
-    summary: "Who holds the vault, and the credentials no customer owns yet. A customer's credentials are in its book; AI keys under Agents.",
+    summary: "Who holds the vault, and the credentials no customer owns yet.",
   },
 
   /* ---------- reachable by address, not offered in navigation ---------- */

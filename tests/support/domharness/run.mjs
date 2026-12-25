@@ -564,9 +564,7 @@ const scenarios = {
     await settle(env);
     await press(buttonIn(env.document.getElementById("root"), "Add a broker"));
     await press(all(".brk-mode")[1]);
-    await press(q(".brk-nav .primary"));
     await type(".brk-form input", params.name);
-    await press(q(".brk-nav .primary"));
     await press(q(".brk-nav .primary"));
     const commands = {};
     for (const tab of all(".px-install .access-tab")) {

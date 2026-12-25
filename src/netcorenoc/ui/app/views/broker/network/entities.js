@@ -86,8 +86,8 @@ export class Entities extends Component {
     if (error) return html`<${Failed} error=${error} retry=${() => this.read()} what="the inventory" />`;
     if (!data) return html`<${Loading} label="Reading the estate" />`;
     if (!data.elements.length) {
-      return html`<${Empty} title="No network elements yet."
-        will="One row appears for every device the appliance hears a trap from; nothing has to be imported." />`;
+      return html`<${Empty} icon="entities" title="No network elements yet."
+        will="Every device heard appears by itself: nothing to import." />`;
     }
     const t = data.totals;
     const orgs = [...new Map(data.elements.filter((e) => e.organization_id != null)

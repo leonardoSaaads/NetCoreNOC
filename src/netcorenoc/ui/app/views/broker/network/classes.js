@@ -119,7 +119,7 @@ export class Classes extends Component {
         onNode=${(to) => this.setState({ node: to, offset: 0 }, this.reload)}
         onChanged=${this.reload} />
       ${page.total === 0
-        ? html`<${Empty} title=${q || node !== ROOT ? "No trap matches." : "No trap has arrived yet."}
+        ? html`<${Empty} icon="classes" title=${q || node !== ROOT ? "No trap matches." : "No trap has arrived yet."}
             will="A trap appears here the first time one of its kind arrives." />`
         : html`<${DataTable} columns=${columns} rows=${rows}
             caption=${node === ROOT ? "Traps, busiest first" : `Traps beneath ${node}, busiest first`} />

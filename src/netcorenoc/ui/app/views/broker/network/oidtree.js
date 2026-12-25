@@ -22,7 +22,7 @@ export class BranchBrowser extends Component {
   constructor(props) {
     super(props);
     this.state = { tree: null, error: null, name: "", severity: "", exact: false, busy: false,
-                   jump: "" };
+                   jump: "", every: false };
   }
 
   componentDidMount() { this.read(); }
@@ -67,12 +67,17 @@ export class BranchBrowser extends Component {
     }
   }
 
-  render({ node, onNode, editable }, { tree, error, name, severity, exact, busy, jump }) {
+  render({ node, onNode, editable }, { tree, error, name, severity, exact, busy, jump, every }) {
     const arcs = node.split(".");
     const rootDepth = node.startsWith(`${ROOT}.`) || node === ROOT ? ROOT.split(".").length : 1;
     const crumbs = arcs.slice(rootDepth - 1).map((arc, i) => ({
       arc, oid: arcs.slice(0, rootDepth + i).join("."),
     }));
+    // At the root, the vendors heard from (or named by a rule); the rest on request (ADR #564): fifty
+    // tiles of "0" were the first thing on this screen.
+    const heard = tree ? tree.children.filter((c) => c.classes || c.name) : [];
+    const unseen = tree && node === ROOT ? tree.children.length - heard.length : 0;
+    const children = !tree ? [] : node === ROOT && !every ? heard : tree.children;
     return html`<section class="panel-block oidtree" aria-label="Branches">
       <nav class="oid-crumbs" aria-label="Where you are in the OID tree">
         ${crumbs.map((c, i) => html`${i ? html`<span aria-hidden="true">›</span>` : null}
@@ -119,7 +124,7 @@ export class BranchBrowser extends Component {
             >Save</button>
         </form>` : null}
         <ul class="oid-children">
-          ${tree.children.map((child) => html`<li key=${child.oid}>
+          ${children.map((child) => html`<li key=${child.oid}>
             <button type="button" class="oid-child" onClick=${() => onNode(child.oid)}>
               <span class="mono">${child.arc}</span>
               ${child.vendor || child.name ? html`<span>${child.vendor || child.name}</span>` : null}
@@ -127,7 +132,10 @@ export class BranchBrowser extends Component {
             </button>
           </li>`)}
         </ul>
-        ${tree.more_children
+        ${unseen ? html`<button type="button" class="linkish" aria-expanded=${every ? "true" : "false"}
+          onClick=${() => this.setState({ every: !every })}>${every ? "Only the vendors seen"
+            : `Every vendor (${count(unseen)} not seen yet)`}</button>` : null}
+        ${tree.more_children && (every || !unseen)
           ? html`<p class="muted">${count(tree.more_children)} more — search instead.</p>` : null}
       ` : null}
     </section>`;

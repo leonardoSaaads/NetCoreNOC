@@ -43,7 +43,7 @@ export class NocKpis extends Loader {
   }
 
   view(k) {
-    if (k.closed) return html`<${Empty} title="The NOC's KPIs are for its leads" will=${k.closed} />`;
+    if (k.closed) return html`<${Empty} icon="kpi" title="The NOC's KPIs are for its leads" will=${k.closed} />`;
     const days = this.days();
     const open = ["new", "auto", "queue"].reduce((n, s) => n + (k.counts[s] || 0), 0);
     // ADR #476: the empty chart's sentence, "nothing taken yet", sat beside 7 takes met.

@@ -202,13 +202,12 @@ class Connect extends Component {
 export class AiProviders extends Component {
   constructor(props) {
     super(props);
-    this.state = { adding: null, note: null };
+    this.state = { adding: props.connect || null, note: null, hire: false };
   }
 
   done(saved, agents, provider) {
-    this.setState({ adding: null, note: agents
-      ? `“${saved.name}” is connected and agents may run on it: hire one under Agents.`
-      : `“${saved.name}” is stored. Agents stay off it until you let them.` });
+    this.setState({ adding: null, hire: agents && can("agents.manage"), note: agents
+      ? `${saved.name} is connected.` : `${saved.name} is stored; agents stay off it until you let them.` });
     this.props.onChanged();
     // A local Ollama opens on what it has: its models, and which can work a case.
     if (provider.own_host) this.props.onOpen(saved.id);
@@ -226,29 +225,26 @@ export class AiProviders extends Component {
       <span class=${cx("ai-state", keys.length ? "ai-state-on" : "ai-state-off")}>
         ${keys.length ? `${keys.length} ${provider.own_host ? "server" : "key"}${keys.length === 1 ? "" : "s"} · ${live} for agents`
           : "Not connected"}</span>
-      ${writable ? html`<button type="button" class=${keys.length ? "" : "primary"}
-        aria-label=${`${keys.length ? (provider.own_host ? "Add a server for" : "Add a key for") : "Connect"} ${provider.label}`}
+      ${writable ? html`<button type="button" aria-label=${`${keys.length ? (provider.own_host ? "Add a server for" : "Add a key for") : "Connect"} ${provider.label}`}
         onClick=${() => this.setState({ adding: provider.id, note: null })}>${keys.length
           ? (provider.own_host ? "Add a server" : "Add a key") : "Connect"}</button>` : null}
     </li>`;
   }
 
-  render({ data, selected, onOpen }, { adding, note }) {
+  render({ data, selected, onOpen }, { adding, note, hire }) {
     const providers = data.catalogue.providers || [];
     const keys = data.secrets.filter((s) => providerOf(s.kind));
     const of = (id) => keys.filter((k) => providerOf(k.kind) === id);
     const open = providers.find((p) => p.id === adding);
     return html`<div class="ai-providers">
-      <p class="hint ai-intro"><${Icon} name="sparkle" /> The models the NOC's agents think with. A cloud provider
-        takes its key: sealed twice, bound to the provider's API, and no agent is ever shown it — the
-        appliance calls the provider for it, and the audit log names which agent did. A local Ollama
-        takes no key: say where it runs, and its models are listed.</p>
-      <ul class="ai-grid">${providers.map((p) => this.card(p, of(p.id)))}</ul>
-      ${note ? html`<p class="hint" role="status">${note}</p>` : null}
+      <ul class="ai-grid">${[...providers.filter((p) => of(p.id).length), ...providers.filter((p) => !of(p.id).length)]
+        .map((p) => this.card(p, of(p.id)))}</ul>
+      ${note ? html`<p class="ai-done" role="status"><${Icon} name="check" /> <span>${note}</span>${hire
+        ? html`<a class="btn-link primary" href="#/agents?hire=1"><${Icon} name="bot" /> Hire an agent</a>` : null}</p>` : null}
       ${open ? html`<${Connect} key=${open.id} provider=${open} secondFactor=${data.second_factor}
         inContainer=${Boolean(data.catalogue.in_container)} onDone=${(saved, agents) => this.done(saved, agents, open)} onCancel=${() => this.setState({ adding: null })} />` : null}
-      <h3 class="ai-keys-h">Connected</h3>
-      ${keys.length ? html`<div class="table-scroll list-view"><table class="data secrets-table">
+      ${keys.length ? html`<h3 class="ai-keys-h">Connected</h3>
+        <div class="table-scroll list-view"><table class="data secrets-table">
         <thead><tr><th scope="col">Status</th><th scope="col">Name</th><th scope="col">Endpoint</th>
           <th scope="col">Agents</th><th scope="col" class="wide-only">Stored</th></tr></thead>
         <tbody>${keys.map((s) => html`<tr key=${s.id} class=${cx(selected === s.id && "row-selected")}>
@@ -261,7 +257,7 @@ export class AiProviders extends Component {
           <td>${s.agent_access ? html`<span class="badge badge-warn">on</span>` : html`<span class="muted">off</span>`}</td>
           <td class="wide-only" title=${timeTitle(s.created_at)}>${relative(s.created_at)}</td>
         </tr>`)}</tbody></table></div>`
-        : html`<p class="muted">No provider is connected yet: pick one above.</p>`}
+        : null}
     </div>`;
   }
 }

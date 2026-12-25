@@ -219,12 +219,9 @@ export class Maintenance extends Loader {
         </div>
       </div>
       ${rows.length === 0
-        ? html`<${Empty}
+        ? html`<${Empty} icon="maintenance"
             title="No maintenance is scheduled."
-            will=${"A window appears here the moment anyone declares one — an operator from this " +
-            "screen, or an agent through the API."}
-            meanwhile=${"While a window is running, every device and every situation it covers " +
-            "carries a marker, so a host that goes quiet is never mistaken for a healthy one."} />`
+            will="The devices a window covers carry its mark while it runs." />`
         : html`<ul class="mw-list" data-role="upcoming">
             ${rows.map((w) => this.row(w))}
           </ul>`}

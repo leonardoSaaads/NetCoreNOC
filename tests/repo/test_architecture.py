@@ -587,6 +587,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/widgets/brands.js"),
     ("GET", "/app/widgets/copy.js"),
     ("GET", "/app/widgets/destructive.js"),
+    ("GET", "/app/widgets/fold.js"),
     ("GET", "/app/widgets/icons.js"),
     ("GET", "/app/widgets/info.js"),
     ("GET", "/app/widgets/mailwizard.js"),

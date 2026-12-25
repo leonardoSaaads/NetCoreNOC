@@ -103,3 +103,13 @@ def test_the_served_stylesheets_are_the_linked_ones_in_the_same_order() -> None:
     from netcorenoc.api.web.stylesheets import STYLESHEETS
 
     assert [str(p.relative_to(uicss.UI)) for p in uicss.sheets()] == list(STYLESHEETS)
+
+
+def test_the_work_area_holds_what_is_placed_in_it() -> None:
+    """ADR #564: the work area scrolls, so it is also what an absolutely placed element answers to.
+    Without this one line a visually hidden label far down a page was placed against the document,
+    which grew to hold it: every long screen had two scroll bars, the outer one over blank space."""
+    text = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    blocks = re.findall(r"(?:^|\})\s*\.work\s*\{([^}]*)\}", text)
+    assert blocks and re.search(r"overflow(?:-y)?:\s*auto", blocks[0]), "the work area scrolls"
+    assert re.search(r"position:\s*relative", blocks[0]), "and holds what is placed in it"

@@ -254,7 +254,7 @@ export class Routines extends Loader {
   }
 
   view(data) {
-    if (data.closed) return html`<${Empty} title="Routines are for the NOC's leads" will=${data.closed} />`;
+    if (data.closed) return html`<${Empty} icon="playbook" title="Routines are for the NOC's leads" will=${data.closed} />`;
     const { customer, tier, q, editing } = this.state;
     const selected = Number((this.props.params || [])[0]) || null;
     const writer = can("playbooks.write");
@@ -287,8 +287,8 @@ export class Routines extends Loader {
         ${writer ? html`<button type="button" class="primary rt-new" onClick=${() => this.setState({ editing: "new" })}>
           <${Icon} name="playbook" /> New routine</button>` : null}
       </div>
-      ${data.playbooks.length ? null : html`<${Empty} title="No routines yet"
-        will="Write the checks a customer's fault needs once; agents run them in one call and the next case is checked before anyone is called." />`}
+      ${data.playbooks.length ? null : html`<${Empty} icon="playbook" title="No routines yet"
+        will="The checks a fault needs, written once and run in one call." />`}
       ${[...groups.entries()].map(([name, list]) => html`<section key=${name} class="rt-group">
         <h3 class="rt-group-head"><${Icon} name=${name === "Every customer" ? "globe" : "building"} /> ${name}
           <span class="tab-count">${count(list.length)}</span></h3>

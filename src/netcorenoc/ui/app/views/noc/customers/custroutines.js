@@ -70,7 +70,7 @@ export class CustomerRoutines extends Component {
   }
 
   render({ c, routineId }, { data, error, closed, editing }) {
-    if (closed) return html`<${Empty} title="Routines are for the NOC's leads" will=${closed} />`;
+    if (closed) return html`<${Empty} icon="playbook" title="Routines are for the NOC's leads" will=${closed} />`;
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!data) return html`<p class="muted" aria-busy="true">Reading ${c.name}'s routines…</p>`;
     if (editing) {

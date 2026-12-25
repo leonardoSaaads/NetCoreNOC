@@ -107,7 +107,7 @@ class BrokerList extends Loader {
           <td class="wide-only">${b.last_trap ? html`<span title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</span>` : html`<span class="muted">never</span>`}</td>
           <td><${BrokerStatus} status=${b.status} /></td>
         </tr>`)}</tbody></table></div>`
-        : html`<${Empty} title="No broker you can see"
+        : html`<${Empty} icon="network" title="No broker you can see"
             will="Each network this appliance monitors appears here." meanwhile="An admin adds one." />`}
     </div>`;
   }
@@ -117,7 +117,7 @@ class BrokerList extends Loader {
 function BrokerPart({ id, part, query, navigate }) {
   const allowed = partsFor().find(([key]) => key === part);
   if (!allowed) {
-    return html`<${Empty} title="Not a screen you can open here"
+    return html`<${Empty} icon="network" title="Not a screen you can open here"
       will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning, SNMP and Availability." />`;
   }
   const base = partHref(id, part);

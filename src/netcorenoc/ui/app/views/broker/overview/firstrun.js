@@ -11,8 +11,9 @@
  * and dark; their motion (the traps flowing in) stops under `prefers-reduced-motion`.
  */
 
-import { html, Component } from "../../../core/dom.js";
+import { html } from "../../../core/dom.js";
 import { Icon } from "../../../widgets/icons.js";
+import { CopyButton } from "../../../widgets/copy.js";
 import { can } from "../../../core/session.js";
 
 function Devices() {
@@ -77,26 +78,13 @@ const STEPS = [
 ];
 
 /** The trap destination, copyable. */
-class Destination extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { copied: false };
-  }
-
-  async copy(text) {
-    try { await globalThis.navigator.clipboard.writeText(text); this.setState({ copied: true }); } catch { /* selectable */ }
-  }
-
-  render(_props, { copied }) {
-    const host = globalThis.location ? globalThis.location.hostname : "this-appliance";
-    const text = `${host}:162`;
-    return html`<div class="fr-dest">
-      <span class="fr-dest-label">Trap destination</span>
-      <code class="mono">${host}<span class="muted">:162/udp</span></code>
-      <button type="button" class="btn-ghost" aria-label="Copy the trap destination" onClick=${() => this.copy(text)}>
-        <${Icon} name=${copied ? "check" : "copy"} /></button>
-    </div>`;
-  }
+function Destination() {
+  const host = globalThis.location ? globalThis.location.hostname : "this-appliance";
+  return html`<div class="fr-dest">
+    <span class="fr-dest-label">Trap destination</span>
+    <code class="mono">${host}<span class="muted">:162/udp</span></code>
+    <${CopyButton} text=${`${host}:162`} what="the trap destination" />
+  </div>`;
 }
 
 export function FirstRun() {

@@ -61,13 +61,8 @@
 .mwsum-day b { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; min-height: 1.2em; }
 .mwsum-day small { font-size: 10px; color: var(--fg-dim); white-space: nowrap; }
 .mwsum-more { display: inline-block; margin-top: 4px; font-size: var(--fs-sm); }
-.mwsum-empty { display: flex; align-items: center; gap: var(--space-4); }
-.mwsum-empty p { margin: 2px 0 var(--space-2); font-size: var(--fs-sm); }
-.mwsum-asleep { width: 96px; height: 72px; flex: none; }
-.mwsum-moon { fill: var(--bg-sunken); stroke: var(--fg-dim); stroke-width: 2; }
-.mwsum-lid { fill: none; stroke: var(--fg-muted); stroke-width: 2; stroke-linecap: round; }
-.mwsum-z { fill: var(--accent); font: 600 13px var(--sans); }
-.mwsum-z2 { font-size: 10px; opacity: 0.7; }
+.mwsum-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.mwsum-none .muted { flex: 1 1 14rem; font-size: var(--fs-sm); }
 @media (max-width: 1100px) { .mwsum-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (max-width: 760px) { .mwsum-body { grid-template-columns: 1fr; } }
 /* The models card (v0.29.0): who decides, then three charts side by side. */
@@ -209,7 +204,6 @@
 .seq-bar { position: absolute; top: 5px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .seq-dot { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
 .seq-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-2); }
-.seq-text { width: 100%; margin-top: var(--space-2); font-family: var(--mono); font-size: var(--fs-xs); }
 @media (max-width: 600px) {
   .seq-row { grid-template-columns: 3.8rem minmax(0, 1fr) auto; }
   .seq-track { grid-column: 2 / -1; }

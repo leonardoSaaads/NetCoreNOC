@@ -71,15 +71,14 @@ export class Secrets extends Loader {
 
   view(data) {
     if (!data.custodian) {
-      return html`<${Empty} title="The vault is closed to you" will=${data.explanation} />`;
+      return html`<${Empty} icon="vault" title="The vault is closed to you" will=${data.explanation} />`;
     }
     const tab = this.tab(data);
     const waiting = waitingOf(data);
     const selected = this.selected();
     return html`<div class="secrets">
-      <p class="hint vault-moved"><${Icon} name="info" /> A customer's credentials are in its book —
-        ${" "}<a href="#/customers">Customers</a> → a customer → Access; the AI providers' keys are under
-        ${" "}<a href="#/agents?tab=providers">Agents → AI providers</a>.</p>
+      <p class="vault-moved"><a class="btn-ghost" href="#/customers"><${Icon} name="building" /> A customer's credentials</a>
+        <a class="btn-ghost" href="#/agents?tab=providers"><${Icon} name="sparkle" /> AI providers' keys</a></p>
       <div class="tabs-line vault-tabs" role="tablist" aria-label="Vault access">
         ${TABS.filter(([, , , cap]) => !cap || can(cap)).map(([id, label, icon]) => html`<button type="button"
           role="tab" key=${id} aria-selected=${tab === id} class=${cx("tab-line", tab === id && "on")}
@@ -92,7 +91,7 @@ export class Secrets extends Loader {
           <p class="muted">Credentials that belong to no customer. Open one and choose its customer with
             ${" "}<b>Change…</b>: an agent working that customer's case finds it there.</p>
           <${CredentialTable} rows=${waiting} selected=${selected} onOpen=${(id) => this.open(id, "unassigned")} />
-        </div>` : html`<${Empty} title="Every credential belongs to a customer"
+        </div>` : html`<${Empty} icon="vault" title="Every credential belongs to a customer"
           will="New credentials are stored from each customer's Access tab." />`) : null}
       ${selected ? html`<${SecretDetail} key=${selected} id=${selected} catalogue=${data.catalogue}
         secondFactor=${data.second_factor} onClose=${() => this.open(null, tab)}

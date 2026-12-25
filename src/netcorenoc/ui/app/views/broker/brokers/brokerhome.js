@@ -94,13 +94,11 @@ export class BrokerHome extends Loader {
         ${editing ? html`<${BrokerEdit} broker=${b} busy=${busy === "save"}
           onSave=${(patch) => this.change(b, patch)} onCancel=${() => this.setState({ editing: false })} />`
           : html`<dl class="brk-facts">
-            <dt>NOC customer</dt><dd><a href=${`#/customers/${b.organization_id}`}>${b.customer}</a>
-              <span class="muted"> · its situations are this customer's cases</span></dd>
-            <dt>Traps arrive</dt><dd>${INTAKE[b.intake][0]}</dd>
-            ${(b.networks || []).length ? html`<dt>Ranges</dt><dd class="mono">${b.networks.join(", ")}</dd>` : null}
-            <dt>Elements</dt><dd>${count(b.elements ?? 0)}</dd>
-            ${b.live != null ? html`<dt>Live situations</dt><dd><a href=${`#/situations?broker=${b.id}`}>${count(b.live)}</a></dd>` : null}
-            ${b.last_trap ? html`<dt>Last trap</dt><dd title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</dd>` : null}
+            ${fact("signal", "Last trap", b.last_trap ? html`<span title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</span>` : "none yet")}
+            ${b.live != null ? fact("situations", "Live situations", html`<a href=${`#/situations?broker=${b.id}`}>${count(b.live)}</a>`) : null}
+            ${fact("router", "Elements", html`<a href=${partHref(b.id, "entities")}>${count(b.elements ?? 0)}</a>`)}
+            ${fact("building", "Customer", html`<a href=${`#/customers/${b.organization_id}`}>${b.customer}</a>`)}
+            ${(b.networks || []).length ? fact("network", "Ranges", html`<span class="mono">${b.networks.join(", ")}</span>`) : null}
           </dl>`}
         ${b.intake === "port" && !editing ? html`<${TrapAddress} port=${b.udp_port} />` : null}
         ${b.source_rewritten ? html`<p class="warn-text brk-rewritten" role="status"><${Icon} name="warn" />
@@ -118,8 +116,7 @@ export class BrokerHome extends Loader {
       </section>` : null}
       <nav class="brk-tiles" aria-label=${`${b.name}'s screens`}>
         ${partsFor().map(([part, label, icon]) => html`<a key=${part} class="brk-tile" href=${partHref(b.id, part)}>
-          <span class="brk-tile-icon"><${Icon} name=${icon} /></span><b>${label}</b>
-          <span class="muted">${TILE[part]}</span></a>`)}
+          <span class="brk-tile-icon"><${Icon} name=${icon} /></span><b>${label}</b></a>`)}
       </nav>
       ${admin && !b.is_default ? html`<${BrokerAdmin} broker=${b} busy=${busy}
         onSwitch=${() => this.change(b, { enabled: !b.enabled })}
@@ -128,15 +125,9 @@ export class BrokerHome extends Loader {
   }
 }
 
-const TILE = {
-  graph: "Learned affinity between its elements",
-  timeline: "Its raises and clears over time",
-  entities: "Its elements and their components",
-  maintenance: "Planned work on its elements",
-  learning: "Its labels, its judge, its models and its autonomy",
-  snmp: "The versions, communities and SNMPv3 users it accepts",
-  availability: "Whether its traps keep arriving, and a warning when they stop",
-};
+/** One fact of a broker: its mark, its value, and what it is. */
+const fact = (icon, label, value) => html`<div class="brk-fact"><span class="brk-tile-icon"><${Icon} name=${icon} /></span>
+  <dt>${label}</dt><dd>${value}</dd></div>`;
 
 class BrokerEdit extends Component {
   constructor(props) {
@@ -174,7 +165,7 @@ class BrokerEdit extends Component {
           <div class="pe-field brk-wide brk-name"><label for=${id("name")}>Name</label>
             <input id=${id("name")} type="text" value=${s.name} maxlength="80" required
               onInput=${(e) => this.setState({ name: e.target.value })} />
-            <small class="muted">How the sidebar, the situations and the cases name this network.</small></div>
+</div>
           <div class="pe-field brk-wide"><label for=${id("desc")}>Description</label>
             <textarea id=${id("desc")} rows="2" maxlength="2000" value=${s.description}
               onInput=${(e) => this.setState({ description: e.target.value })}></textarea></div>
@@ -188,9 +179,7 @@ class BrokerEdit extends Component {
               ${s.customers.map((c) => html`<option key=${c.id} value=${c.id} selected=${c.id === s.customer}
                 >${c.name}${c.is_default ? " (default)" : ""}</option>`)}
             </select>
-            <small class="muted">Every broker belongs to exactly one customer: its situations become
-              that customer's NOC cases, worked with its instructions, contacts and routines.</small></div>
-          <p class="brk-aside"><a href="#/customers">Customers in the NOC →</a></p>
+            <small class="muted">Its situations become this customer's cases.</small></div>
         </div>
       </fieldset>
       <fieldset class="brk-group">
@@ -204,8 +193,7 @@ class BrokerEdit extends Component {
           <textarea id=${id("nets")} class="mono" rows="2" value=${s.networks}
             onInput=${(e) => this.setState({ networks: e.target.value })}></textarea>
           <small class="muted">Comma or space separated, such as 10.20.0.0/16, 192.0.2.0/24.</small></div>` : null}
-        ${b.is_default ? html`<p class="muted brk-arrive">It takes every trap on the standard port that no
-          other broker's ranges claim.</p>` : null}
+        ${b.is_default ? html`<p class="muted brk-arrive">Every trap no other broker claims.</p>` : null}
       </fieldset>
       <div class="brk-nav">
         <button type="button" onClick=${onCancel}>Cancel</button>

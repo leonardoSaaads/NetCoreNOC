@@ -134,15 +134,6 @@ export class Learning extends Component {
     const tab = this.tab();
     const [about, where] = ABOUT[picked];
     return html`<div class="learning">
-      <section class="panel-block learn-diagram">
-        <div class="learn-diagram-head">
-          <h3><${Icon} name="sparkle" /> How your judgements teach the models</h3>
-          <${ModelHealth} line=${true} brokerId=${this.props.brokerId} />
-        </div>
-        <${LearningDiagram} n=${numbers} active=${picked} onPick=${(id) => this.pick(id)} />
-        <p class="learn-about" role="status"><b>${picked[0].toUpperCase() + picked.slice(1)}</b> — ${about}
-          ${where === "promotion" ? html` <a href=${this.props.judgeHref || "#/promotion"}>Judge & promotion <${Icon} name="chevron" /></a>` : null}</p>
-      </section>
       <div class="access-tabs" role="tablist" aria-label="Learning">
         <button type="button" role="tab" aria-selected=${tab === "judge"} class=${cx("access-tab", tab === "judge" && "on")}
           onClick=${() => this.go("judge")}><${Icon} name="labelling" /> To judge${" "}
@@ -152,6 +143,16 @@ export class Learning extends Component {
           <${Icon} name="corpus" /> Corpus</button>` : null}
       </div>
       ${tab === "corpus" ? html`<${CorpusTab} data=${corpus} />` : html`<${JudgeList} pending=${pending} judgeable=${judgeable} />`}
+      ${/* The work first, the picture of how it teaches after it (ADR #564). */ null}
+      <section class="panel-block learn-diagram">
+        <div class="learn-diagram-head">
+          <h3><${Icon} name="sparkle" /> How your judgements teach the models</h3>
+          <${ModelHealth} line=${true} brokerId=${this.props.brokerId} />
+        </div>
+        <${LearningDiagram} n=${numbers} active=${picked} onPick=${(id) => this.pick(id)} />
+        <p class="learn-about" role="status"><b>${picked[0].toUpperCase() + picked.slice(1)}</b> — ${about}
+          ${where === "promotion" ? html` <a href=${this.props.judgeHref || "#/promotion"}>Judge & promotion <${Icon} name="chevron" /></a>` : null}</p>
+      </section>
     </div>`;
   }
 }

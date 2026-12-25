@@ -328,8 +328,11 @@ class NocAgentMixin(StoreBase):
         return [dict(r) for r in await cur.fetchall()]
 
     async def noc_agent_runs(self, agent_id: int, limit: int = 30) -> list[dict[str, Any]]:
+        """Its latest runs, each with how many of its tool calls were refused (ADR #564)."""
         cur = await self.conn.execute(
-            f"SELECT {_RUN} FROM noc_agent_run r JOIN noc_agent a ON a.id = r.agent_id "  # nosec B608
+            f"SELECT {_RUN}, (SELECT COUNT(*) FROM noc_agent_run_step s WHERE s.run_id = r.id "  # nosec B608
+            "AND s.kind = 'tool' AND s.ok IS FALSE) AS tool_refused "
+            "FROM noc_agent_run r JOIN noc_agent a ON a.id = r.agent_id "
             "WHERE r.agent_id = ? ORDER BY r.id DESC LIMIT ?",
             (agent_id, limit),
         )

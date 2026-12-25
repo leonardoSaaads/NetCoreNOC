@@ -13,6 +13,7 @@
 import { html, Component, cx } from "../../../core/dom.js";
 import { post, del, failureText } from "../../../core/api.js";
 import { InfoTip } from "../../../widgets/info.js";
+import { CopyButton } from "../../../widgets/copy.js";
 import { Destructive } from "../../../widgets/destructive.js";
 import { can } from "../../../core/session.js";
 import { relative, timeTitle } from "../../../core/format.js";
@@ -20,34 +21,20 @@ import { CapGrid, sameSet } from "./capgrid.js";
 import { RoleSwitch, accessOf } from "./people.js";
 import { ApiReference, QuickStart } from "./apiref.js";
 
-class Issued extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { copied: false };
-  }
-
-  async copy() {
-    try {
-      await globalThis.navigator.clipboard.writeText(this.props.token.token);
-      this.setState({ copied: true });
-    } catch { /* the value is selectable in the field */ }
-  }
-
-  render({ token, onDone }, { copied }) {
-    const host = globalThis.location ? globalThis.location.origin : "https://<appliance>";
-    return html`<div class="token-issued" role="status">
-      <p><b>Copy the token for “${token.name}” now.</b> It will not be shown again.</p>
-      <div class="token-value">
-        <input readonly value=${token.token} aria-label="Token value"
-          onFocus=${(e) => e.currentTarget.select()} />
-        <button type="button" class="primary" onClick=${() => this.copy()}>${copied ? "Copied" : "Copy"}</button>
-      </div>
-      <p class="muted">Use it as a bearer token — kept in a variable, not in a script:</p>
-      <pre class="token-example">export NETCORENOC_TOKEN='${token.token.slice(0, 6)}…'
+function Issued({ token, onDone }) {
+  const host = globalThis.location ? globalThis.location.origin : "https://<appliance>";
+  return html`<div class="token-issued" role="status">
+    <p><b>Copy the token for “${token.name}” now.</b> It will not be shown again.</p>
+    <div class="token-value">
+      <input readonly value=${token.token} aria-label="Token value"
+        onFocus=${(e) => e.currentTarget.select()} />
+      <${CopyButton} text=${token.token} primary=${true} />
+    </div>
+    <p class="muted">Use it as a bearer token — kept in a variable, not in a script:</p>
+    <pre class="token-example">export NETCORENOC_TOKEN='${token.token.slice(0, 6)}…'
 curl -H "Authorization: Bearer $NETCORENOC_TOKEN" ${host}/api/me</pre>
-      <button type="button" onClick=${onDone}>Done</button>
-    </div>`;
-  }
+    <button type="button" onClick=${onDone}>Done</button>
+  </div>`;
 }
 
 export class TokensPanel extends Component {

@@ -796,7 +796,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #550: 467 -> 468 — the console module that says why no Ollama answered (`ollamahelp`)
     # ADR #556: 468 -> 472 — `POST /api/availability/act` and three console modules (`availtopo`,
     # `availdetail`, `availfixes`)
-    assert len(served) == 479, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #564: 479 -> 480, one static UI module — `app/widgets/fold.js`, a form's closed part.
+    assert len(served) == 480, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1055,7 +1056,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #550: 467 -> 468 — the console module that says why no Ollama answered (`ollamahelp`)
     # ADR #556: 468 -> 472 — `POST /api/availability/act` and three console modules (`availtopo`,
     # `availdetail`, `availfixes`)
-    assert len(served) == 479, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #564: 479 -> 480, one static UI module — `app/widgets/fold.js`, a form's closed part.
+    assert len(served) == 480, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.

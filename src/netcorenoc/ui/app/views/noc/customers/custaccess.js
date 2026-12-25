@@ -76,7 +76,7 @@ export class CustomerAccess extends Component {
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!data) return html`<p class="muted">Reading ${c.name}'s credentials…</p>`;
     if (!data.custodian) {
-      return html`<${Empty} title="Only the vault's custodians see these credentials"
+      return html`<${Empty} icon="vault" title="Only the vault's custodians see these credentials"
         will=${data.explanation} />`;
     }
     const rows = data.secrets.filter((s) => !MAIL.has(s.kind));
@@ -95,8 +95,8 @@ export class CustomerAccess extends Component {
         onCancel=${() => this.setState({ creating: false })} />` : null}
       ${rows.length ? html`<${CredentialTable} rows=${rows} selected=${open}
           onOpen=${(id) => this.setState({ open: open === id ? null : id })} />`
-        : html`<${Empty} title=${`No credentials for ${c.name} yet`}
-          will="Store one per device with New credential — SSH, SNMP, Telnet, SFTP or an API. Its mailbox is set up on the Email tab." />`}
+        : html`<${Empty} icon="vault" title=${`No credentials for ${c.name} yet`}
+          will="SSH, SNMP, Telnet, SFTP or an API: one per device." />`}
       ${open ? html`<${SecretDetail} key=${open} id=${open} catalogue=${data.catalogue}
         secondFactor=${data.second_factor} onClose=${() => this.setState({ open: null })}
         onChanged=${() => this.load()} onDeleted=${() => { this.setState({ open: null }); this.load(); }} />` : null}

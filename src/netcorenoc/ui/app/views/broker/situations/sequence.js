@@ -11,6 +11,7 @@
  */
 
 import { html, Component } from "../../../core/dom.js";
+import { CopyButton } from "../../../widgets/copy.js";
 import { SeverityChip } from "../../../widgets/widgets.js";
 import { band, absolute, count, TIMEZONE } from "../../../core/format.js";
 import { spanText } from "../../../charts/chartdata.js";
@@ -51,7 +52,7 @@ function offset(seconds) {
 export class Sequence extends Component {
   constructor(props) {
     super(props);
-    this.state = { all: false, copied: null };
+    this.state = { all: false };
   }
 
   text(rows, t0) {
@@ -64,17 +65,7 @@ export class Sequence extends Component {
     ].join("\n");
   }
 
-  async copy(rows, t0) {
-    const body = this.text(rows, t0);
-    try {
-      await globalThis.navigator.clipboard.writeText(body);
-      this.setState({ copied: "copied" });
-    } catch {
-      this.setState({ copied: body }); // no clipboard: show the text to select by hand
-    }
-  }
-
-  render({ situation }, { all, copied }) {
+  render({ situation }, { all }) {
     const rows = steps(situation.alarms);
     if (!rows.length) return html`<p class="muted">No member alarm is visible to you.</p>`;
     const t0 = rows[0].first;
@@ -108,12 +99,8 @@ export class Sequence extends Component {
       <div class="seq-acts">
         ${rows.length > ROWS ? html`<button type="button" class="tap"
             onClick=${() => this.setState({ all: !all })}>${all ? "Show the first " + ROWS : `Show all ${count(rows.length)} steps`}</button>` : null}
-        <button type="button" class="tap" onClick=${() => this.copy(rows, t0)}>Copy as text (RFO)</button>
-        ${copied === "copied" ? html`<span role="status" class="muted">Copied.</span>` : null}
+        <${CopyButton} text=${this.text(rows, t0)} label="Copy for the RFO" />
       </div>
-      ${copied && copied !== "copied"
-        ? html`<textarea class="seq-text" readonly rows="8" aria-label="Sequence as text">${copied}</textarea>`
-        : null}
     </section>`;
   }
 }

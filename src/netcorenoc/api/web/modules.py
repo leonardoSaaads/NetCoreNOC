@@ -218,6 +218,7 @@ UI_MODULES = (
     "app/widgets/brands.js",
     "app/widgets/copy.js",
     "app/widgets/destructive.js",
+    "app/widgets/fold.js",
     "app/widgets/icons.js",
     "app/widgets/info.js",
     "app/widgets/mailwizard.js",

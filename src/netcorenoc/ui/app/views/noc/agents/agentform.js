@@ -1,23 +1,26 @@
-/* Hiring an agent, and changing one (ADRs #465, #468, #471) — an admin's (`agents.manage`).
+/* Hiring an agent, and changing one (ADRs #465, #468, #471, #564) — an admin's (`agents.manage`).
  *
- * Paperclip's agent configuration, in six parts: who it is (name, title, mark), its place in the
- * NOC (role, tier, manager, whether cases start with it), the customers it serves (ADR #515,
- * `agentcustomers.js`, with the summary beside the form), how it runs (an AI provider's card, or
- * elsewhere — `agentrun.js`), what it is told (instructions — served to it as the MCP prompt
- * `noc_agent`), and its limits. The catalogue (roles, marks, adapters, models) is the server's, read with the list, and
- * the server checks every value again. A change sends only what changed, with the version read.
+ * **Two questions: its name, and the AI provider it thinks with.** Everything else has an answer
+ * already — Tier 1, reporting to the NOC team, every customer, a first-line engineer's job, no
+ * budget — and stands as one line each that says so and opens on its fields (`widgets/fold.js`).
+ * The catalogue (roles, marks, adapters, models) is the server's, read with the list, and the
+ * server checks every value again. A change sends only what changed, with the version read.
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { post } from "../../../core/api.js";
+import { Icon } from "../../../widgets/icons.js";
 import { AgentGlyph } from "../overview/nocui.js";
 import { RunSettings } from "./agentrun.js";
-import { AgentCustomers, AgentSummary } from "./agentcustomers.js";
+import { AgentCustomers } from "./agentcustomers.js";
+import { Fold } from "../../../widgets/fold.js";
+import { InfoTip } from "../../../widgets/info.js";
+import { plural } from "../../../core/format.js";
 
 /** The adapters the appliance runs itself: moving to or from one is a new key. */
 const HERE = ["claude", "openai"];
 
-const HEARTBEATS = [[0, "Off — woken by cases only"], [300, "Every 5 minutes"],
+const HEARTBEATS = [[0, "Never"], [300, "Every 5 minutes"],
   [900, "Every 15 minutes"], [1800, "Every 30 minutes"], [3600, "Every hour"],
   [21600, "Every 6 hours"], [86400, "Once a day"]];
 const ESCALATIONS = [[0, "Standard — 30 min critical · 1 h major · 2 h minor"],
@@ -136,101 +139,120 @@ export class AgentForm extends Component {
     </div>`;
   }
 
-  render({ agent, catalogue, agents, onCancel }, st) {
+  identity(p, st, catalogue) {
+    return html`<fieldset class="form-section"><legend class="visually-hidden">Who it is</legend>
+      <div class="pe-fields pe-two">
+        ${this.field(`${p}-name`, "Name", html`<input id=${`${p}-name`} required maxlength="60"
+          placeholder="Ana" value=${st.name} onInput=${this.set("name")} />`)}
+        ${this.field(`${p}-title`, "Title (optional)", html`<input id=${`${p}-title`} maxlength="80"
+          placeholder="Optical transport engineer" value=${st.title} onInput=${this.set("title")} />`)}
+      </div>
+      <div class="icon-pick" role="radiogroup" aria-label="Its mark">
+        ${catalogue.icons.map((icon) => html`<label key=${icon} class=${cx("icon-opt", st.icon === icon && "on")}>
+          <input type="radio" name=${`${p}-icon`} value=${icon} checked=${st.icon === icon}
+            onChange=${this.set("icon")} class="visually-hidden" />
+          <${AgentGlyph} agent=${{ role: st.role, icon }} size="sm" /><span class="visually-hidden">${icon}</span>
+        </label>`)}
+      </div>
+    </fieldset>`;
+  }
+
+  /** Its place: role, tier, manager, and whether the queue's cases start with it. */
+  place(p, st, { agent, agents, catalogue }) {
+    const others = (agents || []).filter((a) => a.status !== "terminated" && (!agent || a.id !== agent.id));
+    const boss = others.find((a) => a.id === Number(st.reports_to));
+    const nobody = !st.entry && !others.some((a) => a.entry);
+    const value = nobody ? "no agent takes cases from the queue" : [`Tier ${st.tier}`,
+      `reports to ${boss ? boss.name : "the NOC team"}`,
+      st.advises ? "advises only" : st.entry ? "takes cases from the queue" : null].filter(Boolean).join(" · ");
+    return html`<${Fold} icon="org" title="Place" value=${value} warn=${nobody}>
+      <div class="pe-fields">
+        ${this.field(`${p}-role`, "Role", html`<select id=${`${p}-role`} value=${st.role} onChange=${this.set("role")}>
+          ${Object.entries(catalogue.roles).map(([k, v]) => html`<option key=${k} value=${k}>${v}</option>`)}</select>`)}
+        ${this.field(`${p}-tier`, "Tier", html`<select id=${`${p}-tier`} value=${st.tier} onChange=${this.set("tier")}>
+          ${[1, 2, 3, 4].map((t) => html`<option key=${t} value=${t}>Tier ${t}</option>`)}</select>`)}
+        ${this.field(`${p}-boss`, "Reports to", html`<select id=${`${p}-boss`} value=${st.reports_to}
+          onChange=${this.set("reports_to")}>
+          <option value="0">The NOC team (people)</option>
+          ${others.map((a) => html`<option key=${a.id} value=${a.id}>${a.name} — ${a.role_label}, Tier ${a.tier}</option>`)}
+        </select>`, "Where its cases climb.")}
+      </div>
+      ${st.advises ? null : html`<label class="check-row"><input type="checkbox" checked=${st.entry}
+        onChange=${this.set("entry")} /> Takes cases from the queue</label>`}
+      <label class="check-row"><input type="checkbox" checked=${st.advises}
+        onChange=${(e) => this.setState({ advises: e.currentTarget.checked, entry: e.currentTarget.checked ? false : st.entry })} />
+        Advises only <${InfoTip} label="What advising is">It reads its reports' cases and answers on
+          their feed; it never takes or works one.<//></label>
+    <//>`;
+  }
+
+  job(p, st, catalogue) {
+    const standard = st.instructions === (catalogue.default_instructions || "");
+    return html`<${Fold} icon="book" title="Job" value=${standard ? "a first-line engineer's"
+        : st.instructions.trim() ? "written for it" : "no instructions"}>
+      ${this.field(`${p}-instructions`, "Instructions", html`<textarea id=${`${p}-instructions`} rows="10"
+        maxlength="65536" value=${st.instructions} onInput=${this.set("instructions")}
+        placeholder="Which cases are yours, how you work one, what you check first, when you escalate."></textarea>`, null, true)}
+      ${this.field(`${p}-caps`, "What it knows", html`<textarea id=${`${p}-caps`} rows="2" maxlength="2000"
+        value=${st.capabilities} onInput=${this.set("capabilities")}
+        placeholder="Ciena SAOS and MikroTik RouterOS; optical power levels; LOS and link flaps."></textarea>`,
+        "Read by its managers when they route a case to it.", true)}
+    <//>`;
+  }
+
+  limits(p, st) {
+    const beat = HEARTBEATS.find(([v]) => v === Number(st.heartbeat_s));
+    const value = [st.wake_on_assignment ? "when a case reaches it" : null,
+      Number(st.heartbeat_s) ? (beat ? beat[1].toLowerCase() : `every ${st.heartbeat_s} s`) : null,
+      Number(st.budget) ? `US$ ${Number(st.budget).toFixed(2)} a month` : "no budget"].filter(Boolean).join(" · ");
+    return html`<${Fold} icon="bolt" title="Wakes" value=${value}>
+      <label class="check-row"><input type="checkbox" checked=${st.wake_on_assignment}
+        onChange=${this.set("wake_on_assignment")} /> When a case reaches it</label>
+      <div class="pe-fields pe-two">
+        ${this.field(`${p}-beat`, "And by itself", html`<select id=${`${p}-beat`} value=${st.heartbeat_s}
+          onChange=${this.set("heartbeat_s")}>${choices(HEARTBEATS, st.heartbeat_s)}</select>`)}
+        ${this.field(`${p}-esc`, "Escalates after", html`<select id=${`${p}-esc`}
+          value=${st.escalate_after_s} onChange=${this.set("escalate_after_s")}>${choices(ESCALATIONS, st.escalate_after_s)}</select>`)}
+        ${this.field(`${p}-limit`, "A run may last", html`<select id=${`${p}-limit`} value=${st.run_timeout_s}
+          onChange=${this.set("run_timeout_s")}>${choices(TIMEOUTS, st.run_timeout_s)}</select>`)}
+        ${this.field(`${p}-budget`, "Monthly budget (US$)", html`<input id=${`${p}-budget`} type="number"
+          min="0" step="0.01" value=${st.budget} onInput=${this.set("budget")} />`, "0 is none. Reached, it pauses.")}
+      </div>
+    <//>`;
+  }
+
+  render({ agent, catalogue, onCancel }, st) {
     const p = "agent-form";
-    const managers = (agents || []).filter((a) => a.status !== "terminated" && (!agent || a.id !== agent.id));
-    return html`<div class="agent-hire"><form class="agent-form" onSubmit=${(e) => this.submit(e)} autocomplete="off">
+    const some = Array.isArray(st.customers);
+    const ready = st.name.trim() && !(some && !st.customers.length)
+      && (!HERE.includes(st.adapter) || Number(st.secret_id));
+    return html`<form class="agent-form" onSubmit=${(e) => this.submit(e)} autocomplete="off">
       <header class="agent-form-head">
         <${AgentGlyph} agent=${{ role: st.role, icon: st.icon }} size="lg" />
-        <div><h2>${agent ? `Configure ${agent.name}` : "Hire an agent"}</h2>
-          <p class="muted">${agent ? "Only what you change is sent." : "It joins the NOC with a key of its own: a token, never a password."}</p></div>
+        <h2>${agent ? `Configure ${agent.name}` : "Hire an agent"}</h2>
       </header>
-
-      <fieldset class="form-section"><legend>Who it is</legend>
-        <div class="pe-fields">
-          ${this.field(`${p}-name`, "Name", html`<input id=${`${p}-name`} required maxlength="60"
-            value=${st.name} onInput=${this.set("name")} />`, "Its key and every act are recorded under it.")}
-          ${this.field(`${p}-title`, "Title", html`<input id=${`${p}-title`} maxlength="80"
-            placeholder="Optical transport engineer" value=${st.title} onInput=${this.set("title")} />`)}
-        </div>
-        <div class="icon-pick" role="radiogroup" aria-label="Its mark">
-          ${catalogue.icons.map((icon) => html`<label key=${icon} class=${cx("icon-opt", st.icon === icon && "on")}>
-            <input type="radio" name=${`${p}-icon`} value=${icon} checked=${st.icon === icon}
-              onChange=${this.set("icon")} class="visually-hidden" />
-            <${AgentGlyph} agent=${{ role: st.role, icon }} size="sm" /><span class="visually-hidden">${icon}</span>
-          </label>`)}
-        </div>
-      </fieldset>
-
-      <fieldset class="form-section"><legend>Its place in the NOC</legend>
-        <div class="pe-fields">
-          ${this.field(`${p}-role`, "Role", html`<select id=${`${p}-role`} value=${st.role} onChange=${this.set("role")}>
-            ${Object.entries(catalogue.roles).map(([k, v]) => html`<option key=${k} value=${k}>${v}</option>`)}</select>`,
-            "What it does in the organization chart.")}
-          ${this.field(`${p}-tier`, "Tier", html`<select id=${`${p}-tier`} value=${st.tier} onChange=${this.set("tier")}>
-            ${[1, 2, 3, 4].map((t) => html`<option key=${t} value=${t}>Tier ${t}</option>`)}</select>`,
-            "A case climbs a tier each time it is escalated.")}
-          ${this.field(`${p}-boss`, "Reports to", html`<select id=${`${p}-boss`} value=${st.reports_to}
-            onChange=${this.set("reports_to")}>
-            <option value="0">The NOC team (people)</option>
-            ${managers.map((a) => html`<option key=${a.id} value=${a.id}>${a.name} — ${a.role_label}, Tier ${a.tier}</option>`)}
-          </select>`, "Its cases climb to this manager; past the top, to the NOC team.")}
-        </div>
-        <label class="check-row"><input type="checkbox" checked=${st.advises}
-          onChange=${(e) => this.setState({ advises: e.currentTarget.checked, entry: e.currentTarget.checked ? false : st.entry })} />
-          Advises only: it reads its reports' cases and answers on their feed — it never takes or works a case</label>
-        ${st.advises ? null : html`<label class="check-row"><input type="checkbox" checked=${st.entry} onChange=${this.set("entry")} />
-          Entry point: cases from the queue start with it, at Tier 1</label>`}
-        ${!st.entry && !(agents || []).some((a) => a.entry && a.status !== "terminated" && (!agent || a.id !== agent.id))
-          ? html`<p class="warnbox">No agent is an entry point: cases from the queue will wait for a
-            person. Tick it on at least one agent.</p>` : null}
-      </fieldset>
-
-      <fieldset class="form-section"><legend>Customers it serves</legend>
-        <${AgentCustomers} value=${st.customers} onChange=${(customers) => this.setState({ customers })} />
-      </fieldset>
-
-      <fieldset class="form-section"><legend>How it runs</legend>
+      ${this.identity(p, st, catalogue)}
+      <fieldset class="form-section"><legend>Thinks with</legend>
         ${agent && HERE.includes(st.adapter) !== HERE.includes(agent.adapter) ? html`<p class="warnbox">
           Moving between the appliance and elsewhere gives ${agent.name} a new key; the old one stops working.</p>` : null}
-        <${RunSettings} st=${st} catalogue=${catalogue} set=${(key) => this.set(key)}
+        <${RunSettings} st=${st} catalogue=${catalogue} hiring=${!agent} set=${(key) => this.set(key)}
           field=${(...args) => this.field(...args)} onChange=${(patch) => this.setState(patch)} />
       </fieldset>
-
-      <fieldset class="form-section"><legend>What it is told</legend>
-        ${this.field(`${p}-instructions`, "Instructions", html`<textarea id=${`${p}-instructions`} rows="10"
-          maxlength="65536" value=${st.instructions} onInput=${this.set("instructions")}
-          placeholder="Which cases are yours, how you work one, what you check first, when you escalate."></textarea>`,
-          "Prefilled with a first-line engineer's job; yours to change. Served to it as the MCP prompt noc_agent, before how the NOC works here.", true)}
-        ${this.field(`${p}-caps`, "What it can do", html`<textarea id=${`${p}-caps`} rows="3" maxlength="2000"
-          value=${st.capabilities} onInput=${this.set("capabilities")}
-          placeholder="Ciena SAOS and MikroTik RouterOS; optical power levels; LOS and link flaps."></textarea>`,
-          "Read by its managers when they route a case to it.", true)}
-      </fieldset>
-
-      <fieldset class="form-section"><legend>When it wakes, and its limits</legend>
-        <label class="check-row"><input type="checkbox" checked=${st.wake_on_assignment}
-          onChange=${this.set("wake_on_assignment")} /> Wake it when a case is routed to it</label>
-        <div class="pe-fields pe-two">
-          ${this.field(`${p}-beat`, "Heartbeat", html`<select id=${`${p}-beat`} value=${st.heartbeat_s}
-            onChange=${this.set("heartbeat_s")}>${choices(HEARTBEATS, st.heartbeat_s)}</select>`)}
-          ${this.field(`${p}-esc`, "Escalates to the next tier after", html`<select id=${`${p}-esc`}
-            value=${st.escalate_after_s} onChange=${this.set("escalate_after_s")}>${choices(ESCALATIONS, st.escalate_after_s)}</select>`)}
-          ${this.field(`${p}-limit`, "A run may last", html`<select id=${`${p}-limit`} value=${st.run_timeout_s}
-            onChange=${this.set("run_timeout_s")}>${choices(TIMEOUTS, st.run_timeout_s)}</select>`)}
-          ${this.field(`${p}-budget`, "Monthly budget (US$)", html`<input id=${`${p}-budget`} type="number"
-            min="0" step="0.01" value=${st.budget} onInput=${this.set("budget")} />`,
-            "0 is no limit. Reached, it is paused until someone resumes it; at 80% it is flagged.")}
-        </div>
-      </fieldset>
-
+      <div class="folds">
+        ${this.place(p, st, this.props)}
+        <${Fold} icon="building" title="Customers" warn=${some && !st.customers.length}
+            value=${!some ? "every customer" : st.customers.length ? plural(st.customers.length, "customer") : "none chosen yet"}>
+          <${AgentCustomers} value=${st.customers} onChange=${(customers) => this.setState({ customers })} />
+        <//>
+        ${this.job(p, st, catalogue)}
+        ${this.limits(p, st)}
+      </div>
       ${st.error ? html`<p class="err" role="alert">${st.error}</p>` : null}
       <div class="stepup-acts">
-        <button type="submit" class="primary" disabled=${st.busy || !st.name.trim() || (Array.isArray(st.customers) && !st.customers.length)}>
-          ${st.busy ? "Saving…" : agent ? "Save the changes" : "Hire the agent"}</button>
+        <button type="submit" class="primary" disabled=${st.busy || !ready}>
+          ${st.busy ? "Saving…" : agent ? "Save the changes" : html`<${Icon} name="bot" /> Hire${st.name.trim() ? ` ${st.name.trim()}` : ""}`}</button>
         <button type="button" onClick=${onCancel}>Cancel</button>
       </div>
-    </form>
-    <${AgentSummary} st=${st} catalogue=${catalogue} agents=${agents} /></div>`;
+    </form>`;
   }
 }

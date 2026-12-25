@@ -12,6 +12,7 @@
 
 import { html, Component, cx } from "../core/dom.js";
 import { Icon } from "../widgets/icons.js";
+import { copyText } from "../widgets/copy.js";
 
 /** The QR code as one SVG path, with the four-module quiet zone the standard asks for. */
 export function QrCode({ rows, label }) {
@@ -69,10 +70,6 @@ export class CodeInput extends Component {
         class=${cx("code-box", i === digits.length && "is-next", digits[i] && "is-filled")}>${digits[i] || ""}</span>`)}
     </div>`;
   }
-}
-
-async function copyText(text) {
-  try { await globalThis.navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
 function saveText(name, text) {

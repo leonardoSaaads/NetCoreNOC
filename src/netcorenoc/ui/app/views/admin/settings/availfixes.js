@@ -10,6 +10,7 @@
 import { html, Component, cx } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
+import { CopyButton } from "../../../widgets/copy.js";
 import { relative, timeTitle } from "../../../core/format.js";
 import { STATES, StateChip } from "./availcluster.js";
 
@@ -17,24 +18,9 @@ const KIND = { backup: "backup", drill: "restore_drill" };
 const ACT_ICON = { backup: "download", drill: "play" };
 
 /** A command or an address, shown, and copied with one click. */
-export class CopyFix extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { copied: false };
-  }
-
-  async copy() {
-    try {
-      await globalThis.navigator.clipboard.writeText(this.props.text);
-      this.setState({ copied: true });
-    } catch { /* the text stays selectable */ }
-  }
-
-  render({ label, text }, { copied }) {
-    return html`<div class="avl-copy"><span>${label}</span><code>${text}</code>
-      <button type="button" aria-label=${`Copy: ${text}`} onClick=${() => this.copy()}>
-        <${Icon} name=${copied ? "check" : "copy"} /> ${copied ? "Copied" : "Copy"}</button></div>`;
-  }
+export function CopyFix({ label, text }) {
+  return html`<div class="avl-copy"><span>${label}</span><code>${text}</code>
+    <${CopyButton} text=${text} /></div>`;
 }
 
 /** One fix: a button, a link, or a command to copy. */

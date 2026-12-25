@@ -233,8 +233,7 @@ export class NocOverview extends Loader {
     // NOC the three set-up pictures are the screen (ADR #490); from it, the overview alone.
     if (!d.setup.first_case) {
       return d.named ? html`<div class="nov"><${NocStart} s=${d.setup} /></div>`
-        : html`<${Empty} title="No case yet" will="The NOC's cases, their clocks and who holds them
-          appear here once the first one opens — from Start working this on a situation in the Broker." />`;
+        : html`<${Empty} icon="cases" title="No case yet" will="Cases, their clocks and who holds them." />`;
     }
     const live = STATES.reduce((n, [s]) => n + d.states[s].total, 0);
     return html`<div class="nov">
@@ -242,9 +241,7 @@ export class NocOverview extends Loader {
         elements you can see.</p>` : null}
       <div class="nov-states">${STATES.map(([id, label, hint, icon]) => html`<${StateTile} key=${id}
         id=${id} label=${label} hint=${hint} icon=${icon} state=${d.states[id]} priorities=${d.priorities} />`)}</div>
-      ${live ? null : html`<p class="hint nov-quiet">No case is open. A case opens when someone presses
-        Start working this on an open situation in the Broker, and arrives in the queue with its take
-        clock running.</p>`}
+      ${live ? null : html`<p class="hint nov-quiet">No case is open.</p>`}
       <div class="nov-grid">
         <div class="nov-col-wide"><${LevelMatrix} d=${d} /><${PriorityMatrix} d=${d} /></div>
         <div class="nov-col"><${Reach} r=${d.reachability} /><${Clocks} d=${d} /><${Holders} d=${d} /></div>

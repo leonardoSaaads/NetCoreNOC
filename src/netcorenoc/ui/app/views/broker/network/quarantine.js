@@ -60,9 +60,8 @@ export class Quarantine extends Component {
     if (error) return html`${head}<${Failed} error=${error} retry=${() => this.load(hours)} what="the quarantine" />`;
     if (!data) return html`${head}<${Loading} label="Reading refused traps" />`;
     if (!data.total) {
-      return html`${head}<${Empty} title="Nothing was refused in this period."
-        will="A trap lands here when the receiver refuses it — an unknown community or SNMPv3 user, a version switched off, a message that does not parse."
-        meanwhile="Nothing refused and a quiet timeline together mean nothing is arriving: check the devices' trap destination and the broker's port." />`;
+      return html`${head}<${Empty} icon="shield" title="Nothing was refused in this period."
+        will="Traps with an unknown community or user, a version switched off or a broken message land here." />`;
     }
     const groups = data.groups.filter((g) => !only || g.reason === only);
     return html`<div class="qt">

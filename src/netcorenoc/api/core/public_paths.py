@@ -273,6 +273,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/overview/nocoverview.js",
         "/app/widgets/brands.js",
         "/app/widgets/copy.js",
+        "/app/widgets/fold.js",
         "/app/views/noc/secrets/vaultui.js",
         "/app/views/noc/agents/aiproviders.js",
         "/app/views/noc/secrets/credlist.js",

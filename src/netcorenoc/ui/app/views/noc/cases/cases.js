@@ -213,10 +213,10 @@ export class Cases extends Loader {
     if (!data.cases.length) {
       const { priority, tier } = this.filters();
       return priority || tier
-        ? html`<${Empty} title="No case matches these filters"
+        ? html`<${Empty} icon="cases" title="No case matches these filters"
             will="Clear a filter to see the rest of this view." />`
-        : html`<${Empty} title="Nothing here"
-            will="A case opens when someone presses Start working this on an open situation in the Broker; it arrives here with its take clock running." />`;
+        : html`<${Empty} icon="cases" title="No case here" will="A situation the NOC should work becomes one.">
+            <a class="btn-ghost" href="#/situations?status=open"><${Icon} name="situations" /> Open situations</a><//>`;
     }
     const rows = this.rows(data);
     if (!rows.length) return html`<p class="muted">No case on screen matches “${this.state.find}”.</p>`;

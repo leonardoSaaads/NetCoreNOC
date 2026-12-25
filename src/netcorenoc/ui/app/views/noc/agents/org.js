@@ -195,9 +195,9 @@ export class Org extends Loader {
   view(data) {
     const live = data.agents.filter((a) => a.status !== "terminated");
     if (!live.length) {
-      return html`<${Empty} title="No agents yet"
-        will="The NOC team is the top of the organization; each agent hired reports to it or to another agent." >
-        ${can("agents.manage") ? html`<a class="btn-ghost" href="#/agents?hire=1">Hire the first agent</a>` : null}
+      return html`<${Empty} icon="org" title="No agents yet"
+        will="Your team is at the top; each agent reports to it, or to another agent.">
+        ${can("agents.manage") ? html`<a class="btn-link primary" href="#/agents?hire=1"><${Icon} name="bot" /> Hire an agent</a>` : null}
       <//>`;
     }
     const picked = this.picked();
@@ -207,9 +207,8 @@ export class Org extends Loader {
     const team = drag && drag.dragging != null ? (drag.may(0) ? "drop-ok" : "drop-no") : null;
     return html`<div class="org">
       <div class="noc-toolbar">
-        <p class="muted">${live.length} agent${live.length === 1 ? "" : "s"} · ${entries} entry
-          point${entries === 1 ? "" : "s"} · a case climbs one level each time it is not concluded in time.${drag
-            ? " Drag an agent onto its new manager to move it." : ""}</p>
+        <p class="muted" title="A case climbs one level each time it is not concluded in time.">${live.length} agent${
+          live.length === 1 ? "" : "s"} · ${entries} entry point${entries === 1 ? "" : "s"}${drag ? " · drag an agent to move it" : ""}</p>
         <div class="noc-toolbar-end">
           <a class="btn-ghost" href="#/agents">All agents</a>
           ${can("agents.manage") ? html`<a class="primary btn-link" href="#/agents?hire=1">Hire an agent</a>` : null}
@@ -225,7 +224,7 @@ export class Org extends Loader {
             <div class=${cx("org-card org-people", team, drag && drag.target === 0 && "drop-here")} ...${dnd(null, drag)}>
               <span class="agent-glyph glyph-md role-people"><${Icon} name="users" /></span>
               <span class="org-card-text"><b>The NOC team</b>
-                <span class="muted">People: editors and admins. Every case past the agents comes here.</span></span>
+                <span class="muted">Cases past the agents come here.</span></span>
             </div>
             <${Branch} nodes=${data.org} picked=${picked} onPick=${(id) => this.pick(id)} drag=${drag} />
           </li></ul>

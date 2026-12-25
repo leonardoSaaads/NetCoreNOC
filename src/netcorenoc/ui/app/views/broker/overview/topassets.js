@@ -48,13 +48,20 @@ export class TopAssets extends Component {
       const asked = this.props.brokerId;
       const data = await get(withBroker(`/api/activity/top?range_s=${this.props.rangeS}&buckets=24` +
         `&limit=${SHOWN}&bands=${tier.bands}`, asked));
-      if (asked === this.props.brokerId) this.setState({ data, error: null });
+      if (asked !== this.props.brokerId) return;
+      // Nobody has chosen yet and nothing is that severe: show what IS alarmed (ADR #564). An
+      // estate of traps with no severity said "none" over eight active alarms.
+      if (!data.top.length && !this.chosen && tier.key !== "all") { this.pick("all", false); return; }
+      this.setState({ data, error: null });
     } catch (error) {
       this.setState({ error });
     }
   }
 
-  pick(key) { this.setState({ tier: key }, () => this.read()); }
+  pick(key, chosen = true) {
+    this.chosen = this.chosen || chosen;
+    this.setState({ tier: key }, () => this.read());
+  }
 
   render({ rangeS }, { tier, data, error }) {
     const rows = (data && data.top) || [];

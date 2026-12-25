@@ -63,12 +63,11 @@ export class Customers extends Loader {
         sub=${sub} query=${this.props.query} navigate=${this.props.navigate} />`;
     }
     return html`<div class="customers">
-      ${can("organizations.write") ? html`<${AddCustomer} onAdded=${() => { refreshRoster(); this.reload(); }} />` : null}
+      ${can("organizations.write") ? html`<${AddCustomer} onAdded=${(added) => { refreshRoster(); this.reload(); if (added) this.props.navigate(`#/customers/${added}`); }} />` : null}
       ${data.customers.length ? html`<ul class="cust-grid">
         ${data.customers.map((c) => html`<li key=${c.id}><${CustomerCard} c=${c} /></li>`)}
-      </ul>` : html`<${Empty} title="No customers yet"
-        will="Each customer the NOC serves appears here with its instructions, work contacts, documents and circuits."
-        meanwhile="An admin adds a customer here, then puts its elements in it from each element's page." />`}
+      </ul>` : html`<${Empty} icon="building" title="No customers yet"
+        will="Its instructions, contacts, documents and circuits: what agents read first." />`}
     </div>`;
   }
 }
@@ -96,6 +95,13 @@ function CustomerCard({ c }) {
   </article>`;
 }
 
+/** A customer's handle from its name: `Padaria São João` is `padaria-sao-joao`, accents dropped
+ * and never turned into a hyphen in the middle of a word (ADR #564). */
+export function handleOf(name) {
+  return name.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+}
+
 /** An admin's: a new customer is a new organization (`POST /api/organizations`). */
 class AddCustomer extends Component {
   constructor(props) {
@@ -103,15 +109,15 @@ class AddCustomer extends Component {
     this.state = { open: false, name: "", busy: false, error: null };
   }
 
-  slug() { return this.state.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64); }
+  slug() { return handleOf(this.state.name); }
 
   async add(event) {
     event.preventDefault();
     this.setState({ busy: true, error: null });
     try {
-      await post("/api/organizations", { name: this.state.name.trim(), slug: this.slug() });
+      const added = await post("/api/organizations", { name: this.state.name.trim(), slug: this.slug() });
       this.setState({ open: false, name: "", busy: false });
-      this.props.onAdded();
+      this.props.onAdded(added.id);
     } catch (error) {
       this.setState({ busy: false, error: error.message });
     }
@@ -130,7 +136,7 @@ class AddCustomer extends Component {
         <button type="submit" class="primary" disabled=${busy || !this.slug()}>${busy ? "Adding…" : "Add"}</button>
         <button type="button" onClick=${() => this.setState({ open: false })}>Cancel</button>
       </div>
-      <p class="hint">Its handle will be <span class="mono">${this.slug() || "…"}</span>. Put its elements in it from each element's page.</p>
+      ${this.slug() ? html`<p class="hint">Handle: <span class="mono">${this.slug()}</span></p>` : null}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
     </form>`;
   }

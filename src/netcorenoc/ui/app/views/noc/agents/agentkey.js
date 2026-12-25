@@ -8,7 +8,8 @@
  * that names this endpoint can be shared, and the secret lives only where the agent runs.
  */
 
-import { html, Component } from "../../../core/dom.js";
+import { html } from "../../../core/dom.js";
+import { CopyButton } from "../../../widgets/copy.js";
 
 const ENV = "NETCORENOC_AGENT_KEY";
 
@@ -30,24 +31,6 @@ export function clientConfig(path) {
   }, null, 2);
 }
 
-class Copy extends Component {
-  async copy() {
-    try {
-      await navigator.clipboard.writeText(this.props.text);
-      this.setState({ said: "Copied." });
-    } catch {
-      this.setState({ said: "Select it and copy it by hand." });
-    }
-  }
-
-  render({ label }, { said }) {
-    return html`<span class="copy-row">
-      <button type="button" onClick=${() => this.copy()}>${label || "Copy"}</button>
-      ${said ? html`<span class="muted" role="status">${said}</span>` : null}
-    </span>`;
-  }
-}
-
 /** The once-only panel after a hire, or after a new key. */
 export function KeyOnce({ hired, mcpPath, onDone, title }) {
   const { agent, token, webhook_key: webhookKey } = hired;
@@ -57,14 +40,14 @@ export function KeyOnce({ hired, mcpPath, onDone, title }) {
       <p><b>Its key, shown once.</b> Store it where ${agent.name} runs — as <code>${ENV}</code> in
         its environment. This appliance keeps only a hash: lost, it is replaced, never shown again.</p>
       <pre class="key-value mono">${token}</pre>
-      <${Copy} text=${token} label="Copy the key" />` : html`
+      <${CopyButton} text=${token} label="Copy the key" />` : html`
       <p>The appliance runs ${agent.name} itself. Its key stays sealed in the vault, and nobody —
         no person, no agent — is shown it.</p>`}
     ${webhookKey ? html`
       <p><b>Its webhook signing key, shown once.</b> Each wake-up is a POST signed with it in
         the${" "}<code>X-NetCoreNOC-Signature</code> header; ${agent.name} verifies it before acting.</p>
       <pre class="key-value mono">${webhookKey}</pre>
-      <${Copy} text=${webhookKey} label="Copy the signing key" />` : null}
+      <${CopyButton} text=${webhookKey} label="Copy the signing key" />` : null}
     ${token ? html`<h4>Connect its MCP client</h4>
       <p class="hint">For Claude Code, in <code>.mcp.json</code>; any MCP client over Streamable HTTP
         takes the same URL and header.</p>
@@ -90,6 +73,6 @@ export function McpConnect({ mcpPath }) {
         NOC works here.</li>
     </ul>
     <pre class="key-config mono">${clientConfig(mcpPath)}</pre>
-    <${Copy} text=${clientConfig(mcpPath)} label="Copy the configuration" />
+    <${CopyButton} text=${clientConfig(mcpPath)} label="Copy the configuration" />
   </details>`;
 }
