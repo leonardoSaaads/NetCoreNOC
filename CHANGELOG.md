@@ -58,6 +58,13 @@ against older releases in 2026. `uv.lock` names every package with its hash; the
 (3.14.11) and every floor are current, and Dependabot follows the lock: grouped, a week after a
 release, security updates at once.
 
+### Changed — signing in is one card that never scrolls (#561)
+
+The first sign-in is three short stages in one card — scan, recovery codes, code — instead of a
+panel taller than a laptop's window. The forced password change no longer asks again for the
+username and password just typed. A wrong code says so, with the tries left, instead of "Your session
+has ended".
+
 ### Changed — every layer in folders by subject, every screen in a folder of its own (#559)
 
 Moves only. `store/` (nine domains), `crosscutting/` (seven) and `ingest/` (three) follow what

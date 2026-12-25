@@ -29,15 +29,12 @@ journalctl -u netcorenoc | grep -A4 "bootstrap admin"          # systemd
 Open `http://<host>:8080/`, sign in, and choose a new password: **12 to 128 characters**, no other
 rule. Then set up **two-factor sign-in** — required for every account (ADR #482):
 
-1. The password card moves aside and a panel opens beside it with a **QR code**. Scan it with an
-   authenticator app (Google Authenticator, Authy, 1Password, Microsoft Authenticator…). No camera?
-   "Can't scan? Type a key instead" shows the key as text.
-2. **Keep the ten recovery codes** (Copy or Save .txt), then tick "I saved my recovery codes". Each
-   works once, instead of a code, when the phone is lost. They are **hidden by default** — someone
-   behind you could read them: Copy and Save work without showing them; "Show codes" first draws
-   dots and a warning, and only "I'm ready — show them" puts them on screen. The typed key works
-   the same way.
-3. Type the **6-digit code** the app shows. Only then is the session opened.
+1. **Scan** the QR code with an authenticator app (Google Authenticator, Authy, 1Password, Microsoft
+   Authenticator…). No camera? "Can't scan? Type a key" shows the key as text.
+2. **Recovery**: keep the ten codes — *Copy* or *Save*. Each works once, instead of a code, when the
+   phone is lost. They are **hidden by default**, because someone behind you could read them: *Show*
+   first draws dots and a warning, and only "I'm ready — show them" puts them on screen.
+3. **Code**: type the six digits the app shows. Only then is the session opened.
 
 From then on every sign-in is the password, then the code. Then create one account per person
 under **People & access**:

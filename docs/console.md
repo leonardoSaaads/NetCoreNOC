@@ -277,22 +277,23 @@ do, by category, with each capability one click away).
 your equipment's traps here (the destination to copy, and a live "waiting" mark), confirm the
 situation and open a case, and the NOC works it. It turns into the real Overview by itself.
 
-### Signing in (v0.30.0; two steps since ADR #482)
+### Signing in (two steps since ADR #482, one card since ADR #561)
 
-**Two steps.** The password first; the card then locks and moves aside, and the second step slides
-in beside it: the **six-digit code** from your authenticator app (or "Lost your phone? Use a
-recovery code"). The first time — and after an admin reset — the second step is the set-up instead:
-a **QR code** to scan (the key as text on request), **ten recovery codes** to copy or save (ticking
-"I saved my recovery codes" unlocks the code), and the first code. The codes and the key are hidden
-by default: Copy and Save .txt need nothing on screen; *Show codes* draws dots and a warning to
-check no one is looking, and only *I'm ready — show them* reveals them. Only a right code opens the
-session.
+One card, in the middle of the page, that never needs scrolling. **The password**, then **the
+six-digit code** from your authenticator app; the sixth digit submits. No phone? "Lost your phone?
+Use a recovery code".
+
+The first time — and after an admin reset — the card walks three stages instead: **Scan** the QR
+code (the key as text on request); **Recovery**, ten codes to copy, save or show, which opens the
+next stage; **Code**, the first one your app shows. The codes and the key are hidden by default:
+Copy and Save need nothing on screen, *Show* draws dots and a warning, and only *I'm ready — show
+them* reveals them. Only a right code opens the session, and a wrong one says how many tries are
+left.
 
 The sign-in screen is the card and nothing else it does not need: username, password, and — once an
 admin has set up **Settings → Email** — **Forgot your password?**, which emails a single-use link to
 the account's recovery address. The link opens a new-password form with the same confirmation and
-length indicator as every other password form. Without email, the card says in one line that an
-admin can reset the password.
+length indicator as every other password form. Without email, the card says to ask an admin.
 
 ### Access: roles and people (v0.25.0)
 

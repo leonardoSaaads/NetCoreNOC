@@ -453,6 +453,7 @@ def test_every_declared_version_is_one_the_release_check_reads() -> None:
         "src/netcorenoc/__init__.py",
         "CHANGELOG.md",
         "deploy/helm/netcorenoc/Chart.yaml",  # `version` and `appVersion` (ADR #542)
+        "uv.lock",  # the project's own entry; the others are its dependencies' (ADR #560)
     }
     # A declaration is a literal that looks like this project's own version, assigned to something
     # called `version`. Documentation *about* a version is prose and is not an assignment.

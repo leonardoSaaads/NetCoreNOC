@@ -240,6 +240,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/secrets/secrets.js",
         "/app/views/noc/secrets/secretform.js",
         "/app/signin/stepup.js",
+        "/app/signin/codes.js",
         "/app/views/noc/secrets/secretdetail.js",
         "/app/views/noc/secrets/nocgrants.js",
         # Cases (ADRs #459-#461): the queue, the KPIs and one case's parts.

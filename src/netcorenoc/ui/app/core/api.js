@@ -93,7 +93,8 @@ export async function api(path, options = {}) {
     body: options.json !== undefined ? JSON.stringify(options.json) : options.body,
   });
 
-  if (response.status === 401) {
+  // Before a session there is none to end: a 401 from the sign-in is the server's own sentence.
+  if (response.status === 401 && !options.signingIn) {
     onUnauthenticated();
     throw new ApiError(401, "Your session has ended. Sign in again.");
   }
@@ -107,7 +108,7 @@ export async function api(path, options = {}) {
 }
 
 export const get = (path) => api(path);
-export const post = (path, json) => api(path, { method: "POST", json });
+export const post = (path, json, options) => api(path, { ...options, method: "POST", json });
 export const del = (path) => api(path, { method: "DELETE" });
 
 /**

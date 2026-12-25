@@ -20,7 +20,7 @@ import { PasswordInput, PasswordMeter, pairProblem } from "../../../signin/passw
 import { PhotoPicker, uploadPhoto } from "../../../widgets/avatar.js";
 import { relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
-import { CodeInput, RecoveryCodes } from "../../../signin/twofactor.js";
+import { CodeInput, RecoveryCodes } from "../../../signin/codes.js";
 import { CATEGORIES } from "../people/capgrid.js";
 
 async function refreshSession() {

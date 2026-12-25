@@ -106,9 +106,9 @@ export function PasswordMeter({ id, value }) {
     : Math.min(SEGMENTS - 1, Math.ceil((n / policy.min) * (SEGMENTS - 1)));
   const more = policy.min - n;
   const words = {
-    empty: `${policy.min}–${policy.max} characters. Length is the only rule.`,
+    empty: `${policy.min}–${policy.max} characters, nothing else asked.`,
     short: `${more} more character${more === 1 ? "" : "s"} needed`,
-    ok: "Accepted — length is the only rule",
+    ok: "Long enough",
     over: `${n - policy.max} too many — the limit is ${policy.max}`,
   };
   const count = {

@@ -108,6 +108,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "brokers/__init__.py",
     "web/stylesheets.py",  # ADR #504: the console's stylesheets, in cascade order
     "web/compress.py",  # ADR #538: the modules and stylesheets gzipped, nothing else
+    "web/modules.py",  # the console's modules, by folder
     "web/static.py",
     "access/auth.py",
     # ADR #482: the sign-in's second step, registered right after the first.

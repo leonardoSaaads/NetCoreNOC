@@ -471,37 +471,76 @@ const scenarios = {
     await type("#lp", params.password);
     q("form.login-card").dispatchEvent(new env.DomEvent("submit"));
     await settle(env);
-    const panel = q(".tf-panel");
-    const out = {
-      panel: Boolean(panel),
-      enrol: Boolean(panel && String(panel.getAttribute("class")).includes("is-enrol")),
-      qrPaths: panel ? panel.querySelectorAll(".qr-code path").length : 0,
-      recovery: panel ? panel.querySelectorAll(".recovery-codes li").length : 0,
-      cardLocked: q("#lu")?.getAttribute("disabled") != null,
-      codeLockedUntilSaved: q("#tfCode")?.getAttribute("disabled") != null,
-      step: dumpTree(env.document.getElementById("root")).join("\n"),
-    };
-    // The recovery codes are hidden until asked for, twice: "Show codes", then "I'm ready".
+    // One card, one thing at a time (ADR #561): the screen as it stood at each step.
+    const screen = () => dumpTree(env.document.getElementById("root")).join("\n");
     const press = async (selector) => {
       q(selector).dispatchEvent(new env.DomEvent("click"));
       await settle(env);
-      return dumpTree(env.document.getElementById("root")).join("\n");
+      return screen();
     };
+    const next = async () => { q("form.tf-card").dispatchEvent(new env.DomEvent("submit")); await settle(env); };
+    const locked = () => q("#tfBtn").getAttribute("disabled") != null;
+    const out = {
+      cards: env.document.querySelectorAll(".login-card").length,
+      enrol: Boolean(q(".tf-card.is-enrol")),
+      passwordGone: !q("#lp"),
+      stages: env.document.querySelectorAll(".tf-stage").map((s) => s.textContent.trim()),
+      qrPaths: env.document.querySelectorAll(".qr-code path").length,
+      scan: screen(),
+    };
+    await next();
+    out.keep = screen();
+    out.listed = env.document.querySelectorAll(".recovery-codes li").length;
+    out.lockedUntilKept = locked();
+    await next(); // not kept yet: the card stays where it is
+    out.held = Boolean(q(".recovery-box"));
+    // The recovery codes are hidden until asked for, twice: "Show", then "I'm ready".
     out.masked = await press(".recovery-show");
     out.shown = await press(".recovery-ready");
-    if (params.saved) {
-      const box = q(".tf-saved input");
-      box.checked = true;
-      box.dispatchEvent(new env.DomEvent("change"));
-      await settle(env);
-    }
+    out.lockedOnceShown = locked();
+    await next();
     env.network.routes["GET /api/me"] = params.me;
+    if (params.wrong) {
+      await type("#tfCode", params.wrong);
+      out.refused = q("#tfErr")?.textContent.trim() ?? null;
+      env.network.routes["POST /api/login/code"] = params.accepted;
+    }
     await type("#tfCode", params.code);
     await settle(env);
     return {
       ...out,
       posts: env.network.requests.filter((r) => r.method === "POST").map((r) => ({ path: r.path, body: r.body })),
       signedIn: !q("#login"),
+      proof: proofOf(env),
+    };
+  },
+
+  /** The forced first change: what the card asks for once the password was accepted (ADR #561). */
+  async forcedChange(params) {
+    const env = await boot(params);
+    const q = (selector) => env.document.querySelector(selector);
+    const type = async (selector, value) => {
+      const node = q(selector);
+      node.value = value;
+      node.dispatchEvent(new env.DomEvent("input"));
+      await settle(env);
+    };
+    const submit = async () => { q("form.login-card").dispatchEvent(new env.DomEvent("submit")); await settle(env); };
+    await type("#lu", params.username);
+    await type("#lp", params.password);
+    await submit();
+    const out = {
+      asksAgain: Boolean(q("#lu") || q("#lp")),
+      who: q(".login-who")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+      fields: ["#lp2", "#lp3", "#le"].map((id) => Boolean(q(id))),
+    };
+    await type("#lp2", params.next);
+    await type("#lp3", params.next);
+    await type("#le", params.email);
+    await submit();
+    return {
+      ...out,
+      posts: env.network.requests.filter((r) => r.method === "POST").map((r) => r.body),
       proof: proofOf(env),
     };
   },

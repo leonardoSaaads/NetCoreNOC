@@ -17,9 +17,3 @@
 .ollama-try { white-space: nowrap; }
 .ollama-try .btn-ghost { display: inline-flex; align-items: center; gap: 4px; }
 .ollama-try-ok { color: var(--quiet); display: inline-flex; align-items: center; gap: 4px; }
-/* ADR #482: recovery codes stay off the screen unless asked for, twice. */
-.recovery-hidden { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-3); font-size: var(--fs-sm); color: var(--fg-muted); }
-.recovery-hidden b { color: var(--fg); }
-.recovery-warn { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); }
-.recovery-box.is-masked .recovery-codes { color: var(--fg-muted); letter-spacing: 0.12em; }
-.recovery-ready { background: var(--warn); border-color: var(--warn); color: #111; font-weight: 600; }

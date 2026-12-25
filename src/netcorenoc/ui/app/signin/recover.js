@@ -24,10 +24,10 @@ export function resetToken() {
   return match[1];
 }
 
-/** A sign-in card's heading: the wordmark (the only one on a phone, where the hero is gone). */
+/** A sign-in card's heading: the wordmark, then what this card is for in a few words. */
 export function CardHead({ title, hint }) {
   return html`<header class="login-head">
-    <h1><${LogoMark} size=${22} /><span>Net<b>CoreNOC</b></span></h1>
+    <h1><${LogoMark} size=${28} /><span>Net<b>CoreNOC</b></span></h1>
     <h2>${title}</h2>
     ${hint ? html`<p class="hint">${hint}</p>` : null}
   </header>`;
