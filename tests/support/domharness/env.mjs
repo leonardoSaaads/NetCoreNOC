@@ -191,7 +191,7 @@ function makeResponse(canned) {
     status,
     headers: { get: (h) => (h.toLowerCase() === "content-type" ? "application/json" : null) },
     json: async () => canned.json ?? canned,
-    text: async () => JSON.stringify(canned.json ?? canned),
+    text: async () => canned.text ?? JSON.stringify(canned.json ?? canned),
   };
 }
 

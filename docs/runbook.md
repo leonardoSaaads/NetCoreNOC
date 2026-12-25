@@ -204,7 +204,7 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 |---|---|---|
 | A database role's password | `ALTER ROLE … PASSWORD` as the superuser, then write the new value to its file in the `netcorenoc-secrets` volume and restart the services that read it (`netcorenoc`, `backup`) | seconds per service |
 | A service token (the monitor's, a client's) | People & access → Service tokens: issue the new one, switch the client, revoke the old | none |
-| A proxy's token | the broker's **New token…**: the old one stops at once, so put the new one in the proxy's token file right after | the proxy buffers meanwhile |
+| A proxy's token | the broker's **New token…**: the old one stops at once, so run the command it shows, or `netcorenoc-proxy token`, on the proxy's host right after; nothing to restart | the proxy buffers meanwhile |
 | The console's TLS certificate | replace `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, restart | seconds |
 | `secret.key`, `secrets.key` | a new key on the first line, the old one kept on the second; restart; `admin rekey`; later remove the old line and restart again — below (ADR #544) | two restarts (Kubernetes: two hand-overs) |
 

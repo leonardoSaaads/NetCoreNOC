@@ -58,6 +58,18 @@ against older releases in 2026. `uv.lock` names every package with its hash; the
 (3.14.11) and every floor are current, and Dependabot follows the lock: grouped, a week after a
 release, security updates at once.
 
+### Changed — a proxy is one command, with its token in it (#562)
+
+A broker's page gives one line to paste — Linux, Docker or Windows — with the appliance's address and
+the real token already in it, and draws the path of a trap turning green as each step works. The
+Docker recipe it replaces printed `'ncp_…'` for the token, and the container restarted for ever.
+**Only the proxy** has a script of its own, `src/netcorenoc/proxy/install_proxy.sh`, which asks for
+what is missing and uses systemd or Docker, whichever the host has (NixOS included). A new token
+needs no restart (`netcorenoc-proxy token`); a missing or wrong one no longer stops the proxy, which
+keeps its traps and says what to do. An appliance that signed its own certificate is pinned by its
+public key, with nothing to copy by hand. **To upgrade a proxy**, run the page's command again; the
+container now binds UDP 162 itself, so remove any redirect from 162 to 1162.
+
 ### Changed — signing in is one card that never scrolls (#561)
 
 The first sign-in is three short stages in one card — scan, recovery codes, code — instead of a

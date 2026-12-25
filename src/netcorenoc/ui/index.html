@@ -37,6 +37,7 @@
 <link rel="stylesheet" href="/styles/admin/audit.css">
 <link rel="stylesheet" href="/styles/noc/ollama.css">
 <link rel="stylesheet" href="/styles/broker/brokers.css">
+<link rel="stylesheet" href="/styles/broker/proxy.css">
 <!--
   ADR #538: every module app.js imports, named here so the browser asks for all of them at once
   instead of learning the graph one level at a time (seven levels deep). Breadth first, so the
@@ -206,8 +207,9 @@
 <link rel="modulepreload" href="/app/views/noc/customers/circuitedit.js">
 <link rel="modulepreload" href="/app/charts/layout.js">
 <link rel="modulepreload" href="/app/views/broker/learning/leaguecharts.js">
-<link rel="modulepreload" href="/app/views/broker/brokers/proxysetup.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/brokerready.js">
 <link rel="modulepreload" href="/app/views/broker/brokers/brokeradmin.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/proxysetup.js">
 <link rel="modulepreload" href="/app/views/broker/learning/decider.js">
 <link rel="modulepreload" href="/app/views/broker/learning/searchpanel.js">
 <link rel="modulepreload" href="/app/views/admin/settings/snmpuser.js">
@@ -222,6 +224,9 @@
 <link rel="modulepreload" href="/app/views/admin/settings/availtopo.js">
 <link rel="modulepreload" href="/app/views/admin/settings/availdetail.js">
 <link rel="modulepreload" href="/app/views/noc/cases/caseemail.js">
+<link rel="modulepreload" href="/app/widgets/copy.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/proxypath.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/proxycommand.js">
 <link rel="modulepreload" href="/app/views/broker/learning/scorer.js">
 <link rel="modulepreload" href="/app/views/broker/network/declare.js">
 <link rel="modulepreload" href="/app/views/broker/situations/bulkclear.js">

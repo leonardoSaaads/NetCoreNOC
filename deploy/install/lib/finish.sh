@@ -122,7 +122,7 @@ finish::done() {
       public) finish::line "Certificate" "Let's Encrypt's, renewed by cert-manager: browsers trust it" ;;
       cert) finish::line "Certificate" "yours (${CFG[tls_cert]}): renew it before it expires, then run this again" ;;
     esac
-    finish::_traps "$url"
+    finish::_traps
     finish::line "Key files" "$cmd keys ~/netcorenoc-keys    then keep them off this host"
     finish::more "(without them a restored backup cannot be read: docs/runbook.md)"
     finish::line "Everyday" "$cmd status | logs [-f] | doctor | restart | help"
@@ -138,16 +138,13 @@ finish::done() {
 }
 
 finish::_traps() {
-  local url=$1
   if [ "${CFG[mode]}" = compose ]; then
     finish::line "Traps" "devices send to UDP ${CFG[trap_port]} on $(sys::primary_ip || echo 'this host')"
   elif [ "${CFG[traps]}" = loadbalancer ]; then
     finish::line "Traps" "devices send to the address of: kubectl -n ${CFG[namespace]} get svc netcorenoc-traps"
   else
-    finish::line "Traps" "through a broker proxy (HTTPS): Brokers → a broker, intake \"proxy\" → Token, then"
-    finish::more "on the host that receives the site's traps (this one too):"
-    finish::more "curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/install.sh |"
-    finish::more "  sh -s -- --mode proxy --server ${url%/}"
+    finish::line "Traps" "through a broker proxy (HTTPS): Brokers → Add a broker → Remote proxy. It gives one"
+    finish::more "command to run on the host that receives the site's traps (this one too)"
   fi
   finish::more "SNMP v1/v2c travels in clear text: SNMPv3 (authPriv) where devices allow it"
 }

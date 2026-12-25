@@ -105,3 +105,6 @@ td.sev { white-space: nowrap; }
   background: var(--warn); color: var(--bg); border-color: var(--warn);
   font-weight: 600; cursor: help;
 }
+/* One button that copies (`widgets/copy.js`), and the field it borrows where there is no clipboard. */
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; }
+.copy-field { position: fixed; top: 0; left: -200vw; width: 1px; height: 1px; opacity: 0; }

@@ -27,7 +27,7 @@ It does not parse the traps: the appliance's decoder does that, with its SNMP po
 catalogue, so the proxy carries no configuration that could disagree with the appliance. It never
 sends its token anywhere but the server named, and only over HTTPS (or to a loopback address).
 
-The Python standard library alone: this module, `config.py` and the two `ingest` modules it uses
+The Python standard library alone: the modules of this folder and the two `ingest` modules it uses
 travel as one file to the customer's host (`package.py`).
 """
 
@@ -38,7 +38,6 @@ import json
 import logging
 import os
 import secrets
-import signal
 import socket
 import threading
 import time
@@ -54,7 +53,8 @@ from netcorenoc.proxy.config import (
     parse_allowlist,
     plain_source,
 )
-from netcorenoc.proxy.link import Link, bind, explain, probe_body
+from netcorenoc.proxy.credential import stamp
+from netcorenoc.proxy.link import Link, explain, probe_body
 
 __all__ = [
     "BACKOFF_S",
@@ -64,7 +64,6 @@ __all__ = [
     "ProxyConfig",
     "check_server",
     "probe_body",
-    "run",
 ]
 
 log = logging.getLogger("netcorenoc.proxy")
@@ -297,7 +296,9 @@ class Forwarder:
     def forward(self) -> None:
         """Send until stopped; after a failure, wait longer each time, up to a minute."""
         step = 0
-        quiet_since = time.monotonic()
+        # The first thing it says is that it is alive: the broker's page shows it at once.
+        quiet_since = time.monotonic() - HEARTBEAT_S
+        greeted = False
         status_at = 0.0
         while not self.stop.is_set():
             if time.monotonic() - status_at >= STATUS_S:
@@ -321,14 +322,29 @@ class Forwarder:
                     self.backlog,
                     wait,
                 )
-                self.stop.wait(wait)
+                self._pause(wait)
                 continue
             if step:
                 log.info("the server answers again after %d failed attempt(s)", step)
+            elif not greeted:
+                log.info("connected: %s accepted this proxy's token", self.server)
+            greeted = True
             step = 0
             if not sent:
                 self.stop.wait(0.5)
         self.write_status()
+
+    def _pause(self, seconds: float) -> None:
+        """Wait before trying again — less when the token file changes meanwhile: a new token is
+        used within a second or so, not after a minute (ADR #562)."""
+        path = self.config.token_file
+        before = stamp(path)
+        until = time.monotonic() + seconds
+        while not self.stop.is_set() and time.monotonic() < until:
+            self.stop.wait(min(1.0, max(0.05, until - time.monotonic())))
+            if not self.config.token and stamp(path) != before:
+                log.info("the token changed: trying again now")
+                return
 
     # -- status ---------------------------------------------------------------------------------
 
@@ -374,39 +390,3 @@ class Forwarder:
         self.stop.set()
         self.writer.close()
         self.reader.close()
-
-
-def run(config: ProxyConfig) -> int:
-    """Receive and forward until interrupted."""
-    sock = bind(config)
-    forwarder = Forwarder(config)
-    log.info(
-        "NetCoreNOC proxy %s listening on UDP %s:%d, forwarding to %s (buffer %s, %d trap(s) "
-        "waiting)",
-        config.version or "dev",
-        config.host,
-        config.port,
-        forwarder.server,
-        config.spool_dir,
-        forwarder.backlog,
-    )
-    # systemd and Docker stop a service with SIGTERM: finish the batch in hand, then stop.
-    signal.signal(signal.SIGTERM, lambda *_: forwarder.stop.set())
-    sender = threading.Thread(target=forwarder.forward, name="proxy-forward", daemon=True)
-    sender.start()
-    try:
-        forwarder.receive(sock)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        forwarder.stop.set()
-        sender.join(timeout=5)
-        sock.close()
-        forwarder.close()
-        log.info(
-            "stopped: %d received, %d forwarded, %d waiting on disk",
-            forwarder.received,
-            forwarder.forwarded,
-            forwarder.backlog,
-        )
-    return 0

@@ -28,13 +28,22 @@ MODULES = (
     "proxy/__init__.py",
     "proxy/cli.py",
     "proxy/config.py",
+    "proxy/credential.py",
     "proxy/diagnose.py",
     "proxy/forwarder.py",
     "proxy/link.py",
     "proxy/report.py",
+    "proxy/service.py",
 )
-#: What the appliance serves beside the zip, at ``/proxy/<name>``.
-PACKAGING = ("install.sh", "install.ps1", "netcorenoc-proxy.service", "proxy.conf", "Dockerfile")
+#: What the appliance serves beside the zip, at ``/proxy/<name>``, and where each is in this folder.
+#: The Linux installer sits beside the code, at the address its own first lines give (ADR #562).
+PACKAGING = {
+    "install.sh": "install_proxy.sh",
+    "install.ps1": "packaging/install.ps1",
+    "netcorenoc-proxy.service": "packaging/netcorenoc-proxy.service",
+    "proxy.conf": "packaging/proxy.conf",
+    "Dockerfile": "packaging/Dockerfile",
+}
 _MAIN = b"import sys\nfrom netcorenoc.proxy.cli import main\nsys.exit(main())\n"
 _EPOCH = (1980, 1, 1, 0, 0, 0)
 
@@ -62,9 +71,7 @@ def sha256() -> str:
 
 def packaging_file(name: str) -> bytes:
     """One of :data:`PACKAGING`, or ``KeyError``."""
-    if name not in PACKAGING:
-        raise KeyError(name)
-    return resources.files("netcorenoc.proxy").joinpath("packaging", name).read_bytes()
+    return resources.files("netcorenoc.proxy").joinpath(PACKAGING[name]).read_bytes()
 
 
 def readme() -> bytes:

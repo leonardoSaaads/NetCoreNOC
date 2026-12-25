@@ -14,7 +14,7 @@ import { Icon } from "../../../widgets/icons.js";
 import { can } from "../../../core/session.js";
 import { count, relative, timeTitle } from "../../../core/format.js";
 import { INTAKE, brokerIcon, partHref, partsFor, refreshBrokers } from "../../../core/brokers.js";
-import { BrokerReady } from "./brokerwizard.js";
+import { BrokerReady, TrapAddress } from "./brokerready.js";
 import { BrokerAdmin } from "./brokeradmin.js";
 import { ProxyHealth, ProxyInstall } from "./proxysetup.js";
 
@@ -78,7 +78,7 @@ export class BrokerHome extends Loader {
     const { editing, busy, error, issued } = this.state;
     const admin = can("brokers.write");
     if (issued) {
-      return html`<${BrokerReady} broker=${{ ...b, token: issued.token }} title="A new token for its proxy"
+      return html`<${BrokerReady} broker=${{ ...b, token: issued.token }} title="A new token for its proxy — run this on its host"
         onDone=${() => this.setState({ issued: null })} />`;
     }
     return html`<div class="brk-home">
@@ -96,14 +96,13 @@ export class BrokerHome extends Loader {
           : html`<dl class="brk-facts">
             <dt>NOC customer</dt><dd><a href=${`#/customers/${b.organization_id}`}>${b.customer}</a>
               <span class="muted"> · its situations are this customer's cases</span></dd>
-            <dt>Traps arrive</dt><dd>${INTAKE[b.intake][0]} — <span class="muted">${INTAKE[b.intake][1]}</span></dd>
-            ${b.intake === "port" ? html`<dt>Its port</dt><dd><code class="mono">${(globalThis.location && globalThis.location.hostname) || "this-server"}:${b.udp_port}</code>
-              <span class="muted"> · UDP; its devices send their traps here</span></dd>` : null}
+            <dt>Traps arrive</dt><dd>${INTAKE[b.intake][0]}</dd>
             ${(b.networks || []).length ? html`<dt>Ranges</dt><dd class="mono">${b.networks.join(", ")}</dd>` : null}
             <dt>Elements</dt><dd>${count(b.elements ?? 0)}</dd>
             ${b.live != null ? html`<dt>Live situations</dt><dd><a href=${`#/situations?broker=${b.id}`}>${count(b.live)}</a></dd>` : null}
             ${b.last_trap ? html`<dt>Last trap</dt><dd title=${timeTitle(b.last_trap)}>${relative(b.last_trap)}</dd>` : null}
           </dl>`}
+        ${b.intake === "port" && !editing ? html`<${TrapAddress} port=${b.udp_port} />` : null}
         ${b.source_rewritten ? html`<p class="warn-text brk-rewritten" role="status"><${Icon} name="warn" />
           Traps arrive from <code class="mono">${b.source_rewritten}</code>, this container's gateway: Docker
           gives that one address to every trap sent from the machine it runs on, so those devices are one
@@ -136,6 +135,7 @@ const TILE = {
   maintenance: "Planned work on its elements",
   learning: "Its labels, its judge, its models and its autonomy",
   snmp: "The versions, communities and SNMPv3 users it accepts",
+  availability: "Whether its traps keep arriving, and a warning when they stop",
 };
 
 class BrokerEdit extends Component {

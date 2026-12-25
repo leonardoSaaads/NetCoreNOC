@@ -92,8 +92,11 @@ UI_MODULES = (
     "app/views/broker/brokers/brokerhome.js",
     "app/views/broker/brokers/brokerlearn.js",
     "app/views/broker/brokers/brokerpick.js",
+    "app/views/broker/brokers/brokerready.js",
     "app/views/broker/brokers/brokers.js",
     "app/views/broker/brokers/brokerwizard.js",
+    "app/views/broker/brokers/proxycommand.js",
+    "app/views/broker/brokers/proxypath.js",
     "app/views/broker/brokers/proxysetup.js",
     # app/views/broker/learning/
     "app/views/broker/learning/decider.js",
@@ -213,6 +216,7 @@ UI_MODULES = (
     # app/widgets/
     "app/widgets/avatar.js",
     "app/widgets/brands.js",
+    "app/widgets/copy.js",
     "app/widgets/destructive.js",
     "app/widgets/icons.js",
     "app/widgets/info.js",

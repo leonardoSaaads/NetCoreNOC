@@ -545,6 +545,44 @@ const scenarios = {
     };
   },
 
+  /**
+   * Add a proxy broker through the wizard, then read what its screen gives to copy (ADR #562): the
+   * command under each tab, and the same after another address is typed into it.
+   */
+  async proxyBroker(params) {
+    const env = await boot(params);
+    const q = (selector) => env.document.querySelector(selector);
+    const all = (selector) => env.document.querySelectorAll(selector);
+    const type = async (selector, value) => {
+      const node = q(selector);
+      node.value = value;
+      node.dispatchEvent(new env.DomEvent("input"));
+      await settle(env);
+    };
+    const press = async (node) => { node.dispatchEvent(new env.DomEvent("click")); await settle(env); };
+    env.navigate("#/brokers");
+    await settle(env);
+    await press(buttonIn(env.document.getElementById("root"), "Add a broker"));
+    await press(all(".brk-mode")[1]);
+    await press(q(".brk-nav .primary"));
+    await type(".brk-form input", params.name);
+    await press(q(".brk-nav .primary"));
+    await press(q(".brk-nav .primary"));
+    const commands = {};
+    for (const tab of all(".px-install .access-tab")) {
+      await press(tab);
+      commands[tab.textContent.trim()] = q(".px-cmd")?.textContent ?? null;
+    }
+    await press(all(".px-install .access-tab")[0]);
+    const typed = {};
+    for (const address of params.addresses ?? []) {
+      await type(".px-server input", address);
+      typed[address] = { command: q(".px-cmd")?.textContent ?? null,
+        said: q(".px-install .err")?.textContent.trim() ?? q(".px-install .px-warn")?.textContent.trim() ?? null };
+    }
+    return { commands, typed, path: q(".px-path")?.textContent.replace(/\s+/g, " ").trim() ?? null, proof: proofOf(env) };
+  },
+
   async judge(params) {
     const env = await boot(params);
     env.navigate(params.navigate ?? "#/promotion");

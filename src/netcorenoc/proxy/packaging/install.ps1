@@ -1,14 +1,15 @@
 <#
   NetCoreNOC proxy - Windows installer (ADR #512).
 
-  In PowerShell, as Administrator:
-    Invoke-WebRequest https://noc.example.com/proxy/install.ps1 -OutFile install.ps1
-    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Server https://noc.example.com
+  In PowerShell, as Administrator - the broker's page gives these lines with everything filled in:
+    $env:NETCORENOC_PROXY_TOKEN = 'ncp_...'
+    Invoke-WebRequest https://noc.example.com/proxy/install.ps1 -OutFile install-proxy.ps1 -UseBasicParsing
+    powershell -ExecutionPolicy Bypass -File .\install-proxy.ps1 -Server https://noc.example.com
 
   Installs the proxy alone - one file, netcorenoc-proxy.pyz - as the scheduled task
-  "NetCoreNOC Proxy", started at boot as SYSTEM and restarted if it stops. Asks for the broker's
-  token (not shown, never on a command line), opens UDP 162 in Windows Firewall for it, then tests
-  every step to the server.
+  "NetCoreNOC Proxy", started at boot as SYSTEM and restarted if it stops. The broker's token comes
+  from NETCORENOC_PROXY_TOKEN, else it is asked for (not shown, never a parameter). Opens UDP 162
+  in Windows Firewall for it, then tests every step to the server.
 
   Needs: Windows 10 / Server 2016 or newer, Python 3.10 or newer from python.org (for all users).
 #>
@@ -45,6 +46,16 @@ if ($Uninstall) {
   else { Write-Host "Kept $Data (configuration, token, buffer). Remove it with -Purge." }
   exit 0
 }
+
+# The token given with the command, checked before anything is downloaded; then gone from here.
+$Given = "$env:NETCORENOC_PROXY_TOKEN".Trim()
+Remove-Item Env:NETCORENOC_PROXY_TOKEN -ErrorAction SilentlyContinue
+function Test-Given {
+  if ($Given -notmatch '^ncp_[A-Za-z0-9_-]{16,}$') {
+    Die "that is not a broker's token: it starts with ncp_ and is about 47 characters (the broker's page -> New token)"
+  }
+}
+if ($Given) { Test-Given }
 
 $Python = $null
 foreach ($candidate in @("py", "python")) {
@@ -86,7 +97,7 @@ try {
   if ($got -ne $want) { Die "the download is damaged (SHA-256 $got, expected $want)" }
   if ($Sha256 -and $got -ne $Sha256.ToLower()) { Die "SHA-256 is $got, not the $Sha256 you gave: do not install it" }
   if ($Sha256) { Say "Verified: SHA-256 $got - the one the broker's page shows" }
-  else { Say "SHA-256 $got - compare it with the broker's page (next time: -Sha256 does it for you)" }
+  else { Say "Checked: SHA-256 $got" }
   Copy-Item -Force "$work\netcorenoc-proxy.pyz" $Pyz
 
   if (-not (Test-Path $Conf)) {
@@ -103,18 +114,23 @@ try {
   } else { Say "Kept the existing $Conf" }
 } finally { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
 
-if (-not (Test-Path $Token) -or (Get-Item $Token).Length -eq 0) {
+if (-not $Given -and (-not (Test-Path $Token) -or (Get-Item $Token).Length -eq 0)) {
   Write-Host ""
   Write-Host "Paste the broker's token (NetCoreNOC -> the broker -> Administer -> New token)."
   $secure = Read-Host "It starts with ncp_ and is not shown" -AsSecureString
-  $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR(
+  $Given = [Runtime.InteropServices.Marshal]::PtrToStringBSTR(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-  if (-not $value.StartsWith("ncp_")) { Die "that is not a proxy token (it starts with ncp_)" }
-  Set-Content -NoNewline -Encoding ASCII -Path $Token -Value $value
-  $value = $null
+  Test-Given
 }
-# Only SYSTEM (the task) and Administrators may read the token.
-icacls $Token /inheritance:r /grant:r "SYSTEM:(R)" "Administrators:(R)" | Out-Null
+if ($Given) {
+  if (Test-Path $Token) { icacls $Token /grant "*S-1-5-32-544:(F)" | Out-Null }  # a new one replaces it
+  Set-Content -NoNewline -Encoding ASCII -Path $Token -Value $Given
+  $Given = $null
+}
+# Only SYSTEM (the task) and Administrators may read the token - by their SIDs, because a Windows
+# in another language names them otherwise ("Administradores") and icacls would refuse.
+icacls $Token /inheritance:r /grant:r "*S-1-5-18:(R)" "*S-1-5-32-544:(F)" | Out-Null
+if ($LASTEXITCODE -ne 0) { Remove-Item -Force $Token; Die "the token could not be protected (icacls failed)" }
 
 if (Get-Service SNMPTRAP -ErrorAction SilentlyContinue | Where-Object Status -eq Running) {
   Write-Host "note: the Windows SNMP Trap service holds UDP 162: Stop-Service SNMPTRAP; Set-Service SNMPTRAP -StartupType Disabled"
@@ -145,5 +161,6 @@ Write-Host "Installed. What next:"
 Write-Host "  * NetCoreNOC -> the broker's page: it shows the proxy connected, and the test above."
 Write-Host "  * Point the devices' SNMP traps at this host, UDP $port."
 Write-Host "  * Status:  & '$Python' -I '$Pyz' --config '$Conf' status"
+Write-Host "  * New token:  & '$Python' -I '$Pyz' --config '$Conf' token"
 Write-Host "  * Report for the NOC (never contains the token):  & '$Python' -I '$Pyz' --config '$Conf' report > proxy-report.txt"
 Write-Host "  * Log:     $Data\logs\proxy.log"

@@ -34,7 +34,22 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `compose` | the [Docker Compose](#docker-compose) route below, written as `.env` and `docker-compose.override.yml` beside the unchanged `docker-compose.yml`: HTTPS with a certificate made on the spot, your own, or a Cloudflare Tunnel; its own PostgreSQL or a managed one; backups on the host or copied to S3 |
 | `k3s` | one server the Kubernetes way (a branch office, a VPS): k3s with Traefik and its Gateway API CRDs off, Envoy Gateway, cert-manager (Let's Encrypt over HTTP-01 or Cloudflare DNS-01), CloudNativePG, the chart with one instance of each, traps through a broker proxy |
 | `kubernetes` | the [Kubernetes](#kubernetes) route on the cluster `kubectl` points at: the operators, the GatewayClass and issuer, the namespace with Pod Security `restricted`, the Secrets — made by the installer, never by the chart — then `helm upgrade --install` |
-| `proxy` | a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker) for a remote site, downloaded from your appliance and checked against the SHA-256 it publishes |
+| `proxy` | a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker) for a remote site, as a systemd service, downloaded from your appliance. [Only the proxy](#only-the-proxy) is shorter |
+
+### Only the proxy
+
+A site's host needs none of the rest: one script installs the proxy alone (ADR #562). **The
+broker's page gives the command with the address and the token already in it**; copy it from there.
+By hand, this one asks for both:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/src/netcorenoc/proxy/install_proxy.sh | sh
+```
+
+It installs a systemd service, or a container where the host has no systemd or no Python 3.10
+(`--docker` asks for one), tests every step to the appliance, and upgrades when it is run again.
+The program itself always comes from your appliance. Everything else is in
+[the proxy's guide](../src/netcorenoc/proxy/README.md).
 
 **Root, once, and the host checked first** (ADR #552). Run it as yourself or with `| sudo sh` —
 not `sudo curl … | sh`, which makes only curl root. Right after the mode is chosen, Compose, k3s and
@@ -50,7 +65,7 @@ firewall, SELinux, a local Ollama — and each lack is said with the command for
 | openSUSE, SLES | `zypper` |
 | Alpine | `apk` (`bash` first), OpenRC — k3s's installer takes it |
 | Arch | `pacman` |
-| NixOS | the configuration to add — `virtualisation.docker.enable`, `services.k3s` — never an imperative install; the proxy runs in Docker there (`/etc` is read-only) |
+| NixOS | the configuration to add — `virtualisation.docker.enable`, `services.k3s` — never an imperative install; the proxy runs in Docker there (`/etc` is read-only): use [its own installer](#only-the-proxy) |
 
 **k3s on one node** (ADR #553) asks for 2 CPUs and 4 GB of memory (3 GB at the least), and warns
 under 15 GB free.

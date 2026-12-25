@@ -529,8 +529,14 @@ it, so its authentication is the proxy's token, in the handler.
 * **Durable before acknowledged**, and never twice: records reach the spool through the ingest
   process (fsynced) before the 200; a batch sent again is recognised by its numbers.
 * **The proxy side**: it reads its token from a file (mode 600) or `NETCORENOC_PROXY_TOKEN`, never
-  the command line; it sends it only to an `https://` server (or loopback, for a test), verifying
+  an argument; it sends it only to an `https://` server (or loopback, for a test), verifying
   the certificate (`--ca-file` for a private CA); its spool directory is mode 700.
+* **The install command holds the token** (ADR #562): in an environment variable, which only that
+  user and root can read, never in an argument, which every user of the host can. It is shown once,
+  on a page an admin opened, and can stay in a shell's history: the installer also asks for it on
+  the terminal, and *New token…* ends it. An appliance that signed its own certificate puts its
+  public key in the command, so the first download is authenticated too; one with a certificate
+  from a CA publishes nothing. In a container, root is held only to bind UDP 162.
 
 Every broker change is admin-only (`brokers.write`), and so the inputs of the visibility selector
 `broker:<id>` stay admin- or engine-written (F35).

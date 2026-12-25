@@ -7,7 +7,7 @@
  *   * **Own port + ranges** (the default) — its own UDP port on this server; repeated addresses
  *     across brokers are fine there. Its ranges also claim sources on the standard port.
  *   * **Remote proxy** — a NetCoreNOC proxy in its network forwards over HTTPS with a token,
- *     shown once when the broker is added, with the installers (`proxysetup.js`, ADR #512).
+ *     issued when the broker is added, inside the command that installs it (`brokerready.js`).
  *   * **Ranges only** — the standard port, by source range. Addresses may not repeat.
  *
  * Every check is the server's (a port, a name or a range another broker holds); this form says
@@ -18,7 +18,7 @@ import { html, Component, cx } from "../../../core/dom.js";
 import { get, post } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
 import { INTAKE, brokerList, standardPort } from "../../../core/brokers.js";
-import { ProxyInstall } from "./proxysetup.js";
+import { BrokerReady } from "./brokerready.js";
 
 const MODES = [
   ["port", "network", "Yes"],
@@ -148,7 +148,7 @@ export class BrokerWizard extends Component {
         <textarea rows="3" placeholder="10.20.0.0/16, 172.16.8.0/22" value=${s.networks}
           onInput=${(e) => this.setState({ networks: e.target.value })}></textarea>
         <span class="hint">The longest prefix wins, as in routing. The same range in two brokers is refused.</span></label>`
-        : html`<p class="hint brk-wide">The proxy's token and the command to start it are shown once, after the broker is added.</p>`}
+        : html`<p class="hint brk-wide">You get one command to run on a host in that network.</p>`}
       <label class="brk-wide">Description (optional)
         <input type="text" value=${s.description} maxlength="2000"
           onInput=${(e) => this.setState({ description: e.target.value })} /></label>
@@ -165,40 +165,5 @@ export class BrokerWizard extends Component {
       ${b.networks.length ? html`<dt>Ranges</dt><dd class="mono">${b.networks.join(", ")}</dd>` : null}
       <dt>Learns</dt><dd>Its own correlation, map and models, from its own traps only.</dd>
     </dl>`;
-  }
-}
-
-/** After adding: where to send the traps — and, for a proxy, its token, shown this once. */
-export function BrokerReady({ broker, onDone, title }) {
-  const host = (globalThis.location || {}).hostname || "this-server";
-  return html`<section class="panel-block brk-ready" aria-labelledby="brk-ready-title">
-    <h3 id="brk-ready-title"><${Icon} name="check" /> ${title || `${broker.name} is added`}</h3>
-    ${broker.intake === "port" ? html`<p>Point its devices' traps at <code class="mono">${host}:${broker.udp_port}</code>.
-      It is listening within seconds; its page says so.</p>` : null}
-    ${broker.intake === "cidr" ? html`<p>Traps from its ranges on the standard port are its own from now on.</p>` : null}
-    ${broker.token ? html`
-      <p><b>The proxy's token, shown once.</b> This appliance keeps only its hash: lost, it is replaced,
-        never shown again. Keep it for a moment — the installer asks for it on the proxy's host.</p>
-      <pre class="key-value mono">${broker.token}</pre>
-      <${CopyText} text=${broker.token} label="Copy the token" />
-      <h4 class="px-title">Install the proxy on a host in its network</h4>
-      <${ProxyInstall} />` : null}
-    <button type="button" class="primary" onClick=${onDone}>Done</button>
-  </section>`;
-}
-
-class CopyText extends Component {
-  async copy() {
-    try {
-      await globalThis.navigator.clipboard.writeText(this.props.text);
-      this.setState({ said: "Copied." });
-    } catch {
-      this.setState({ said: "Select it and copy it by hand." });
-    }
-  }
-
-  render({ label }, { said }) {
-    return html`<span class="copy-row"><button type="button" onClick=${() => this.copy()}>${label}</button>
-      ${said ? html`<span class="muted" role="status">${said}</span>` : null}</span>`;
   }
 }

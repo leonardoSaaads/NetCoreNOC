@@ -66,6 +66,10 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .brk-ready h3 { display: flex; align-items: center; gap: var(--space-2); }
 .brk-ready h3 .icon-svg { color: var(--quiet); }
+.brk-ready > .brk-nav { margin-top: var(--space-4); }
+.brk-dest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-sunken); }
+.brk-dest .icon-svg { font-size: 18px; }
+.brk-dest code { font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
 .brk-cmd { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-sunken); border: 1px solid var(--line); border-radius: var(--radius-1); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
 /* One broker's page. */
 .brk-home { display: grid; gap: var(--space-3); }
@@ -97,28 +101,6 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-ask > .muted { margin: 0 0 var(--space-3); }
 .brk-ask-acts { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .brk-learning > .access-tabs { margin-bottom: var(--space-3); }
-/* ADR #512: a proxy broker's health and its installers. */
-.px-panel h3 { margin-top: 0; display: flex; align-items: center; gap: var(--space-2); }
-.px-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; }
-.px-fact dt { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); margin-bottom: 2px; }
-.px-fact dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.px-fact dd .muted { font-weight: 400; }
-.px-num-warn { color: var(--warn); }
-.px-num-bad { color: var(--alarm); }
-.px-empty, .px-warn { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-2); border: 1px solid var(--line); background: var(--bg-sunken); }
-.px-warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
-.px-details { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.px-details > summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); }
-.px-install { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
-.px-install .access-tabs { margin-bottom: 0; }
-.px-cmd-wrap { position: relative; }
-.px-cmd { margin: 0; padding-right: 6.5rem; }
-.px-copy { position: absolute; top: var(--space-2); right: var(--space-2); display: inline-flex; align-items: center; gap: 4px; }
-.px-note, .px-sha { margin: 0; font-size: var(--fs-sm); }
-.px-sha code { overflow-wrap: anywhere; }
-.px-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
-.px-links a { display: inline-flex; align-items: center; gap: 6px; }
-.px-title { margin: var(--space-3) 0 0; }
 .mw-broker select { min-width: 10rem; }
 /* The sidebar's broker that is switched off reads as off, beside its words. */
 .nav-glyph.is-off { opacity: 0.5; }

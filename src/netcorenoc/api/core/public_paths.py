@@ -32,6 +32,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/proxy/netcorenoc-proxy.pyz",
         "/proxy/SHA256SUMS",
         "/proxy/README.md",
+        "/proxy/ca.pem",  # its own certificate, when it signed it itself (ADR #562)
         "/proxy/install.sh",
         "/proxy/install.ps1",
         "/proxy/netcorenoc-proxy.service",
@@ -71,6 +72,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/admin/audit.css",
         "/styles/noc/ollama.css",
         "/styles/broker/brokers.css",
+        "/styles/broker/proxy.css",
         "/.well-known/security.txt",  # RFC 9116
         # v0.13.0: the console is an ES module graph (ADR #175). Every module is listed
         # individually, and that verbosity is the point: each line is the reviewable claim
@@ -270,6 +272,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # ADR #470: the NOC's overview, the caller's NOC grants, the AI providers' marks.
         "/app/views/noc/overview/nocoverview.js",
         "/app/widgets/brands.js",
+        "/app/widgets/copy.js",
         "/app/views/noc/secrets/vaultui.js",
         "/app/views/noc/agents/aiproviders.js",
         "/app/views/noc/secrets/credlist.js",
@@ -306,6 +309,9 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/brokers/brokerlearn.js",
         "/app/views/broker/brokers/brokerpick.js",
         "/app/views/broker/brokers/brokerwizard.js",
+        "/app/views/broker/brokers/brokerready.js",
+        "/app/views/broker/brokers/proxycommand.js",
+        "/app/views/broker/brokers/proxypath.js",
         "/login-bg.svg",
         # Vendored third-party assets, pinned by CHECKSUMS.txt.
         "/vendor/htm-3.1.1.module.js",

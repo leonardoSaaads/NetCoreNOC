@@ -9,7 +9,7 @@ each failure with what to do about it::
     [ OK ] TCP              203.0.113.10:443 answers (23 ms)
     [ OK ] TLS              certificate valid for noc.example.com until 2027-03-01
     [FAIL] token            HTTP 401: the token was refused …
-           → issue a new token on the broker's page and paste it into /etc/netcorenoc-proxy/…
+           → issue a new token on the broker's page, then run: netcorenoc-proxy token
 
 The probe that reaches the server carries an identifier the broker's page shows ("last test …"),
 so the person at the console sees the same test arrive. Nothing here sends a trap.
@@ -30,6 +30,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from netcorenoc.proxy.config import ConfigError, ProxyConfig
+from netcorenoc.proxy.credential import TokenError
 from netcorenoc.proxy.forwarder import PROBE_MAGIC
 from netcorenoc.proxy.link import Link, probe_body
 
@@ -165,13 +166,24 @@ def _token(config: ProxyConfig, probe_id: str) -> Check:
     body = probe_body("test-" + secrets.token_hex(8), config.version, probe_id, report)
     try:
         status, answer = Link(config).post(body)
+    except TokenError as exc:
+        fix = "issue one on the broker's page (New token), then run: netcorenoc-proxy token"
+        return Check("fail", "token", str(exc).partition(" — ")[0], fix)
     except ConnectionError as exc:
-        return Check("fail", "token", f"no answer: {exc}", "see the TCP and TLS lines above")
+        plain = config.server.startswith("http://")
+        return Check(
+            "fail",
+            "token",
+            f"no answer: {exc}",
+            "it may serve https:// now: name it that way"
+            if plain
+            else "see the TCP and TLS lines above",
+        )
     if status == 200:
         return Check("ok", "token", f"accepted — the broker's page shows test {probe_id}")
     fixes = {
-        401: "issue a new token on the broker's page (Administer → New token) and paste it into "
-        "the file token_file names, then restart the proxy",
+        401: "issue a new token on the broker's page (Administer → New token), then run: "
+        "netcorenoc-proxy token (nothing to restart)",
         403: "switch the broker on in NetCoreNOC",
         404: "the server is not NetCoreNOC, or is older than brokers: check the server URL",
         429: "wait a minute: this address sent too many requests",
@@ -218,7 +230,8 @@ def _service(config: ProxyConfig) -> Iterator[Check]:
     while time.monotonic() < deadline:
         time.sleep(1)
         now = read_status(config.status_file) or {}
-        if int(now.get("probes", 0)) > before:
+        # A proxy restarted a moment ago counts from zero, whatever the one before it had seen.
+        if int(now.get("probes", 0)) > (before if now.get("pid") == status["pid"] else 0):
             yield Check("ok", "listener", f"a test datagram to UDP {config.port} was received")
             break
     else:

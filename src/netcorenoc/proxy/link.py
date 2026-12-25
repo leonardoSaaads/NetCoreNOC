@@ -1,15 +1,12 @@
-"""The proxy's link to the server, and its trap socket (ADR #512).
+"""The proxy's link to the server (ADR #512).
 
 Split from `forwarder.py`: what talks to the network — one HTTPS POST of one batch with the
-broker's token, the probe `netcorenoc-proxy test` sends, the server's answers in words, and binding
-the UDP socket with the cause of a refusal named.
+broker's token, the probe `netcorenoc-proxy test` sends, and the server's answers in words.
 """
 
 from __future__ import annotations
 
-import errno
 import json
-import socket
 import ssl
 import urllib.error
 import urllib.request
@@ -17,7 +14,7 @@ from typing import Any
 
 from netcorenoc.proxy.config import ProxyConfig, check_server
 
-__all__ = ["Link", "bind", "explain", "probe_body"]
+__all__ = ["Link", "explain", "probe_body"]
 
 
 class Link:
@@ -39,12 +36,14 @@ class Link:
         )
 
     def post(self, body: bytes) -> tuple[int, dict[str, object]]:
+        """One batch. The token is read now, so a new one is used from the next batch on
+        (ADR #562); `TokenError` when there is none to send."""
         request = urllib.request.Request(
             f"{self.server}/api/brokers/ingest",
             data=body,
             method="POST",
             headers={
-                "Authorization": f"Bearer {self.config.token}",
+                "Authorization": f"Bearer {self.config.credential()}",
                 "Content-Type": "application/json",
                 "User-Agent": f"netcorenoc-proxy/{self.config.version or 'dev'}",
             },
@@ -90,36 +89,3 @@ _ANSWERS = {
 def explain(status: int, answer: dict[str, object]) -> str:
     detail = answer.get("detail")
     return f"HTTP {status}: {_ANSWERS.get(status, detail or 'an unexpected answer')}"
-
-
-def bind(config: ProxyConfig) -> socket.socket:
-    """The trap socket, or a ``SystemExit`` naming the cause and the fix."""
-    family = socket.AF_INET6 if ":" in config.host else socket.AF_INET
-    try:
-        sock = socket.socket(family, socket.SOCK_DGRAM)
-    except OSError as exc:
-        raise SystemExit(
-            f"cannot listen on [{config.host}]:{config.port}: this host has no IPv6 ({exc}) — "
-            "listen on 0.0.0.0 instead"
-        ) from exc
-    if family == socket.AF_INET6 and config.host == "::":
-        # Dual stack on every OS (Windows defaults to IPv6 only): IPv4 devices are heard too,
-        # and `plain_source` gives them back their IPv4 address.
-        sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
-    try:
-        sock.bind((config.host, config.port))
-    except OSError as exc:
-        sock.close()
-        where = f"UDP {config.host}:{config.port}"
-        if exc.errno in (errno.EACCES, errno.EPERM):
-            raise SystemExit(
-                f"cannot listen on {where}: permission denied. A port below 1024 needs the "
-                "CAP_NET_BIND_SERVICE capability (the systemd unit grants it) or a port above 1024"
-            ) from exc
-        if exc.errno == errno.EADDRINUSE:
-            raise SystemExit(
-                f"cannot listen on {where}: another program holds it — often snmptrapd. Stop it "
-                "(systemctl disable --now snmptrapd) or choose another listen port"
-            ) from exc
-        raise SystemExit(f"cannot listen on {where}: {exc}") from exc
-    return sock
