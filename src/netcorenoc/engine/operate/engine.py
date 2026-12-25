@@ -40,6 +40,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 
+from netcorenoc.crosscutting.process.finish import to_the_end
 from netcorenoc.engine.correlate import features as pair_features
 from netcorenoc.engine.correlate import severity
 from netcorenoc.engine.correlate.correlate import CorrelationResult, WindowAlarm
@@ -71,6 +72,7 @@ log = logging.getLogger("netcorenoc")
 
 BATCH_SIZE = 500
 BATCH_BUDGET_S = 0.25  # the batch lock is held this long at most before a commit (ADR #447)
+STOP_GRACE_S = 5.0  # a stop waits this long for the transaction under way (ADR #563)
 LEARN_CAP = 20  # window members observed per activation (bounded work per event)
 IDLE_CLOSE_S = 3600.0  # open situations idle this long are closed by maintenance
 CLEAR_HOLD_S = 300.0  # an all-cleared situation stays live this long for a bounce to rejoin (#410)
@@ -92,6 +94,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         self.sit_of: dict[int, int] = {}  # alarm id -> open situation id
         self.members: dict[int, list[Member]] = {}  # open situation id -> members
         self.processed = 0
+        self.in_hand: list[QueueItem] = []  # taken off the queue, not yet committed (ADR #563)
         self.db_errors = 0  # batches lost to a sqlite operational error (F11)
         self.last_db_error = ""
         self.memory_stale = False  # membership.reload: True until it has read the database again
@@ -162,16 +165,17 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
     async def run(self) -> None:
         failures = 0
         while True:
-            first = await self.queue.get()
-            batch = [first]
-            while len(batch) < BATCH_SIZE and not self.queue.empty():
-                batch.append(self.queue.get_nowait())
-            while batch:  # ADR #447: a transaction holds the lock for BATCH_BUDGET_S at most
+            self.in_hand = [await self.queue.get()]  # what `drain` starts with after a stop (#563)
+            while len(self.in_hand) < BATCH_SIZE and not self.queue.empty():
+                self.in_hand.append(self.queue.get_nowait())
+            while self.in_hand:  # ADR #447: a transaction holds the lock for BATCH_BUDGET_S at most
                 if await self.feed.resync():  # ADR #540: a reconnect, any task's, lost commits
-                    break  # those records come again, in order, from the spool
-                taken, committed = await self._transaction(batch, BATCH_BUDGET_S)
+                    self.in_hand = []  # those records come again, in order, from the spool
+                    break
+                one = self._transaction(self.in_hand, BATCH_BUDGET_S)
+                taken, committed = await to_the_end(one, STOP_GRACE_S)  # a stop waits for it (#563)
                 if committed:
-                    batch, failures = batch[taken:], 0
+                    failures = 0
                 else:  # ADR #450: rolled back by a storage error, so retried, never dropped
                     failures += 1
                     if failures == 1 or failures % 12 == 0:  # the first, then every 12th (#540)
@@ -204,10 +208,11 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
                 position = await self.feed.stage(batch[:taken])  # the spool cursor (ADR #450)
                 await self.upkeep.flush(self.store)  # each touched situation's name, once (#448)
                 await self.store.commit()
+                self.in_hand = batch[taken:]
                 self.feed.committed(position)
                 self.deadlines.committed(batch[:taken], time.time())
                 return taken, True
-            except Exception as exc:  # rolled back: half a batch is never committed with the next
+            except BaseException as exc:  # rolled back: half of it never commits with the next
                 await self.store.rollback()  # never a storage error: a lost server is retried later
                 with contextlib.suppress(*STORAGE_ERRORS):  # and memory forgets it too (ADR #450)
                     await membership.reload(self)
@@ -219,16 +224,19 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
 
     async def drain(self, deadline_s: float = 5.0) -> int:
         """Process traps still queued after the engine task stops (graceful shutdown, §A.5),
-        within a bounded deadline. The audit chain stays consistent. Returns items drained."""
+        within a bounded deadline. The audit chain stays consistent. Returns items drained.
+        First what the task had in hand (ADR #563): a later commit's cursor would pass over it."""
         drained = 0
         deadline = time.monotonic() + deadline_s
-        while not self.queue.empty() and time.monotonic() < deadline:
-            batch: list[QueueItem] = []
-            while len(batch) < BATCH_SIZE and not self.queue.empty():
-                batch.append(self.queue.get_nowait())
-            if not await self._commit_batch(batch):
+        async with self.store.lock:
+            await self.store.rollback()  # what a cancelled task had half written goes with it
+        while (self.in_hand or not self.queue.empty()) and time.monotonic() < deadline:
+            while len(self.in_hand) < BATCH_SIZE and not self.queue.empty():
+                self.in_hand.append(self.queue.get_nowait())
+            size = len(self.in_hand)
+            if not await self._commit_batch(self.in_hand):
                 break
-            drained += len(batch)
+            drained += size
         return drained
 
     def db_error_warnings(self) -> list[str]:

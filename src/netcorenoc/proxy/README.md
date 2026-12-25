@@ -335,8 +335,8 @@ The table covers what `test` reports, and what to do.
 * **Forward.** Another thread sends up to 500 traps per batch to `POST /api/brokers/ingest`, with
   the token as a bearer credential. The proxy moves its cursor only after the server answers that
   it has stored the batch. If the answer is lost, the proxy sends the batch again, and the server
-  skips the traps it already has. After a failure it waits 1, 2, 5, 10, 30 and then 60 seconds
-  between attempts, for as long as it takes.
+  skips the traps it already has. After a failure it waits 1, 2, 5 and then 10 seconds between
+  attempts, for as long as it takes. It sends at most ten batches a second.
 * **Heartbeat.** The proxy calls as soon as it starts, and again after each minute with nothing to
   send, to report that it is alive. The report
   carries the traps waiting on its disk, the traps it dropped and its host name. This is how the

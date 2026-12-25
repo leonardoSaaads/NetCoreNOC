@@ -267,9 +267,11 @@ async def close_receiver(transport: Any, settings: Settings) -> None:
     """Stop receiving traps: at once, or — a leader on Kubernetes, with a standby to follow it —
     once the lock is released and the traps' Service has moved (`linger`). The chart publishes
     the leader's address while it terminates, so what arrives meanwhile is spooled, not lost, and
-    handed over when this pod next starts; the lab lost ~3 s of traps without it."""
+    handed over when this pod next starts; the lab lost ~3 s of traps without it. One replica has
+    no successor: waiting for it added its 20 s to every restart (ADR #563)."""
     kube = Kube.from_environment(settings.kube_pods) if settings.standby else None
-    if kube is not None and isinstance(transport, IngestProcess):
+    alone = kube is not None and set(kube.pods) == {INSTANCE}
+    if kube is not None and not alone and isinstance(transport, IngestProcess):
         _receivers.append((transport, kube))
         return
     transport.close()
@@ -356,9 +358,10 @@ async def drain(store: Store, engine: Engine) -> None:
 
     Forgotten only once the spool took them, so a leader that stops between the two replays them
     after a restart — at least once, as a proxy's batches are (ADR #512)."""
-    refused = False
+    refused = more = False
     while True:
-        await asyncio.sleep(DRAIN_EVERY_S)
+        await asyncio.sleep(0 if more else DRAIN_EVERY_S)  # a full batch: the next at once (#563)
+        more = False
         append = engine.handoff_spool
         if append is None:  # the in-process receiver has no spool to put them in
             continue
@@ -371,7 +374,7 @@ async def drain(store: Store, engine: Engine) -> None:
                 log.warning("the spool refused %d handed-over trap(s): tried again", len(rows))
             refused = True
             continue
-        refused = False
+        refused, more = False, len(rows) == BATCH
         last: dict[str, int] = {}
         for spool, seq, _ in rows:
             last[spool] = max(last.get(spool, 0), seq)

@@ -404,6 +404,39 @@ async def test_a_leader_that_stops_receives_until_its_successor_holds_the_traps_
         assert at_once.closed_at is not None
 
 
+async def test_the_only_replica_stops_at_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """ADR #563, measured on k3s with ``replicas: 1``: it waited 20 s for a successor's label, on
+    every restart and every upgrade, with nobody to follow it."""
+    api = kubefake.FakeApi(kubefake.pod(takeover.INSTANCE))
+    only = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE,))
+    monkeypatch.setattr(Kube, "from_environment", lambda *_: only)
+    receiver = _Receiver()
+    await takeover.close_receiver(receiver, dataclasses.replace(Settings(), standby=True))
+    assert receiver.closed_at is not None
+
+
+async def test_a_backlog_handed_over_is_drained_batch_after_batch(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR #563: one batch every two seconds took 25 s for the 6 261 traps of one restart."""
+    monkeypatch.setattr(takeover, "BATCH", 2)
+    async with store.lock:
+        await store.hand_over("a" * 32, [(n, b"r%d" % n) for n in range(1, 8)], "pod-1")
+        await store.commit()
+    engine = _Engine()
+
+    async def all_taken() -> bool:
+        return len(engine.taken) == 7
+
+    monkeypatch.setattr(takeover, "DRAIN_EVERY_S", 1.0)
+    began = time.monotonic()
+    await _drain_until(store, engine, all_taken)
+    assert time.monotonic() - began < 2.0, "one wait, not one for each of the four batches"
+    assert engine.taken == [b"r%d" % n for n in range(1, 8)]
+
+
 async def test_waiting_serves_the_probes_until_the_console_takes_the_port(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:

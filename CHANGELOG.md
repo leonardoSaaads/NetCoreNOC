@@ -50,6 +50,13 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Fixed — a restart loses no trap (#563)
+
+Stopping the appliance under load lost the traps the worker had in hand: 41 of 3,000 at 120 a second
+on k3s. They are now classified before it exits, and so is a write already on its way to the database.
+With one replica the web is back in 11 s instead of 23, another pod's backlog is drained without a
+pause between batches, and a proxy tries again within 10 s and never answers itself with HTTP 429.
+
 ### Security — one set of versions, tested and shipped (#560)
 
 `pyasn1`, which decodes every trap, is declared at 0.6.5: seven denials of service were published

@@ -69,7 +69,11 @@ __all__ = [
 log = logging.getLogger("netcorenoc.proxy")
 
 #: How long to wait before sending again after a failure, step by step, then the last for ever.
-BACKOFF_S = (1.0, 2.0, 5.0, 10.0, 30.0, 60.0)
+BACKOFF_S = (1.0, 2.0, 5.0, 10.0)  # the last one repeats: a server back is found within it
+SAID_EVERY = 30  # after those, one failure in so many is logged: every 5 minutes, not every 10 s
+#: Between two batches when the first was not full: ten a second carry any rate, and one batch per
+#: trap would pass the server's limit on calls — at 200 traps a second it did (ADR #563).
+PACE_S = 0.1
 #: With nothing to send for this long, the proxy says it is alive (an empty batch), so the server
 #: can tell a quiet network from a proxy that is down — Zabbix's proxy heartbeat, for that reason.
 HEARTBEAT_S = 60.0
@@ -294,7 +298,7 @@ class Forwarder:
         return self.post(probe_body(self.stream, self.config.version, probe_id, self._report()))
 
     def forward(self) -> None:
-        """Send until stopped; after a failure, wait longer each time, up to a minute."""
+        """Send until stopped; after a failure, wait longer each time, up to ten seconds."""
         step = 0
         # The first thing it says is that it is alive: the broker's page shows it at once.
         quiet_since = time.monotonic() - HEARTBEAT_S
@@ -316,7 +320,9 @@ class Forwarder:
                 self.last_error, self.last_error_at = str(exc), time.time()
                 wait = BACKOFF_S[min(step, len(BACKOFF_S) - 1)]
                 step += 1
-                log.warning(
+                said = step <= len(BACKOFF_S) or step % SAID_EVERY == 0
+                log.log(
+                    logging.WARNING if said else logging.DEBUG,
                     "cannot reach the server: %s; %d trap(s) wait on disk; trying again in %.0f s",
                     exc,
                     self.backlog,
@@ -330,8 +336,8 @@ class Forwarder:
                 log.info("connected: %s accepted this proxy's token", self.server)
             greeted = True
             step = 0
-            if not sent:
-                self.stop.wait(0.5)
+            if sent < BATCH_RECORDS:
+                self.stop.wait(PACE_S if sent else 0.5)
         self.write_status()
 
     def _pause(self, seconds: float) -> None:
