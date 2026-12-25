@@ -23,7 +23,8 @@ import time
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit, secretbox
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import commands, executor, kinds, probes
 from netcorenoc.engine.noc.case_ops import Actor
 

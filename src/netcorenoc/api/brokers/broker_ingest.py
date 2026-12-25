@@ -37,7 +37,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import RateLimiter, _client_ip
 from netcorenoc.api.models.brokers import ProxyBatchIn
-from netcorenoc.ingest import records
+from netcorenoc.ingest.pipeline import records
 
 log = logging.getLogger("netcorenoc")
 

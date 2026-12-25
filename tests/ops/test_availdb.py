@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 
 from kubefake import NAMESPACE, FakeApi, kube
-from netcorenoc.crosscutting.kube import KubeError
+from netcorenoc.crosscutting.process.kube import KubeError
 from netcorenoc.engine.operate import availdb
 from netcorenoc.engine.operate.availability import Availability
-from netcorenoc.store.availability import DEFAULT_THRESHOLDS
+from netcorenoc.store.upkeep.availability import DEFAULT_THRESHOLDS
 
 CLUSTER = f"/apis/postgresql.cnpg.io/v1/namespaces/{NAMESPACE}/clusters/noc-db"
 STORE = f"/apis/barmancloud.cnpg.io/v1/namespaces/{NAMESPACE}/objectstores/noc-db-backup"

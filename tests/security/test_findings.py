@@ -12,8 +12,8 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 
 from netcorenoc import main
-from netcorenoc.crosscutting.logsetup import RedactionFilter, configure_logging
-from netcorenoc.ingest import receiver
+from netcorenoc.crosscutting.process.logsetup import RedactionFilter, configure_logging
+from netcorenoc.ingest.wire import receiver
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 
@@ -184,7 +184,7 @@ async def test_f6_warnings_surface_in_stats(store: Store) -> None:
 
 async def test_service_token_acts_as_its_role(store: Store) -> None:
     """A named, revocable service token bound to a role, sent as a Bearer credential."""
-    from netcorenoc.crosscutting import auth
+    from netcorenoc.crosscutting.identity import auth
 
     _engine, _queue, app = await authutil.make_env(store)
     async with store.lock:
@@ -232,7 +232,7 @@ def test_an_unreadable_setting_names_the_variable(
     literal for int() with base 10: ''` — a sentence about a value, in a process about to exit,
     with no way back to the setting.
     """
-    from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings, SettingsError
+    from netcorenoc.crosscutting.process.settings import ENV_PREFIX, Settings, SettingsError
 
     monkeypatch.setenv(f"{ENV_PREFIX}{variable}", value)
     with pytest.raises(SettingsError) as caught:
@@ -245,7 +245,7 @@ def test_an_unreadable_setting_names_the_variable(
 
 def test_the_control_a_readable_setting_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without this, `from_env` could raise unconditionally and every case above would pass."""
-    from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings
+    from netcorenoc.crosscutting.process.settings import ENV_PREFIX, Settings
 
     monkeypatch.setenv(f"{ENV_PREFIX}TRAP_PORT", "1162")
     monkeypatch.setenv(f"{ENV_PREFIX}RETENTION_DAYS", "21.5")
@@ -256,7 +256,7 @@ def test_the_control_a_readable_setting_is_read(monkeypatch: pytest.MonkeyPatch)
 
 def test_a_bad_allowlist_entry_is_named_with_the_shape_it_wanted() -> None:
     """`ip_network`'s own message is about a value; an operator needs the shape and an example."""
-    from netcorenoc.ingest.receiver import parse_allowlist
+    from netcorenoc.ingest.wire.receiver import parse_allowlist
 
     with pytest.raises(ValueError) as caught:
         parse_allowlist("10.0.0.0/8, not-a-cidr")
@@ -270,7 +270,7 @@ def test_a_bad_allowlist_entry_is_named_with_the_shape_it_wanted() -> None:
 def test_the_startup_refusal_names_which_home_holds_the_bad_allowlist() -> None:
     """The stored override is the awkward branch: the screen that would fix it is served by the
     appliance that will not start, so the message has to carry the way out."""
-    from netcorenoc.crosscutting.settings import SettingsError
+    from netcorenoc.crosscutting.process.settings import SettingsError
     from netcorenoc.runner import _check_allowlist
 
     with pytest.raises(SettingsError) as from_env:
@@ -336,7 +336,7 @@ def test_a_setting_outside_its_bounds_is_refused_by_name(
     failure: `tls_enabled` needs both, so the appliance told admins it was serving plain HTTP while
     uvicorn was handed the certificate and died on it.
     """
-    from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings, SettingsError
+    from netcorenoc.crosscutting.process.settings import ENV_PREFIX, Settings, SettingsError
 
     for suffix, value in env.items():
         monkeypatch.setenv(f"{ENV_PREFIX}{suffix}", value)
@@ -349,7 +349,7 @@ def test_the_control_a_usable_tls_pair_and_an_in_range_port_are_accepted(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Without this, `_tls` and `_port` could refuse unconditionally and every case above pass."""
-    from netcorenoc.crosscutting.settings import ENV_PREFIX, Settings
+    from netcorenoc.crosscutting.process.settings import ENV_PREFIX, Settings
 
     cert, key = tmp_path / "tls.crt", tmp_path / "tls.key"
     cert.write_text("not a real certificate")
@@ -373,7 +373,7 @@ async def test_an_unopenable_database_names_the_variable_and_the_path(
     where they looked either. The missing directory's counterpart is a database the URL names on a
     server that is there; a server with nothing listening is the other way it goes wrong.
     """
-    from netcorenoc.crosscutting.settings import Settings, SettingsError, redact_url
+    from netcorenoc.crosscutting.process.settings import Settings, SettingsError, redact_url
     from netcorenoc.runner import run
 
     if unopenable == "no-such-database":
@@ -391,7 +391,7 @@ async def test_an_unopenable_database_names_the_variable_and_the_path(
 async def test_a_second_appliance_on_one_schema_is_a_one_line_refusal(db_url: str) -> None:
     """The instance lock's refusal is a setting to correct, said like every other one (F69): a
     `SettingsError` naming the variable and the reason — never a traceback."""
-    from netcorenoc.crosscutting.settings import Settings, SettingsError
+    from netcorenoc.crosscutting.process.settings import Settings, SettingsError
     from netcorenoc.runner import run
     from netcorenoc.store import Store
 
@@ -409,7 +409,7 @@ async def test_a_second_appliance_on_one_schema_is_a_one_line_refusal(db_url: st
 def test_a_denied_trap_raises_a_warning_and_a_clean_receiver_does_not() -> None:
     """F68's repair at the seam. The console renders `warnings` as a banner on every screen, so
     this is the channel that reaches an operator without a log line per packet."""
-    from netcorenoc.ingest.receiver import ReceiverStats
+    from netcorenoc.ingest.wire.receiver import ReceiverStats
     from netcorenoc.runner import receiver_warnings
 
     quiet = receiver_warnings(ReceiverStats(received=8, accepted=8), "10.0.0.0/8")
@@ -432,7 +432,7 @@ def test_the_denied_trap_warning_says_how_many_allowlist_entries_and_never_which
     text, whatever the allowlist happens to be — a guard naming one prefix would pass the day
     somebody re-added a different one.
     """
-    from netcorenoc.ingest.receiver import ReceiverStats
+    from netcorenoc.ingest.wire.receiver import ReceiverStats
     from netcorenoc.runner import receiver_warnings
 
     allowlist = "10.20.30.0/24,192.168.77.5,2001:db8::/32"
@@ -452,7 +452,7 @@ def test_the_denied_trap_warning_says_how_many_allowlist_entries_and_never_which
 def test_a_password_in_the_query_string_is_redacted_and_kept_off_command_lines() -> None:
     """ADR #453: libpq and the driver take `?password=` as well as `user:password@`. Both are
     masked in what is logged or shown, and both leave the URL a child process is given."""
-    from netcorenoc.crosscutting.settings import redact_url, split_password
+    from netcorenoc.crosscutting.process.settings import redact_url, split_password
 
     url = "postgresql://ops@db.example.com/noc?sslmode=require&password=s3cret"
     assert "s3cret" not in redact_url(url) and "password=***" in redact_url(url)
@@ -463,7 +463,7 @@ def test_a_password_in_the_query_string_is_redacted_and_kept_off_command_lines()
 
 
 def test_a_remote_database_without_a_verified_certificate_is_a_posture_warning() -> None:
-    from netcorenoc.crosscutting import posture
+    from netcorenoc.crosscutting.process import posture
 
     for local in (
         "postgresql://netcorenoc_app@postgres:5432/netcorenoc",  # Compose's internal network

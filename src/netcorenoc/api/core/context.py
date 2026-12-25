@@ -37,11 +37,12 @@ from fastapi import Request
 from netcorenoc.api.core.broker_view import BrokerScope
 from netcorenoc.api.core.governance_cache import GovernancePolicies
 from netcorenoc.api.core.perimeter import Perimeter, RateLimiter
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.dataset import capture
 
 if TYPE_CHECKING:
-    from netcorenoc.crosscutting.runtime import RuntimeConfig
+    from netcorenoc.crosscutting.process.runtime import RuntimeConfig
     from netcorenoc.engine.operate.availability import Availability
     from netcorenoc.engine.operate.pods import Pods
     from netcorenoc.main import Engine

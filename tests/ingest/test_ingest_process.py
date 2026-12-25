@@ -25,12 +25,13 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.ingest import decoder as decoder_module
-from netcorenoc.ingest import process, records, snmpconf, spool, worker
-from netcorenoc.ingest.decoder import Decoder, DecoderError
-from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.process import IngestProcess
-from netcorenoc.ingest.receiver import parse_allowlist, parse_trap, quarantine_packet
+from netcorenoc.ingest.pipeline import decoder as decoder_module
+from netcorenoc.ingest.pipeline import process, records, spool, worker
+from netcorenoc.ingest.pipeline.decoder import Decoder, DecoderError
+from netcorenoc.ingest.pipeline.process import IngestProcess
+from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.receiver import parse_allowlist, parse_trap, quarantine_packet
 
 import trap_replay
 

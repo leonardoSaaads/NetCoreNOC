@@ -192,8 +192,9 @@ def test_the_store_exposes_the_membership_through_exactly_one_expression() -> No
     for path in sorted(PKG.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         # Docstrings are prose ABOUT the rule and are not reads of the table. Collected first and
-        # subtracted, rather than filtered by a keyword: `store/seal.py`'s own docstring names the
-        # table, and a scan that could not tell prose from SQL would report it as a second read.
+        # subtracted, rather than filtered by a keyword: `store/learning/seal.py`'s own docstring
+        # names the table, and a scan that could not tell prose from SQL would report it as a second
+        # read.
         docstrings = {
             id(node.body[0].value)
             for node in ast.walk(tree)
@@ -213,7 +214,7 @@ def test_the_store_exposes_the_membership_through_exactly_one_expression() -> No
     assert len(offenders) == 1, (
         f"expected exactly one read of holdout_seal_member; found {len(offenders)}: {offenders}"
     )
-    assert offenders[0].startswith("store/seal.py"), offenders
+    assert offenders[0].startswith("store/learning/seal.py"), offenders
 
 
 # --- the access log -----------------------------------------------------------------------------

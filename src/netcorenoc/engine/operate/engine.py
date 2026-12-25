@@ -61,10 +61,10 @@ from netcorenoc.engine.operate.gaps import GapMixin, GapTracker
 from netcorenoc.engine.operate.lanes import Lane, Lanes, LanesMixin
 from netcorenoc.engine.operate.maintenance import MaintenanceMixin
 from netcorenoc.engine.operate.pruning import PRUNE_EVERY_TICKS
-from netcorenoc.ingest import known_oids
-from netcorenoc.ingest.events import Fingerprint, QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.instance import MAX_INSTANCE_CHARS
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.ingest.wire.events import Fingerprint, QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.instance import MAX_INSTANCE_CHARS
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, FeedbackResult, Store
 
 log = logging.getLogger("netcorenoc")

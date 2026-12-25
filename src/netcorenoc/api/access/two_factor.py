@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
-from netcorenoc.crosscutting import auth, totp, twostep
+from netcorenoc.crosscutting.identity import auth, totp, twostep
 
 WRONG = "That code was not accepted."
 EXPIRED = "This sign-in has expired. Enter your password again."

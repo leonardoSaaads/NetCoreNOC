@@ -51,10 +51,10 @@ from typing import Any
 
 import httpx
 
-from netcorenoc.crosscutting import auth, totp
+from netcorenoc.crosscutting.identity import auth, totp
 from netcorenoc.engine.noc import providers
 from netcorenoc.store import Store
-from netcorenoc.store.availability import AvailabilityMixin
+from netcorenoc.store.upkeep.availability import AvailabilityMixin
 
 import paths
 
@@ -172,8 +172,8 @@ NOT_DRIVEN = frozenset({("GET", "/api/events")})
 #:
 #: **6. Route docstrings are IN, which surprises people.** FastAPI publishes them as OpenAPI
 #: descriptions, so `/openapi.json` carries them and editing a handler's prose moves this record.
-#: Measured: renaming `store/idle.py` left the record byte-identical; rewriting one route docstring
-#: that mentioned the module moved it by four lines.
+#: Measured: renaming `store/situations/idle.py` left the record byte-identical; rewriting one route
+#: docstring that mentioned the module moved it by four lines.
 UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # ADR #514: recorded with no broker (the top bar's every-broker view); one broker's autonomy is
     # driven by `tests/model/test_decider.py`.
@@ -810,7 +810,7 @@ def _suite_key_files(tmp: Path) -> Iterator[None]:
 
 def build(tmp: Path, dump: tuple[str, str] | None = None) -> tuple[str, str | None]:
     """The whole record, as text. Returns (record, dumped body if one was asked for)."""
-    from netcorenoc.crosscutting import secretbox, vault
+    from netcorenoc.crosscutting.sealing import secretbox, vault
 
     try:
         vault.current()

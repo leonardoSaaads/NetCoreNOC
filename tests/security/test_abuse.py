@@ -120,7 +120,7 @@ async def test_a_non_bearer_authorization_header_does_not_exempt_a_cookie(store:
 
 async def test_bearer_token_mutation_needs_no_csrf_header(store: Store) -> None:
     """Service tokens are not cookie credentials, so the CSRF gate does not apply to them."""
-    from netcorenoc.crosscutting import auth
+    from netcorenoc.crosscutting.identity import auth
 
     _e, _q, app = await authutil.make_env(store)
     await _seed_label_target(store)

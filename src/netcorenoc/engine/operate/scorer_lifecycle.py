@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.correlate import scoring
 from netcorenoc.engine.correlate.correlate import Correlator
 from netcorenoc.engine.evaluation.league_shadow import LeagueShadow

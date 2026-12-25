@@ -12,8 +12,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from netcorenoc.ingest.events import TrapEvent, Varbind
-from netcorenoc.ingest.receiver import QueueItem, parse_trap
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.receiver import QueueItem, parse_trap
 from netcorenoc.main import Engine
 
 import paths
@@ -145,9 +145,10 @@ def module_path(name: str) -> Path:
     "which file did this guard read?" unanswerable.
 
     `store/` and `api/` are **excluded**, because they are packages with their own naming space and
-    always were: `store/promotion.py` is the SQL behind `engine/evaluation/promotion.py`, and
-    `store/shadow.py` behind `engine/evaluation/shadow.py`. Every caller of this helper means the
-    engine-side module; a caller that means the store one names it by path, as they already do.
+    always were: `store/learning/promotion.py` is the SQL behind `engine/evaluation/promotion.py`,
+    and `store/learning/shadow.py` behind `engine/evaluation/shadow.py`. Every caller of this helper
+    means the engine-side module; a caller that means the store one names it by path, as they
+    already do.
     """
     pkg = paths.REPO_ROOT / "src" / "netcorenoc"
     found = sorted(

@@ -17,7 +17,7 @@ from netcorenoc.api import models
 from netcorenoc.api.models import maintenance as models_maintenance
 from netcorenoc.crosscutting import rbac
 from netcorenoc.store import Store
-from netcorenoc.store.maintenance_windows import CONFIRMATION_THRESHOLD_S
+from netcorenoc.store.maintenance.windows import CONFIRMATION_THRESHOLD_S
 
 import authutil
 
@@ -374,7 +374,7 @@ async def test_the_visibility_filter_is_in_the_query_and_not_in_the_render(store
     """
     import inspect
 
-    from netcorenoc.store import mw_reads
+    from netcorenoc.store.maintenance import reads as mw_reads
 
     source = inspect.getsource(mw_reads.MaintenanceReadMixin.window_markers)
     statement = source[source.index("SELECT") : source.index("ORDER BY")]

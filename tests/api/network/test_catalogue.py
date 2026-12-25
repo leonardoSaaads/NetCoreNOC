@@ -18,9 +18,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store import Store
-from netcorenoc.store.class_rules import Catalogue, Rule
+from netcorenoc.store.network.class_rules import Catalogue, Rule
 
 import authutil
 import util

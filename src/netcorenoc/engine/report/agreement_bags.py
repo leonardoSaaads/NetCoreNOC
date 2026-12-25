@@ -148,8 +148,9 @@ async def load_bags(store: Store) -> list[Bag]:
     `COALESCE(s.merged_into, f.situation_id) AS incident`, which is **one hop**, and v0.10.0 named
     it as the last consumer still doing so rather than fixing it inside a move. Now it returns
     `situation_id` and the merge **edges** are resolved once by `netcorenoc.incidents.resolve_all` —
-    the same function `store/shadow.py`, `census.py` and `bias.py` use, so the four cannot disagree
-    about which incidents exist. The `situation` join is gone with it: nothing else here needed it.
+    the same function `store/learning/shadow.py`, `census.py` and `bias.py` use, so the four cannot
+    disagree about which incidents exist. The `situation` join is gone with it: nothing else here
+    needed it.
 
     The hazard this closes is silent by construction. All four consumers agree at 37 on this corpus
     because every merge chain in it is exactly one hop; a corpus with a longer chain would make them

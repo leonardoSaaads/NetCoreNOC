@@ -19,7 +19,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.store import Store
 
 __all__ = ["REFUSED", "hidden", "refuse"]

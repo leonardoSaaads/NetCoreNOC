@@ -36,10 +36,10 @@ from netcorenoc.engine.model import league as league_model
 from netcorenoc.engine.operate import routing
 from netcorenoc.engine.operate.scorer_lifecycle import ScorerLifecycleMixin
 from netcorenoc.engine.operate.snmp_gate import SnmpGate
-from netcorenoc.ingest.events import TrapEvent
+from netcorenoc.ingest.wire.events import TrapEvent
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
-    from netcorenoc.ingest.receiver import QueueItem
+    from netcorenoc.ingest.wire.receiver import QueueItem
     from netcorenoc.store import Store
 
 __all__ = ["Lane", "Lanes"]

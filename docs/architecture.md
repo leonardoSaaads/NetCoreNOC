@@ -6,8 +6,8 @@ is in [`plans/`](plans/); why each thing is the way it is, in [`adr/DECISIONS.md
 ## One runtime identity
 
 One Python 3.14 asyncio process, plus two for the wire: traps are received by a process of their
-own (`ingest/worker.py`, #449) that appends each datagram **raw** to a spool on disk, and decoded
-behind it by another (`ingest/decoder.py`, #450) as the engine is ready; every event crosses back as
+own (`ingest/pipeline/worker.py`, #449) that appends each datagram **raw** to a spool on disk, and decoded
+behind it by another (`ingest/pipeline/decoder.py`, #450) as the engine is ready; every event crosses back as
 data the main process validates. The engine commits the spool's cursor with each batch, so a restart
 resumes after the last classified trap. One PostgreSQL schema with one writer
 ([Storage](#storage-one-writer-a-reader-pool-452)). One static console the browser loads directly,
@@ -40,8 +40,8 @@ proxy ───────▶ api/brokers/broker_ingest (HTTPS batches) ─▶ 
 | Kubernetes | several nodes, 99.9 % | planned: a Helm chart, CloudNativePG, a StatefulSet ([`plans/kubernetes.md`](plans/kubernetes.md)) |
 
 In every shape the process reads its configuration from the environment at startup
-(`crosscutting/settings.py`); what an admin may change while it runs — the allowlist, retention,
-the classification KPI — lives in the database (`crosscutting/runtime.py`). Settings → System shows
+(`crosscutting/process/settings.py`); what an admin may change while it runs — the allowlist, retention,
+the classification KPI — lives in the database (`crosscutting/process/runtime.py`). Settings → System shows
 both, where each value came from, and the container's CPU and memory limits.
 
 ## The five layers, and the one rule
@@ -53,9 +53,9 @@ module's layer is where it was saved (#207).
 |---|---|---|
 | **http** | `api/` — `app`, `core/` (perimeter, context, declaration), `models/`, and eleven domains | HTTP semantics, the security boundary, request and response shape. **No domain rule** |
 | **engine** | `engine/` — seven subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
-| **data** | `store/`, with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
-| **ingest** | `ingest/` — `receiver`, `worker`, `process`, `spool`, `records`, `decoder`, `snmpconf`, `usm`, `ber`, `events`, `known_oids` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in |
-| **cross-cutting** | `crosscutting/` — `rbac/`, `shaping/`, `auth`, `audit`, `mail`, `runtime`, `logsetup`, `settings`, `vault`, `secretbox`, `stepup`, `totp`, `twostep`, `qrcode`, `audit_sections` | Identity, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
+| **data** | `store/` — nine domains, below — with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
+| **ingest** | `ingest/` — `wire/`, `vocabulary/`, `pipeline/` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in |
+| **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/` | Identity, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
 
 The package **root** holds four modules and no others: `__init__.py`, and the entry surface
 `__main__.py`, `main.py` and `runner.py`. `python -m netcorenoc.main` is a public interface (the
@@ -105,6 +105,48 @@ imports none of them (#454).
 `app.py` registers every route module in a fixed order (FastAPI matches in registration order).
 `tests/api/` mirrors the same folders.
 
+### The domains inside `store/`, `ingest/` and `crosscutting/` (#559)
+
+| `store/` | Holds |
+|---|---|
+| `core/` | the connection and its pool, the SQL dialect's rewrite, the schema's life (`lifecycle`: migrations), failover, standby, sealing, the row types every other domain returns. **Imports no other store domain** |
+| `situations/` | alarms, situations, their events and links, occurrences, proposals, state clears |
+| `learning/` | labels, the dataset, the league, the decider, promotion, shadow records |
+| `network/` | brokers, entities, devices, inventory, organizations, the catalogue, activity |
+| `maintenance/` | maintenance windows: the windows, their compiled form, the ledger |
+| `access/` | accounts, sessions, second factors, recovery, governance, the audit log |
+| `noc/` | the NOC plane: cases, customers, agents, the vault, routing, mail, playbooks |
+| `upkeep/` | retention, availability records, host samples, ingest gaps |
+| `cli/` | what `netcorenoc` runs against a database from a shell |
+
+| `ingest/` | Holds |
+|---|---|
+| `wire/` | the UDP listener, BER, the SNMP policy and SNMPv3 security, forwarders, the event a trap becomes |
+| `vocabulary/` | OID names and the built-in trap pack |
+| `pipeline/` | the receiving process, the spool on disk, the decoding process. `rawrecord` and `spool` ship inside the broker proxy, so they and the packages above them import nothing |
+
+| `crosscutting/` | Holds |
+|---|---|
+| `identity/` | passwords and sessions, TOTP and the second step, step-up, avatars |
+| `rbac/`, `shaping/` | what a role may do; what a person may see |
+| `auditing/` | the audit log's vocabulary, its seal, its sections |
+| `mailing/` | outgoing and incoming email, and its authentication |
+| `sealing/` | encryption at rest and the vault's keys |
+| `process/` | settings, runtime configuration, logging, posture, the supervisor, the cluster's API |
+
+### The console inside `ui/app/` (#559)
+
+`app.js` boots; everything else is in one of these. A screen's folder holds the screen and every
+part only it uses, so what a screen is made of is what is beside it.
+
+| Folder | Holds |
+|---|---|
+| `core/` | the DOM binding, the API client, session, router and registry, formats, what more than one screen reads |
+| `shell/` | the frame: sidebar, headings, notices, the health light |
+| `signin/` | everything before the shell: sign-in, two factors, passwords, recovery, the step-up prompt |
+| `widgets/`, `charts/` | controls and drawings shared between screens |
+| `views/<plane>/<screen>/` | `broker/` (overview, situations, network, maintenance, brokers, learning), `noc/` (overview, cases, customers, agents, routines, secrets), `admin/` (people, settings, account, audit) |
+
 ## Where code goes
 
 > **A module owns one noun or one decision. Over ~250 lines is a smell; over 400 it is debt.**
@@ -132,11 +174,11 @@ imports none of them (#454).
 ## Storage: one writer, a reader pool (#452)
 
 `store/` speaks SQL to **PostgreSQL 18** (17 is accepted, for a managed service a release behind)
-through `asyncpg` (`store/db.py`), in one schema (`NETCORENOC_DB_SCHEMA`).
+through `asyncpg` (`store/core/db.py`), in one schema (`NETCORENOC_DB_SCHEMA`).
 
 * **One writer.** One connection carries every write and `store.lock` serialises them, because the
   engine's memory and the audit chain assume one writer. Transactions are implicit: the first write
-  after a commit opens one. Statements use `?` and `:name` placeholders; `store/sql.py` rewrites
+  after a commit opens one. Statements use `?` and `:name` placeholders; `store/core/sql.py` rewrites
   each distinct statement once.
 * **A pool of readers** (`NETCORENOC_DB_READERS`, default 4). A console read runs in
   `store.reading()`: one `REPEATABLE READ READ ONLY` snapshot, without the lock.
@@ -145,7 +187,7 @@ through `asyncpg` (`store/db.py`), in one schema (`NETCORENOC_DB_SCHEMA`).
 * **Durability is the spool's.** The batch commits with `synchronous_commit = off`; its traps stay
   in the spool until `store.checkpoint()` — a synchronous commit — says they are durable (#450).
 * **A lost connection** is replaced, the instance lock taken again, and the batch retried. Given
-  several hosts in its URL, the appliance follows the primary (`store/failover.py`, #540).
+  several hosts in its URL, the appliance follows the primary (`store/core/failover.py`, #540).
 * **One appliance per schema.** `open()` takes a session advisory lock on the schema and refuses to
   start without it. Migrations are plain SQL, each in its own transaction under a second advisory
   lock, recorded with its checksum in `schema_migrations`.

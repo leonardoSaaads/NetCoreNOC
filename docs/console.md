@@ -574,7 +574,7 @@ kept for state (links, focus, the active plane), Inter served from the appliance
 (`vendor/inter-*.woff2`, so the CSP still allows nothing from elsewhere), one segmented control for
 every range, tab and plane switch, and frameless charts on a hairline grid. The mark is an **N**
 drawn as a network: four nodes and three links, the diagonal for the Broker's correlation and the
-ringed node for the probable root cause (`app/logo.js`, the same drawing as `favicon.svg`).
+ringed node for the probable root cause (`app/shell/logo.js`, the same drawing as `favicon.svg`).
 
 Dark, light, or your system's preference; compact or comfortable density; and since v0.16.4 the
 sidebar collapses to icons. All three are remembered in cookies that carry a name from a closed set

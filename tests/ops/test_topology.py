@@ -155,7 +155,7 @@ async def test_without_leave_to_read_nodes_they_are_named_from_the_pods_and_unkn
 
 
 async def test_a_label_selector_is_checked_before_it_is_sent(tmp_path: Path) -> None:
-    from netcorenoc.crosscutting.kube import KubeError
+    from netcorenoc.crosscutting.process.kube import KubeError
 
     client = kube(FakeApi(), tmp_path / "sa")
     for wrong in ({}, {"a,b": "c"}, {"name": "x,role=leader"}, {"name": "a b"}):

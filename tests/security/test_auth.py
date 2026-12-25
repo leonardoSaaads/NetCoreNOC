@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from netcorenoc.crosscutting import administration, auth, vault
+from netcorenoc.crosscutting.identity import administration, auth
+from netcorenoc.crosscutting.sealing import vault
 from netcorenoc.store import Store
 
 import authutil

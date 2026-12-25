@@ -15,7 +15,7 @@ import re
 import pytest
 
 from netcorenoc.store import Store
-from netcorenoc.store.situations import ATTENTION, TRANSITIONS
+from netcorenoc.store.situations.situations import ATTENTION, TRANSITIONS
 
 TS = 1_700_000_000.0
 

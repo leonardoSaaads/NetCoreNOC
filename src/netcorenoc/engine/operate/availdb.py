@@ -15,10 +15,10 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting.kube import Kube, KubeError
+from netcorenoc.crosscutting.process.kube import Kube, KubeError
 
 if TYPE_CHECKING:
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
 
 __all__ = ["SWITCH_SHOWN_S", "CloudNativePG", "age", "archive", "check", "failover"]
 

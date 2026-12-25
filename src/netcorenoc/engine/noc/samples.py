@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from netcorenoc.crosscutting import administration
+from netcorenoc.crosscutting.identity import administration
 from netcorenoc.engine.noc import circuits, customers
 
 ACTOR = "system:example"

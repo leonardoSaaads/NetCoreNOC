@@ -39,7 +39,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import PromotionIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate.scorer_contract import LinkScorer
 from netcorenoc.engine.dataset import incidents, seal
 from netcorenoc.engine.evaluation import promotion, promotion_metrics

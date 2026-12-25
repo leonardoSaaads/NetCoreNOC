@@ -14,7 +14,8 @@ import httpx
 import pytest
 
 from netcorenoc import api
-from netcorenoc.crosscutting import audit, rbac
+from netcorenoc.crosscutting import rbac
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.store import Store
 
 import authutil

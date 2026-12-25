@@ -40,12 +40,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting.kube import Kube, KubeError
-from netcorenoc.crosscutting.settings import read_env
+from netcorenoc.crosscutting.process.kube import Kube, KubeError
+from netcorenoc.crosscutting.process.settings import read_env
 from netcorenoc.engine.model import site_search
 
 if TYPE_CHECKING:  # pragma: no cover - type-only
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
     from netcorenoc.engine.operate.engine import Engine
 
 __all__ = ["RUN_LABEL", "AnyRunner", "JobRunner", "main", "run_in_job", "runner_for"]
@@ -306,8 +306,8 @@ async def _quiet(step: Any) -> None:
 
 def main(settings: Settings, run_id: int) -> int:
     """``python -m netcorenoc search run <id>``: the command the chart's Job template runs."""
-    from netcorenoc.crosscutting.logsetup import configure_logging
-    from netcorenoc.store.cli import _open
+    from netcorenoc.crosscutting.process.logsetup import configure_logging
+    from netcorenoc.store.cli.database import _open
 
     configure_logging(settings.log_json)
 

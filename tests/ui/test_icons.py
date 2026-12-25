@@ -18,7 +18,7 @@ import re
 import paths
 
 UI = paths.REPO_ROOT / "src" / "netcorenoc" / "ui"
-ICONS = UI / "app" / "icons.js"
+ICONS = UI / "app" / "widgets" / "icons.js"
 
 #: `name: {` at the top level of the ICONS table, plus the quoted form for hyphenated names.
 _DEFINED = re.compile(r'^  (?:"([a-z-]+)"|([a-z-]+)): \{', re.M)
@@ -56,7 +56,7 @@ def used() -> dict[str, set[str]]:
     """Icon name -> the modules that ask for it."""
     out: dict[str, set[str]] = {}
     for name, source in _modules().items():
-        if name == "app/icons.js":
+        if name == "app/widgets/icons.js":
             continue  # the definition is not a use
         found: set[str] = set()
         for element in _ELEMENT.findall(source):
@@ -91,7 +91,7 @@ def test_every_icon_the_console_asks_for_exists() -> None:
 
 def test_every_view_in_the_registry_names_an_icon() -> None:
     """The sidebar renders one per view, so a view without one is a gap in the navigation."""
-    registry = (UI / "app" / "registry.js").read_text(encoding="utf-8")
+    registry = (UI / "app" / "core" / "registry.js").read_text(encoding="utf-8")
     ids = re.findall(r'id: "([a-z]+)", label: "[^"]+", icon: "([a-z-]+)"', registry)
     # v0.25.0: Users, Service tokens and Governance became People & access; the three old ids stay
     # as hidden aliases that open it, so they reuse its icon family (users, tokens, governance).

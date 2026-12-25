@@ -31,7 +31,8 @@ from netcorenoc.api.agents import asgi_call, mcp, mcp_tools
 from netcorenoc.api.agents.agent_context import LOAD_TOOLS, Toolset, Usage
 from netcorenoc.api.agents.agent_hire import binding
 from netcorenoc.api.core import advisor_gate
-from netcorenoc.crosscutting import audit, secretbox
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import agents, cases, feed, kinds, providers
 from netcorenoc.engine.noc.providers import Provider
 from netcorenoc.store import Store

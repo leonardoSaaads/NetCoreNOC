@@ -4,8 +4,10 @@ size for the appliance's pods.
 
 Split out of `models.py` at the 400-line module guard, as `models_decider.py` was; `models.py`
 re-exports every name here by identity, so what a caller can send is still one import list (ADR
-#374). Every field is bounded. Protocol names are checked against `ingest/snmpconf.py` and provider
-names against `crosscutting/mail.py` by the routes, so those modules stay the one list of each.
+#374). Every field is bounded. Protocol names are checked against `ingest/wire/snmpconf.py` and
+#provider
+names against `crosscutting/mailing/mail.py` by the routes, so those modules stay the one list of
+each.
 """
 
 from __future__ import annotations
@@ -15,10 +17,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from netcorenoc.api.models.noc import StepUpIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.operate.pods import CPU_M, MEMORY_MIB
-from netcorenoc.ingest.snmpconf import MAX_PASSPHRASE, MIN_PASSPHRASE
-from netcorenoc.store.availability import BOUNDS
+from netcorenoc.ingest.wire.snmpconf import MAX_PASSPHRASE, MIN_PASSPHRASE
+from netcorenoc.store.upkeep.availability import BOUNDS
 
 __all__ = [
     "AvailabilityActIn",
@@ -119,7 +121,8 @@ class ResetConfirmIn(BaseModel):
 
 class AvailabilityThresholdsIn(BaseModel):
     """ADR #540: the availability thresholds; a value left out keeps the stored one, ``0`` turns
-    that check off, and every other value is bounded by `store/availability.py`'s ``BOUNDS``."""
+    that check off, and every other value is bounded by `store/upkeep/availability.py`'s
+    ``BOUNDS``."""
 
     model_config = ConfigDict(extra="forbid")
 

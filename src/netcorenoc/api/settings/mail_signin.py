@@ -20,7 +20,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc import noc_gate as gate
 from netcorenoc.api.settings import signin_flows
-from netcorenoc.crosscutting import auth, mailauth
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.mailing import mailauth
 
 
 class SignInStartIn(BaseModel):

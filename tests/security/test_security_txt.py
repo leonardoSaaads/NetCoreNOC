@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from netcorenoc.api import CSP, UI_DIR, create_app
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

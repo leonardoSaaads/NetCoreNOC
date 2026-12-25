@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.correlate.rootcause import Member
 from netcorenoc.engine.mw import compile as mw_compile
 from netcorenoc.engine.mw import ledger as mw_ledger
@@ -135,8 +135,8 @@ class WindowSweepMixin(EngineBase):
         window that spanned a restart surfaces what it saw before the restart too.
 
         The alarm carries no varbinds and no severity, because the ledger holds none — see
-        `store/mw_ledger.py`. An operator is told that something was raised and never cleared, and
-        is not told a severity nobody transmitted to this appliance.
+        `store/maintenance/ledger.py`. An operator is told that something was raised and never
+        cleared, and is not told a severity nobody transmitted to this appliance.
 
         Audited per window rather than per alarm: one row saying *"this window ended and surfaced
         N faults"* is what an operator reads, and N rows would bury it.

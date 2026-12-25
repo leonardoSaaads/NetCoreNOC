@@ -44,7 +44,7 @@ class Kind:
     label: str
     #: The first bytes every such file starts with; None for text, which is checked by decoding.
     magic: bytes | None
-    #: The icon the console draws it with (`ui/app/icons.js`).
+    #: The icon the console draws it with (`ui/app/widgets/icons.js`).
     icon: str
 
 

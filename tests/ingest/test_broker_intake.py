@@ -20,8 +20,8 @@ import pytest
 import test_ingest_process as harness
 
 from netcorenoc.engine.operate import routing
-from netcorenoc.ingest import process, records
-from netcorenoc.ingest.events import TrapEvent
+from netcorenoc.ingest.pipeline import process, records
+from netcorenoc.ingest.wire.events import TrapEvent
 
 pytestmark = pytest.mark.skipif(not process.supported(), reason="POSIX descriptor inheritance")
 

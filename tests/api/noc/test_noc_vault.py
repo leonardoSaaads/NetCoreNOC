@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 import pytest
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.store import Store
 
 import authutil

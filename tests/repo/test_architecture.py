@@ -11,7 +11,6 @@ been shaped to fit the outcome (DECISIONS #81).
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +19,7 @@ from netcorenoc.store import Store
 
 import authutil
 import paths
+import pins
 import util
 
 REPO_ROOT = paths.REPO_ROOT
@@ -406,192 +406,192 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/readyz"),
     ("GET", "/"),
     ("GET", "/app.js"),
-    ("GET", "/app/api.js"),
-    ("GET", "/app/destructive.js"),
-    ("GET", "/app/dom.js"),
-    ("GET", "/app/format.js"),
-    ("GET", "/app/markdown.js"),
-    ("GET", "/app/mailwizard.js"),
-    ("GET", "/app/mssignin.js"),
-    ("GET", "/app/charts.js"),
-    ("GET", "/app/compare.js"),
-    ("GET", "/app/chartdata.js"),
-    ("GET", "/app/icons.js"),
-    ("GET", "/app/logo.js"),
-    ("GET", "/app/login.js"),
-    ("GET", "/app/parameters.js"),
-    ("GET", "/app/password.js"),
-    ("GET", "/app/registry.js"),
-    ("GET", "/app/router.js"),
-    ("GET", "/app/session.js"),
-    ("GET", "/app/shell.js"),
-    ("GET", "/app/sidebar.js"),
-    ("GET", "/app/store.js"),
-    ("GET", "/app/theme.js"),
-    ("GET", "/app/views/admin/account.js"),
-    ("GET", "/app/views/admin/profile.js"),
-    ("GET", "/app/views/admin/audit.js"),
-    ("GET", "/app/views/broker/classes.js"),
-    ("GET", "/app/views/broker/entities.js"),
-    ("GET", "/app/views/broker/graph.js"),
-    ("GET", "/app/views/broker/learning.js"),
-    ("GET", "/app/views/broker/parts/learnuml.js"),
-    ("GET", "/app/views/broker/overview.js"),
-    ("GET", "/app/views/broker/promotion.js"),
-    ("GET", "/app/views/broker/maintenance.js"),
-    ("GET", "/app/views/broker/quarantine.js"),
-    ("GET", "/app/views/broker/scorer.js"),
-    ("GET", "/app/views/admin/settings.js"),
-    ("GET", "/app/views/broker/situations.js"),
-    ("GET", "/app/views/broker/timeline.js"),
-    ("GET", "/app/views/admin/parts/facts.js"),
-    ("GET", "/app/views/broker/parts/model.js"),
-    ("GET", "/app/views/admin/parts/retention.js"),
-    ("GET", "/app/views/broker/parts/verdict.js"),
-    ("GET", "/app/views/broker/parts/lifecycle.js"),
-    ("GET", "/app/views/broker/parts/restructure.js"),
-    ("GET", "/app/views/broker/parts/declare.js"),
-    ("GET", "/app/views/broker/parts/members.js"),
-    ("GET", "/app/views/broker/parts/why.js"),
-    ("GET", "/app/views/broker/parts/card.js"),
-    ("GET", "/app/views/broker/parts/correlation.js"),
-    ("GET", "/app/views/broker/parts/judge.js"),
-    ("GET", "/app/views/broker/parts/bulkclear.js"),
-    ("GET", "/app/views/broker/parts/mwform.js"),
-    ("GET", "/app/views/broker/parts/mwdraft.js"),
-    ("GET", "/app/views/broker/parts/mwrules.js"),
-    ("GET", "/app/views/broker/parts/mwtime.js"),
-    ("GET", "/app/views/broker/parts/mwmarker.js"),
-    ("GET", "/app/views/broker/parts/mwsummary.js"),
-    ("GET", "/app/views/broker/parts/mwreview.js"),
-    ("GET", "/app/views/broker/parts/mwwhen.js"),
-    ("GET", "/app/views/broker/parts/decide.js"),
-    ("GET", "/app/views/broker/parts/finder.js"),
-    ("GET", "/app/views/broker/parts/pulse.js"),
-    ("GET", "/app/views/broker/parts/keeping.js"),
-    ("GET", "/app/views/broker/parts/pipeline.js"),
-    ("GET", "/app/views/broker/parts/severity.js"),
-    ("GET", "/app/views/broker/parts/models.js"),
-    ("GET", "/app/views/broker/parts/marks.js"),
-    ("GET", "/app/views/broker/parts/evidence.js"),
-    ("GET", "/app/notices.js"),
-    ("GET", "/app/mentions.js"),
-    ("GET", "/app/health.js"),
-    ("GET", "/app/info.js"),
-    ("GET", "/app/layout.js"),
-    ("GET", "/app/netgraph.js"),
-    ("GET", "/app/views/broker/parts/element.js"),
-    ("GET", "/app/views/broker/parts/oidtree.js"),
-    ("GET", "/app/views/broker/parts/importbox.js"),
-    ("GET", "/app/views/broker/parts/mwdetail.js"),
-    ("GET", "/app/views/broker/parts/mwboard.js"),
-    ("GET", "/app/stack.js"),
-    ("GET", "/app/views/broker/parts/sitsummary.js"),
-    ("GET", "/app/views/broker/parts/topassets.js"),
-    ("GET", "/app/views/broker/parts/tlfilters.js"),
-    ("GET", "/app/views/broker/parts/sequence.js"),
-    ("GET", "/app/views/broker/parts/nedetail.js"),
-    ("GET", "/app/avatar.js"),
-    ("GET", "/app/views/admin/access.js"),
-    ("GET", "/app/views/admin/parts/capgrid.js"),
-    ("GET", "/app/views/admin/parts/people.js"),
-    ("GET", "/app/views/admin/parts/peoplelist.js"),
-    ("GET", "/app/views/admin/parts/custscope.js"),
-    ("GET", "/app/views/admin/parts/roles.js"),
-    ("GET", "/app/views/admin/parts/tokenspanel.js"),
-    ("GET", "/app/views/admin/parts/visibility.js"),
-    ("GET", "/app/widgets.js"),
+    ("GET", "/app/core/api.js"),
+    ("GET", "/app/widgets/destructive.js"),
+    ("GET", "/app/core/dom.js"),
+    ("GET", "/app/core/format.js"),
+    ("GET", "/app/core/markdown.js"),
+    ("GET", "/app/widgets/mailwizard.js"),
+    ("GET", "/app/signin/mssignin.js"),
+    ("GET", "/app/charts/charts.js"),
+    ("GET", "/app/charts/compare.js"),
+    ("GET", "/app/charts/chartdata.js"),
+    ("GET", "/app/widgets/icons.js"),
+    ("GET", "/app/shell/logo.js"),
+    ("GET", "/app/signin/login.js"),
+    ("GET", "/app/core/parameters.js"),
+    ("GET", "/app/signin/password.js"),
+    ("GET", "/app/core/registry.js"),
+    ("GET", "/app/core/router.js"),
+    ("GET", "/app/core/session.js"),
+    ("GET", "/app/shell/shell.js"),
+    ("GET", "/app/shell/sidebar.js"),
+    ("GET", "/app/core/store.js"),
+    ("GET", "/app/core/theme.js"),
+    ("GET", "/app/views/admin/account/account.js"),
+    ("GET", "/app/views/admin/account/profile.js"),
+    ("GET", "/app/views/admin/audit/audit.js"),
+    ("GET", "/app/views/broker/network/classes.js"),
+    ("GET", "/app/views/broker/network/entities.js"),
+    ("GET", "/app/views/broker/network/graph.js"),
+    ("GET", "/app/views/broker/learning/learning.js"),
+    ("GET", "/app/views/broker/learning/learnuml.js"),
+    ("GET", "/app/views/broker/overview/overview.js"),
+    ("GET", "/app/views/broker/learning/promotion.js"),
+    ("GET", "/app/views/broker/maintenance/maintenance.js"),
+    ("GET", "/app/views/broker/network/quarantine.js"),
+    ("GET", "/app/views/broker/learning/scorer.js"),
+    ("GET", "/app/views/admin/settings/settings.js"),
+    ("GET", "/app/views/broker/situations/situations.js"),
+    ("GET", "/app/views/broker/network/timeline.js"),
+    ("GET", "/app/views/admin/settings/facts.js"),
+    ("GET", "/app/views/broker/learning/model.js"),
+    ("GET", "/app/views/admin/settings/retention.js"),
+    ("GET", "/app/views/broker/situations/verdict.js"),
+    ("GET", "/app/views/broker/situations/lifecycle.js"),
+    ("GET", "/app/views/broker/situations/restructure.js"),
+    ("GET", "/app/views/broker/network/declare.js"),
+    ("GET", "/app/views/broker/situations/members.js"),
+    ("GET", "/app/views/broker/situations/why.js"),
+    ("GET", "/app/views/broker/situations/card.js"),
+    ("GET", "/app/views/broker/overview/correlation.js"),
+    ("GET", "/app/views/broker/situations/judge.js"),
+    ("GET", "/app/views/broker/situations/bulkclear.js"),
+    ("GET", "/app/views/broker/maintenance/mwform.js"),
+    ("GET", "/app/views/broker/maintenance/mwdraft.js"),
+    ("GET", "/app/views/broker/maintenance/mwrules.js"),
+    ("GET", "/app/views/broker/maintenance/mwtime.js"),
+    ("GET", "/app/views/broker/maintenance/mwmarker.js"),
+    ("GET", "/app/views/broker/maintenance/mwsummary.js"),
+    ("GET", "/app/views/broker/maintenance/mwreview.js"),
+    ("GET", "/app/views/broker/maintenance/mwwhen.js"),
+    ("GET", "/app/views/broker/situations/decide.js"),
+    ("GET", "/app/views/broker/situations/finder.js"),
+    ("GET", "/app/views/broker/overview/pulse.js"),
+    ("GET", "/app/views/broker/overview/keeping.js"),
+    ("GET", "/app/views/broker/overview/pipeline.js"),
+    ("GET", "/app/views/broker/overview/severity.js"),
+    ("GET", "/app/views/broker/overview/models.js"),
+    ("GET", "/app/views/broker/network/marks.js"),
+    ("GET", "/app/views/broker/learning/evidence.js"),
+    ("GET", "/app/shell/notices.js"),
+    ("GET", "/app/widgets/mentions.js"),
+    ("GET", "/app/shell/health.js"),
+    ("GET", "/app/widgets/info.js"),
+    ("GET", "/app/charts/layout.js"),
+    ("GET", "/app/charts/netgraph.js"),
+    ("GET", "/app/views/broker/network/element.js"),
+    ("GET", "/app/views/broker/network/oidtree.js"),
+    ("GET", "/app/views/broker/network/importbox.js"),
+    ("GET", "/app/views/broker/maintenance/mwdetail.js"),
+    ("GET", "/app/views/broker/maintenance/mwboard.js"),
+    ("GET", "/app/charts/stack.js"),
+    ("GET", "/app/views/broker/overview/sitsummary.js"),
+    ("GET", "/app/views/broker/overview/topassets.js"),
+    ("GET", "/app/views/broker/network/tlfilters.js"),
+    ("GET", "/app/views/broker/situations/sequence.js"),
+    ("GET", "/app/views/broker/network/nedetail.js"),
+    ("GET", "/app/widgets/avatar.js"),
+    ("GET", "/app/views/admin/people/access.js"),
+    ("GET", "/app/views/admin/people/capgrid.js"),
+    ("GET", "/app/views/admin/people/people.js"),
+    ("GET", "/app/views/admin/people/peoplelist.js"),
+    ("GET", "/app/views/admin/people/custscope.js"),
+    ("GET", "/app/views/admin/people/roles.js"),
+    ("GET", "/app/views/admin/people/tokenspanel.js"),
+    ("GET", "/app/views/admin/people/visibility.js"),
+    ("GET", "/app/widgets/widgets.js"),
     # v0.26.0 (ADR #414): the model's charts, Settings' three new tabs and the Judge's two blocks.
-    ("GET", "/app/modelcharts.js"),
-    ("GET", "/app/views/broker/parts/decider.js"),
-    ("GET", "/app/views/admin/parts/autonomy.js"),
-    ("GET", "/app/views/broker/parts/searchpanel.js"),
-    ("GET", "/app/views/broker/parts/sitejudge.js"),
+    ("GET", "/app/charts/modelcharts.js"),
+    ("GET", "/app/views/broker/learning/decider.js"),
+    ("GET", "/app/views/admin/settings/autonomy.js"),
+    ("GET", "/app/views/broker/learning/searchpanel.js"),
+    ("GET", "/app/views/broker/learning/sitejudge.js"),
     # v0.27.0: the league on the Judge screen; `shippedjudge.js` left with the single model.
-    ("GET", "/app/views/broker/parts/league.js"),
-    ("GET", "/app/views/broker/parts/leaguecharts.js"),
-    ("GET", "/app/views/broker/parts/leaguecompare.js"),
-    ("GET", "/app/recover.js"),
-    ("GET", "/app/twofactor.js"),
-    ("GET", "/app/views/admin/parts/snmp.js"),
-    ("GET", "/app/views/admin/parts/snmpuser.js"),
-    ("GET", "/app/views/admin/parts/email.js"),
-    ("GET", "/app/views/admin/parts/system.js"),
-    ("GET", "/app/views/admin/parts/setrows.js"),
+    ("GET", "/app/views/broker/learning/league.js"),
+    ("GET", "/app/views/broker/learning/leaguecharts.js"),
+    ("GET", "/app/views/broker/learning/leaguecompare.js"),
+    ("GET", "/app/signin/recover.js"),
+    ("GET", "/app/signin/twofactor.js"),
+    ("GET", "/app/views/admin/settings/snmp.js"),
+    ("GET", "/app/views/admin/settings/snmpuser.js"),
+    ("GET", "/app/views/admin/settings/email.js"),
+    ("GET", "/app/views/admin/settings/system.js"),
+    ("GET", "/app/views/admin/settings/setrows.js"),
     # ADR #540: the availability screens, served after Settings → System's rows.
-    ("GET", "/app/views/admin/parts/availability.js"),
-    ("GET", "/app/views/admin/parts/availrecords.js"),
-    ("GET", "/app/views/admin/parts/availcluster.js"),
+    ("GET", "/app/views/admin/settings/availability.js"),
+    ("GET", "/app/views/admin/settings/availrecords.js"),
+    ("GET", "/app/views/admin/settings/availcluster.js"),
     # ADR #556: the checks' fixes, the picture of where it runs, the details beside it.
-    ("GET", "/app/views/admin/parts/availfixes.js"),
-    ("GET", "/app/views/admin/parts/availtopo.js"),
-    ("GET", "/app/views/admin/parts/availdetail.js"),
-    ("GET", "/app/views/broker/parts/brokeravail.js"),
-    ("GET", "/app/views/admin/parts/apiref.js"),
-    ("GET", "/app/views/admin/parts/scopeexamples.js"),
+    ("GET", "/app/views/admin/settings/availfixes.js"),
+    ("GET", "/app/views/admin/settings/availtopo.js"),
+    ("GET", "/app/views/admin/settings/availdetail.js"),
+    ("GET", "/app/views/broker/brokers/brokeravail.js"),
+    ("GET", "/app/views/admin/people/apiref.js"),
+    ("GET", "/app/views/admin/people/scopeexamples.js"),
     # The NOC plane (ADRs #454-#458): the plane switch, the Secrets screen and its parts.
-    ("GET", "/app/plane.js"),
-    ("GET", "/app/views/noc/secrets.js"),
-    ("GET", "/app/views/noc/parts/secretform.js"),
-    ("GET", "/app/stepup.js"),
-    ("GET", "/app/views/noc/parts/secretdetail.js"),
-    ("GET", "/app/views/noc/parts/nocgrants.js"),
-    ("GET", "/app/views/noc/cases.js"),
-    ("GET", "/app/views/noc/nockpis.js"),
-    ("GET", "/app/views/noc/parts/caseclock.js"),
-    ("GET", "/app/views/noc/parts/caseform.js"),
-    ("GET", "/app/views/noc/parts/caseacts.js"),
-    ("GET", "/app/views/noc/parts/casefeed.js"),
-    ("GET", "/app/views/noc/parts/caseemail.js"),
-    ("GET", "/app/views/noc/parts/casedetail.js"),
-    ("GET", "/app/views/noc/routines.js"),
-    ("GET", "/app/roster.js"),
-    ("GET", "/app/views/noc/agents.js"),
-    ("GET", "/app/views/noc/org.js"),
-    ("GET", "/app/views/noc/parts/nocui.js"),
-    ("GET", "/app/views/noc/parts/agentkey.js"),
-    ("GET", "/app/views/noc/parts/agentform.js"),
-    ("GET", "/app/views/noc/parts/agentcustomers.js"),
-    ("GET", "/app/views/noc/parts/agentdetail.js"),
-    ("GET", "/app/views/noc/parts/agentdash.js"),
-    ("GET", "/app/views/noc/parts/agentruns.js"),
-    ("GET", "/app/views/noc/parts/agentadmin.js"),
-    ("GET", "/app/views/noc/parts/casemilestones.js"),
-    ("GET", "/app/views/noc/parts/caseassign.js"),
-    ("GET", "/app/views/noc/nocoverview.js"),
-    ("GET", "/app/brands.js"),
-    ("GET", "/app/views/noc/parts/vaultui.js"),
-    ("GET", "/app/views/noc/parts/aiproviders.js"),
-    ("GET", "/app/views/noc/parts/credlist.js"),
-    ("GET", "/app/views/noc/parts/custaccess.js"),
-    ("GET", "/app/views/noc/parts/custmail.js"),
-    ("GET", "/app/views/noc/parts/custroutines.js"),
-    ("GET", "/app/views/noc/parts/custhead.js"),
-    ("GET", "/app/views/noc/parts/agentrun.js"),
-    ("GET", "/app/views/noc/parts/ollamamodels.js"),
-    ("GET", "/app/views/noc/parts/ollamahelp.js"),
-    ("GET", "/app/views/noc/parts/orgmove.js"),
-    ("GET", "/app/views/broker/parts/firstrun.js"),
-    ("GET", "/app/views/noc/parts/routineform.js"),
-    ("GET", "/app/views/noc/parts/routinerun.js"),
-    ("GET", "/app/views/noc/parts/routinedoc.js"),
-    ("GET", "/app/views/noc/parts/nocstart.js"),
-    ("GET", "/app/views/admin/parts/personsecurity.js"),
-    ("GET", "/app/views/noc/customers.js"),
-    ("GET", "/app/views/noc/parts/custbook.js"),
-    ("GET", "/app/views/noc/parts/custcontacts.js"),
-    ("GET", "/app/views/noc/parts/custdocs.js"),
-    ("GET", "/app/views/noc/parts/circuits.js"),
-    ("GET", "/app/views/noc/parts/circuitedit.js"),
-    ("GET", "/app/brokers.js"),
-    ("GET", "/app/heading.js"),
-    ("GET", "/app/views/broker/brokers.js"),
-    ("GET", "/app/views/broker/parts/brokerhome.js"),
-    ("GET", "/app/views/broker/parts/brokeradmin.js"),
-    ("GET", "/app/views/broker/parts/proxysetup.js"),
-    ("GET", "/app/views/broker/parts/brokerlearn.js"),
-    ("GET", "/app/views/broker/parts/brokerpick.js"),
-    ("GET", "/app/views/broker/parts/brokerwizard.js"),
+    ("GET", "/app/core/plane.js"),
+    ("GET", "/app/views/noc/secrets/secrets.js"),
+    ("GET", "/app/views/noc/secrets/secretform.js"),
+    ("GET", "/app/signin/stepup.js"),
+    ("GET", "/app/views/noc/secrets/secretdetail.js"),
+    ("GET", "/app/views/noc/secrets/nocgrants.js"),
+    ("GET", "/app/views/noc/cases/cases.js"),
+    ("GET", "/app/views/noc/overview/nockpis.js"),
+    ("GET", "/app/views/noc/cases/caseclock.js"),
+    ("GET", "/app/views/noc/cases/caseform.js"),
+    ("GET", "/app/views/noc/cases/caseacts.js"),
+    ("GET", "/app/views/noc/cases/casefeed.js"),
+    ("GET", "/app/views/noc/cases/caseemail.js"),
+    ("GET", "/app/views/noc/cases/casedetail.js"),
+    ("GET", "/app/views/noc/routines/routines.js"),
+    ("GET", "/app/core/roster.js"),
+    ("GET", "/app/views/noc/agents/agents.js"),
+    ("GET", "/app/views/noc/agents/org.js"),
+    ("GET", "/app/views/noc/overview/nocui.js"),
+    ("GET", "/app/views/noc/agents/agentkey.js"),
+    ("GET", "/app/views/noc/agents/agentform.js"),
+    ("GET", "/app/views/noc/agents/agentcustomers.js"),
+    ("GET", "/app/views/noc/agents/agentdetail.js"),
+    ("GET", "/app/views/noc/agents/agentdash.js"),
+    ("GET", "/app/views/noc/agents/agentruns.js"),
+    ("GET", "/app/views/noc/agents/agentadmin.js"),
+    ("GET", "/app/views/noc/cases/casemilestones.js"),
+    ("GET", "/app/views/noc/cases/caseassign.js"),
+    ("GET", "/app/views/noc/overview/nocoverview.js"),
+    ("GET", "/app/widgets/brands.js"),
+    ("GET", "/app/views/noc/secrets/vaultui.js"),
+    ("GET", "/app/views/noc/agents/aiproviders.js"),
+    ("GET", "/app/views/noc/secrets/credlist.js"),
+    ("GET", "/app/views/noc/customers/custaccess.js"),
+    ("GET", "/app/views/noc/customers/custmail.js"),
+    ("GET", "/app/views/noc/customers/custroutines.js"),
+    ("GET", "/app/views/noc/customers/custhead.js"),
+    ("GET", "/app/views/noc/agents/agentrun.js"),
+    ("GET", "/app/views/noc/agents/ollamamodels.js"),
+    ("GET", "/app/views/noc/agents/ollamahelp.js"),
+    ("GET", "/app/views/noc/agents/orgmove.js"),
+    ("GET", "/app/views/broker/overview/firstrun.js"),
+    ("GET", "/app/views/noc/routines/routineform.js"),
+    ("GET", "/app/views/noc/routines/routinerun.js"),
+    ("GET", "/app/views/noc/routines/routinedoc.js"),
+    ("GET", "/app/views/noc/overview/nocstart.js"),
+    ("GET", "/app/views/admin/people/personsecurity.js"),
+    ("GET", "/app/views/noc/customers/customers.js"),
+    ("GET", "/app/views/noc/customers/custbook.js"),
+    ("GET", "/app/views/noc/customers/custcontacts.js"),
+    ("GET", "/app/views/noc/customers/custdocs.js"),
+    ("GET", "/app/views/noc/customers/circuits.js"),
+    ("GET", "/app/views/noc/customers/circuitedit.js"),
+    ("GET", "/app/core/brokers.js"),
+    ("GET", "/app/shell/heading.js"),
+    ("GET", "/app/views/broker/brokers/brokers.js"),
+    ("GET", "/app/views/broker/brokers/brokerhome.js"),
+    ("GET", "/app/views/broker/brokers/brokeradmin.js"),
+    ("GET", "/app/views/broker/brokers/proxysetup.js"),
+    ("GET", "/app/views/broker/brokers/brokerlearn.js"),
+    ("GET", "/app/views/broker/brokers/brokerpick.js"),
+    ("GET", "/app/views/broker/brokers/brokerwizard.js"),
     ("GET", "/vendor/preact-10.29.8.module.js"),
     ("GET", "/vendor/htm-3.1.1.module.js"),
     ("GET", "/styles/core/tokens.css"),
@@ -1110,7 +1110,7 @@ def test_the_engine_holds_no_capture_logic() -> None:
         f"engine.py contains capture/persistence logic: {leaks}\n\n"
         "The COHESION_EXEMPT entry covers the ingest reasoning, not any code that lands nearby. "
         "Dataset persistence belongs in netcorenoc/capture.py (decisions) and "
-        "netcorenoc/store/dataset.py (SQL); engine.py gets a call site."
+        "netcorenoc/store/learning/dataset.py (SQL); engine.py gets a call site."
     )
 
 
@@ -1228,7 +1228,7 @@ def test_the_capture_module_is_the_one_that_grew() -> None:
     modules = _modules()
     capture = "engine/dataset/capture.py"
     assert capture in modules, f"{capture} is missing"
-    assert "store/dataset.py" in modules, "netcorenoc/store/dataset.py is missing"
+    assert "store/learning/dataset.py" in modules, "netcorenoc/store/learning/dataset.py is missing"
     assert modules[capture] > 100, "capture.py is too small to hold the capture logic"
     assert capture not in COHESION_EXEMPT, "capture.py must live under the ordinary guard"
 
@@ -1416,7 +1416,7 @@ def test_the_body_strip_is_load_bearing() -> None:
 #: about a **call path**, not about a directory: `engine._process` runs under the batch lock by
 #: construction and is allowed to await, while `datagram_received` is called by the event loop
 #: for every datagram and must return without yielding.
-HOT_PATH = ("netcorenoc/ingest/receiver.py", "datagram_received")
+HOT_PATH = ("netcorenoc/ingest/wire/receiver.py", "datagram_received")
 
 #: What must not appear on it, and what each one would cost. Derived checks, not a denylist of
 #: names: the AST node types below are *categories* of blocking, so a new blocking call of an
@@ -1547,191 +1547,9 @@ def test_the_queue_put_on_the_hot_path_is_non_blocking() -> None:
 # each of them** rather than once at the end — otherwise the strongest whole-tree guard this
 # project has would be checking a tree that no longer exists for eleven commits, which is the
 # `TRAP_PATH_HASHES` failure mode at the scale of the whole package (DECISIONS #214).
-
-#: SHA-256 over `src/`, excluding `src/netcorenoc/__init__.py`, which carries the version string
-#: and is the one file a release is always allowed to touch. Computed as
-#:
-#:     for each path in sorted order:  update(path); update(b"\0"); update(sha256(contents))
-#:
-#: — the path is hashed alongside the contents, so a **move** moves the digest even when every byte
-#: of every file is unchanged, which is exactly what makes it the right guard for v0.15.1. A digest
-#: over contents alone would let `learn.py` and `severity.py` swap names unnoticed.
-#:
-#: **When a release legitimately changes `src/`, it recomputes this in the same commit.** That is
-#: the point rather than an inconvenience: it turns "did any code move" into one reviewable line of
-#: a diff, the discipline `TRAP_PATH_HASHES` and `UI_HASHES` already use. The name carried
-#: `_AT_V0_14_0` until v0.15.1, which is a claim this release stopped making.
-#:
-#: v0.16.0: 177 -> 190 files. Thirteen added, none removed, none moved — one migration, two store
-#: modules, two API route modules, four engine modules, one crosscutting module and two console
-#: parts. The digest and the count move together in the commits that add them, which is what keeps
-#: the line reviewable rather than absorbing whatever else came with the change.
-#:
-#: v0.16.1: 190 -> 193 files. Three added, none removed, none moved:
-#: `migrations/0015_bag_identity.sql` (the bag key), `ui/app/views/broker/parts/card.js` (the
-#: situation
-#: card, split out when the server-side search pushed `views/broker/situations.js` over the
-#: module-graph
-#: guard) and `ui/favicon.svg` (F96 — `img-src 'self'` forbids the data: URI that would otherwise
-#: be a one-line fix). The other `src/` diffs are edits to files that already existed, and the
-#: digest moves with them in the commit that makes each one.
-#:
-#: v0.16.2: 193 -> 195 files. Two added, none removed, **twelve moved**: `store/idle.py`, which is
-#: `situations.py`'s four idle-population queries after the critical repair pushed that module to
-#: 415 lines against the 400-line guard (DECISIONS #274), and `api/routes/__init__.py`, which is
-#: the package the twelve `routes_*.py` modules moved into (DECISIONS #278). **No migration**: the
-#: idle-but-active situation is derived, so `0015` is still the head of the schema.
-#: v0.16.3: 195 -> 198 files. Three added, none removed, none moved:
-#: `migrations/0016_operator_declaration.sql` (the operator's declaration, and the two stored
-#: derivations it drops), `store/situation_reads.py` — `read_models.py`'s one cohesive cluster
-#: after the release pushed that module to 508 lines against the 400-line guard, taking both of
-#: its sibling-inheritance edges with it (DECISIONS #280-#284) — and
-#: `ui/app/views/broker/parts/declare.js`, the three declaration controls, split out of the member
-#: row
-#: for the same module-graph reason `members.js` and `card.js` were.
-#:
-#: v0.16.6: 204 -> 210 files. Three added, none removed, none moved, and **no migration** —
-#: `0016` is still the head of the schema. `ui/app/charts.js` (the three chart types),
-#: `ui/app/chartdata.js` (their arithmetic, separate because it is pure and is driven directly by
-#: tests with no DOM) and `ui/app/views/broker/parts/pulse.js` (the Overview's five bands, out of
-#: `views/broker/overview.js` at 22 552 bytes against the 17 579-byte module-graph guard) — and
-#: `ui/app/views/parts/estate.js`, the Graph screen's second projection and its two derived
-#: tables, out of `views/broker/graph.js` at the same ceiling — and
-#: `ui/app/views/broker/parts/marks.js`, the timeline's half of that same boundary, and
-#: `ui/app/views/broker/parts/evidence.js`, which draws the promotion record over time and states
-#: the three things nothing measures. A release that
-#: drew charts on four screens added **no route and no route parameter** (DECISIONS #306).
-#:
-#: v0.17.1: 213 files, unchanged — **no file added, removed or moved**, which is the first thing
-#: this pin says and the reason the count is asserted separately from the digest. Two files differ
-#: in content: `ingest/known_oids.py` (the `standard_severity` read, and `BUNDLED_SOURCES` citing
-#: every bundled table — #337, #344) and `store/read_models.py` (the `declared > standard > learned`
-#: precedence chain and the `provenance` breakdown — #338, #341). The one behaviour that moved with
-#: them is `GET /api/stats`, 290 -> 343 bytes on all three roles, and
-#: `fixtures/behaviour-identity.txt` records exactly those three lines and no others. `make eval`'s
-#: stdout hash did not move at all: `c2e8a0ce…` before and after, checked against a stashed tree.
-#:
-#: Then one more, for the console half (#348): `ui/app/views/broker/parts/severity.js` appends the
-#: provenance clause to the band's note and carries the vocabulary that names the sources. Three
-#: files in total; still 213; still no route but `/api/stats` and that module's own asset.
-#:
-#: `ui/app/format.js` is **byte-identical**, and that is a decision rather than an accident. The
-#: source vocabulary was written there first, on the *"one place where a token becomes a name"*
-#: argument that put `band()` there — and it pushed the file 1 146 bytes over the module-graph
-#: ceiling, because `format.js` had 228 bytes of headroom (F127). It moved to its only consumer.
-#:
-#: **v0.21.0: 226 -> 253 files.** Twenty-seven, and the count is worth reading as the shape of the
-#: release rather than as a number: three migrations (`0019` severity provenance, `0020`
-#: organization, `0021` the window tables), four engine modules under a new `engine/mw/` package
-#: plus `engine/operate/window_sweep.py`, five store modules, five API modules (two route modules
-#: for one resource, because Part III's verbs and the resource itself split at the 400-line guard,
-#: plus the request models, the shaping and the inventory routes), `crosscutting/rbac/route_map.py`
-#: and `crosscutting/shaping/timezones.py`, and six console modules. **No file was deleted and none
-#: moved**; what was removed this release is named in `HANDOFF.md` §7.4 and is smaller than a file
-#: in every case.
-#:
-#: **v0.21.1: 253 -> 255.** Two console modules. `views/broker/parts/mwsummary.js` is the Overview's
-#: planned-work card, and `views/broker/parts/mwreview.js` is the stepper's card 4, split out of
-#: `mwform.js` when the UX repairs pushed it to 448 lines — split along a noun rather than the
-#: limit being raised, which is what MODULE-ARCHITECTURE.md §2 asks for.
-#: **v0.22.0: 255 -> 273.** Twenty-two added and four removed. Added: three migrations
-#: (`0022`-`0024`); five store modules (`host_samples`, `class_rules`, `catalogue_reads`,
-#: `activity`, `attention`); six API modules (the `host`, `activity`, `elements`, `attention` and
-#: `catalogue` routes, and the `catalogue_import` parser); `crosscutting/posture.py`; seven
-#: console modules (`info`, `layout`, `netgraph`, `parts/element`, `parts/oidtree`,
-#: `parts/importbox`, `parts/mwdetail`). Removed: `app/vendor.js`, `views/parts/estate.js`, and d3
-#: with its licence (ADR #383) — what else was removed is named in `HANDOFF.md`.
-#:
-#: **v0.26.0: 293 -> 323.** Thirty added, none removed: one migration (`0026`); the correlation
-#: core's five (`features`, `retrieval`, `episodes`, `grouping`, and `pairs` split out of
-#: `correlate.py`); the model's eight (`gam`, `gam_data`, `gam_fit`, `gam_interactions`, `search`,
-#: `shipped`, `site`, `site_search`) and `evaluation/model_metrics`; `operate/autonomy`,
-#: `autonomy_judge` and `flap` (split out of `engine.py`); `store/autonomy` and `store/decider`;
-#: four API modules (`routes/decider`, `models_decider`, `public_paths`, `shipped_view` — split off
-#: the routes at the 400-line guard); six console modules. **No model file is among them** — the
-#: build ships none (ADR #422).
-#:
-#: **v0.28.0: 354 -> 357.** Three added, none removed: `engine/operate/occurrence.py` and
-#: `store/occurrences.py` (ADRs #431, #433) and `api/core/body_limit.py` (#434).
-#: **v0.28.1: 357 -> 357.** No file added, removed or moved, and no behaviour changed: the tests
-#: moved into area folders, so every docstring and comment that cites one names its new path.
-#: **v0.30.0: 368 -> 387.** Nineteen added, none removed: migration `0029`; `ingest/snmpconf.py`,
-#: `usm.py` and `ber.py`; `crosscutting/mail.py`; `store/recovery.py`; six API modules
-#: (`models_settings`, `reference`, and the `snmp`, `email`, `recovery` and `apidoc` routes); six
-#: console modules (`recover`, `parts/snmp`, `snmpuser`, `email`, `apiref`, `scopeexamples`) and
-#: `ui/login-bg.svg` (ADRs #443-#446).
-#: **Unreleased: 387 -> 392.** Five added, none removed: `engine/operate/deadline.py` (#447),
-#: `engine/operate/upkeep.py` and `store/batch_writes.py` (#448), `ingest/worker.py` and
-#: `ingest/process.py` (#449). `store/situations.py` lost `add_link`, now `add_links`.
-#: **Then 392 -> 399.** Seven added, none removed: `ingest/spool.py`, `ingest/records.py`,
-#: `ingest/decoder.py` and `engine/operate/intake.py` (the spool, its record, the decoder and the
-#: engine's reader, #450); `engine/operate/pipeline.py` and migration `0030` (the KPI's record,
-#: #451); `ui/app/views/broker/parts/pipeline.js` (the Overview's trap pipeline).
-#: **Then 399 -> 375.** PostgreSQL (ADR #452): the thirty SQLite migrations `0001`-`0030`
-#: removed and `0031_postgresql.sql`, the designed baseline, added; `store/db.py` (the writer and
-#: the reader pool), `store/codecs.py`, `store/sql.py` (the placeholder translation),
-#: `store/importer.py` (the one-way SQLite import) and `store/cli.py` (the CLI's database
-#: plumbing) added.
-#: **Then 375 -> 380.** Five added, none removed (ADR #453): `crosscutting/vault.py` (the secret
-#: key: sealing, blind indexes, the password pepper), `store/sealing.py` (what is sealed, where),
-#: `store/privileges.py` (the runtime role's grants), `api/access/users.py` (the account routes,
-#: split from `admin.py` with the ceiling check) and migration `0032_hardening.sql`.
-#: **Then 380 -> 401.** Twenty-one added, none removed — the NOC plane (ADRs #454-#458):
-#: `crosscutting/secretbox.py` (the vault's second key and seal), `crosscutting/stepup.py`,
-#: `crosscutting/rbac/noc_map.py`, the `engine/noc/` domain (`__init__`, `kinds`, `health`,
-#: `probe`, `lease`), `store/noc_vault.py` and `store/noc_access.py`, migration
-#: `0033_noc_vault.sql`, `api/models/noc.py`, `api/noc/noc_gate.py`, the `secrets` and `noc_access`
-#: routes, and six console modules (`plane`, `views/secrets`, `parts/secretform`, `stepup`,
-#: `secretdetail`, `nocgrants`).
-#: **Then 401 -> 422.** Twenty-one added, none removed — NOC cases (ADRs #459-#461):
-#: `crosscutting/audit_noc.py` (the NOC's audit actions, split at the guard), `engine/noc/`
-#: `cases`, `kpi`, `feed`, `case_ops` and `case_loop`, `store/noc_cases.py` and
-#: `store/noc_feed.py`, migration `0034_noc_cases.sql`, `api/models/cases.py`,
-#: `api/cases/case_view.py`, `api/cases/case_close.py`, the `cases` and `case_feed` routes, and
-#: seven console modules (`views/cases`, `views/nockpis`, `parts/caseclock`, `caseform`, `caseacts`,
-#: `casefeed`, `casedetail`).
-#: **Then 422 -> 431.** Nine added, none removed — the executor and playbooks (ADRs #462, #463):
-#: `engine/noc/` `commands`, `executor`, `playbook` and `runbook`, `store/noc_playbooks.py`,
-#: migration `0035_noc_automation.sql`, the `noc_exec` and `playbooks` routes, and the
-#: `views/playbooks` console module.
-#: **Then 713 -> 719.** Six added, none removed — Availability drawn, with a fix per check (ADR
-#: #556): `engine/operate/topology.py` and `availfix.py`, migration `0062_backup_request.sql`, and
-#: three console modules (`parts/availtopo`, `availdetail`, `availfixes`).
-SRC_TREE_DIGEST = "1c94ae8ee9837cd6babb633924894f4a43a079e6a7274e0f3ec696ab12c338a3"
-SRC_FILE_COUNT = 720
-SRC_VERSION_FILE = "src/netcorenoc/__init__.py"
-
-
-def _src_tree_digest() -> tuple[str, int]:
-    import hashlib
-
-    root = PKG.parent.parent  # …/src/netcorenoc -> …/src -> repo root
-    # Sorted by the POSIX string, not by Path, because Path ordering compares parts and would put
-    # `api/app.py` on the other side of `agreement.py`. The digest is order-sensitive by design,
-    # so the ordering is part of the pin and is stated rather than inherited from a comparison
-    # operator that could change between Python versions.
-    paths = sorted(
-        p.relative_to(root).as_posix()
-        for p in (root / "src").rglob("*")
-        if p.is_file() and _is_source(p)
-    )
-    digest = hashlib.sha256()
-    for relative in paths:
-        digest.update(relative.encode())
-        digest.update(b"\0")
-        digest.update(hashlib.sha256((root / relative).read_bytes()).digest())
-    return digest.hexdigest(), len(paths)
-
-
-def _is_source(path: Path) -> bool:
-    """Tracked source only. `__pycache__` and `*.egg-info` are build output that appears from
-    merely importing the package, and a guard that a test run can turn red by existing is noise."""
-    parts = path.parts
-    if any(part == "__pycache__" or part.endswith(".egg-info") for part in parts):
-        return False
-    if path.suffix == ".pyc":
-        return False
-    return bool(path.as_posix().split("/src/", 1)[-1] != "netcorenoc/__init__.py")
+#
+# The digest and the count are in `tests/fixtures/src-tree.txt`, computed by `pins.src_tree` over
+# paths as well as contents, so a move changes them too.
 
 
 def test_src_is_byte_identical_to_the_pin_except_the_version_string() -> None:
@@ -1740,17 +1558,15 @@ def test_src_is_byte_identical_to_the_pin_except_the_version_string() -> None:
     The exclusion is exactly one file and it is named, not globbed: `__init__.py` carries
     `__version__` and nothing else a release changes. An exclusion pattern would be a hole.
     """
-    actual, count = _src_tree_digest()
-    assert count == SRC_FILE_COUNT, (
-        f"{count} source files under src/ excluding the version file; the pin records "
-        f"{SRC_FILE_COUNT}. A file was added or removed, which is a src/ change whatever its "
-        "contents — and in a release of pure moves it is a defect."
+    (actual, count), (pinned, files) = pins.src_tree(), pins.pinned_src()
+    assert count == files, (
+        f"{count} source files under src/ excluding the version file; the pin records {files}. "
+        "Deliberate? python tests/support/pins.py --write"
     )
-    assert actual == SRC_TREE_DIGEST, (
-        f"src/ has moved.\n  pinned:  {SRC_TREE_DIGEST}\n"
-        f"  actual:  {actual}\n\n"
-        "A release that legitimately changes src/ recomputes SRC_TREE_DIGEST in the same commit, "
-        "which makes the change one reviewable line of a diff instead of something that happened."
+    assert actual == pinned, (
+        f"src/ has moved.\n  pinned:  {pinned}\n  actual:  {actual}\n"
+        "Deliberate? python tests/support/pins.py --write, in the same commit: one reviewable line "
+        "of a diff instead of something that happened."
     )
 
 
@@ -1760,10 +1576,11 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     the bump this release makes is not being smuggled past a guard that never looked."""
     from netcorenoc import __version__
 
-    root = PKG.parent.parent
-    assert not _is_source(root / SRC_VERSION_FILE), "the version file must be excluded"
-    assert _is_source(util.module_path("learn.py")), "an ordinary module must be included"
-    assert not _is_source(PKG / "__pycache__" / "learn.cpython-312.pyc"), "build output is not src"
+    assert not pins.is_source("src/netcorenoc/__init__.py"), "the version file must be excluded"
+    ordinary = util.module_path("learn.py").relative_to(paths.REPO_ROOT).as_posix()
+    assert pins.is_source(ordinary), "an ordinary module must be included"
+    built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
+    assert not pins.is_source(built), "build output is not src"
     assert __version__ == "0.30.0", "the version this release carries"
 
 

@@ -21,7 +21,7 @@ import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.store.dataset import MAX_CLIENT_MEMBERS
+from netcorenoc.store.learning.dataset import MAX_CLIENT_MEMBERS
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge
     from netcorenoc.engine.dataset.capture import Capture

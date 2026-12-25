@@ -37,8 +37,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import inbox, mail, mailread, secretbox
-from netcorenoc.crosscutting.vault import VaultError
+from netcorenoc.crosscutting.mailing import inbox, mail, mailread
+from netcorenoc.crosscutting.sealing import secretbox
+from netcorenoc.crosscutting.sealing.vault import VaultError
 from netcorenoc.engine.noc import case_ops, cases, custmail, kinds, richtext
 from netcorenoc.engine.noc.agents import WORKING
 

@@ -1,8 +1,8 @@
 """Two appliances on one schema: the standby's wait, the leader's watch (ADR #542).
 
 Kubernetes runs the appliance as a StatefulSet of two pods; the schema's instance lock
-(`store/lifecycle.py`) decides which one leads. This module is what either does about it, but the
-leader's watch (`watchdog.py`):
+(`store/core/lifecycle.py`) decides which one leads. This module is what either does about it, but
+the leader's watch (`watchdog.py`):
 
 * **The standby** (:class:`Standby`) is the hook the store awaits between two tries for the lock.
   It reports itself in ``appliance_instance`` and **hands its spool over**: a pod that led before —
@@ -17,7 +17,8 @@ leader's watch (`watchdog.py`):
   partitioned pod must not keep receiving traps nobody will classify, nor keep acting on cases.
 
 A trap handed over arrives late, out of order with what the leader received meanwhile; the alarm
-store keeps a late raise from reopening an alarm a later clear closed (`store/alarms.py`).
+store keeps a late raise from reopening an alarm a later clear closed
+(`store/situations/alarms.py`).
 """
 
 from __future__ import annotations
@@ -32,12 +33,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc import __version__
-from netcorenoc.crosscutting import standby_http
-from netcorenoc.crosscutting.kube import Kube, KubeError, summary
+from netcorenoc.crosscutting.process import standby_http
+from netcorenoc.crosscutting.process.kube import Kube, KubeError, summary
 from netcorenoc.engine.noc import agent_loop
 from netcorenoc.engine.operate import spoolid
-from netcorenoc.ingest.process import IngestProcess
-from netcorenoc.ingest.spool import SpoolReader
+from netcorenoc.ingest.pipeline.process import IngestProcess
+from netcorenoc.ingest.pipeline.spool import SpoolReader
 from netcorenoc.store import (
     OPEN_ERRORS,
     STORAGE_ERRORS,
@@ -48,7 +49,7 @@ from netcorenoc.store import (
 )
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
     from netcorenoc.engine.operate.engine import Engine
 
 __all__ = [

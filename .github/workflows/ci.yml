@@ -313,7 +313,7 @@ jobs:
           # And it is still active for the RIGHT reason: it carries no severity word at all, so
           # the appliance cannot place it and does not invent one.
           import json
-          from netcorenoc.ingest import known_oids
+          from netcorenoc.ingest.vocabulary import known_oids
           carried = known_oids.standard_severity(json.loads(still[0]["varbinds"]))
           assert carried is None, (
               f"the alarm meant to be unplaceable carries a severity word: {carried}"

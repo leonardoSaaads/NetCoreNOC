@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 
 __all__ = ["MAX_DISPLAY_NAME", "MAX_SUMMARY", "ProfileIn", "UserIn"]
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 from test_activity import BASE, HOUR, OTHER, TRAP, _drive, _ne, _trap
 
 from netcorenoc.store import Store
-from netcorenoc.store.narrow import Narrow
+from netcorenoc.store.network.narrow import Narrow
 
 import authutil
 

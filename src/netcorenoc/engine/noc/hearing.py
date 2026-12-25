@@ -1,7 +1,7 @@
 """A case hears its alarms (ADR #474): what changed on the Broker since the case last looked.
 
 Every half minute the case loop reads each live case's alarms beside what it heard last
-(`store/noc_hearing.py`) and tells the case what changed, in one event on its feed:
+(`store/noc/hearing.py`) and tells the case what changed, in one event on its feed:
 
 * an alarm **joined** its situation — the fault grew, or the far end's side of it arrived;
 * an alarm **raised again** after it had cleared — the fault came back — read from its count, so

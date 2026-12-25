@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store import EdgeRow
 
 #: Full X→Y alternations before a clear pair is trusted.

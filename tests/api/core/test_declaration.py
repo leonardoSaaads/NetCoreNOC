@@ -33,7 +33,8 @@ from netcorenoc.api.core import declare
 from netcorenoc.api.core.declare import DeclaredRoutes, UndeclaredRouteError, require_declaration
 from netcorenoc.api.web import proxy_download as routes_proxy
 from netcorenoc.api.web import static as routes_static
-from netcorenoc.crosscutting import auth, rbac
+from netcorenoc.crosscutting import rbac
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.crosscutting.rbac import account_map as _account_map
 from netcorenoc.crosscutting.rbac import noc_map as _noc_map
 from netcorenoc.crosscutting.rbac import route_map as _route_map  # noqa: F401  (rbac.route_map)
@@ -574,10 +575,10 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # v0.13.0: 52 -> 88. Every one of the 36 new pairs was a **static UI module** (ADR #175).
     # v0.14.0: 88 -> 90, and both new pairs are static UI modules too — `app/views/model.js` and
     # `app/views/verdict.js`.
-    # v0.15.3: 90 -> 93, and all three again are static UI modules — `app/icons.js` (the drawn
-    # icon family, #236), `app/password.js` (the confirmation, meter and reveal the sign-in card
-    # and the account screen share, V.2) and `app/views/broker/parts/why.js` (the redesigned "Why
-    # these
+    # v0.15.3: 90 -> 93, and all three again are static UI modules — `app/widgets/icons.js` (the
+    # drawn icon family, #236), `app/signin/password.js` (the confirmation, meter and reveal the
+    # sign-in card and the account screen share, V.2) and `app/views/broker/situations/why.js` (the
+    # redesigned "Why these
     # were grouped", V.6). The four `views/*.js` that became `views/parts/*.js` (#239) are a
     # rename and net zero. **No `/api` route was added, removed or renamed by this
     # release either**, which is the property this count is really guarding and which the
@@ -590,33 +591,33 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # v0.13.0 to add one at all. Move, merge, operator-split, name and the zombie clear: five
     # gestures, five routes, five declarations rather than one overloaded route that would need
     # none of them (DECISIONS #255, #260). The other two are static UI modules,
-    # `app/views/broker/parts/lifecycle.js` (the gestures, their confidence control and the history
-    # list)
-    # and `app/views/broker/parts/members.js` (the member table, split out when the situations view
-    # reached the module-graph guard).
+    # `app/views/broker/situations/lifecycle.js` (the gestures, their confidence control and the
+    # history list)
+    # and `app/views/broker/situations/members.js` (the member table, split out when the situations
+    # view reached the module-graph guard).
     # v0.16.1: 100 -> 101. **Exactly one, and it is a static UI module**, not an `/api` route:
-    # `app/views/broker/parts/card.js`, the situation card, split out when the server-side search
-    # pushed
-    # `views/broker/situations.js` over the same module-graph guard that produced `members.js` a
-    # release
+    # `app/views/broker/situations/card.js`, the situation card, split out when the server-side
+    # search pushed
+    # `views/broker/situations/situations.js` over the same module-graph guard that produced
+    # `members.js` a release
     # earlier (DECISIONS #265) — and `/favicon.svg`, which every page load had been asking for as
     # `/favicon.ico` and getting a 404 (F96). **Neither is an `/api` route**: the search is a query
     # parameter on `GET /api/situations`, and the timeline's two filters are query parameters on
     # `GET /api/timeline`, so the /api surface is unchanged at 49 — which is the property this
     # pair of assertions is really for.
     #
-    # v0.16.3: 103 -> 105. Two, and each is exactly one thing: `app/views/broker/parts/declare.js`,
-    # the
+    # v0.16.3: 103 -> 105. Two, and each is exactly one thing:
+    # `app/views/broker/network/declare.js`, the
     # three declaration controls, split out for the same module-graph reason `members.js` and
     # `card.js` were; and `DELETE /api/labels/{kind}/{target_id}`, the only /api route this
     # release adds.
     #
     # v0.16.4: 105 -> 108, and all three are **static modules with no /api route between them**.
-    # `app/views/broker/parts/judge.js` is the judgement surface, split out of `card.js` when the
-    # state-dependent action surface took that file past the module-graph guard — the same reason,
-    # for the fourth time (DECISIONS #291, #293) — `app/notices.js` is the top bar's bell and
-    # health control, which replaced four counter chips (#288, #289), and
-    # `views/broker/parts/finder.js`
+    # `app/views/broker/situations/judge.js` is the judgement surface, split out of `card.js` when
+    # the state-dependent action surface took that file past the module-graph guard — the same
+    # reason, for the fourth time (DECISIONS #291, #293) — `app/shell/notices.js` is the top bar's
+    # bell and health control, which replaced four counter chips (#288, #289), and
+    # `views/broker/situations/finder.js`
     # is the search, the tabs and the count cards, split out when they became one block. The /api
     # surface was unchanged at 51 in that release, which is the property this pair of
     # assertions is really for.
@@ -625,9 +626,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # /api/alarms/clear`, the bulk hand-clear (DECISIONS #301). The /api surface moves 51 -> 52 and
     # the assertion below moves with it, deliberately and once — a release that grows the server's
     # contract must say so here rather than adjust a number quietly. The other two are static
-    # modules forced out by the module-graph guard for the fifth and sixth time: `app/health.js`
-    # (CPU, memory and storage, out of `notices.js` at 19 005 bytes) and
-    # `app/views/broker/parts/bulkclear.js` (out of `judge.js` at 19 499).
+    # modules forced out by the module-graph guard for the fifth and sixth time:
+    # `app/shell/health.js` (CPU, memory and storage, out of `notices.js` at 19 005 bytes) and
+    # `app/views/broker/situations/bulkclear.js` (out of `judge.js` at 19 499).
     #
     # v0.16.6: 111 -> 114, and **all three are static modules with no /api route between them**,
     # which is the property this pair of assertions is really for. A release that drew charts on
@@ -636,28 +637,28 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # `/api/graph`, and the four named quantities already on `/api/promotion`. The /api surface is
     # unchanged at 52.
     #
-    # The three: `app/charts.js` (the three chart types), `app/chartdata.js` (their arithmetic,
-    # separate because it is pure and is driven directly by tests with no DOM), and
-    # `app/views/broker/parts/pulse.js` (the Overview's five bands, out of
-    # `views/broker/overview.js` at 22 552
+    # The three: `app/charts/charts.js` (the three chart types), `app/charts/chartdata.js` (their
+    # arithmetic, separate because it is pure and is driven directly by tests with no DOM), and
+    # `app/views/broker/overview/pulse.js` (the Overview's five bands, out of
+    # `views/broker/overview/overview.js` at 22 552
     # bytes against the 17 579-byte guard — the seventh time that guard has chosen a seam).
     # A fourth followed in the same release: `app/views/parts/estate.js`, the Graph screen's second
-    # projection and its two derived tables, out of `views/broker/graph.js` at the same ceiling —
-    # the
+    # projection and its two derived tables, out of `views/broker/network/graph.js` at the same
+    # ceiling — the
     # eighth time, and the first time the seam it chose was the honest boundary between what a test
     # executes and what it cannot (DECISIONS #307, #310). And a fifth,
-    # `app/views/broker/parts/marks.js`,
+    # `app/views/broker/network/marks.js`,
     # which is the timeline's half of the same boundary — its five controls, its column chart and
     # its summary (DECISIONS #311). 111 -> 116, all five static, and the /api surface unchanged
     # at 52 through a release that put charts on four screens. And a sixth,
-    # `app/views/broker/parts/evidence.js` — the promotion record's four named quantities over
+    # `app/views/broker/learning/evidence.js` — the promotion record's four named quantities over
     # time, the
     # verdict's three states, and the three things nothing measures, stated on the screen where
     # someone would look for them (DECISIONS #308). 111 -> 117, all six static.
     #
     # v0.16.7 adds two more, both static and both a split rather than a feature:
-    # `app/views/broker/parts/keeping.js` (the Overview's appliance half, #318) and
-    # `app/views/broker/parts/severity.js` (the band this release exists for, #312). 117 -> 119,
+    # `app/views/broker/overview/keeping.js` (the Overview's appliance half, #318) and
+    # `app/views/broker/overview/severity.js` (the band this release exists for, #312). 117 -> 119,
     # and the /api surface is **unchanged at 52** through the release that adds the count
     # an operator opens the console for — because the census is one more query on a route
     # that was already being read (#316).
@@ -667,15 +668,15 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # (Part II): counters over the running scorer's own decisions, so an operator can answer
     # *"is the correlator doing a good job right now?"* without an offline report. Read-only,
     # aggregate, in memory, and never evidence — and `GET /app/views/correlation.js`, the
-    # console module that draws it, plus `GET /app/compare.js` — `Bars` and `Map` out of
-    # `app/charts.js` at the module-graph ceiling, which the chart-header repair pushed over.
+    # console module that draws it, plus `GET /app/charts/compare.js` — `Bars` and `Map` out of
+    # `app/charts/charts.js` at the module-graph ceiling, which the chart-header repair pushed over.
     # Both new modules are static assets like every other one.
     #
     # **v0.19.0: 122 -> 125 served, 53 -> 55 under /api.** Three paths: `GET /api/models` (who is
     # deciding, how far the operator's judgements are from training a model, and the loss curve)
     # and `POST /api/models/register` (turn one of *this appliance's own* fits into a registerable
     # artefact — admin-only, and the body names a run id, never a parameter), plus
-    # `GET /app/views/broker/parts/models.js`, the console module that draws them. The register
+    # `GET /app/views/broker/overview/models.js`, the console module that draws them. The register
     # POST is
     # the first HTTP route that can create a `model_version`; what kept that CLI-only was that a
     # request must not be able to assert a model, and it still cannot — see the route's docstring.
@@ -687,11 +688,11 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # a reviewable diff rather than a thing that grows quietly.
     #
     # **v0.20.0: 125 -> 127 served, /api unchanged at 55.** Two static assets and **no API route**:
-    # `GET /app/views/broker/parts/restructure.js` (the three restructuring gestures, off
+    # `GET /app/views/broker/situations/restructure.js` (the three restructuring gestures, off
     # `lifecycle.js`)
-    # and `GET /app/views/broker/parts/decide.js` (the decision bar, off `judge.js`), both at the
-    # module-graph ceiling. A release that rearranged the console this much and added no route to
-    # do it is the fact worth recording here.
+    # and `GET /app/views/broker/situations/decide.js` (the decision bar, off `judge.js`), both at
+    # the module-graph ceiling. A release that rearranged the console this much and added no route
+    # to do it is the fact worth recording here.
     # **v0.22.0: 148 -> 168 served, /api 68 -> 84.** Sixteen API routes — `GET /api/resources`
     # (the host series over the window asked for, F154), three `/api/activity/*` reads (F155),
     # `GET /api/elements/{ne_id}` (the graph's element panel), four acknowledgements (notice
@@ -711,13 +712,13 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # search and the judge; ADRs #405, #412, #413) and six UI modules (ADR #414).
     # v0.27.0: 207 -> 210 and 107 -> 108 — one /api pair (an answer to a proposal, ADR #428) and
     # two UI modules net (the league's three added, `shippedjudge` gone; ADR #427).
-    # v0.29.0: 210 -> 211 — one UI module, `views/broker/parts/mwwhen.js` (the maintenance form's
-    # card 2, ADR
+    # v0.29.0: 210 -> 211 — one UI module, `views/broker/maintenance/mwwhen.js` (the maintenance
+    # form's card 2, ADR
     # #440); no /api pair (the brief judge is a query parameter on `GET /api/judge`).
     # v0.30.0: 211 -> 227 and 108 -> 117 — nine /api pairs (SNMP, email, recovery, the reference;
     # ADRs #444-#446), six UI modules and the sign-in artwork.
-    # Unreleased: 227 -> 228 — one UI module, `views/broker/parts/pipeline.js` (the trap pipeline,
-    # ADRs #450,
+    # Unreleased: 227 -> 228 — one UI module, `views/broker/overview/pipeline.js` (the trap
+    # pipeline, ADRs #450,
     # #451); no /api pair (the KPI is set through `POST /api/config`, the pipeline read through
     # `/api/stats` and `/api/resources`).
     # Unreleased: 228 -> 229 and 117 -> 118 — `POST /api/users/{uid}/password-reset` (ADR #453): an
@@ -743,7 +744,7 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # UI modules (a local Ollama's models; moving an agent in the chart).
     # Unreleased: 338 -> 339 and 188 -> 189 — sending a case's customer update (ADR #478).
     # Unreleased: 339 -> 341, /api unchanged — the console's identity (ADR #479): the brand mark's
-    # module (`app/logo.js`) and the vendored typeface (`vendor/inter-5.3.0.latin.woff2`).
+    # module (`app/shell/logo.js`) and the vendored typeface (`vendor/inter-5.3.0.latin.woff2`).
     # Unreleased: 341 -> 348 and 189 -> 193 — Start working this opens a case (ADR #480: one /api
     # pair), a customer's email (ADR #481: three /api pairs) and three UI modules (a customer's
     # Access and Email, and the credential list they share with the vault).
@@ -761,28 +762,28 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # adding, changing, removing one, its proxy's token, moving an element and the proxy's door
     # (eight /api pairs), and seven console modules (the brokers, their screens, the heading).
     # Unreleased: 377 -> 379 and 210 -> 211 — one person's customers (ADR #499): `POST
-    # /api/scope/subject` (one /api pair) and its console module (`views/admin/parts/custscope.js`).
-    # Unreleased: 379 -> 382 and 211 -> 213 — a case's email (ADR #500): `POST …/email` and `GET
-    # …/email/draft` (two /api pairs) and the editor (`views/noc/parts/caseemail.js`).
-    # Unreleased: 382 -> 384 and 213 -> 214 — an earlier version of a routine (ADR #501) and a
-    # customer's Routines tab (`views/noc/parts/custroutines.js`).
+    # /api/scope/subject` (one /api pair) and its console module
+    # (`views/admin/people/custscope.js`). Unreleased: 379 -> 382 and 211 -> 213 — a case's email
+    # (ADR #500): `POST …/email` and `GET …/email/draft` (two /api pairs) and the editor
+    # (`views/noc/cases/caseemail.js`). Unreleased: 382 -> 384 and 213 -> 214 — an earlier version
+    # of a routine (ADR #501) and a customer's Routines tab (`views/noc/customers/custroutines.js`).
     # Unreleased: 384 -> 385 and 214 -> 214 — the maintenance board
-    # (`views/broker/parts/mwboard.js`, ADR #503)
+    # (`views/broker/maintenance/mwboard.js`, ADR #503)
     # Unreleased: 385 -> 416 and 214 -> 214 — the stylesheet in parts (ADR #504): `style.css` became
     # the 32 sheets of `styles/`, each served
     # Unreleased: 416 -> 419 and 214 -> 215 — ADR #507 renames a customer (POST
-    # /api/organizations/{organization_id}/name); ADR #507 and #509 serve parts/custhead.js and
+    # /api/organizations/{organization_id}/name); ADR #507 and #509 serve customers/custhead.js and
     # markdown.js
     # Unreleased: 419 -> 421 and 215 -> 217 — ADR #510 signs a mailbox in with Microsoft (POST
     # /api/mail/oauth/start and /poll)
     # Unreleased: 421 -> 424 and 217 -> 219 — ADR #510: a customer's mailbox tried and kept (two
-    # routes) and the shared wizard, app/mailwizard.js
-    # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/mssignin.js, split from the
-    # wizard at the module byte budget
+    # routes) and the shared wizard, app/widgets/mailwizard.js
+    # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/signin/mssignin.js, split from
+    # the wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
     # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
-    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
+    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, settings/setrows.js
     # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
     # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
@@ -861,10 +862,10 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # v0.13.0: 52 -> 88. Every one of the 36 new pairs was a **static UI module** (ADR #175).
     # v0.14.0: 88 -> 90, and both new pairs are static UI modules too — `app/views/model.js` and
     # `app/views/verdict.js`.
-    # v0.15.3: 90 -> 93, and all three again are static UI modules — `app/icons.js` (the drawn
-    # icon family, #236), `app/password.js` (the confirmation, meter and reveal the sign-in card
-    # and the account screen share, V.2) and `app/views/broker/parts/why.js` (the redesigned "Why
-    # these
+    # v0.15.3: 90 -> 93, and all three again are static UI modules — `app/widgets/icons.js` (the
+    # drawn icon family, #236), `app/signin/password.js` (the confirmation, meter and reveal the
+    # sign-in card and the account screen share, V.2) and `app/views/broker/situations/why.js` (the
+    # redesigned "Why these
     # were grouped", V.6). The four `views/*.js` that became `views/parts/*.js` (#239) are a
     # rename and net zero. **No `/api` route was added, removed or renamed by this
     # release either**, which is the property this count is really guarding and which the
@@ -877,33 +878,33 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # v0.13.0 to add one at all. Move, merge, operator-split, name and the zombie clear: five
     # gestures, five routes, five declarations rather than one overloaded route that would need
     # none of them (DECISIONS #255, #260). The other two are static UI modules,
-    # `app/views/broker/parts/lifecycle.js` (the gestures, their confidence control and the history
-    # list)
-    # and `app/views/broker/parts/members.js` (the member table, split out when the situations view
-    # reached the module-graph guard).
+    # `app/views/broker/situations/lifecycle.js` (the gestures, their confidence control and the
+    # history list)
+    # and `app/views/broker/situations/members.js` (the member table, split out when the situations
+    # view reached the module-graph guard).
     # v0.16.1: 100 -> 101. **Exactly one, and it is a static UI module**, not an `/api` route:
-    # `app/views/broker/parts/card.js`, the situation card, split out when the server-side search
-    # pushed
-    # `views/broker/situations.js` over the same module-graph guard that produced `members.js` a
-    # release
+    # `app/views/broker/situations/card.js`, the situation card, split out when the server-side
+    # search pushed
+    # `views/broker/situations/situations.js` over the same module-graph guard that produced
+    # `members.js` a release
     # earlier (DECISIONS #265) — and `/favicon.svg`, which every page load had been asking for as
     # `/favicon.ico` and getting a 404 (F96). **Neither is an `/api` route**: the search is a query
     # parameter on `GET /api/situations`, and the timeline's two filters are query parameters on
     # `GET /api/timeline`, so the /api surface is unchanged at 49 — which is the property this
     # pair of assertions is really for.
     #
-    # v0.16.3: 103 -> 105. Two, and each is exactly one thing: `app/views/broker/parts/declare.js`,
-    # the
+    # v0.16.3: 103 -> 105. Two, and each is exactly one thing:
+    # `app/views/broker/network/declare.js`, the
     # three declaration controls, split out for the same module-graph reason `members.js` and
     # `card.js` were; and `DELETE /api/labels/{kind}/{target_id}`, the only /api route this
     # release adds.
     #
     # v0.16.4: 105 -> 108, and all three are **static modules with no /api route between them**.
-    # `app/views/broker/parts/judge.js` is the judgement surface, split out of `card.js` when the
-    # state-dependent action surface took that file past the module-graph guard — the same reason,
-    # for the fourth time (DECISIONS #291, #293) — `app/notices.js` is the top bar's bell and
-    # health control, which replaced four counter chips (#288, #289), and
-    # `views/broker/parts/finder.js`
+    # `app/views/broker/situations/judge.js` is the judgement surface, split out of `card.js` when
+    # the state-dependent action surface took that file past the module-graph guard — the same
+    # reason, for the fourth time (DECISIONS #291, #293) — `app/shell/notices.js` is the top bar's
+    # bell and health control, which replaced four counter chips (#288, #289), and
+    # `views/broker/situations/finder.js`
     # is the search, the tabs and the count cards, split out when they became one block. The /api
     # surface was unchanged at 51 in that release, which is the property this pair of
     # assertions is really for.
@@ -912,9 +913,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # /api/alarms/clear`, the bulk hand-clear (DECISIONS #301). The /api surface moves 51 -> 52 and
     # the assertion below moves with it, deliberately and once — a release that grows the server's
     # contract must say so here rather than adjust a number quietly. The other two are static
-    # modules forced out by the module-graph guard for the fifth and sixth time: `app/health.js`
-    # (CPU, memory and storage, out of `notices.js` at 19 005 bytes) and
-    # `app/views/broker/parts/bulkclear.js` (out of `judge.js` at 19 499).
+    # modules forced out by the module-graph guard for the fifth and sixth time:
+    # `app/shell/health.js` (CPU, memory and storage, out of `notices.js` at 19 005 bytes) and
+    # `app/views/broker/situations/bulkclear.js` (out of `judge.js` at 19 499).
     #
     # v0.16.6: 111 -> 114, and **all three are static modules with no /api route between them**,
     # which is the property this pair of assertions is really for. A release that drew charts on
@@ -923,10 +924,10 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # `/api/graph`, and the four named quantities already on `/api/promotion`. The /api surface is
     # unchanged at 52.
     #
-    # The three: `app/charts.js` (the three chart types), `app/chartdata.js` (their arithmetic,
-    # separate because it is pure and is driven directly by tests with no DOM), and
-    # `app/views/broker/parts/pulse.js` (the Overview's five bands, out of
-    # `views/broker/overview.js` at 22 552
+    # The three: `app/charts/charts.js` (the three chart types), `app/charts/chartdata.js` (their
+    # arithmetic, separate because it is pure and is driven directly by tests with no DOM), and
+    # `app/views/broker/overview/pulse.js` (the Overview's five bands, out of
+    # `views/broker/overview/overview.js` at 22 552
     # bytes against the 17 579-byte guard — the seventh time that guard has chosen a seam).
     #
     # **v0.18.0: 119 -> 122 served, 52 -> 53 under /api.** Three paths: the route
@@ -934,15 +935,15 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # (Part II): counters over the running scorer's own decisions, so an operator can answer
     # *"is the correlator doing a good job right now?"* without an offline report. Read-only,
     # aggregate, in memory, and never evidence — and `GET /app/views/correlation.js`, the
-    # console module that draws it, plus `GET /app/compare.js` — `Bars` and `Map` out of
-    # `app/charts.js` at the module-graph ceiling, which the chart-header repair pushed over.
+    # console module that draws it, plus `GET /app/charts/compare.js` — `Bars` and `Map` out of
+    # `app/charts/charts.js` at the module-graph ceiling, which the chart-header repair pushed over.
     # Both new modules are static assets like every other one.
     #
     # **v0.19.0: 122 -> 125 served, 53 -> 55 under /api.** Three paths: `GET /api/models` (who is
     # deciding, how far the operator's judgements are from training a model, and the loss curve)
     # and `POST /api/models/register` (turn one of *this appliance's own* fits into a registerable
     # artefact — admin-only, and the body names a run id, never a parameter), plus
-    # `GET /app/views/broker/parts/models.js`, the console module that draws them. The register
+    # `GET /app/views/broker/overview/models.js`, the console module that draws them. The register
     # POST is
     # the first HTTP route that can create a `model_version`; what kept that CLI-only was that a
     # request must not be able to assert a model, and it still cannot — see the route's docstring.
@@ -954,11 +955,11 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # a reviewable diff rather than a thing that grows quietly.
     #
     # **v0.20.0: 125 -> 127 served, /api unchanged at 55.** Two static assets and **no API route**:
-    # `GET /app/views/broker/parts/restructure.js` (the three restructuring gestures, off
+    # `GET /app/views/broker/situations/restructure.js` (the three restructuring gestures, off
     # `lifecycle.js`)
-    # and `GET /app/views/broker/parts/decide.js` (the decision bar, off `judge.js`), both at the
-    # module-graph ceiling. A release that rearranged the console this much and added no route to
-    # do it is the fact worth recording here.
+    # and `GET /app/views/broker/situations/decide.js` (the decision bar, off `judge.js`), both at
+    # the module-graph ceiling. A release that rearranged the console this much and added no route
+    # to do it is the fact worth recording here.
     # **v0.23.0: 168 -> 178 served, /api 84 -> 88.** Four API routes — `GET /api/activity/active`
     # (active alarms over time, #393), `GET /api/activity/top` (the Top 10), `GET /api/inventory`
     # and `GET /api/elements/{ne_id}/components` (the Entities screen, #395) — and six static
@@ -970,13 +971,13 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # search and the judge; ADRs #405, #412, #413) and six UI modules (ADR #414).
     # v0.27.0: 207 -> 210 and 107 -> 108 — one /api pair (an answer to a proposal, ADR #428) and
     # two UI modules net (the league's three added, `shippedjudge` gone; ADR #427).
-    # v0.29.0: 210 -> 211 — one UI module, `views/broker/parts/mwwhen.js` (the maintenance form's
-    # card 2, ADR
+    # v0.29.0: 210 -> 211 — one UI module, `views/broker/maintenance/mwwhen.js` (the maintenance
+    # form's card 2, ADR
     # #440); no /api pair (the brief judge is a query parameter on `GET /api/judge`).
     # v0.30.0: 211 -> 227 and 108 -> 117 — nine /api pairs (SNMP, email, recovery, the reference;
     # ADRs #444-#446), six UI modules and the sign-in artwork.
-    # Unreleased: 227 -> 228 — one UI module, `views/broker/parts/pipeline.js` (the trap pipeline,
-    # ADRs #450,
+    # Unreleased: 227 -> 228 — one UI module, `views/broker/overview/pipeline.js` (the trap
+    # pipeline, ADRs #450,
     # #451); no /api pair (the KPI is set through `POST /api/config`, the pipeline read through
     # `/api/stats` and `/api/resources`).
     # Unreleased: 228 -> 229 and 117 -> 118 — `POST /api/users/{uid}/password-reset` (ADR #453): an
@@ -1002,7 +1003,7 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # UI modules (a local Ollama's models; moving an agent in the chart).
     # Unreleased: 338 -> 339 and 188 -> 189 — sending a case's customer update (ADR #478).
     # Unreleased: 339 -> 341, /api unchanged — the console's identity (ADR #479): the brand mark's
-    # module (`app/logo.js`) and the vendored typeface (`vendor/inter-5.3.0.latin.woff2`).
+    # module (`app/shell/logo.js`) and the vendored typeface (`vendor/inter-5.3.0.latin.woff2`).
     # Unreleased: 341 -> 348 and 189 -> 193 — Start working this opens a case (ADR #480: one /api
     # pair), a customer's email (ADR #481: three /api pairs) and three UI modules (a customer's
     # Access and Email, and the credential list they share with the vault).
@@ -1020,28 +1021,28 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # adding, changing, removing one, its proxy's token, moving an element and the proxy's door
     # (eight /api pairs), and seven console modules (the brokers, their screens, the heading).
     # Unreleased: 377 -> 379 and 210 -> 211 — one person's customers (ADR #499): `POST
-    # /api/scope/subject` (one /api pair) and its console module (`views/admin/parts/custscope.js`).
-    # Unreleased: 379 -> 382 and 211 -> 213 — a case's email (ADR #500): `POST …/email` and `GET
-    # …/email/draft` (two /api pairs) and the editor (`views/noc/parts/caseemail.js`).
-    # Unreleased: 382 -> 384 and 213 -> 214 — an earlier version of a routine (ADR #501) and a
-    # customer's Routines tab (`views/noc/parts/custroutines.js`).
+    # /api/scope/subject` (one /api pair) and its console module
+    # (`views/admin/people/custscope.js`). Unreleased: 379 -> 382 and 211 -> 213 — a case's email
+    # (ADR #500): `POST …/email` and `GET …/email/draft` (two /api pairs) and the editor
+    # (`views/noc/cases/caseemail.js`). Unreleased: 382 -> 384 and 213 -> 214 — an earlier version
+    # of a routine (ADR #501) and a customer's Routines tab (`views/noc/customers/custroutines.js`).
     # Unreleased: 384 -> 385 and 214 -> 214 — the maintenance board
-    # (`views/broker/parts/mwboard.js`, ADR #503)
+    # (`views/broker/maintenance/mwboard.js`, ADR #503)
     # Unreleased: 385 -> 416 and 214 -> 214 — the stylesheet in parts (ADR #504): `style.css` became
     # the 32 sheets of `styles/`, each served
     # Unreleased: 416 -> 419 and 214 -> 215 — ADR #507 renames a customer (POST
-    # /api/organizations/{organization_id}/name); ADR #507 and #509 serve parts/custhead.js and
+    # /api/organizations/{organization_id}/name); ADR #507 and #509 serve customers/custhead.js and
     # markdown.js
     # Unreleased: 419 -> 421 and 215 -> 217 — ADR #510 signs a mailbox in with Microsoft (POST
     # /api/mail/oauth/start and /poll)
     # Unreleased: 421 -> 424 and 217 -> 219 — ADR #510: a customer's mailbox tried and kept (two
-    # routes) and the shared wizard, app/mailwizard.js
-    # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/mssignin.js, split from the
-    # wizard at the module byte budget
+    # routes) and the shared wizard, app/widgets/mailwizard.js
+    # Unreleased: 424 -> 425 — ADR #510: the Microsoft sign-in, app/signin/mssignin.js, split from
+    # the wizard at the module byte budget
     # Unreleased: 425 -> 440 and 219 -> 221 — the proxy's eight downloads (ADR #512), a release to
     # agents (#515) and the refused traps' summary (#516), and five console modules
     # Unreleased: 444 -> 447 — ADR #525: a broker's own SNMP policy (read, save, follow the Default)
-    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, parts/setrows.js
+    # Unreleased: 447 -> 448 — ADR #526: Settings → System's rows and cards, settings/setrows.js
     # Unreleased: 448 -> 454 — ADR #533: a routine's guide and a draft's check, a person's
     # profile, and three console modules (`admin/profile`, `parts/routinerun`, `parts/routinedoc`)
     # ADR #535: 454 -> 455 — the schema at `/api/openapi.json`, for a signed-in caller; the old
@@ -1283,7 +1284,7 @@ async def _out_of_scope_window(store: Store, ne_id: int) -> int:
     caller may see, which is exactly the property under test — so building the fixture through it
     would produce a window over nothing and the assertion would pass for the wrong reason.
     """
-    from netcorenoc.store.maintenance_windows import WindowDraft
+    from netcorenoc.store.maintenance.windows import WindowDraft
 
     draft = WindowDraft(
         name="somebody else's window",

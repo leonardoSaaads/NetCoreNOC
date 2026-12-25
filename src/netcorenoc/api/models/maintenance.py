@@ -33,7 +33,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from netcorenoc.crosscutting import shaping
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 
 #: Bounds. Each is a *parse* bound on an untrusted body, not a statement about meaning.
 MAX_WINDOW_NAME = 120
@@ -303,7 +303,8 @@ class WindowExtendIn(BaseModel):
 
 
 class OrganizationIn(BaseModel):
-    """`POST /api/organizations`. **Attribution, not isolation** — see `store/organizations.py`."""
+    """`POST /api/organizations`. **Attribution, not isolation** — see
+    `store/network/organizations.py`."""
 
     name: str = Field(min_length=1, max_length=120)
     slug: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]*$")

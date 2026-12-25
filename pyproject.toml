@@ -96,8 +96,8 @@ netcorenoc = [
     "py.typed",
     # v0.24.0 (ADR #400): the built-in trap pack — the vendors' trap and object names, built by
     # `tools/trappack_build.py`. Without these lines a wheel would ship a pack that is empty.
-    "ingest/trappack.tsv.gz",
-    "ingest/trapobjects.tsv.gz",
+    "ingest/vocabulary/trappack.tsv.gz",
+    "ingest/vocabulary/trapobjects.tsv.gz",
     # ADR #512: the proxy's installers, service unit, sample configuration and its guide — the
     # appliance serves them at /proxy/ for a customer's host to download.
     "proxy/packaging/*",
@@ -119,8 +119,9 @@ extend-exclude = ["vulture_allowlist.py"]
 [tool.ruff.per-file-target-version]
 "src/netcorenoc/__init__.py" = "py310"
 "src/netcorenoc/ingest/__init__.py" = "py310"
-"src/netcorenoc/ingest/rawrecord.py" = "py310"
-"src/netcorenoc/ingest/spool.py" = "py310"
+"src/netcorenoc/ingest/pipeline/__init__.py" = "py310"
+"src/netcorenoc/ingest/pipeline/rawrecord.py" = "py310"
+"src/netcorenoc/ingest/pipeline/spool.py" = "py310"
 "src/netcorenoc/proxy/*.py" = "py310"
 
 [tool.ruff.lint]
@@ -135,7 +136,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 known-local-folder = [
     # tests/support/
     "apisource", "authutil", "behaviour_identity", "biasfixture", "dockerignore", "domdriver",
-    "fakeimap", "fakesmtp", "leaguefixtures", "modelfixtures", "modelutil", "paths", "uifixtures",
+    "fakeimap", "fakesmtp", "leaguefixtures", "modelfixtures", "modelutil", "paths", "pins", "uifixtures", "uiscreens",
     "util",
     # tests/lab/ (the simulated network element package)
     "ne",
@@ -147,9 +148,10 @@ known-local-folder = [
 [tool.ruff.lint.per-file-ignores]
 "tools/*" = ["T20"]  # replay tool talks to the operator on stdout
 "src/netcorenoc/__main__.py" = ["T20"]  # the audit CLI talks to the operator on stdout
-"src/netcorenoc/store/cli.py" = ["T20"]  # and its database commands (ADR #452)
-"src/netcorenoc/store/account_cli.py" = ["T20"]  # and its account-recovery commands (ADR #482)
+"src/netcorenoc/store/cli/database.py" = ["T20"]  # and its database commands (ADR #452)
+"src/netcorenoc/store/cli/account.py" = ["T20"]  # and its account-recovery commands (ADR #482)
 "src/netcorenoc/proxy/cli.py" = ["T20"]  # the proxy's test and status talk on stdout (ADR #512)
+"tests/support/pins.py" = ["T20"]  # `make pins` says what it wrote (ADR #559)
 "eval/synth/*" = ["T20"]  # `make train` reports each stage to the person running it (v0.26.0)
 # The CaboHOC lab's devices and mail server print what a device's CLI and a mail log print, in
 # their columns (ADR #518's lab); a line is as wide as the transcript it reproduces.
@@ -163,14 +165,14 @@ files = ["src", "tools", "tests", "eval"]
 mypy_path = ["src", "eval", "tools", "tests/support", "tests/lab"]
 
 [[tool.mypy.overrides]]
-# asyncpg (ADR #452) ships no type information either; `store/db.py` is the one module that
+# asyncpg (ADR #452) ships no type information either; `store/core/db.py` is the one module that
 # touches it, and it annotates what it hands to the rest of the store.
 module = ["pysnmp.*", "pyasn1.*", "asyncpg.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # These modules call into pysnmp/pyasn1, which ship no type information.
-module = ["netcorenoc.ingest.receiver", "trap_replay", "harness"]
+module = ["netcorenoc.ingest.wire.receiver", "trap_replay", "harness"]
 disallow_untyped_calls = false
 
 [tool.bandit]

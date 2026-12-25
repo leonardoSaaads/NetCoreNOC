@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from netcorenoc.crosscutting import audit, audit_sections
+from netcorenoc.crosscutting.auditing import audit, audit_sections
 from netcorenoc.store import Store
 
 import authutil

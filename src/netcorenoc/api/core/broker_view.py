@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
 
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

@@ -32,7 +32,7 @@ from collections.abc import Callable
 from typing import Any
 
 from netcorenoc import __version__
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.correlate import severity
 from netcorenoc.engine.correlate.varbind_profile import MAX_ENTITIES_PER_NE
 from netcorenoc.engine.dataset import census, seal

@@ -19,9 +19,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from netcorenoc.ingest import snmpconf
-from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.receiver import COMMUNITY_TAG_HEX, community_tag
+from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.receiver import COMMUNITY_TAG_HEX, community_tag
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge
     from netcorenoc.store import Store

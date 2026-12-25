@@ -10,10 +10,11 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from netcorenoc.crosscutting.settings import Settings
+from netcorenoc.crosscutting.process.settings import Settings
 from netcorenoc.engine.operate.intake import QUEUE_SIZE, SpoolFeed
-from netcorenoc.ingest import process, snmpconf
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.pipeline import process
+from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import Store
 
 __all__ = ["start_spooled"]

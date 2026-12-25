@@ -44,9 +44,9 @@ import asyncpg
 import pytest
 
 from netcorenoc.api.core.perimeter import Perimeter
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.store import Store
-from netcorenoc.store.db import Connection
+from netcorenoc.store.core.db import Connection
 
 BASE = 1_700_000_000.0
 
@@ -137,19 +137,19 @@ async def test_no_store_method_acquires_the_store_lock(store: Store) -> None:
 
 
 async def _device_write(store: Store, ip: str) -> int:
-    """`store/devices.py` — an element upsert (the device is the element since ADR #452)."""
+    """`store/network/devices.py` — an element upsert (the device is the element since ADR #452)."""
     async with store.lock:
         return await store.device_id(ip, BASE)
 
 
 async def _feedback_write(store: Store, sid: int) -> Any:
-    """`store/feedback.py` — a feedback insert."""
+    """`store/learning/feedback.py` — a feedback insert."""
     async with store.lock:
         return await store.add_feedback(sid, "confirm", BASE, principal_ref="t", role="editor")
 
 
 async def _audit_write(store: Store, n: int) -> None:
-    """`store/audit_log.py` — an audit-chain append (reserve id, hash, insert)."""
+    """`store/access/audit_log.py` — an audit-chain append (reserve id, hash, insert)."""
     async with store.lock:
         await audit.write_event(
             store,

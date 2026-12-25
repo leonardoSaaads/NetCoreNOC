@@ -3,8 +3,8 @@
 A generated incident is written in **fault roles** ("the optical input on this amplifier fell below
 threshold", "this BGP session left Established") and each role is rendered by the element's vendor
 into the notification that vendor actually sends. Every OID below is **resolved by name from
-`netcorenoc.ingest.trappack`** — the vendors' own MIB modules as the appliance ships them (ADR
-#400) — so a misspelt name fails at import rather than producing a plausible-looking OID nobody
+`netcorenoc.ingest.vocabulary.trappack`** — the vendors' own MIB modules as the appliance ships them
+(ADR #400) — so a misspelt name fails at import rather than producing a plausible-looking OID nobody
 declared. Where a vendor has no notification for a role, the role falls back to the IETF standard
 (IF-MIB `linkDown`, SNMPv2-MIB `coldStart`, BGP4-MIB, OSPF-TRAP-MIB, UPS-MIB), which is what such
 equipment really sends.
@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cache
 
-from netcorenoc.ingest import trappack
+from netcorenoc.ingest.vocabulary import trappack
 
 __all__ = [
     "ALARM_SEVERITY_OID",

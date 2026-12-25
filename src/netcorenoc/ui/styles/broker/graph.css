@@ -1,5 +1,5 @@
 /* ---------- the network graph (v0.22.0, #383; items 6, 11) ----------------------------------
-   `app/netgraph.js`: a box of a fixed aspect, an SVG layer of edges stretched to it, and nodes and
+   `app/charts/netgraph.js`: a box of a fixed aspect, an SVG layer of edges stretched to it, and nodes and
    labels as HTML positioned by percentage, so a node is the same size and a label the same type at
    every width. The container query picks which labels show: `layout.labels` decided, for three
    reference widths, which fit without overlapping a label or a node. */

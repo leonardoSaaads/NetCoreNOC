@@ -50,6 +50,15 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Changed — every layer in folders by subject, every screen in a folder of its own (#559)
+
+Moves only. `store/` (nine domains), `crosscutting/` (seven) and `ingest/` (three) follow what
+#536 did for `api/`; in the console, `ui/app/` is `core`, `shell`, `signin`, `widgets`, `charts` and
+one folder per screen under `views/<plane>/`. `migrations/` stays flat, with an index and a guard
+against a step that changes, repeats a number or leaves a gap. The console's 4 800-line test is one
+module per screen, and `make pins` rewrites every byte pin. Availability names a database on the
+same host "postgres" rather than by its loopback address.
+
 ### Changed — on Kubernetes the site search runs as a Job, in a pod of its own (#558)
 
 On three k3s servers, under 20 traps a second through a broker proxy, the same search (24 000

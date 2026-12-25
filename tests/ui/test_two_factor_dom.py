@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from netcorenoc.crosscutting import totp, twostep
+from netcorenoc.crosscutting.identity import totp, twostep
 
 import authutil
 import domdriver

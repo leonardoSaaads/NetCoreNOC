@@ -15,8 +15,8 @@ import pytest
 
 from netcorenoc.engine.correlate.learn import MIN_EDGE_N
 from netcorenoc.engine.operate.engine import CLEAR_HOLD_S
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import IDLE_CLOSE_S, Engine
 from netcorenoc.store import Store
 

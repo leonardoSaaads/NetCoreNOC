@@ -18,7 +18,8 @@ from fastapi.responses import StreamingResponse
 from netcorenoc.api.access import quarantine_view
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import audit, audit_sections, auth
+from netcorenoc.crosscutting.auditing import audit, audit_sections
+from netcorenoc.crosscutting.identity import auth
 
 #: Audit rows per page of a streamed export.
 EXPORT_PAGE = 2000

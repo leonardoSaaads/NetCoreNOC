@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 from pysnmp.hlapi.v3arch import asyncio as hlapi
 
-from netcorenoc.ingest import receiver, snmpconf, usm
-from netcorenoc.ingest.events import TrapEvent
+from netcorenoc.ingest.wire import receiver, snmpconf, usm
+from netcorenoc.ingest.wire.events import TrapEvent
 
 KEY = b"k" * 32
 AUTH, PRIV = "auth-passphrase", "priv-passphrase"
@@ -235,7 +235,7 @@ def test_the_stored_document_round_trips_and_keeps_no_passphrase() -> None:
 
 
 def test_a_bad_stored_document_refuses_to_start_naming_the_way_out() -> None:
-    from netcorenoc.crosscutting.settings import SettingsError
+    from netcorenoc.crosscutting.process.settings import SettingsError
 
     # ADR #452: the way out is a statement for `psql` on the appliance's database, not `sqlite3`.
     way_out = (

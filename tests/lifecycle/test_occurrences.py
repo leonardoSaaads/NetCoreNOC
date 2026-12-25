@@ -20,10 +20,10 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting.settings import Settings, SettingsError
+from netcorenoc.crosscutting.process.settings import Settings, SettingsError
 from netcorenoc.engine.operate.engine import CLEAR_HOLD_S, Engine
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import QueueItem, parse_trap
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import QueueItem, parse_trap
 from netcorenoc.store import Store
 
 import authutil

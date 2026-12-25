@@ -13,7 +13,7 @@ import pytest
 
 from netcorenoc.engine.correlate import severity
 from netcorenoc.engine.correlate.varbind_profile import VarbindProfiler
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 
@@ -300,7 +300,7 @@ def test_only_one_module_renders_a_severity() -> None:
         for path in root.rglob("*.js")
         if "sev-" in path.read_text(encoding="utf-8")
     )
-    assert emitters == ["widgets.js"], (
+    assert emitters == ["widgets/widgets.js"], (
         f"modules other than widgets.js emit a severity class: {emitters}. The pill is one "
         "component so that two screens cannot disagree about what `major` looks like."
     )
@@ -316,7 +316,7 @@ def _with_declaration(
 ) -> dict[str, Any]:
     import copy
 
-    from netcorenoc.ingest import known_oids
+    from netcorenoc.ingest.vocabulary import known_oids
 
     doctored = copy.deepcopy(routes)
     for alarm in doctored[f"/api/situations/{sid}"]["json"]["alarms"]:
@@ -514,8 +514,8 @@ async def test_a_vendor_scale_is_counted_apart_and_never_placed_on_the_bands(sto
 
 async def test_the_band_boundary_is_derived_from_the_vocabulary_not_written_as_four() -> None:
     """F92's lesson in one constant: a band added to `SEVERITY_VOCAB` moves the line with it."""
-    from netcorenoc.ingest import known_oids
-    from netcorenoc.store import read_models
+    from netcorenoc.ingest.vocabulary import known_oids
+    from netcorenoc.store.situations import read_models
 
     assert max(known_oids.SEVERITY_VOCAB.values()) == read_models.VOCAB_MAX_RANK
     assert known_oids.severity_rank("indeterminate") == read_models.VOCAB_MAX_RANK

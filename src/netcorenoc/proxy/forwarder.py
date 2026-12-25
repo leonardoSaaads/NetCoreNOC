@@ -46,7 +46,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from netcorenoc.ingest import rawrecord, spool
+from netcorenoc.ingest.pipeline import rawrecord, spool
 from netcorenoc.proxy.config import (
     ProxyConfig,
     allowed,

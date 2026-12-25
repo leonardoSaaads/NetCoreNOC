@@ -18,9 +18,9 @@ import asyncpg
 import pytest
 
 from netcorenoc import __main__ as cli
-from netcorenoc.crosscutting import audit
-from netcorenoc.crosscutting.logsetup import JsonFormatter
-from netcorenoc.crosscutting.runtime import RuntimeConfig
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.process.logsetup import JsonFormatter
+from netcorenoc.crosscutting.process.runtime import RuntimeConfig
 from netcorenoc.store import Store
 
 import pgtemp
@@ -173,7 +173,7 @@ def test_admin_reset_password_is_one_time_audited_and_revokes_sessions(
     db_url: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The forgotten-password path when the one who forgot is the only admin (v0.28.0)."""
-    from netcorenoc.crosscutting.auth import verify_password
+    from netcorenoc.crosscutting.identity.auth import verify_password
 
     db = db_url
     _use(monkeypatch, db)

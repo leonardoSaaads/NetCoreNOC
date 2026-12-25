@@ -29,11 +29,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit, auth, secretbox, vault
-from netcorenoc.crosscutting.audit_seal import REKEY_ACTION
+from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.crosscutting.auditing.audit_seal import REKEY_ACTION
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.engine.noc import kinds
-from netcorenoc.store.keyring import SEALED_COLUMNS
-from netcorenoc.store.sealing import (
+from netcorenoc.store.core.keyring import SEALED_COLUMNS
+from netcorenoc.store.core.sealing import (
     AUDIT_ANCHOR_META,
     EMAIL,
     KID_META,

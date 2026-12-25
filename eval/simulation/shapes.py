@@ -272,9 +272,10 @@ def merge_chain(incident: int, base: float) -> list[Emission]:
     """**10 %.** A situation merge chain of length >= 2 — **the case no existing corpus contains.**
 
     `DATA-LINEAGE.md` §4 records that no corpus holds a merge edge, which is why v0.10.1's
-    byte-frozen reports could not have verified incident-identity consolidation. `store/shadow.py`
-    says it from the other side: a `COALESCE(s.merged_into, f.situation_id)` is **one hop**, and
-    only a chain of length >= 2 distinguishes a one-hop resolution from a transitive one.
+    byte-frozen reports could not have verified incident-identity consolidation.
+    `store/learning/shadow.py` says it from the other side: a `COALESCE(s.merged_into,
+    f.situation_id)` is **one hop**, and only a chain of length >= 2 distinguishes a one-hop
+    resolution from a transitive one.
 
     ## Why the order of the bridges is the whole design
 

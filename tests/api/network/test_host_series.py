@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from netcorenoc.store import Store
-from netcorenoc.store.host_samples import HOST_SAMPLE_RETENTION_S
+from netcorenoc.store.upkeep.host_samples import HOST_SAMPLE_RETENTION_S
 
 import authutil
 import util

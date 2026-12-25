@@ -22,7 +22,8 @@ from typing import Any
 from fastapi import HTTPException, Request
 
 from netcorenoc.api.noc.noc_gate import is_agent
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import circuits, customers, doctext, feed
 
 __all__ = [

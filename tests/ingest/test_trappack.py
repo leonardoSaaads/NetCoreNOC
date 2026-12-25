@@ -24,10 +24,10 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.ingest import known_oids, trappack
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.vocabulary import known_oids, trappack
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.store import Store
-from netcorenoc.store.class_rules import BUILTIN, Catalogue, Rule
+from netcorenoc.store.network.class_rules import BUILTIN, Catalogue, Rule
 
 import authutil
 import util

@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting import mail, mailauth
+from netcorenoc.crosscutting.mailing import mail, mailauth
 from netcorenoc.store import Store
 
 import authutil

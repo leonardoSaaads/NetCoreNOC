@@ -46,8 +46,8 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 sys.path.insert(0, str(HERE))
 
-from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent  # noqa: E402
-from netcorenoc.ingest.receiver import (  # noqa: E402
+from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent  # noqa: E402
+from netcorenoc.ingest.wire.receiver import (  # noqa: E402
     QueueItem,
     TrapParseError,
     parse_trap,

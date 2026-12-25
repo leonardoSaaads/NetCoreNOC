@@ -12,7 +12,7 @@ import json
 
 from netcorenoc.engine.model import gam
 from netcorenoc.engine.operate.engine import Engine
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.store import Store
 
 __all__ = ["TEST_MODEL", "T", "ingest", "manifest", "open_groups", "trap"]

@@ -20,8 +20,8 @@ from fastapi import Depends, FastAPI
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
-from netcorenoc.crosscutting import auth
-from netcorenoc.store.host_samples import HOST_SAMPLE_RETENTION_S
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.upkeep.host_samples import HOST_SAMPLE_RETENTION_S
 
 #: The same ceiling the timeline's bucketed form uses: a chart cannot resolve more, and it bounds
 #: the GROUP BY a caller can ask for.

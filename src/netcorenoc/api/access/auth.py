@@ -24,7 +24,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
 from netcorenoc.api.models import LoginIn, PasswordIn
-from netcorenoc.crosscutting import auth, mail, twostep
+from netcorenoc.crosscutting.identity import auth, twostep
+from netcorenoc.crosscutting.mailing import mail
 
 #: ADR #551: why an admin's first sign-in will not finish without an address of their own.
 RECOVERY_NEEDED = (

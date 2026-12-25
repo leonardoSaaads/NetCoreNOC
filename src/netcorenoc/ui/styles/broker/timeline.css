@@ -50,7 +50,7 @@
 }
 
 /* ---------- the info icon (v0.22.0) ---------------------------------------------------------
-   One component (`app/info.js`). The text is ALWAYS rendered and only clipped while closed, so a
+   One component (`app/widgets/info.js`). The text is ALWAYS rendered and only clipped while closed, so a
    screen reader reaches it through `aria-describedby` without the popover ever opening. The
    opener meets the tap floor through its padding while drawing a small circle. */
 .info { position: relative; display: inline-flex; vertical-align: middle; margin-left: var(--space-1); }

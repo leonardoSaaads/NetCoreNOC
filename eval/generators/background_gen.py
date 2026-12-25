@@ -39,8 +39,8 @@ from netcorenoc.engine.correlate.scorer_contract import (  # noqa: E402
     LinkScore,
     feature_vector,
 )
-from netcorenoc.ingest.events import TrapEvent  # noqa: E402
-from netcorenoc.ingest.receiver import parse_trap  # noqa: E402
+from netcorenoc.ingest.wire.events import TrapEvent  # noqa: E402
+from netcorenoc.ingest.wire.receiver import parse_trap  # noqa: E402
 from netcorenoc.main import Engine  # noqa: E402
 from netcorenoc.store import Store  # noqa: E402
 

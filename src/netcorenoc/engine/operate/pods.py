@@ -1,11 +1,11 @@
 """The leader's hold on its pods, on Kubernetes (ADR #542): who is labelled leader, and their size.
 
 **The role label.** The Services select the pod labelled ``netcorenoc-role=leader``
-(`crosscutting/kube.py` says why readiness cannot do it). The leader labels itself ``leader`` and
-every other pod of the StatefulSet ``standby`` as soon as it leads, then every ``RECONCILE_S``; a
-standby labels itself (`takeover.Standby`). A leader writes a label only while its database
-heartbeat is fresh: one cut off from the database may already have been replaced, and must not take
-the label from the process that replaced it. The watchdog stops it soon after.
+(`crosscutting/process/kube.py` says why readiness cannot do it). The leader labels itself
+``leader`` and every other pod of the StatefulSet ``standby`` as soon as it leads, then every
+``RECONCILE_S``; a standby labels itself (`takeover.Standby`). A leader writes a label only while
+its database heartbeat is fresh: one cut off from the database may already have been replaced, and
+must not take the label from the process that replaced it. The watchdog stops it soon after.
 
 **The size.** Settings → System → Availability saves a CPU and memory size in ``meta``
 (``config.resources``); the leader resizes every pod to it through the ``pods/resize``
@@ -28,9 +28,9 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting.kube import Kube, KubeError, Size, summary
+from netcorenoc.crosscutting.process.kube import Kube, KubeError, Size, summary
 from netcorenoc.engine.operate import takeover
-from netcorenoc.store.errors import OPEN_ERRORS
+from netcorenoc.store.core.errors import OPEN_ERRORS
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

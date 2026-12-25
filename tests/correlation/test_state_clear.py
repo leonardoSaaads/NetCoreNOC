@@ -9,8 +9,8 @@ import asyncio
 from typing import Any
 
 from netcorenoc.engine.correlate.learn import StateClearLearner
-from netcorenoc.ingest import known_oids
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 

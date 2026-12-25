@@ -25,7 +25,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import PolicyIn, SubjectAccessIn
 from netcorenoc.api.models.brokers import ScopeSubjectIn
-from netcorenoc.crosscutting import auth, rbac, shaping
+from netcorenoc.crosscutting import rbac, shaping
+from netcorenoc.crosscutting.identity import auth
 
 MAX_POLICY_HISTORY = 50
 

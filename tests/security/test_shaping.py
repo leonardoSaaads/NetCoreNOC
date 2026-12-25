@@ -13,7 +13,8 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.store import Store
 
 import authutil

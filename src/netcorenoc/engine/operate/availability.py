@@ -28,13 +28,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import hostnet
+from netcorenoc.crosscutting.process import hostnet
 from netcorenoc.engine.operate import availdb, trapsources
 from netcorenoc.engine.operate.availdb import age as _age
 from netcorenoc.engine.operate.availdb import check as _check
 from netcorenoc.store import STORAGE_ERRORS
-from netcorenoc.store.availability import BOUNDS, DEFAULT_THRESHOLDS, THRESHOLDS_KEY
-from netcorenoc.store.availability import merged_thresholds as _merged
+from netcorenoc.store.upkeep.availability import BOUNDS, DEFAULT_THRESHOLDS, THRESHOLDS_KEY
+from netcorenoc.store.upkeep.availability import merged_thresholds as _merged
 
 if TYPE_CHECKING:
     from netcorenoc.engine.operate.engine import Engine

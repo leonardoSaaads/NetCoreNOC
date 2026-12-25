@@ -495,7 +495,7 @@ async def test_a_scope_too_large_to_bind_still_counts_what_the_page_shows(
     Driven by patching the bound down rather than by seeding 30 001 elements, because the branch
     is what is under test and the number is not. Without this the fallback is code nobody has run.
     """
-    from netcorenoc.store import mw_reads
+    from netcorenoc.store.maintenance import reads as mw_reads
 
     _engine, _q, app = await authutil.make_env(store)
     mine, theirs = await _hosts(store, "10.50.0.1", "10.99.0.1")

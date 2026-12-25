@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting import avatar
+from netcorenoc.crosscutting.identity import avatar
 from netcorenoc.store import Store
 
 import authutil

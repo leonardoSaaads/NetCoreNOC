@@ -28,7 +28,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.noc import ExecIn, StepUpOnly
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, secretbox
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import case_ops, cases, commands, executor, kinds, telnet
 from netcorenoc.engine.noc.case_ops import Actor
 

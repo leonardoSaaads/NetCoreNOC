@@ -20,12 +20,12 @@ import asyncpg
 import pytest
 
 import kubefake
-from netcorenoc.crosscutting import standby_http
-from netcorenoc.crosscutting.kube import Kube
-from netcorenoc.crosscutting.settings import Settings, SettingsError
+from netcorenoc.crosscutting.process import standby_http
+from netcorenoc.crosscutting.process.kube import Kube
+from netcorenoc.crosscutting.process.settings import Settings, SettingsError
 from netcorenoc.engine.operate import spoolid, takeover, watchdog
-from netcorenoc.ingest import records, spool
-from netcorenoc.ingest.process import IngestProcess
+from netcorenoc.ingest.pipeline import records, spool
+from netcorenoc.ingest.pipeline.process import IngestProcess
 from netcorenoc.store import Store
 
 import util

@@ -90,7 +90,7 @@ async def test_the_appliance_names_no_server(
     """Over a real socket, where uvicorn adds its headers: no `server`, and `date` kept."""
     from netcorenoc import runner
     from netcorenoc.api import QuietServer
-    from netcorenoc.crosscutting.settings import Settings
+    from netcorenoc.crosscutting.process.settings import Settings
 
     servers: list[Any] = []
 

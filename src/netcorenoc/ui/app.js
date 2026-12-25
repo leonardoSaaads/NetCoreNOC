@@ -2,7 +2,7 @@
  *
  * This file boots and does nothing else. It resolves a session, mounts either the sign-in card or
  * the shell, and opens the update stream. Every decision about *what a principal may see* is in
- * `app/router.js` and `app/registry.js`; every decision about *what a screen shows* is in the view
+ * `app/core/router.js` and `app/core/registry.js`; every decision about *what a screen shows* is in the view
  * module that owns it.
  *
  * ## What replaced what
@@ -18,14 +18,14 @@
  * source a maintainer edits is the source the browser runs.
  */
 
-import { html, render } from "./app/dom.js";
-import { get, post, setUnauthenticatedHandler } from "./app/api.js";
-import { setSession, session } from "./app/session.js";
-import { Login } from "./app/login.js";
-import { Shell } from "./app/shell.js";
-import * as store from "./app/store.js";
-import { apply as applyTheme } from "./app/theme.js";
-import { currentFragment } from "./app/router.js";
+import { html, render } from "./app/core/dom.js";
+import { get, post, setUnauthenticatedHandler } from "./app/core/api.js";
+import { setSession, session } from "./app/core/session.js";
+import { Login } from "./app/signin/login.js";
+import { Shell } from "./app/shell/shell.js";
+import * as store from "./app/core/store.js";
+import { apply as applyTheme } from "./app/core/theme.js";
+import { currentFragment } from "./app/core/router.js";
 
 const POLL_INTERVAL_MS = 2500;
 const ROOT_ID = "root";

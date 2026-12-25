@@ -12,8 +12,9 @@
   random one shown once (ADR #453). No route returns a password or its hash; the hash is keyed.
 
 A photo is sent as the request body (`image/png`, `image/webp` or `image/jpeg`), read with a hard
-cap so an oversized body is refused before it is held, and checked by `crosscutting/avatar.py`
-from its own bytes. Every change is audited; the audit row carries the digest, never the image.
+cap so an oversized body is refused before it is held, and checked by
+`crosscutting/identity/avatar.py` from its own bytes. Every change is audited; the audit row carries
+the digest, never the image.
 """
 
 from __future__ import annotations
@@ -27,7 +28,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ProfileIn
-from netcorenoc.crosscutting import administration, auth, avatar, mail, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import administration, auth, avatar
+from netcorenoc.crosscutting.mailing import mail
 
 #: The headers every photo is served with. `sandbox` and `default-src 'none'` mean that even a file
 #: crafted to parse as something else too cannot run or load anything if opened directly.

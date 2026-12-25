@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from netcorenoc.crosscutting import hostnet
+from netcorenoc.crosscutting.process import hostnet
 from netcorenoc.engine.noc.agents import MODELS, OPENAI_PROVIDERS
 
 __all__ = [

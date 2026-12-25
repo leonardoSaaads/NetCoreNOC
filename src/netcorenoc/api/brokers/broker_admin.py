@@ -24,8 +24,8 @@ from netcorenoc.api.core import stepup_gate
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.noc import StepUpOnly
-from netcorenoc.crosscutting import auth
-from netcorenoc.ingest import snmpconf
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.ingest.wire import snmpconf
 
 _HELD = "it has history — switch it off instead, so its map and its situations stay readable: "
 

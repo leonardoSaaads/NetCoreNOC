@@ -19,7 +19,7 @@ import paths
 from domdriver import requires_node
 
 UI = paths.SRC / "netcorenoc" / "ui" / "app"
-API = UI / "api.js"
+API = UI / "core" / "api.js"
 
 # An error object's raw `detail`, read by a screen instead of `failureText(...)`.
 RAW_DETAIL = re.compile(r"\b(?:error|err|outcome|r\.error)\.detail\b")

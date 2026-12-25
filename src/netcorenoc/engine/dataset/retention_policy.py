@@ -4,7 +4,7 @@
 the right seam anyway** (DECISIONS #113). `capture.py` is about turning one correlation decision
 into rows; this is a configuration value with an invariant and a durable form. `capture.py`
 re-exports every name here, so no import site anywhere else changed — the same arrangement that
-already carries `MAX_CLIENT_MEMBERS` from `store/dataset.py` through `labels.py`.
+already carries `MAX_CLIENT_MEMBERS` from `store/learning/dataset.py` through `labels.py`.
 
 **What the three tiers mean (DECISIONS #110), because two of them meant nothing in v0.8.0:**
 

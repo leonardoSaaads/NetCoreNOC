@@ -17,7 +17,7 @@ without a line in the table below.
 | `store/` | PostgreSQL: queries, concurrency, the schema migration, the SQLite import, the throwaway-database and benchmark tools. | `store/`, `migrations/`, `tools/pgtemp.py`, `tools/db_bench.py` |
 | `api/` | The HTTP API: every route, its payloads, limits and errors, in one folder per `api/` domain (`core/`, `access/`, `cases/`…). | `api/` |
 | `security/` | Authentication, roles, audit, rate limiting, governance, supply chain. | `crosscutting/` |
-| `ui/` | The console: DOM tests in Node, the build pins, icons, stylesheet, UI invariants. | `ui/` |
+| `ui/` | The console, one module per screen or shared part (`test_overview_dom`, `test_gestures_dom`, `test_noc_agents_dom`…): DOM tests in Node, the build pins, icons, stylesheets, and in `test_ui_invariants` what must hold on every screen. | `ui/` |
 | `ops/` | Running the appliance: CLI, startup, Docker/compose, CI workflows, backup, operations. | `__main__.py`, `main.py`, `runner.py`, deploy files |
 | `repo/` | The repository itself: architecture, layering, tree shape, docs, links, preregistrations. | whole tree |
 | `evaluation/` | The offline gate (`make eval`), simulation, synthetic data, the trap replay tool. | `eval/`, `tools/` |
@@ -27,7 +27,7 @@ Two folders hold no tests:
 
 | Folder | Contents |
 |---|---|
-| `support/` | Shared helpers, importable by name from any test (`import util`, `import paths`, `from domdriver import dom_test`). `domharness/` is the Node DOM used by the `ui/` tests. |
+| `support/` | Shared helpers, importable by name from any test (`import util`, `import paths`, `from domdriver import dom_test`). `pins.py` reads and rewrites the byte pins. `domharness/` is the Node DOM used by the `ui/` tests. |
 | `fixtures/` | Frozen expected outputs (bias, agreement and shadow reports; the behaviour-identity record). A diff here is a behaviour change and must be reviewed as one. |
 
 `conftest.py` (at the root of `tests/`) holds the fixtures every area shares: the `store` fixture
@@ -84,7 +84,8 @@ A few tests freeze bytes so that a change is a reviewed line rather than an acci
 
 | Pin | Where | Update when |
 |---|---|---|
-| `src/` tree digest | `repo/test_architecture.py` (`SRC_TREE_DIGEST`) | any file under `src/` changes |
-| Console files | `ui/test_build_step.py` (`UI_HASHES`, `UI_SIZES`) | any file under `src/netcorenoc/ui/` changes |
-| HTTP surface | `fixtures/behaviour-identity.txt` | a route, header or console file changes; regenerate with `python tests/support/behaviour_identity.py --write` |
+| `src/` tree | `fixtures/src-tree.txt` | any file under `src/` changes: `make pins` |
+| Console files | `fixtures/ui-files.txt` | any file under `src/netcorenoc/ui/` changes: `make pins` |
+| Migrations | `fixtures/migrations.sha256` | a migration is **added** (`make pins`); an applied one never changes |
+| HTTP surface | `fixtures/behaviour-identity.txt` | a route, header or console file changes: `make identity` |
 | Offline gate | `eval/baselines/` (`make eval`) | correlation behaviour changes; see `eval/README.md` |

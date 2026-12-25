@@ -1,9 +1,9 @@
 """Availability's check on where traps come from (ADR #546).
 
 When the devices' addresses were rewritten on the way in (SNAT), every trap arrives from an address
-of the platform's own (`crosscutting/hostnet.py`): all devices become one element, their alarms one
-fingerprint, and correlation groups what it should keep apart. Nothing in a trap says so, so it is
-checked here, once a minute, against the elements heard from in the last hour.
+of the platform's own (`crosscutting/process/hostnet.py`): all devices become one element, their
+alarms one fingerprint, and correlation groups what it should keep apart. Nothing in a trap says so,
+so it is checked here, once a minute, against the elements heard from in the last hour.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import ipaddress
 from collections.abc import Sequence
 from typing import Any
 
-from netcorenoc.crosscutting.hostnet import Network
+from netcorenoc.crosscutting.process.hostnet import Network
 from netcorenoc.engine.operate.availdb import check
 
 __all__ = ["WINDOW_S", "check_sources"]

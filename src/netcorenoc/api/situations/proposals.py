@@ -27,7 +27,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ProposalIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.dataset import gestures
 from netcorenoc.engine.model import confidence as confidence_rules
 from netcorenoc.engine.operate import membership

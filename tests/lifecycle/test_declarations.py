@@ -26,8 +26,8 @@ import asyncpg
 import pytest
 
 from netcorenoc.crosscutting import shaping
-from netcorenoc.ingest import known_oids
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 
@@ -59,9 +59,9 @@ async def test_one_name_reaches_the_situation_row_the_entity_list_and_the_graph(
 ) -> None:
     """**The release's central claim, demonstrated rather than described.**
 
-    Before v0.16.3 exactly one of these three resolved. `store/entities.py::list_ne` selected five
-    columns from `ne` and joined no label while `views/broker/entities.js` rendered `${ne.label ||
-    ne.ip}`,
+    Before v0.16.3 exactly one of these three resolved. `store/network/entities.py::list_ne`
+    selected five columns from `ne` and joined no label while `views/broker/network/entities.js`
+    rendered `${ne.label || ne.ip}`,
     so the fallback to the address was permanent — and the label was not missing, because the alarm
     projection resolved the identical row. That asymmetry is what made it a broken join rather than
     a broken write, and it is why all three are asserted here from **one** POST.
@@ -460,9 +460,9 @@ def test_the_console_and_the_bundled_vocabulary_agree_about_where_the_scale_ends
     """
     import re
 
-    source = (paths.REPO_ROOT / "src" / "netcorenoc" / "ui" / "app" / "format.js").read_text(
-        encoding="utf-8"
-    )
+    source = (
+        paths.REPO_ROOT / "src" / "netcorenoc" / "ui" / "app" / "core" / "format.js"
+    ).read_text(encoding="utf-8")
     found = re.search(r"const VOCAB_MAX_RANK = (\d+);", source)
     assert found is not None, "format.js no longer names the top of the vocabulary scale"
     assert int(found.group(1)) == max(known_oids.SEVERITY_VOCAB.values())

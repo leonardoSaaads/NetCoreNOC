@@ -115,9 +115,9 @@ def test_the_harness_evaluates_the_ui_module_graph_and_can_prove_it() -> None:
 
     `proof.escaped` is the output of the UI's own `esc()` — but v0.13.0's UI is an ES module
     graph, so it is no longer read off a global. It is called on the **evaluated namespace of
-    `app/dom.js`**, the same module instance the running console imported. That cannot be produced
-    without linking and evaluating the real graph, which makes the proof strictly stronger than
-    v0.12.0's: it additionally proves the graph linked.
+    `app/core/dom.js`**, the same module instance the running console imported. That cannot be
+    produced without linking and evaluating the real graph, which makes the proof strictly stronger
+    than v0.12.0's: it additionally proves the graph linked.
 
     `modulesEvaluated` counts the whole graph, **including the two vendored framework assets whose
     bytes `CHECKSUMS.txt` pins**. The framework a browser would run is the framework this ran.

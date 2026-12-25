@@ -12,9 +12,9 @@ import asyncpg
 import pytest
 
 from netcorenoc.engine.operate import pruning
-from netcorenoc.ingest.events import QuarantinedPacket
+from netcorenoc.ingest.wire.events import QuarantinedPacket
 from netcorenoc.store import Store
-from netcorenoc.store.retention import PruneCursor
+from netcorenoc.store.upkeep.retention import PruneCursor
 
 import util
 

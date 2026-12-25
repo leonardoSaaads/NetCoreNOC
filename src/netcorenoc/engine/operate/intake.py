@@ -1,10 +1,10 @@
 """The engine's intake from the spool: read, validate, deliver, and commit the cursor (ADR #450).
 
-`ingest/spool.py` says why traps are spooled and how. This is the main process's side:
+`ingest/pipeline/spool.py` says why traps are spooled and how. This is the main process's side:
 
 * **Decode, then deliver with backpressure.** Records are read after the cursor and decoded — raw
-  datagrams by the decoder process (`ingest/decoder.py`), each event validated field by field here,
-  because the boundary carries data, never code — and put on the engine's queue with
+  datagrams by the decoder process (`ingest/pipeline/decoder.py`), each event validated field by
+  field here, because the boundary carries data, never code — and put on the engine's queue with
   ``await queue.put``: when the engine is behind, reading waits and the spool grows on disk. A full
   queue is no longer a reason to drop a trap; it is the reason the spool exists.
 * **Commit the cursor with the batch.** :meth:`SpoolFeed.stage` writes the sequence number of the
@@ -38,8 +38,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from netcorenoc.engine.operate import spoolid
-from netcorenoc.ingest import decoder, records, spool
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.ingest.pipeline import decoder, records, spool
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, Store
 
 __all__ = ["QUEUE_SIZE", "Feed", "NullFeed", "SpoolFeed"]

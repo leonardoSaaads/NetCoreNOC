@@ -28,7 +28,7 @@ from fastapi import HTTPException
 from netcorenoc.api.cases.routine_access import RoutineAccess
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.models.cases import PlaybookIn, RoutineCheckIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import routine_draft
 from netcorenoc.engine.noc.routine_draft import DraftError
 

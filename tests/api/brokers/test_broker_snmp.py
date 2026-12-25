@@ -13,11 +13,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from netcorenoc.crosscutting.runtime import RuntimeConfig
+from netcorenoc.crosscutting.process.runtime import RuntimeConfig
 from netcorenoc.engine.operate.snmp_gate import SnmpGate
-from netcorenoc.ingest import records, snmpconf
-from netcorenoc.ingest.events import QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.receiver import TrapParseError, parse_trap
+from netcorenoc.ingest.pipeline import records
+from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.receiver import TrapParseError, parse_trap
 from netcorenoc.store import Store
 
 import authutil

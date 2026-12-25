@@ -4,9 +4,9 @@ serving.
 The usual way a model trained offline goes wrong in production is that the offline features were
 computed by different code, or from different state, than the online ones. This module removes the
 possibility rather than testing for it: every generated trap is BER-encoded to a real datagram,
-parsed by `netcorenoc.ingest.receiver.parse_trap`, and handed to the real `Engine._process` over an
-in-memory store, with the real maintenance sweep running on the stream's own clock (entity and
-severity promotion, idle closing, persistence). The recorder only **listens**: it wraps
+parsed by `netcorenoc.ingest.wire.receiver.parse_trap`, and handed to the real `Engine._process`
+over an in-memory store, with the real maintenance sweep running on the stream's own clock (entity
+and severity promotion, idle closing, persistence). The recorder only **listens**: it wraps
 `Correlator.process` to copy out each activation's candidates and their feature vectors, and
 `Store.clear_alarm` to note each clear.
 
@@ -42,7 +42,7 @@ from netcorenoc.engine.correlate.learn import Learner  # noqa: E402
 from netcorenoc.engine.correlate.scorer_contract import CONTRACT_VERSION  # noqa: E402
 from netcorenoc.engine.model import gam  # noqa: E402
 from netcorenoc.engine.operate.engine import Engine  # noqa: E402
-from netcorenoc.ingest.events import TrapEvent  # noqa: E402
+from netcorenoc.ingest.wire.events import TrapEvent  # noqa: E402
 from netcorenoc.store import Store  # noqa: E402
 
 import harness  # noqa: E402

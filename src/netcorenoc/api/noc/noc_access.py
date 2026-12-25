@@ -25,7 +25,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.noc import GrantIn, IntrospectIn, LeaseIn
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, stepup
+from netcorenoc.crosscutting.identity import auth, stepup
 from netcorenoc.engine.noc import kinds, lease
 
 #: The live leases one agent may hold at once: enough for a diagnosis across a dozen devices.

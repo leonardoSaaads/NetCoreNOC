@@ -416,7 +416,11 @@ def test_the_store_package_holds_exactly_the_expected_modules() -> None:
     import netcorenoc.store
 
     pkg = Path(netcorenoc.store.__file__).resolve().parent
-    found = sorted(p.stem for p in pkg.glob("*.py") if p.stem != "__init__")
+    found = sorted(
+        ".".join(p.relative_to(pkg).with_suffix("").parts)
+        for p in pkg.rglob("*.py")
+        if p.stem != "__init__"
+    )
     expected = _package_modules("store")
     assert found == expected, f"store package contents changed: {found}"
     assert "_all" not in found, "the transitional store/_all.py must be deleted, not shipped"
@@ -514,10 +518,10 @@ def test_the_derivation_finds_the_whole_package_and_not_a_slice_of_it() -> None:
     # One member from each of the five layers, so a walk that lost a whole directory is caught.
     for name in (
         "api.app",
-        "store.situations",
+        "store.situations.situations",
         "engine.correlate.correlate",
         "engine.report.bias_report",
-        "ingest.receiver",
+        "ingest.wire.receiver",
         "crosscutting.rbac.tables",
         "main",
     ):

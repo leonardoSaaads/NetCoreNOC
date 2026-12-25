@@ -27,8 +27,9 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.noc import AgentAccessIn, SecretIn, StepUpOnly
 from netcorenoc.api.noc import noc_gate as gate
-from netcorenoc.crosscutting import auth, secretbox, stepup
-from netcorenoc.crosscutting.vault import VaultError
+from netcorenoc.crosscutting.identity import auth, stepup
+from netcorenoc.crosscutting.sealing import secretbox
+from netcorenoc.crosscutting.sealing.vault import VaultError
 from netcorenoc.engine.noc import access, kinds, probe, providers
 from netcorenoc.engine.noc.kinds import CredentialError
 

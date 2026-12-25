@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from netcorenoc.crosscutting.settings import Settings, SettingsError
+from netcorenoc.crosscutting.process.settings import Settings, SettingsError
 from netcorenoc.engine.operate import engine as engine_module
 from netcorenoc.engine.operate.deadline import (
     DELAY_EDGES,
@@ -56,7 +56,7 @@ def test_the_delay_buckets_are_zabbixs() -> None:
 
 
 def test_a_quarantined_packet_is_not_a_classified_trap() -> None:
-    from netcorenoc.ingest.receiver import quarantine_packet
+    from netcorenoc.ingest.wire.receiver import quarantine_packet
 
     tracker = DeadlineTracker()
     tracker.committed([quarantine_packet("10.0.0.1", b"\x30\x00", "ber-decode-failed", 1.0)], 9.0)

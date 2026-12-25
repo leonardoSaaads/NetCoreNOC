@@ -1,4 +1,4 @@
-"""`crosscutting/secretbox.py` and `engine/noc/lease.py` — the vault's seal and its leases.
+"""`crosscutting/sealing/secretbox.py` and `engine/noc/lease.py` — the vault's seal and its leases.
 
 The claims a breach tests (ADRs #455, #458): a credential opens only with the database row **and**
 `secret.key` **and** `secrets.key`; it opens only for the metadata it was sealed with, so a row
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.crosscutting import secretbox, vault
+from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.engine.noc import health, kinds, lease
 
 #: The real installer, captured before the suite's autouse fixture replaces it for each test.

@@ -33,7 +33,7 @@ from __future__ import annotations
 from netcorenoc.engine.dataset.labels import member_digest
 from netcorenoc.engine.evaluation.promotion_metrics import _asserting_bags, _hidden
 from netcorenoc.store import Store
-from netcorenoc.store.feedback import UNKEYED_BAG, bag_key
+from netcorenoc.store.learning.feedback import UNKEYED_BAG, bag_key
 
 import authutil
 import util

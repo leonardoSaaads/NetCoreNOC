@@ -17,7 +17,8 @@ from typing import Any
 
 from fastapi import HTTPException, Request
 
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import agents, cases, feed, kpi
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.cases import CaseError

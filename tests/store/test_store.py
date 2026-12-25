@@ -6,7 +6,7 @@ import asyncpg
 import pytest
 
 import walls
-from netcorenoc.ingest.events import QuarantinedPacket
+from netcorenoc.ingest.wire.events import QuarantinedPacket
 from netcorenoc.store import EdgeRow, LinkRow, Store
 
 import util
@@ -363,16 +363,17 @@ def _runtime_sources() -> list[tuple[Path, str]]:
 def test_every_live_situation_query_uses_the_one_fragment() -> None:
     """`LIVE` is written once and nothing spells it out a second time.
 
-    **This guard was cited by `store/situations.py` from v0.16.0 and did not exist** (F101). The
-    comment on `LIVE` said this module is read to assert the fragment is not restated; nothing
-    read it, so the single-source claim was a promise rather than a property for two releases.
+    **This guard was cited by `store/situations/situations.py` from v0.16.0 and did not exist**
+    (F101). The comment on `LIVE` said this module is read to assert the fragment is not restated;
+    nothing read it, so the single-source claim was a promise rather than a property for two
+    releases.
 
     Spelling the states out a second time is not a style complaint. `LIVE` is what a v0.16.0
     reader had to widen in six places at once when the correlator started creating `new`, and a
     seventh copy is the one that gets missed — which would silently exclude every untriaged
     situation from whichever query held it.
     """
-    from netcorenoc.store import situations
+    from netcorenoc.store.situations import situations
 
     spelled = [
         (path, text.count(situations.LIVE))
@@ -401,7 +402,7 @@ async def test_the_active_member_predicate_agrees_with_all_cleared(store: Store)
     Driven over every arm that distinguishes them, **including the empty bag**, which is the input
     that makes `all_cleared` answer True about a situation nothing ever cleared.
     """
-    from netcorenoc.store.situations import HAS_ACTIVE
+    from netcorenoc.store.situations.situations import HAS_ACTIVE
 
     empty = await store.create_situation(ts=1.0)
     active = await store.create_situation(ts=1.0)

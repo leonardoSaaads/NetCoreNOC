@@ -15,7 +15,8 @@ seam as two axes; the AST showed three parts, and §10.2 is superseded in place:
   and :func:`~netcorenoc.shaping.scope.visible_nes`, the one decision site. The F35 invariant lives
   there, with the code that depends on it.
 * :mod:`~netcorenoc.shaping.naming` — **the situation's derived name**, and the reason it is here
-  rather than in the store: `store/situations.py` computes it from the full membership and
+  rather than in the store: `store/situations/situations.py` computes it from the full membership
+  and
   :mod:`~netcorenoc.shaping.project` recomputes it from the membership a restricted or
   below-editor reader can see. Two implementations would be a scope leak waiting to happen, so
   there is one function and the projection is a different *input* (v0.16.0, DECISIONS #257).

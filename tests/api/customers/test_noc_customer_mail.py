@@ -25,7 +25,7 @@ from typing import Any
 import httpx
 import pytest
 
-from netcorenoc.crosscutting import inbox, mail
+from netcorenoc.crosscutting.mailing import inbox, mail
 from netcorenoc.engine.noc import custmail, mail_loop
 from netcorenoc.store import Store
 

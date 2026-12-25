@@ -50,261 +50,261 @@ UI_FILE = UI_DIR / "index.html"
 # and a module that is served and does not exist, both fail.
 _UI_MODULES = (
     "app.js",
-    "app/api.js",
-    "app/destructive.js",
-    "app/dom.js",
-    "app/format.js",
-    "app/markdown.js",  # ADR #509
-    "app/mailwizard.js",  # ADR #510
-    "app/mssignin.js",  # ADR #510
+    "app/core/api.js",
+    "app/widgets/destructive.js",
+    "app/core/dom.js",
+    "app/core/format.js",
+    "app/core/markdown.js",  # ADR #509
+    "app/widgets/mailwizard.js",  # ADR #510
+    "app/signin/mssignin.js",  # ADR #510
     # v0.16.6 (#305, #307): the chart types, and `chartdata.js`, their pure arithmetic (no DOM).
-    "app/charts.js",
-    "app/compare.js",
-    "app/chartdata.js",
+    "app/charts/charts.js",
+    "app/charts/compare.js",
+    "app/charts/chartdata.js",
     # v0.15.3: `icons.js` is the drawn icon family that replaces seventeen Unicode glyphs (#236);
     # `password.js` is the confirmation, length meter and reveal shared by the sign-in card and the
     # account screen, so the two cannot drift about what a valid password is (V.2).
-    "app/icons.js",
-    "app/logo.js",
-    "app/login.js",
-    "app/parameters.js",
-    "app/password.js",
-    "app/registry.js",
-    "app/router.js",
-    "app/session.js",
-    "app/shell.js",
-    "app/sidebar.js",
-    "app/store.js",
-    "app/theme.js",
-    "app/views/admin/account.js",
-    "app/views/admin/profile.js",  # ADR #533: a person's profile, read-only
-    "app/views/admin/audit.js",
-    "app/views/broker/classes.js",
-    "app/views/broker/entities.js",
-    "app/views/broker/graph.js",
-    "app/views/broker/learning.js",
-    "app/views/broker/parts/learnuml.js",
-    "app/views/broker/overview.js",
-    "app/views/broker/promotion.js",
-    "app/views/broker/maintenance.js",
-    "app/views/broker/quarantine.js",
-    "app/views/broker/scorer.js",
-    "app/views/admin/settings.js",
-    "app/views/broker/situations.js",
-    "app/views/broker/timeline.js",
+    "app/widgets/icons.js",
+    "app/shell/logo.js",
+    "app/signin/login.js",
+    "app/core/parameters.js",
+    "app/signin/password.js",
+    "app/core/registry.js",
+    "app/core/router.js",
+    "app/core/session.js",
+    "app/shell/shell.js",
+    "app/shell/sidebar.js",
+    "app/core/store.js",
+    "app/core/theme.js",
+    "app/views/admin/account/account.js",
+    "app/views/admin/account/profile.js",  # ADR #533: a person's profile, read-only
+    "app/views/admin/audit/audit.js",
+    "app/views/broker/network/classes.js",
+    "app/views/broker/network/entities.js",
+    "app/views/broker/network/graph.js",
+    "app/views/broker/learning/learning.js",
+    "app/views/broker/learning/learnuml.js",
+    "app/views/broker/overview/overview.js",
+    "app/views/broker/learning/promotion.js",
+    "app/views/broker/maintenance/maintenance.js",
+    "app/views/broker/network/quarantine.js",
+    "app/views/broker/learning/scorer.js",
+    "app/views/admin/settings/settings.js",
+    "app/views/broker/situations/situations.js",
+    "app/views/broker/network/timeline.js",
     # `views/parts/` — modules under `views/` that are NOT views. `registry.js` imports seventeen
     # screens; these four are imported by SIBLING views (`settings` takes facts and retention,
     # `scorer` takes model, `promotion` takes verdict). They lived beside the screens until
     # v0.15.3, when the import graph was read and the directory stopped saying something false
     # (DECISIONS #239). `model.js` and `verdict.js` arrived in v0.14.0 at the seam their screens
     # already had; `facts.js` and `retention.js` are the same shape, split out of `settings`.
-    "app/views/admin/parts/facts.js",
-    "app/views/broker/parts/model.js",
-    "app/views/admin/parts/retention.js",
-    "app/views/broker/parts/verdict.js",
-    "app/views/broker/parts/lifecycle.js",
+    "app/views/admin/settings/facts.js",
+    "app/views/broker/learning/model.js",
+    "app/views/admin/settings/retention.js",
+    "app/views/broker/situations/verdict.js",
+    "app/views/broker/situations/lifecycle.js",
     # v0.20.0: the three restructuring gestures and their confidence, off `lifecycle.js` at the
     # module-graph ceiling — that file's own title said *"move, merge, split, name"*, and a name
     # is not a restructuring (DECISIONS #358).
-    "app/views/broker/parts/restructure.js",
-    "app/views/broker/parts/declare.js",
-    "app/views/broker/parts/members.js",
-    "app/views/broker/parts/why.js",
+    "app/views/broker/situations/restructure.js",
+    "app/views/broker/network/declare.js",
+    "app/views/broker/situations/members.js",
+    "app/views/broker/situations/why.js",
     # v0.16.1: the situation card, split out when the server-side search pushed
-    # `views/broker/situations.js` over the module-graph guard (DECISIONS #265).
-    "app/views/broker/parts/card.js",
-    "app/views/broker/parts/correlation.js",
+    # `views/broker/situations/situations.js` over the module-graph guard (DECISIONS #265).
+    "app/views/broker/situations/card.js",
+    "app/views/broker/overview/correlation.js",
     # v0.16.4: the judgement surface, split out when the state-dependent action surface pushed
-    # `views/broker/parts/card.js` over the same guard (DECISIONS #291, #293).
-    "app/views/broker/parts/judge.js",
-    "app/views/broker/parts/bulkclear.js",
+    # `views/broker/situations/card.js` over the same guard (DECISIONS #291, #293).
+    "app/views/broker/situations/judge.js",
+    "app/views/broker/situations/bulkclear.js",
     # v0.21.0: the maintenance window, on the seams Part IV draws. `mwform.js` is the
     # four-card stepper; `mwrules.js` the per-target chips that express D4; `mwtime.js` the
     # hand-written timeline bar and the city-to-zone combobox (hand-written because the DOM
     # harness cannot see d3 and cannot see whitespace); `mwmarker.js` the marker every role
     # sees on a device or a situation.
-    "app/views/broker/parts/mwform.js",
-    "app/views/broker/parts/mwdraft.js",
-    "app/views/broker/parts/mwrules.js",
-    "app/views/broker/parts/mwtime.js",
-    "app/views/broker/parts/mwmarker.js",
+    "app/views/broker/maintenance/mwform.js",
+    "app/views/broker/maintenance/mwdraft.js",
+    "app/views/broker/maintenance/mwrules.js",
+    "app/views/broker/maintenance/mwtime.js",
+    "app/views/broker/maintenance/mwmarker.js",
     # v0.21.1: the Overview's planned-work card. It reads its own route and owns its own
     # failure, so a deployment that has withheld `mw.read` gets one quiet line on the
     # dashboard rather than five panels that never render.
-    "app/views/broker/parts/mwsummary.js",
+    "app/views/broker/maintenance/mwsummary.js",
     # v0.21.1: card 4 of the stepper, split from `mwform.js` at the 400-line guard.
-    "app/views/broker/parts/mwreview.js",
+    "app/views/broker/maintenance/mwreview.js",
     # v0.29.0: card 2 of the stepper — zone, start and duration presets, patch band.
-    "app/views/broker/parts/mwwhen.js",
+    "app/views/broker/maintenance/mwwhen.js",
     # v0.20.0: the decision bar — what may be pressed on a situation right now, and in what
     # words — off `judge.js`, which keeps when a press sends and what the server answered.
-    "app/views/broker/parts/decide.js",
+    "app/views/broker/situations/decide.js",
     # v0.16.4: the controls that narrow the situation list — the count cards, the search box
     # and the tabs — split out when they became a block (DECISIONS #288, item 3, item 5).
-    "app/views/broker/parts/finder.js",
+    "app/views/broker/situations/finder.js",
     # v0.16.6: the Overview's five chart bands, split out when they pushed
-    # `views/broker/overview.js` to
+    # `views/broker/overview/overview.js` to
     # 22 552 bytes against the module graph's 17 579-byte ceiling (DECISIONS #304). The seam is
     # real: `overview.js` owns the screen's composition and its four states, `pulse.js` owns the
     # charts and the population each one may claim.
-    "app/views/broker/parts/pulse.js",
+    "app/views/broker/overview/pulse.js",
     # v0.16.7: the Overview's appliance half, split from `pulse.js` when this release added a band
     # above it and the file had 484 bytes of headroom (DECISIONS #318). The seam is the subject:
     # `pulse.js` is about the network, this is about the appliance.
-    "app/views/broker/parts/keeping.js",
+    "app/views/broker/overview/keeping.js",
     # ADRs #450, #451: the Overview's trap pipeline — the backlog, throughput in and out, decision
     # latency against the KPI and Zabbix's delay buckets — split from `keeping.js`, which kept the
     # host. The seam is the subject again: the work, and the machine it runs on.
-    "app/views/broker/parts/pipeline.js",
+    "app/views/broker/overview/pipeline.js",
     # v0.16.7: the band this release exists for — active alarms by severity, and the count
     # the appliance has NOT been able to place (DECISIONS #312).
-    "app/views/broker/parts/severity.js",
+    "app/views/broker/overview/severity.js",
     # v0.19.0: the Overview's model line — who is deciding, how far the operator's own judgements
     # are from training one, and the loss curve once a fit exists. One line and one bar on the
     # face of it; everything else behind a click.
-    "app/views/broker/parts/models.js",
+    "app/views/broker/overview/models.js",
     # v0.16.6: the Graph screen's second projection and its two derived tables — everything on
-    # that screen a test executes — split out of `views/broker/graph.js` at the same ceiling
+    # that screen a test executes — split out of `views/broker/network/graph.js` at the same ceiling
     # (DECISIONS #307, #310).
     # v0.16.6: the timeline's hand-written half — the five controls, the column alternative to the
     # d3 scatter, and the per-element summary (DECISIONS #311). Same boundary as `estate.js`.
-    "app/views/broker/parts/marks.js",
+    "app/views/broker/network/marks.js",
     # v0.16.6: evidence over time, and the three things nothing measures (DECISIONS #308).
-    "app/views/broker/parts/evidence.js",
+    "app/views/broker/learning/evidence.js",
     # v0.16.4: the top bar's bell and health control, split out of `shell.js` (DECISIONS #288-#289).
-    "app/notices.js",
+    "app/shell/notices.js",
     # ADR #518: mentions in a case's feed — the composer's `@`, the chips, the bell's list.
-    "app/mentions.js",
-    "app/health.js",
-    "app/info.js",
-    "app/layout.js",
-    "app/netgraph.js",
-    "app/views/broker/parts/element.js",
-    "app/views/broker/parts/oidtree.js",
-    "app/views/broker/parts/importbox.js",
-    "app/views/broker/parts/mwdetail.js",
-    "app/views/broker/parts/mwboard.js",  # ADR #503
-    "app/stack.js",
-    "app/views/broker/parts/sitsummary.js",
-    "app/views/broker/parts/topassets.js",
-    "app/views/broker/parts/tlfilters.js",
-    "app/views/broker/parts/sequence.js",
-    "app/views/broker/parts/nedetail.js",
-    "app/avatar.js",
-    "app/views/admin/access.js",
-    "app/views/admin/parts/capgrid.js",
-    "app/views/admin/parts/people.js",
-    "app/views/admin/parts/peoplelist.js",  # ADR #513
-    "app/views/admin/parts/custscope.js",  # ADR #499: which customers a person serves
-    "app/views/admin/parts/roles.js",
-    "app/views/admin/parts/tokenspanel.js",
-    "app/views/admin/parts/visibility.js",
-    "app/widgets.js",
+    "app/widgets/mentions.js",
+    "app/shell/health.js",
+    "app/widgets/info.js",
+    "app/charts/layout.js",
+    "app/charts/netgraph.js",
+    "app/views/broker/network/element.js",
+    "app/views/broker/network/oidtree.js",
+    "app/views/broker/network/importbox.js",
+    "app/views/broker/maintenance/mwdetail.js",
+    "app/views/broker/maintenance/mwboard.js",  # ADR #503
+    "app/charts/stack.js",
+    "app/views/broker/overview/sitsummary.js",
+    "app/views/broker/overview/topassets.js",
+    "app/views/broker/network/tlfilters.js",
+    "app/views/broker/situations/sequence.js",
+    "app/views/broker/network/nedetail.js",
+    "app/widgets/avatar.js",
+    "app/views/admin/people/access.js",
+    "app/views/admin/people/capgrid.js",
+    "app/views/admin/people/people.js",
+    "app/views/admin/people/peoplelist.js",  # ADR #513
+    "app/views/admin/people/custscope.js",  # ADR #499: which customers a person serves
+    "app/views/admin/people/roles.js",
+    "app/views/admin/people/tokenspanel.js",
+    "app/views/admin/people/visibility.js",
+    "app/widgets/widgets.js",
     # v0.26.0 (ADR #414): the model's charts, Settings' Correlation, Autonomy and Search tabs, and
     # the Judge dashboard's two blocks.
-    "app/modelcharts.js",
-    "app/views/broker/parts/decider.js",
-    "app/views/admin/parts/autonomy.js",
-    "app/views/broker/parts/searchpanel.js",
-    "app/views/broker/parts/sitejudge.js",
+    "app/charts/modelcharts.js",
+    "app/views/broker/learning/decider.js",
+    "app/views/admin/settings/autonomy.js",
+    "app/views/broker/learning/searchpanel.js",
+    "app/views/broker/learning/sitejudge.js",
     # v0.27.0 (ADRs #423, #427): the league on the Judge screen — the board, one model's ten
     # charts, and every model on shared axes. `shippedjudge.js` left with the single shipped model.
-    "app/views/broker/parts/league.js",
-    "app/views/broker/parts/leaguecharts.js",
-    "app/views/broker/parts/leaguecompare.js",
+    "app/views/broker/learning/league.js",
+    "app/views/broker/learning/leaguecharts.js",
+    "app/views/broker/learning/leaguecompare.js",
     # v0.30.0: recovery on the sign-in card, Settings → SNMP and Email, the API reference and the
     # visibility examples (ADRs #444-#446).
-    "app/recover.js",
+    "app/signin/recover.js",
     # ADR #482: two-factor sign-in on screen (the QR code, the code field, recovery codes).
-    "app/twofactor.js",
-    "app/views/admin/parts/snmp.js",
-    "app/views/admin/parts/snmpuser.js",
-    "app/views/admin/parts/email.js",
-    "app/views/admin/parts/system.js",  # ADR #516
-    "app/views/admin/parts/setrows.js",  # ADR #526
-    "app/views/admin/parts/availability.js",  # ADR #540: System → Availability, a broker's own
-    "app/views/admin/parts/availrecords.js",
-    "app/views/admin/parts/availcluster.js",  # ADR #542: instances, hand-over, pod size
-    "app/views/admin/parts/availfixes.js",  # ADR #556: each check's fix
-    "app/views/admin/parts/availtopo.js",  # ADR #556: where it runs, drawn
-    "app/views/admin/parts/availdetail.js",  # ADR #556: the details of what is picked
-    "app/views/broker/parts/brokeravail.js",
-    "app/views/admin/parts/apiref.js",
-    "app/views/admin/parts/scopeexamples.js",
+    "app/signin/twofactor.js",
+    "app/views/admin/settings/snmp.js",
+    "app/views/admin/settings/snmpuser.js",
+    "app/views/admin/settings/email.js",
+    "app/views/admin/settings/system.js",  # ADR #516
+    "app/views/admin/settings/setrows.js",  # ADR #526
+    "app/views/admin/settings/availability.js",  # ADR #540: System → Availability, a broker's own
+    "app/views/admin/settings/availrecords.js",
+    "app/views/admin/settings/availcluster.js",  # ADR #542: instances, hand-over, pod size
+    "app/views/admin/settings/availfixes.js",  # ADR #556: each check's fix
+    "app/views/admin/settings/availtopo.js",  # ADR #556: where it runs, drawn
+    "app/views/admin/settings/availdetail.js",  # ADR #556: the details of what is picked
+    "app/views/broker/brokers/brokeravail.js",
+    "app/views/admin/people/apiref.js",
+    "app/views/admin/people/scopeexamples.js",
     # The NOC plane (ADRs #454-#458): the top bar's Broker | NOC switch, the Secrets screen, and
     # the parts it composes — the credential form, the step-up, one credential, the custodians.
-    "app/plane.js",
-    "app/views/noc/secrets.js",
-    "app/views/noc/parts/secretform.js",
-    "app/stepup.js",  # ADR #511: shared by both planes
-    "app/views/noc/parts/secretdetail.js",
-    "app/views/noc/parts/nocgrants.js",
+    "app/core/plane.js",
+    "app/views/noc/secrets/secrets.js",
+    "app/views/noc/secrets/secretform.js",
+    "app/signin/stepup.js",  # ADR #511: shared by both planes
+    "app/views/noc/secrets/secretdetail.js",
+    "app/views/noc/secrets/nocgrants.js",
     # Cases (ADRs #459-#461): the queue, the KPIs, and one case's clocks, form, acts and feed.
-    "app/views/noc/cases.js",
-    "app/views/noc/nockpis.js",
-    "app/views/noc/parts/caseclock.js",
-    "app/views/noc/parts/caseform.js",
-    "app/views/noc/parts/caseacts.js",
-    "app/views/noc/parts/casefeed.js",
-    "app/views/noc/parts/caseemail.js",  # ADR #500: email from the feed
-    "app/views/noc/parts/casedetail.js",
-    "app/views/noc/routines.js",  # ADR #492: formerly playbooks.js
+    "app/views/noc/cases/cases.js",
+    "app/views/noc/overview/nockpis.js",
+    "app/views/noc/cases/caseclock.js",
+    "app/views/noc/cases/caseform.js",
+    "app/views/noc/cases/caseacts.js",
+    "app/views/noc/cases/casefeed.js",
+    "app/views/noc/cases/caseemail.js",  # ADR #500: email from the feed
+    "app/views/noc/cases/casedetail.js",
+    "app/views/noc/routines/routines.js",  # ADR #492: formerly playbooks.js
     # ADR #468: the NOC's agents and its organization (Paperclip's), the sidebar's roster, and a
     # case's milestones and assignment (Salesforce's record).
-    "app/roster.js",
-    "app/views/noc/agents.js",
-    "app/views/noc/org.js",
-    "app/views/noc/parts/nocui.js",
-    "app/views/noc/parts/agentkey.js",
-    "app/views/noc/parts/agentform.js",
-    "app/views/noc/parts/agentcustomers.js",  # ADR #515
-    "app/views/noc/parts/agentdetail.js",
-    "app/views/noc/parts/agentdash.js",
-    "app/views/noc/parts/agentruns.js",
-    "app/views/noc/parts/agentadmin.js",
-    "app/views/noc/parts/casemilestones.js",
-    "app/views/noc/parts/caseassign.js",
+    "app/core/roster.js",
+    "app/views/noc/agents/agents.js",
+    "app/views/noc/agents/org.js",
+    "app/views/noc/overview/nocui.js",
+    "app/views/noc/agents/agentkey.js",
+    "app/views/noc/agents/agentform.js",
+    "app/views/noc/agents/agentcustomers.js",  # ADR #515
+    "app/views/noc/agents/agentdetail.js",
+    "app/views/noc/agents/agentdash.js",
+    "app/views/noc/agents/agentruns.js",
+    "app/views/noc/agents/agentadmin.js",
+    "app/views/noc/cases/casemilestones.js",
+    "app/views/noc/cases/caseassign.js",
     # ADR #470: the NOC's overview, what the caller holds in the NOC, and the AI providers' marks.
-    "app/views/noc/nocoverview.js",
-    "app/brands.js",
-    "app/views/noc/parts/vaultui.js",
-    "app/views/noc/parts/aiproviders.js",
+    "app/views/noc/overview/nocoverview.js",
+    "app/widgets/brands.js",
+    "app/views/noc/secrets/vaultui.js",
+    "app/views/noc/agents/aiproviders.js",
     # ADR #481: a customer's Access and Email, and the credential list both they and the vault use.
-    "app/views/noc/parts/credlist.js",
-    "app/views/noc/parts/custaccess.js",
-    "app/views/noc/parts/custmail.js",
-    "app/views/noc/parts/custroutines.js",  # ADR #501
-    "app/views/noc/parts/custhead.js",  # ADR #507
-    "app/views/noc/parts/agentrun.js",
+    "app/views/noc/secrets/credlist.js",
+    "app/views/noc/customers/custaccess.js",
+    "app/views/noc/customers/custmail.js",
+    "app/views/noc/customers/custroutines.js",  # ADR #501
+    "app/views/noc/customers/custhead.js",  # ADR #507
+    "app/views/noc/agents/agentrun.js",
     # ADRs #477, #550: what a local Ollama has or why none answered; moving an agent in the chart.
-    "app/views/noc/parts/ollamamodels.js",
-    "app/views/noc/parts/ollamahelp.js",
-    "app/views/noc/parts/orgmove.js",
+    "app/views/noc/agents/ollamamodels.js",
+    "app/views/noc/agents/ollamahelp.js",
+    "app/views/noc/agents/orgmove.js",
     # ADR #483: the Overview before the first trap — three pictures of what to do.
-    "app/views/broker/parts/firstrun.js",
-    "app/views/noc/parts/routineform.js",  # ADR #492: writing a routine
-    "app/views/noc/parts/routinerun.js",  # ADR #533: a routine's contract, and a run asked for
-    "app/views/noc/parts/routinedoc.js",  # ADR #533: the guided form's model, off routineform.js
-    "app/views/noc/parts/nocstart.js",  # ADR #490: the NOC's three set-up panels
-    "app/views/admin/parts/personsecurity.js",  # ADR #490: a person's Security tab
+    "app/views/broker/overview/firstrun.js",
+    "app/views/noc/routines/routineform.js",  # ADR #492: writing a routine
+    "app/views/noc/routines/routinerun.js",  # ADR #533: a routine's contract, and a run asked for
+    "app/views/noc/routines/routinedoc.js",  # ADR #533: the guided form's model, off routineform.js
+    "app/views/noc/overview/nocstart.js",  # ADR #490: the NOC's three set-up panels
+    "app/views/admin/people/personsecurity.js",  # ADR #490: a person's Security tab
     # ADR #473: the customers' books.
-    "app/views/noc/customers.js",
-    "app/views/noc/parts/custbook.js",
-    "app/views/noc/parts/custcontacts.js",
-    "app/views/noc/parts/custdocs.js",
-    "app/views/noc/parts/circuits.js",
-    "app/views/noc/parts/circuitedit.js",
+    "app/views/noc/customers/customers.js",
+    "app/views/noc/customers/custbook.js",
+    "app/views/noc/customers/custcontacts.js",
+    "app/views/noc/customers/custdocs.js",
+    "app/views/noc/customers/circuits.js",
+    "app/views/noc/customers/circuitedit.js",
     # ADR #494: the brokers — their list, one broker's page and screens, adding one, choosing one;
     # and the work area's heading, which a broker's screens title.
-    "app/brokers.js",
-    "app/heading.js",
-    "app/views/broker/brokers.js",
-    "app/views/broker/parts/brokerhome.js",
-    "app/views/broker/parts/brokeradmin.js",  # ADR #511
-    "app/views/broker/parts/proxysetup.js",  # ADR #512
-    "app/views/broker/parts/brokerlearn.js",
-    "app/views/broker/parts/brokerpick.js",
-    "app/views/broker/parts/brokerwizard.js",
+    "app/core/brokers.js",
+    "app/shell/heading.js",
+    "app/views/broker/brokers/brokers.js",
+    "app/views/broker/brokers/brokerhome.js",
+    "app/views/broker/brokers/brokeradmin.js",  # ADR #511
+    "app/views/broker/brokers/proxysetup.js",  # ADR #512
+    "app/views/broker/brokers/brokerlearn.js",
+    "app/views/broker/brokers/brokerpick.js",
+    "app/views/broker/brokers/brokerwizard.js",
 )
 
 _VENDOR_ASSETS = (

@@ -76,7 +76,7 @@ ROLES: dict[str, str] = {
     "specialist": "Specialist",
     "analyst": "Analyst",
 }
-#: The icons an agent may wear (drawn by `ui/app/icons.js`).
+#: The icons an agent may wear (drawn by `ui/app/widgets/icons.js`).
 ICONS: tuple[str, ...] = (
     "bot",
     "crown",

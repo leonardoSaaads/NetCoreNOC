@@ -27,8 +27,8 @@ import sys
 from collections.abc import Callable
 
 from netcorenoc import __version__
-from netcorenoc.crosscutting.logsetup import configure_logging
-from netcorenoc.crosscutting.settings import (
+from netcorenoc.crosscutting.process.logsetup import configure_logging
+from netcorenoc.crosscutting.process.settings import (
     ENV_PREFIX,
     Settings,
     SettingsError,

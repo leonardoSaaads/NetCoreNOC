@@ -32,10 +32,10 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import secretbox
+from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import agents, routing, webhook
 from netcorenoc.engine.noc.case_ops import SYSTEM
-from netcorenoc.store.errors import STORAGE_ERRORS
+from netcorenoc.store.core.errors import STORAGE_ERRORS
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

@@ -15,7 +15,8 @@ wrong, so it is stated in the code:
   the text is split into cells and each cell is matched against a pattern. Nothing in it is
   interpreted.
 
-A parsed row is an **imported** rule: cosmetic plus severity, not evidence (`store/class_rules.py`).
+A parsed row is an **imported** rule: cosmetic plus severity, not evidence
+(`store/network/class_rules.py`).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from netcorenoc.ingest import known_oids
+from netcorenoc.ingest.vocabulary import known_oids
 
 #: The largest file accepted, in bytes. A vendor's full notification list is a few hundred rows.
 MAX_BYTES = 256 * 1024

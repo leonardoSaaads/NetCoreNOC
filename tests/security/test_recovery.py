@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from netcorenoc.api.access import recovery
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.store import Store
 
 import authutil

@@ -22,8 +22,9 @@ __all__ = ["MODULES", "PACKAGING", "build", "packaging_file", "readme", "sha256"
 MODULES = (
     "__init__.py",
     "ingest/__init__.py",
-    "ingest/rawrecord.py",
-    "ingest/spool.py",
+    "ingest/pipeline/__init__.py",
+    "ingest/pipeline/rawrecord.py",
+    "ingest/pipeline/spool.py",
     "proxy/__init__.py",
     "proxy/cli.py",
     "proxy/config.py",

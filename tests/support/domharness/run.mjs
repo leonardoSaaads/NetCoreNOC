@@ -16,7 +16,7 @@
  *
  * v0.12.0 read `esc` off the sandbox's global object, because the UI was a classic script. An ES
  * module exports nothing to the global, so the proof now calls `esc` **on the evaluated module
- * namespace of `app/dom.js`** — the same module instance the running UI imported. That cannot be
+ * namespace of `app/core/dom.js`** — the same module instance the running UI imported. That cannot be
  * produced without linking and evaluating the real graph, and it additionally proves the graph
  * linked at all. `proof.mounted` is the second half: the UI rendered something into `#root`.
  */
@@ -53,7 +53,7 @@ async function boot(params) {
 
 /** Proof that the UI's own code ran in this context. */
 function proofOf(env) {
-  const domModule = [...env.modules.entries()].find(([file]) => file.endsWith("app/dom.js"));
+  const domModule = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/dom.js"));
   const namespace = domModule ? domModule[1].namespace : null;
   return {
     modulesEvaluated: env.modules.size,
@@ -164,7 +164,7 @@ const scenarios = {
    */
   async health(params) {
     const env = await boot(params);
-    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
     const store = entry[1].namespace;
     const read = () => {
       const tiles = [...env.document.querySelectorAll(".stat")];
@@ -268,7 +268,7 @@ const scenarios = {
    */
   async charts(params) {
     const env = await boot(params);
-    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+    const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
     const store = entry[1].namespace;
     if (params.navigate) { env.navigate(params.navigate); await settle(env); }
     for (const update of params.updates ?? []) { store.applyUpdate(update); await settle(env); }
@@ -318,7 +318,7 @@ const scenarios = {
   },
 
   /**
-   * **Drive `app/chartdata.js` directly** — no DOM, no fixture, no render (v0.16.6).
+   * **Drive `app/charts/chartdata.js` directly** — no DOM, no fixture, no render (v0.16.6).
    *
    * The honesty rules of this release are arithmetic: where a line breaks, what the axis reads,
    * what span the data covers. Arithmetic can be asserted on its own, which is why it is a module
@@ -329,7 +329,7 @@ const scenarios = {
    * makes this a fact about the shipped UI rather than about a copy of it.
    */
   /**
-   * **Drive `views/broker/parts/correlation.js`'s verdict rule directly** (v0.18.0).
+   * **Drive `views/broker/overview/correlation.js`'s verdict rule directly** (v0.18.0).
    *
    * The collapsed line is a *derived grade*, and the one thing that must hold of it is that it
    * states the number it judged. Asserting that through a render would test the payload the
@@ -339,12 +339,12 @@ const scenarios = {
   async correlationverdict(params) {
     const env = await boot(params);
     const found = [...env.modules.entries()].find(([file]) =>
-      file.endsWith("views/broker/parts/correlation.js"),
+      file.endsWith("views/broker/overview/correlation.js"),
     );
-    if (!found) throw new Error("views/broker/parts/correlation.js was not in the module graph");
+    if (!found) throw new Error("views/broker/overview/correlation.js was not in the module graph");
     const summarise = found[1].namespace.summarise;
     if (typeof summarise !== "function") {
-      throw new Error("views/broker/parts/correlation.js exports no summarise()");
+      throw new Error("views/broker/overview/correlation.js exports no summarise()");
     }
     const out = {};
     for (const [name, data] of Object.entries(params.cases ?? {})) {
@@ -357,8 +357,8 @@ const scenarios = {
 
   async chartmath(params) {
     const env = await boot(params);
-    const found = [...env.modules.entries()].find(([file]) => file.endsWith("app/chartdata.js"));
-    if (!found) throw new Error("app/chartdata.js was not in the evaluated module graph");
+    const found = [...env.modules.entries()].find(([file]) => file.endsWith("app/charts/chartdata.js"));
+    if (!found) throw new Error("app/charts/chartdata.js was not in the evaluated module graph");
     const m = found[1].namespace;
     const out = {};
     for (const [name, call] of Object.entries(params.calls ?? {})) {
@@ -428,7 +428,7 @@ const scenarios = {
     // v0.26.0: live updates pushed through the store, as the stream would push them — the top
     // bar's autonomy mark reads `stats.autonomy` from there and nowhere else.
     if (params.updates) {
-      const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/store.js"));
+      const entry = [...env.modules.entries()].find(([file]) => file.endsWith("app/core/store.js"));
       for (const update of params.updates) { entry[1].namespace.applyUpdate(update); await settle(env); }
     }
     return {

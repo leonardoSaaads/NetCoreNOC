@@ -33,7 +33,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.crosscutting import audit
+from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.noc import case_ops, playbook, routine_eval
 from netcorenoc.engine.noc.routine_walk import Loader, Run, advise, base_values, walk
 

@@ -13,7 +13,7 @@ import pytest
 
 from netcorenoc.engine.model import shipped
 from netcorenoc.engine.operate.engine import CLEAR_HOLD_S, Engine
-from netcorenoc.ingest.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
 from netcorenoc.store import Store
 
 import authutil

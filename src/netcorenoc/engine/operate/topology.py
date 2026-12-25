@@ -25,7 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from netcorenoc import __version__
-from netcorenoc.crosscutting.kube import CONTAINER, ROLE_LABEL, Kube, KubeError, cpu_m, memory_mib
+from netcorenoc.crosscutting.process.kube import (
+    CONTAINER,
+    ROLE_LABEL,
+    Kube,
+    KubeError,
+    cpu_m,
+    memory_mib,
+)
 
 __all__ = ["DATABASE_POD", "cluster_view", "container_view", "platform"]
 
@@ -196,6 +203,12 @@ async def cluster_view(
     }
 
 
+def _on_this_host(server: str) -> bool:
+    """Whether the database's address only says "here": none, a socket's directory, a loopback."""
+    host = server.rsplit(":", 1)[0].strip("[]") if server.count(":") == 1 else server.strip("[]")
+    return not host or host.startswith("/") or host in ("localhost", "127.0.0.1", "::1")
+
+
 def container_view(
     *,
     me: str,
@@ -232,8 +245,9 @@ def container_view(
     if server.endswith(":5432"):  # PostgreSQL's own port says nothing: the host, by its name
         server = server[: -len(":5432")].strip("[]")
     database = {
-        # A Unix socket's directory says nothing to a reader: the server on this host, by name.
-        "name": "postgres" if not server or server.startswith("/") else server,
+        # A socket's directory or a loopback address says nothing to a reader: it is the server on
+        # this host, by name.
+        "name": "postgres" if _on_this_host(server) else server,
         "kind": "database",
         "role": None if role is None else ("standby" if role.get("standby") else "primary"),
         # "18.7 (Debian 18.7-1.pgdg13+5)" → "18.7": the packaging is not the server's version.

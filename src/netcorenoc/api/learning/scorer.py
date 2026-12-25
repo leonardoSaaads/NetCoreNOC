@@ -21,7 +21,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
 from netcorenoc.api.models import ScorerParamsIn, ScorerRollbackIn
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.correlate import preview, scoring
 from netcorenoc.engine.model import model_version
 

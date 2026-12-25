@@ -76,7 +76,7 @@ def test_the_model_gauge_no_longer_uses_the_health_meter_names() -> None:
         / "app"
         / "views"
         / "broker"
-        / "parts"
+        / "overview"
         / "models.js"
     ).read_text(encoding="utf-8")
     assert "meter" not in models, "the model screen draws with the health control's class names"

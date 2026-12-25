@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from netcorenoc.api.core.context import AppContext
-from netcorenoc.crosscutting import auth
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import playbook
 from netcorenoc.engine.noc.routine_walk import Loader
 

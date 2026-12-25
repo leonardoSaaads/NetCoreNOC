@@ -27,8 +27,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import SnmpIn
 from netcorenoc.api.settings import snmp as shared
-from netcorenoc.crosscutting import auth
-from netcorenoc.ingest import snmpconf
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.ingest.wire import snmpconf
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:

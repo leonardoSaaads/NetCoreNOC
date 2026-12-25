@@ -37,8 +37,9 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import MaintenanceWindowPreviewIn, WindowExtendIn
 from netcorenoc.api.network.mw_shape import WindowAccess, needs_confirmation, restatus
-from netcorenoc.crosscutting import auth, shaping
-from netcorenoc.store.maintenance_windows import CONFIRMATION_THRESHOLD_S, LIVE_STATUSES
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.maintenance.windows import CONFIRMATION_THRESHOLD_S, LIVE_STATUSES
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:

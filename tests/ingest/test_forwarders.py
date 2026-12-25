@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import asyncio
 
-from netcorenoc.ingest import forwarders, snmpconf
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import QueueItem, TrapReceiver, parse_trap
+from netcorenoc.ingest.wire import forwarders, snmpconf
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import QueueItem, TrapReceiver, parse_trap
 
 import trap_replay
 

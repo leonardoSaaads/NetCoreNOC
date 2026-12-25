@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.crosscutting import inbox, mail, mailread
+from netcorenoc.crosscutting.mailing import inbox, mail, mailread
 from netcorenoc.engine.noc import custmail, mail_loop
 from netcorenoc.store import Store
 

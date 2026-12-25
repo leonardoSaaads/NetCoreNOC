@@ -279,7 +279,7 @@ def test_stamping_a_row_whose_situation_was_not_resolved_falls_back_to_itself() 
 
 
 def test_the_store_no_longer_decides_what_an_incident_is() -> None:
-    """**The structural guard.** `store/shadow.py` computed identity twice, in SQL, with a
+    """**The structural guard.** `store/learning/shadow.py` computed identity twice, in SQL, with a
     `COALESCE`. It now returns edges and the arithmetic happens once, in `incidents.py`.
 
     Text rather than AST because the thing being asserted is the *content of a SQL string*, which no
@@ -288,7 +288,7 @@ def test_the_store_no_longer_decides_what_an_incident_is() -> None:
     the docstring saying it never must). So the assertion is narrowed to the two SQL statements'
     select lists rather than the file, and `merge_edges`' own docstring mentions `COALESCE` freely.
     """
-    source = (PKG / "store" / "shadow.py").read_text(encoding="utf-8")
+    source = (PKG / "store" / "learning" / "shadow.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     joins = [
         node
@@ -426,7 +426,7 @@ async def test_pre_v080_merges_are_counted_rather_than_assumed_absent(store: Sto
 #
 # `ast`, not `grep`, and Appendix B says why: a grep once reported `engine.py` importing
 # `netcorenoc.api` when it was the docstring saying it never must. **Six modules name this exact
-# expression in prose right now** — `bias.py`, `census.py` (twice), `store/shadow.py`,
+# expression in prose right now** — `bias.py`, `census.py` (twice), `store/learning/shadow.py`,
 # `incidents.py` (twice), `shadow_render.py` and `agreement_bags.py` — so a scan that could not tell
 # a SQL literal from a sentence about one would report the whole package guilty and be switched off.
 
@@ -517,7 +517,7 @@ def test_no_module_computes_incident_identity_in_sql() -> None:
         "incident identity is computed in SQL again:\n  "
         + "\n  ".join(offenders)
         + "\n\nOne hop is not incident identity. Read the merge EDGES and resolve them through "
-        "netcorenoc.incidents.resolve_all, as store/shadow.py, census.py, bias.py and "
+        "netcorenoc.incidents.resolve_all, as store/learning/shadow.py, census.py, bias.py and "
         "agreement_bags.py all do."
     )
 
@@ -533,10 +533,10 @@ def test_all_four_consumers_resolve_identity_through_the_one_implementation() ->
         "census.py": ("resolve_all", "stamp"),
         "bias.py": ("resolve_all",),
         "agreement_bags.py": ("resolve_all", "stamp"),
-        "store/shadow.py": ("merge_edges",),
+        "store/learning/shadow.py": ("merge_edges",),
     }
     for module, expected in consumers.items():
-        # `store/shadow.py` is named by path: it is the SQL half, in a package with its own
+        # `store/learning/shadow.py` is named by path: it is the SQL half, in a package with its own
         # naming space, and `util.module_path` deliberately does not reach into it.
         path = (PKG / module) if "/" in module else util.module_path(module)
         source = path.read_text(encoding="utf-8")
@@ -546,13 +546,13 @@ def test_all_four_consumers_resolve_identity_through_the_one_implementation() ->
             for node in ast.walk(tree)
             if isinstance(node, ast.Call)
         }
-        if module == "store/shadow.py":
+        if module == "store/learning/shadow.py":
             # The store does not resolve; it EXPOSES the edges and refuses to decide. Asserted by
             # the method existing, because that is the whole of its contribution.
             assert any(
                 isinstance(n, ast.AsyncFunctionDef) and n.name == "merge_edges"
                 for n in ast.walk(tree)
-            ), "store/shadow.py no longer exposes the merge edges"
+            ), "store/learning/shadow.py no longer exposes the merge edges"
             continue
         assert set(expected) <= names, (
             f"{module} no longer resolves incident identity through netcorenoc.incidents; "

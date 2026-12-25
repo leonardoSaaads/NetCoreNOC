@@ -63,7 +63,7 @@ from netcorenoc.engine.model.training import MAX_PAIRS_PER_BAG
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
     from netcorenoc.engine.correlate.learn import Learner
-    from netcorenoc.ingest.events import TrapEvent
+    from netcorenoc.ingest.wire.events import TrapEvent
     from netcorenoc.store import Store
 
 log = logging.getLogger("netcorenoc")

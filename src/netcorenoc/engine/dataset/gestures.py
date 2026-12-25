@@ -48,7 +48,7 @@ because the second move asserts about a *different* bag (the first one changed i
 `(situation_id, verdict, bag_key)`, where `bag_key` is a digest over the member **set** at the
 instant of the label. A second gesture on a **changed** bag now records its own label; a repeated
 post about an **unchanged** one still records once, which is exactly where F36 measured its defect.
-`store/feedback.py::add_feedback` is the one place that decides it.
+`store/learning/feedback.py::add_feedback` is the one place that decides it.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ from typing import TYPE_CHECKING
 from netcorenoc.engine.dataset.labels import member_digest
 from netcorenoc.engine.dataset.provenance import BagProvenance, provenance
 from netcorenoc.engine.model import confidence as confidence_rules
-from netcorenoc.store.situation_events import ASSERTING_KINDS
+from netcorenoc.store.situations.situation_events import ASSERTING_KINDS
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
     from netcorenoc.store import Store

@@ -171,10 +171,11 @@ async def collect(store: Store) -> dict[str, Any]:
     #
     # v0.10.1 (B1). This was `COUNT(DISTINCT COALESCE(s.merged_into, f.situation_id))` — **one
     # hop** — and v0.10.0 named it rather than fixing it, because Workstream 1 scoped
-    # `store/shadow.py` and a fix inside a move is forbidden. Now it is the scope. The SQL returns
-    # `situation_id` and nothing about identity; `netcorenoc.incidents` follows the edges to a fixed
-    # point; and this report and the estimator and the seal cannot disagree about which incidents
-    # exist, because there is one implementation and the callers cannot express the other answer.
+    # `store/learning/shadow.py` and a fix inside a move is forbidden. Now it is the scope. The SQL
+    # returns `situation_id` and nothing about identity; `netcorenoc.incidents` follows the edges to
+    # a fixed point; and this report and the estimator and the seal cannot disagree about which
+    # incidents exist, because there is one implementation and the callers cannot express the other
+    # answer.
     out["distinct_incidents"] = (await _incident_map(store)).incidents
 
     # -- the bag-size distribution ---------------------------------------------------------

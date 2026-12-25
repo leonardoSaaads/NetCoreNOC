@@ -21,9 +21,10 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 import asyncpg
 import pytest
 
-from netcorenoc.crosscutting.settings import Settings, SettingsError
-from netcorenoc.store import STORAGE_ERRORS, Store, failover
-from netcorenoc.store.failover import Follower, NoServerError, Target, targets
+from netcorenoc.crosscutting.process.settings import Settings, SettingsError
+from netcorenoc.store import STORAGE_ERRORS, Store
+from netcorenoc.store.core import failover
+from netcorenoc.store.core.failover import Follower, NoServerError, Target, targets
 
 # -- the URL's hosts ------------------------------------------------------------------------------
 

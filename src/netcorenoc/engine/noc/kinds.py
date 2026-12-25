@@ -9,8 +9,8 @@ level** it grants on the device. The catalogue is served to the console and to a
 
 **The binding** (:func:`binding`) is the plain metadata a credential is only valid for: reference,
 kind, host, port, protocol version, access level. It is the associated data of both layers of the
-seal (`crosscutting/secretbox.py`), so changing any of them is a re-seal under step-up, never a row
-edit — a credential cannot be pointed at another machine by rewriting its host.
+seal (`crosscutting/sealing/secretbox.py`), so changing any of them is a re-seal under step-up,
+never a row edit — a credential cannot be pointed at another machine by rewriting its host.
 """
 
 from __future__ import annotations

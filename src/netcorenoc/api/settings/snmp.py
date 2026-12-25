@@ -19,9 +19,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import SnmpIn, SnmpUserIn
-from netcorenoc.crosscutting import auth
-from netcorenoc.ingest import snmpconf
-from netcorenoc.ingest.receiver import community_digest
+from netcorenoc.crosscutting.identity import auth
+from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire.receiver import community_digest
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store

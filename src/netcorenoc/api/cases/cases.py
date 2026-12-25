@@ -30,7 +30,8 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.cases import CaseFieldsIn, ReleaseIn, ResolveIn, StatusIn
 from netcorenoc.api.noc.noc_gate import require_lead
-from netcorenoc.crosscutting import auth, shaping
+from netcorenoc.crosscutting import shaping
+from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import case_ops, cases, feed, kpi, routing
 from netcorenoc.engine.noc.cases import CaseError
 

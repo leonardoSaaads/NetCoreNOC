@@ -26,7 +26,7 @@ from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from typing import Any
 
-from netcorenoc.crosscutting import inbox, mail
+from netcorenoc.crosscutting.mailing import inbox, mail
 from netcorenoc.engine.noc import feed
 
 __all__ = [

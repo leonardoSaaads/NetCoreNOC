@@ -12,8 +12,8 @@ import httpx
 import pytest
 
 from netcorenoc.api import create_app
-from netcorenoc.crosscutting import administration
-from netcorenoc.ingest.receiver import QueueItem
+from netcorenoc.crosscutting.identity import administration
+from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import Engine, Settings, run
 from netcorenoc.store import Store
 
@@ -35,7 +35,7 @@ async def engine_env(store: Store) -> tuple[Engine, asyncio.Queue[QueueItem]]:
 async def _seed_admin_token(store: Store, value: str = TOKEN) -> None:
     """The legacy shared token is gone (§5.8); the v0.2.0 API tests now authenticate with a
     real admin service token bound to the Bearer value."""
-    from netcorenoc.crosscutting import auth
+    from netcorenoc.crosscutting.identity import auth
 
     async with store.lock:
         await store.create_token(auth.hash_token(value), "test", "admin", "adm", 0.0)
@@ -274,7 +274,7 @@ async def test_the_rate_limit_is_each_callers_not_each_address(
     other = "ncp_" + "Z" * 43
     await _seed_admin_token(engine_env[0].store)
     async with engine_env[0].store.lock:
-        from netcorenoc.crosscutting import auth
+        from netcorenoc.crosscutting.identity import auth
 
         await engine_env[0].store.create_token(
             auth.hash_token(other), "second", "admin", "adm", 0.0
@@ -298,7 +298,7 @@ async def test_end_to_end_udp_replay_to_http(
     client: httpx.AsyncClient, engine_env: tuple[Engine, asyncio.Queue[QueueItem]]
 ) -> None:
     """The demo path: real trap PDUs over UDP, verified through the HTTP API."""
-    from netcorenoc.ingest.receiver import start_receiver
+    from netcorenoc.ingest.wire.receiver import start_receiver
 
     engine, queue = engine_env
     transport, _receiver = await start_receiver(queue, "127.0.0.1", 0)
@@ -379,7 +379,7 @@ async def _poll_while_ingesting(
 
 async def test_main_run_serves_real_sockets(tmp_path: Path, db_url: str) -> None:
     """Smoke test of the single-process wiring: UDP trap in, HTTP API out."""
-    from netcorenoc.crosscutting import auth
+    from netcorenoc.crosscutting.identity import auth
 
     settings = Settings(
         database_url=db_url,
@@ -626,7 +626,7 @@ async def test_f39_a_failed_write_leaves_nothing_to_commit(
     from any other caller adopts it** — so the mutation lands, with no audit row, committed by
     someone else entirely.
     """
-    from netcorenoc.crosscutting import audit as audit_module
+    from netcorenoc.crosscutting.auditing import audit as audit_module
 
     engine, _queue = engine_env
     store = engine.store

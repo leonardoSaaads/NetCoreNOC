@@ -74,8 +74,8 @@ from netcorenoc.api.learning.promotion import (  # noqa: E402
 from netcorenoc.engine.correlate import scoring  # noqa: E402
 from netcorenoc.engine.model import boosting, forest, model_version, tree  # noqa: E402
 from netcorenoc.engine.model.training import TrainingRow  # noqa: E402
-from netcorenoc.ingest.events import TrapEvent  # noqa: E402
-from netcorenoc.ingest.receiver import parse_trap  # noqa: E402
+from netcorenoc.ingest.wire.events import TrapEvent  # noqa: E402
+from netcorenoc.ingest.wire.receiver import parse_trap  # noqa: E402
 from netcorenoc.main import Engine  # noqa: E402
 from netcorenoc.store import Store  # noqa: E402
 

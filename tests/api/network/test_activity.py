@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import asyncio
 
-from netcorenoc.ingest.events import TrapEvent
-from netcorenoc.ingest.receiver import QueueItem, parse_trap
+from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.receiver import QueueItem, parse_trap
 from netcorenoc.main import Engine
 from netcorenoc.store import Store
 
