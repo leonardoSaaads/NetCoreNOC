@@ -372,7 +372,7 @@ A kubeadm cluster of two servers (Ubuntu Server 24.04 and Debian 13), a server p
 - **One `docker-compose.yml`**: Supabase or another managed database, TLS, brokers' ports and a
   low trap port are lines to uncomment, each tagged. The Supabase, test and HA overlays, Patroni's
   `deploy/ha/` and the lab's compose file are gone; failover is Kubernetes with CloudNativePG
-  ([`docs/plans/kubernetes.md`](docs/plans/kubernetes.md)) or a managed service.
+  ([`docs/install.md`](docs/install.md)) or a managed service.
 - **Removed**: the SQLite importer and `db import-sqlite` (use commit `e55975d`), the guards for
   `NETCORENOC_DB`, `OPTICORR_*` and `NETCORENOC_API_TOKEN`, the `snmpv3` extra, `flake.nix`, and
   documents of plans already built.

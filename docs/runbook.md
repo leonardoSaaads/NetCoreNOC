@@ -2,7 +2,7 @@
 
 What an operator does so the appliance stays inside **99 % a year** (87.6 hours down at most) on
 one host (ADR #540). 99.9 % — a second node for the database and the appliance — is the Kubernetes
-path ([`plans/kubernetes.md`](plans/kubernetes.md)).
+path ([`install.md`](install.md)).
 **Settings → System → Availability** answers the questions below from inside the appliance —
 each check `OK`, `Act now` (also on the banner), `Not set up` or unknown — and each broker's
 **Availability** screen says whether its network is still sending.
@@ -167,7 +167,7 @@ endpoint:
   never a transaction pooler: the appliance's instance lock is a session advisory lock. The
   `[managed-db]` lines of `docker-compose.yml` and
   [`configure.md`](configure.md#a-managed-postgresql-supabase-and-others).
-* **Kubernetes with CloudNativePG** — its `-rw` Service ([`plans/kubernetes.md`](plans/kubernetes.md)).
+* **Kubernetes with CloudNativePG** — its `-rw` Service ([`install.md`](install.md)).
 * **Your own primary and standbys** with no single address — every host in the URL with
   `target_session_attrs=read-write` ([`configure.md`](configure.md#several-hosts-following-a-failover-adr-540)).
 

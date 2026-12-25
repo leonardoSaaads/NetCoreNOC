@@ -109,9 +109,9 @@ Everything below was built, shipped or superseded, and is at **`e55975d`** on `m
 
 | Removed | What it was | Now |
 |---|---|---|
-| `docs/plans/brokers.md`, `noc-phase2.md`, `postgresql.md`, `pipeline-and-storage-assessment.md`, `correlation-kpi-audit.md`, `high-availability.md` | plans and audits, all built (ADRs #450-#452, #454-#498, #534, #540) | the ADRs; the open items moved to [`plans/kubernetes.md`](plans/kubernetes.md) |
+| `docs/plans/brokers.md`, `noc-phase2.md`, `postgresql.md`, `pipeline-and-storage-assessment.md`, `correlation-kpi-audit.md`, `high-availability.md` | plans and audits, all built (ADRs #450-#452, #454-#498, #534, #540) | the ADRs; what is open is in [`plans/`](plans/README.md) |
 | `docs/plans/releases.md` | the release table and its guard (#94, #203) | every release in it shipped; the guard is gone with it |
-| `docs/ROADMAP.md` | open items as of v0.16.x | [`plans/kubernetes.md`](plans/kubernetes.md) holds what is open |
+| `docs/ROADMAP.md` | open items as of v0.16.x | [`plans/`](plans/README.md) holds what is open |
 | `HANDOFF.md` | the v0.30.0 handoff | `CHANGELOG.md` |
 | `docker-compose.ha.yml`, `deploy/ha/` | Patroni, etcd and HAProxy for Compose | high availability is the Kubernetes path (CloudNativePG) |
 | `docker-compose.supabase.yml`, `docker-compose.test.yml`, `tests/lab/docker-compose.yml`, `tests/lab/Dockerfile.ne` | overrides and a second stack | one `docker-compose.yml`, its options commented in place |
@@ -125,6 +125,16 @@ git show e55975d:src/netcorenoc/store/importer.py
 
 A path from that table named in a docstring, the `CHANGELOG`, `DECISIONS.md` or `findings.md` is a
 path at `e55975d`.
+
+## December 2026: what the Kubernetes round left behind
+
+At **`0006424`** on `main` ([decision #565](adr/DECISIONS.md)):
+
+| Removed | What it was | Now |
+|---|---|---|
+| `docs/plans/kubernetes.md` | the plan for 99.9 %, built (ADRs #542-#558) | [`install.md`](install.md), [`runbook.md`](runbook.md), the chart; what is open in [`plans/`](plans/README.md) |
+| the closed entries of `docs/findings.md` | defects fixed between v0.15.1 and today | [`findings.md`](findings.md) keeps the open ones and says how to read a closed one |
+| `docs/media/netcorenoc-promo.mp4`, `.gif` | the one-minute video, which a README on GitHub cannot play | the film in the [`README.md`](../README.md) |
 
 ## Reading a `HANDOFF.md §N` citation
 

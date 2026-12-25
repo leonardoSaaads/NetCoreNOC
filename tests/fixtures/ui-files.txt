@@ -73,7 +73,7 @@ e781808d57ab4a1f1a0d2c984301ff2ec556af5780970a643bbeb8a62cf2b3dc   10740 app/vie
 ed9284a9852a5a99e62b646a97bde1b926c9fa99bfd2078cfcbe318da4a982f8    2252 app/views/broker/brokers/proxypath.js
 6baaae58e17450b6649710e39081d71d978f145ab44a075bb4970fad0d5166d0    6594 app/views/broker/brokers/proxysetup.js
 0401a21b75443472d39407199ac821e756b2a381d17c8f6fda431837f0360c77   10214 app/views/broker/learning/decider.js
-35836659498d50081bdb8190b1309a59f421bb5808a496184fa6dfdd1147f184   12744 app/views/broker/learning/evidence.js
+57c61dcaa2774e539f1193ff6aa9a684bea75c11188730d989ac058e4869c93f   12634 app/views/broker/learning/evidence.js
 6209107edc26e00194287ddde7125493c80d37b9e8c83b1c24d8097d8678e9b7   12114 app/views/broker/learning/league.js
 3edfb6e9c6058cb0cb3563852212648c7938379fd02806ed535a9ea323004f94   10724 app/views/broker/learning/leaguecharts.js
 ecbd0c2ff243fd591a0e2fbe511aeea6724a2709a438af335b6c735c9ae59ca0    6217 app/views/broker/learning/leaguecompare.js

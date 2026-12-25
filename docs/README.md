@@ -1,7 +1,7 @@
 # NetCoreNOC documentation
 
-New here? Start with the project [`README.md`](../README.md) and its one-minute video: three
-commands get the appliance running. Then pick the page for what you are doing.
+New here? Start with the project [`README.md`](../README.md) and its film: one
+command gets the appliance running. Then pick the page for what you are doing.
 
 ## Using it
 
@@ -33,8 +33,8 @@ development folder explains itself: [`tests/`](../tests/README.md), [`eval/`](..
 | | |
 |---|---|
 | [`adr/DECISIONS.md`](adr/DECISIONS.md) | Every design decision, numbered, with its reason ([format](adr/README.md)) |
-| [`findings.md`](findings.md) | Defects found, each with its reproduction |
-| [`plans/kubernetes.md`](plans/kubernetes.md) | Kubernetes, the default installation: CloudNativePG and an active-passive appliance for 99.9 %; what is still open |
+| [`findings.md`](findings.md) | Defects still open, each with its reproduction |
+| [`plans/`](plans/README.md) | What is not built yet, and what the built plans left open |
 | [`analysis/`](analysis/) | Pre-registered analysis plans: written before the data, hash-guarded, never edited |
 | [`record.md`](record.md) | Where removed documents and files went, and how to read an old citation |
 
