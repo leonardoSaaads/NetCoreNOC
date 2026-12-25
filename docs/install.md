@@ -437,7 +437,10 @@ Your equipment then has to be configured to send to 1162, which most vendors sup
 
 ```sh
 python3.14 -m venv .venv
-.venv/bin/pip install ".[noc,agents]"   # the executor's SSH client and the AI providers' SDK
+.venv/bin/pip install "uv==0.14.0"
+# The versions CI tested, each file checked against its hash (`uv.lock`), with the executor's SSH
+# client (`noc`) and the AI providers' SDK (`agents`).
+.venv/bin/uv sync --locked --inexact --no-dev --no-editable --extra noc --extra agents
 .venv/bin/python -m netcorenoc.main
 ```
 
@@ -497,7 +500,9 @@ fails to start, and `systemd-analyze verify` is what says so:
 
 ```sh
 sudo python3.14 -m venv /opt/netcorenoc/.venv
-sudo /opt/netcorenoc/.venv/bin/pip install ".[noc,agents]"
+sudo /opt/netcorenoc/.venv/bin/pip install "uv==0.14.0"
+sudo UV_PROJECT_ENVIRONMENT=/opt/netcorenoc/.venv /opt/netcorenoc/.venv/bin/uv sync \
+  --locked --inexact --no-dev --no-editable --extra noc --extra agents
 sudo cp deploy/netcorenoc.service /etc/systemd/system/
 systemd-analyze verify /etc/systemd/system/netcorenoc.service   # silence means it will start
 sudo systemctl daemon-reload && sudo systemctl enable --now netcorenoc

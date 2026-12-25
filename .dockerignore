@@ -1,5 +1,5 @@
 # Keep the Docker build context minimal and secret-free. The Dockerfile only COPYs
-# pyproject.toml, README.md, LICENSE, and src/ — everything else is excluded here so it never
+# pyproject.toml, uv.lock, README.md, LICENSE, and src/ — everything else is excluded here so it never
 # reaches the daemon or an image layer.
 
 # VCS and CI

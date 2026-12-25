@@ -2,6 +2,11 @@
 # repository. Keeps the pinned GitHub Actions (by SHA), the Python dev/runtime dependencies and the
 # base images (Dockerfiles and compose files) current, opening small PRs that go through the same CI
 # gate as any other change.
+#
+# ADR #560. Minor and patch releases of one ecosystem arrive as one pull request, a week after they
+# are published: a compromised release is usually found in days. A security update ignores both and
+# comes at once, alone — it needs "Dependabot alerts" and "security updates" on in the repository's
+# settings (Settings → Advanced Security). No `labels:`: Dependabot creates and applies its own.
 version: 2
 updates:
   # Bump SHA-pinned GitHub Actions when a new release is tagged.
@@ -9,22 +14,28 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        applies-to: "version-updates"
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "ci"
-    labels:
-      - "dependencies"
-      - "github-actions"
 
-  # Bump Python dependencies (runtime + dev extras) declared in pyproject.toml.
-  - package-ecosystem: "pip"
+  # Bump Python dependencies: the exact versions and hashes in uv.lock, and pyproject.toml's floors.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        applies-to: "version-updates"
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "build"
-    labels:
-      - "dependencies"
-      - "python"
 
   # ADR #532: the base images — Python and PostgreSQL — and the images the compose files name. A base
   # left behind is how the database image came to carry a critical finding (CVE-2025-68121).
@@ -36,11 +47,14 @@ updates:
       - "/tests/lab"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        applies-to: "version-updates"
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "build"
-    labels:
-      - "dependencies"
-      - "docker"
     # ADR #532/#533: PostgreSQL 18 and Python 3.14 are chosen, not left behind. The product's own
     # Dockerfiles name their base through an ARG, which Dependabot does not read, so a jump proposed
     # here moves the lab or the test database alone (pull requests 75 and 76). Patches only: a new
@@ -55,11 +69,14 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        applies-to: "version-updates"
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "build"
-    labels:
-      - "dependencies"
-      - "docker"
     # ADR #532/#533: PostgreSQL 18 and Python 3.14 are chosen, not left behind. The product's own
     # Dockerfiles name their base through an ARG, which Dependabot does not read, so a jump proposed
     # here moves the lab or the test database alone (pull requests 75 and 76). Patches only: a new

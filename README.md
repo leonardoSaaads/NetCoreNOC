@@ -115,7 +115,7 @@ what someone sees, but it is **not tenant isolation** ([`docs/security.md`](docs
 ## Development
 
 ```sh
-python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3.14 -m venv .venv && make install   # the exact versions CI runs, from uv.lock
 make qa         # lint, type check, tests and the evaluation gate (needs PostgreSQL: `make pg-test-up`)
 make dom        # the console's tests (Node 22+)
 ```

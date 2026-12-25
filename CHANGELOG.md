@@ -50,6 +50,14 @@ data directory), without which sealed values and every password are unreadable (
 secrets key file** (`secrets.key`; the image keeps it on a volume of its own), without which every
 stored device credential is unreadable (#455).
 
+### Security — one set of versions, tested and shipped (#560)
+
+`pyasn1`, which decodes every trap, is declared at 0.6.5: seven denials of service were published
+against older releases in 2026. `uv.lock` names every package with its hash; the image, CI and
+`make install` use it, so what the suite tested is what ships. GitHub Actions, the Python base image
+(3.14.11) and every floor are current, and Dependabot follows the lock: grouped, a week after a
+release, security updates at once.
+
 ### Changed — every layer in folders by subject, every screen in a folder of its own (#559)
 
 Moves only. `store/` (nine domains), `crosscutting/` (seven) and `ingest/` (three) follow what

@@ -7,7 +7,7 @@ PYTHON ?= .venv/bin/python
 PYTEST_WORKERS ?= auto
 PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadgroup
 
-.PHONY: pins identity qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
+.PHONY: install lock pins identity qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
 	fmt migrate pg-test-up pg-test-down db-bench audit-verify dist dist-image release-check eval eval-baseline corpus sim train train-validate train-verify \
 	lab lab-demo lab-cut lab-repair lab-status \
 	bias-report dataset-stats agreement-report shadow-report census
@@ -56,6 +56,18 @@ typecheck:
 
 test:
 	$(PYTHON) -m pytest $(PYTEST_PARALLEL) --cov=netcorenoc --cov-report=term-missing
+
+# The development environment, from `uv.lock`: the exact versions CI and the image run, each file
+# checked against its hash (ADR #560). `make lock` re-resolves after a change to pyproject.toml, and
+# `make lock UPGRADE=1` moves everything to the newest release.
+UV := 0.14.0
+install:
+	$(PYTHON) -m pip install --quiet "uv==$(UV)"
+	UV_PROJECT_ENVIRONMENT="$$($(PYTHON) -c 'import sys; print(sys.prefix)')" \
+	  $(PYTHON) -m uv sync --quiet --locked --inexact --extra dev
+
+lock:
+	$(PYTHON) -m uv lock $(if $(UPGRADE),--upgrade)
 
 # The byte pins under tests/fixtures/, after a deliberate change to src/ (ADR #559): the src/ tree,
 # the console's files, a new migration's checksum. `make identity` rewrites the HTTP surface's.

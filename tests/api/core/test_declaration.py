@@ -826,7 +826,7 @@ async def test_f42_the_live_app_produces_exactly_the_known_shapes(store: Store) 
     dependency's internal representation can regress with **no commit and no failing test**: the
     `include_router` shape was refused on `fastapi==0.115.0`, the floor of this project's own pin,
     and skipped on `0.141.1` (`docs/gates/v0.7.5-phase-0.md` §2.4). `pyproject.toml` carries no
-    upper bound, there is no lockfile, and CI runs a bare `pip install -e .[dev]`.
+    upper bound, and `uv.lock` moves whenever it is upgraded.
 
     So this asserts the set of route classes a **real** `create_app` produces is exactly the known
     set. A FastAPI upgrade that changes the representation then fails here loudly, naming the new

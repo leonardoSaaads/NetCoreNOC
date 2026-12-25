@@ -24,7 +24,7 @@ Python **3.14** is required, and a **PostgreSQL 18** the suite can make throwawa
 
 ```sh
 python3.14 -m venv .venv
-.venv/bin/pip install -e ".[dev]"
+make install       # the exact versions CI and the image run, from uv.lock (hash-checked)
 make pg-test-up    # only without local PostgreSQL binaries; then:
 export NETCORENOC_TEST_DATABASE_URL=postgresql://netcorenoc:netcorenoc@127.0.0.1:55432/postgres
 make qa        # lint + typecheck + dead code + bandit + tests(+coverage) + eval non-regression

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=84"]
+requires = ["setuptools>=84.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,55 +13,63 @@ authors = [{ name = "NetCoreNOC contributors" }]
 keywords = ["snmp", "trap", "alarm-correlation", "noc", "root-cause"]
 dependencies = [
     # Each floor is the release this version is tested with — current in December 2026, with a
-    # wheel for Python 3.14 and no advisory open against it.
-    "pysnmp>=7.1.35",
+    # wheel for Python 3.14 and no advisory open against it. `uv.lock` holds the exact versions and
+    # hashes of these and of everything they bring: the image and CI install from it (ADR #560).
+    "pysnmp>=7.1.38",
+    # The BER decoder under pysnmp, which this code calls itself on the bytes of every trap: declared
+    # because it is imported, and floored because a crafted datagram can exhaust an older one —
+    # CVE-2026-30922, -59884 to -59886, -119194 to -119197, the last fixed in 0.6.5 (ADR #560).
+    "pyasn1>=0.6.5",
     "asyncpg>=0.32",
-    "fastapi>=0.165",
-    "uvicorn>=0.55",
-    "pydantic>=2.14",
+    "fastapi>=0.168.4",
+    "uvicorn>=0.58",
+    "pydantic>=2.14.4",
     # ADR #453: personal data and secrets are sealed at rest (AES-256-GCM, HKDF) with a vetted
     # implementation; the standard library has none. It also decrypts SNMPv3 traps (#444).
-    "cryptography>=51",
+    "cryptography>=51.0.1",
 ]
 
 [project.optional-dependencies]
 # ADR #462: the NOC executor's SSH client, optional — without it the executor answers
 # "unavailable" for SSH and everything else runs. 2.14.2 was the first with the Terrapin fix
-# (CVE-2023-48795); 2.24 is what this release is tested with (ADR #532).
-noc = ["asyncssh>=2.24"]
+# (CVE-2023-48795); 2.25 is what this release is tested with (ADR #532).
+noc = ["asyncssh>=2.25"]
 # ADR #467: the `claude` agent adapter — the appliance runs an agent through the Anthropic API with
 # the official SDK. Optional: without it a `claude` agent's runs fail with that sentence, and
 # `webhook` and `external` agents (and the MCP endpoint) need nothing more.
-agents = ["anthropic>=2.17"]
+agents = ["anthropic>=2.25"]
 dev = [
     "pytest>=9.2",
     "pytest-asyncio>=1.5",
     "pytest-cov>=7.1",
     # ADR #534: the suite on every CPU. Each worker migrates its own template database
     # (`tools/pgtemp.py` names it by process), so no test shares state with another worker's.
-    "pytest-xdist>=3.8",
+    "pytest-xdist>=3.9",
     "httpx>=0.29",
-    "hypothesis>=6.170",
-    "ruff>=0.17",
-    "mypy>=2.4",
+    "hypothesis>=6.179",
+    "ruff>=0.17.8",
+    "mypy>=2.5",
     "bandit[toml]>=1.9",
     "pip-audit>=2.10",
     "vulture>=2.16",
     # ADR #547: the installer's shell is linted by the suite (`tests/repo/test_installer.py`).
-    "shellcheck-py>=0.11",
+    "shellcheck-py>=0.12",
     "build>=1.6",
     # The build BACKEND, in the dev environment rather than only in `[build-system].requires`.
     # `tests/security/test_supply_chain.py` builds a wheel the way the Dockerfile builds one (F85), and it
     # does so with `--no-isolation` so the guard does not need the network — which means the
     # backend has to already be importable here. A venv ships no setuptools.
-    # Dev/CI tooling only: the runtime dependency list above is unchanged.
-    "setuptools>=84",
+    # Dev/CI tooling only: the runtime dependency list above is unchanged. 84.1 fixes
+    # GHSA-xmj3-9gf7-h52w.
+    "setuptools>=84.1",
+    # ADR #560: writes `uv.lock` (`make lock`) and installs from it (`make install`).
+    "uv>=0.14",
     # The `noc` extra, so the suite drives the executor against a real SSH server (ADR #462).
-    "asyncssh>=2.24",
+    "asyncssh>=2.25",
     # The `agents` extra (ADR #467), and the official MCP SDK — the client the MCP endpoint is
     # tested against, over real HTTP (ADR #466). Dev only: the server needs no MCP library.
-    "anthropic>=2.17",
-    "mcp>=2.3",
+    "anthropic>=2.25",
+    "mcp>=2.4",
 ]
 
 [project.urls]
