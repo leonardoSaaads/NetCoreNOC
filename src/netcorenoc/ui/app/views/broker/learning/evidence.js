@@ -244,9 +244,8 @@ function Gap() {
         <b>Fold results</b>: <code class="mono">evaluation_fold</code> stores which incident went
         into which fold, not what each fold scored. No chart here is drawn from a sampled table;
         one that is must state its rate — the shadow sampler's default is 0.01, read from${" "}
-        <code class="mono">challenger_run.sample_rate</code>. What each would need is in${" "}
-        <code class="mono">docs/plans/releases.md</code>; the loss curve left this list and is
-        drawn on the Overview.
+        <code class="mono">challenger_run.sample_rate</code>. The loss curve is drawn on the
+        Overview.
       <//></h4>
   </div>`;
 }

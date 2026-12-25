@@ -76,7 +76,7 @@ network elements** *and* their trap OIDs sit in **different enterprise subtrees*
 dot-components, `1.3.6.1.4.1.<enterprise>` — the learned cross-element affinity contributes 0 and
 the link must be carried by time and class affinity alone.
 
-The reason is [F76](findings.md#f76--a-corpus-scenario-fails-its-own-stated-requirement-completely-and-the-aggregate-hides-it):
+The reason is F76 ([closed](findings.md)):
 `E` means *"these two elements go together"*, and six ordinary alarms are enough to establish it
 (F61). Two vendors' unrelated alarms inside one window are co-occurrence without relatedness, and
 that combination merged two entirely separate incidents in the shipped corpus for three releases.
@@ -90,7 +90,7 @@ no relationship established at all, the pair never having cleared `MIN_EDGE_N` �
 contributes 0 and only the temporal term remains. Since that caps at `w_t` (0.30), such a pair
 cannot link.
 
-The reason is [F138](findings.md#f138--seventy-independent-failures-became-one-situation-and-class-affinity-did-it):
+The reason is F138 ([closed](findings.md)):
 `A` means *"these two trap types go together"* and says **nothing about which device**. In an
 estate where every element raises the same two classes, `A` climbs until any two of those alarms
 anywhere clear the threshold on time alone — seventy independent card failures measured as **one**

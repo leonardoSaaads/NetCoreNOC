@@ -37,7 +37,7 @@ proxy ───────▶ api/brokers/broker_ingest (HTTPS batches) ─▶ 
 |---|---|---|
 | `docker-compose.yml` | one host, 99 % | the appliance, PostgreSQL 18, the backup service (WAL streamed, PITR), generated passwords; options commented in place ([`install.md`](install.md)) |
 | pip + `deploy/netcorenoc.service` | one host, your own PostgreSQL | the appliance under systemd, hardened |
-| Kubernetes | several nodes, 99.9 % | planned: a Helm chart, CloudNativePG, a StatefulSet ([`plans/kubernetes.md`](plans/kubernetes.md)) |
+| Kubernetes ([`deploy/helm/netcorenoc`](../deploy/helm/netcorenoc/README.md)) | several nodes, 99.9 % | a StatefulSet of a leader and a standby, PostgreSQL on three nodes with CloudNativePG, backups to object storage ([`install.md`](install.md)) |
 
 In every shape the process reads its configuration from the environment at startup
 (`crosscutting/process/settings.py`); what an admin may change while it runs — the allowlist, retention,

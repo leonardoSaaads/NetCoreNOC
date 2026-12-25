@@ -200,6 +200,7 @@ async def walk(run: Run, store: Store, now: Callable[[], float]) -> Mapping[str,
                     except commands.CommandError as exc:
                         outcome = executor.Outcome(False, action, "", f"refused: {exc}", 0.0)
                     else:
+                        step = {**step, "do": do}  # what ran is what the case's feed says
                         outcome = await stepact.act(
                             store, run.sid, host, run.actor, do, left, customers=run.customers
                         )

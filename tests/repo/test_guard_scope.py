@@ -184,5 +184,5 @@ def test_the_link_checker_still_sees_this_repositorys_own_documents() -> None:
     thousand files.
     """
     found = {p.relative_to(REPO_ROOT).as_posix() for p in test_structure._markdown_files()}
-    for required in ("README.md", "docs/README.md", "docs/plans/kubernetes.md", "CONTRIBUTING.md"):
+    for required in ("README.md", "docs/README.md", "docs/plans/README.md", "CONTRIBUTING.md"):
         assert required in found, f"{required} dropped out of the link check"

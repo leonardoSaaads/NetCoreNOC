@@ -58,6 +58,20 @@ With one replica the web is back in 11 s instead of 23, another pod's backlog is
 pause between batches, and a proxy tries again within 10 s, is told 503 at once while the appliance
 stops, and never answers itself with HTTP 429.
 
+### Changed — the README shows the product working, for five minutes (#565)
+
+One film in the page itself (`docs/media/film.webp`): a fibre cut that becomes one situation, the
+installation and a leader killed with no trap lost, a Broker for each network and the person who
+approves its work, an AI agent that finds why a fibre loses light. It replaces a five-second GIF and
+a video GitHub does not play. `docs/findings.md` holds only what is open, ten findings, and the
+plan for Kubernetes left `docs/plans/`, since it is built.
+
+### Fixed — a routine's note on a case names the command it ran
+
+A routine whose command takes an input (`display transceiver interface {port} verbose`) left that
+template on the case's feed. The feed is the evidence of what was asked of a device: it now says the
+command as it was sent.
+
 ### Changed — a screen asks only what it cannot guess (#564)
 
 Every screen was driven in a real browser, from the trap to the resolved case. Forms show their
@@ -366,7 +380,7 @@ A kubeadm cluster of two servers (Ubuntu Server 24.04 and Debian 13), a server p
 - **One `docker-compose.yml`**: Supabase or another managed database, TLS, brokers' ports and a
   low trap port are lines to uncomment, each tagged. The Supabase, test and HA overlays, Patroni's
   `deploy/ha/` and the lab's compose file are gone; failover is Kubernetes with CloudNativePG
-  ([`docs/plans/kubernetes.md`](docs/plans/kubernetes.md)) or a managed service.
+  ([`docs/install.md`](docs/install.md)) or a managed service.
 - **Removed**: the SQLite importer and `db import-sqlite` (use commit `e55975d`), the guards for
   `NETCORENOC_DB`, `OPTICORR_*` and `NETCORENOC_API_TOKEN`, the `snmpv3` extra, `flake.nix`, and
   documents of plans already built.

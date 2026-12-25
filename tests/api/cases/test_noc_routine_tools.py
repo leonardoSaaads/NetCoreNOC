@@ -282,6 +282,9 @@ async def test_a_run_uses_only_its_customers_credentials(
             f"/api/noc/playbooks/{sid2}/run", json={"situation_id": globex, "inputs": {"xcvr": 32}}
         )
         assert theirs.json()["result"] == "link_down", "on Globex's case, Globex's credential"
+        feed = (await lead.get(f"/api/noc/cases/{globex}/feed")).text
+        assert "`xcvrs show xcvr 32` on 127.0.0.1" in feed, "the feed names the command that ran"
+        assert "{xcvr}" not in feed, "not the routine's template"
     finally:
         await lead.aclose()
 
