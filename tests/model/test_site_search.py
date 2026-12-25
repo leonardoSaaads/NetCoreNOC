@@ -8,10 +8,12 @@ loop, because a tick then takes as long as the fit.
 from __future__ import annotations
 
 import asyncio
+import gc
 import json
 import os
 import random
 import time
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -94,6 +96,20 @@ async def _open_run(store: Store, **budget: float) -> int:
     return run
 
 
+@pytest.fixture
+def only_this_test_is_collected() -> Iterator[None]:
+    """What earlier tests left in this process is set aside from the garbage collector.
+
+    A full collection stops the event loop while it walks every live object, whoever made it: two
+    million left behind are 0.45 s of an idle machine, and a tick that held the loop for 10 ms
+    failed on a loaded one. What the search allocates is still collected, and still counted.
+    """
+    gc.collect()
+    gc.freeze()
+    yield
+    gc.unfreeze()
+
+
 async def _tick(runner: Runner, engine: Engine) -> float:
     """How long one tick HELD the event loop: the widest gap a 5 ms heartbeat saw while it ran.
 
@@ -151,7 +167,10 @@ async def test_too_few_labels_is_refused_with_the_reason(
 
 
 async def test_the_search_runs_out_of_process_and_never_blocks_a_tick(
-    store: Store, test_model: object, monkeypatch: pytest.MonkeyPatch
+    store: Store,
+    test_model: object,
+    monkeypatch: pytest.MonkeyPatch,
+    only_this_test_is_collected: None,
 ) -> None:
     """Part VIII: *training blocking ingestion* must be red. The fit is in another process, and
     every tick — the only thing the event loop does for the search — returns in milliseconds."""
