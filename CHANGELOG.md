@@ -58,6 +58,12 @@ With one replica the web is back in 11 s instead of 23, another pod's backlog is
 pause between batches, and a proxy tries again within 10 s, is told 503 at once while the appliance
 stops, and never answers itself with HTTP 429.
 
+### Fixed — a routine's note on a case names the command it ran
+
+A routine whose command takes an input (`display transceiver interface {port} verbose`) left that
+template on the case's feed. The feed is the evidence of what was asked of a device: it now says the
+command as it was sent.
+
 ### Changed — a screen asks only what it cannot guess (#564)
 
 Every screen was driven in a real browser, from the trap to the resolved case. Forms show their
