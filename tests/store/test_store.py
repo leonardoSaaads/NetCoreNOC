@@ -56,7 +56,7 @@ async def test_migrations_are_idempotent(db_url: str) -> None:
             (61, "0061_mail_cursor.sql"),
             (62, "0062_backup_request.sql"),
             (63, "0063_single_sign_on.sql"),
-            (64, "0064_integrations.sql"),
+            (64, "0064_plugins.sql"),
         ]
         assert all(len(r["checksum"]) == 64 for r in rows)
         assert s.integrity_warnings == []

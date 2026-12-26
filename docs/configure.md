@@ -344,11 +344,28 @@ that case registered are taken; the rest of the mailbox is never read whole, rec
 who may still use a password, and provisioning. Nothing of it is an environment variable: the client
 secret is sealed in the database, like the mail server's. [`sso.md`](sso.md) has every step.
 
-## Integrations
+## Plugins
 
-**NOC → Integrations**: Telegram, Slack, PagerDuty and webhooks. Nothing of it is an environment variable: the
-tokens are sealed in the database. [`integrations.md`](integrations.md) has every step. What was sent is kept
-for 30 days.
+On each customer's page, under **Access**, **Communications** and **Routines**. Nothing of it is an environment
+variable: the documents and their sealed tokens are in the database. [`plugins.md`](plugins.md) has every step.
+
+A server a plugin uses runs in a container of its own, one for each customer. In the chart:
+
+```yaml
+plugins:
+  servers:
+    - name: acme-mqtt
+      customer: acme
+      image: registry.example.com/acme-mqtt@sha256:…
+      env: {MQTT_HOST: mqtt.acme.example}
+      secret: acme-mqtt                            # a Secret you create
+      secretFiles: [MQTT_PASSWORD, PLUGIN_TOKEN]   # its keys, each given as <key>_FILE
+      egress: [{cidr: 192.0.2.10/32, port: 1883}]  # all it may reach
+```
+
+The plugin's address is then `http://netcorenoc-plugin-acme-mqtt:8080/mcp`, for a release called
+`netcorenoc`. It needs `networkPolicy.enabled` and a cluster whose network enforces policies. With Compose, copy
+[`examples/plugins/mqtt/compose.yaml`](../examples/plugins/mqtt/compose.yaml).
 
 ## Retention: three tiers, and lowering one deletes rows
 

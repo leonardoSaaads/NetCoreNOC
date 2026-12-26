@@ -192,6 +192,30 @@ def test_where_a_request_may_go(peer: str, plain: bool, refused: bool) -> None:
     assert (outbound._refusal(peer, plain=plain) is not None) is refused
 
 
+@pytest.mark.parametrize(
+    "peer", ["10.1.2.3", "127.0.0.1", "fd12::1", "100.64.0.1", "::ffff:10.0.0.1"]
+)
+def test_a_customers_plugin_never_reaches_inside(peer: str) -> None:
+    assert outbound._refusal(peer, plain=False, public=True) == "is inside this network"
+    assert outbound._refusal(peer, plain=False) is None
+
+
+def test_outside_alone_is_judged_before_and_at_the_connection(
+    tls: tuple[Server, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, authority = tls
+    url = f"https://127.0.0.1:{server.port}/fine"
+    with pytest.raises(outbound.OutboundError, match="without https"):
+        outbound.request("GET", url.replace("https", "http"), public_only=True)
+    with pytest.raises(outbound.OutboundError, match="is inside this network"):
+        outbound.request("GET", url, ca_pem=authority, public_only=True)
+    # A name that says it is outside, and leads inside: the connection is what is believed.
+    monkeypatch.setattr(outbound, "where", lambda _host: "outside")
+    with pytest.raises(outbound.OutboundError, match="is inside this network"):
+        outbound.request("GET", url, ca_pem=authority, public_only=True)
+    assert server.seen == []
+
+
 def test_a_certificate_is_always_checked(tls: tuple[Server, str]) -> None:
     server, authority = tls
     url = f"https://127.0.0.1:{server.port}/fine"

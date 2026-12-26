@@ -399,6 +399,27 @@ ollama:
   address: ""
   port: 11434
 
+# -- The servers customers' plugins use, one container each (ADR #583): an MCP server for a protocol
+# NetCoreNOC does not speak (examples/plugins/mqtt). A plugin is a document and needs none of this;
+# this is for the ones that bring code. Each runs alone — unprivileged, read-only, without a token of
+# the cluster — and its NetworkPolicy lets only the appliance in and only `egress` out, so one
+# customer's server reaches no other's. Needs networkPolicy.enabled and a cluster whose network
+# enforces it. Its address, for the plugin of a release called netcorenoc:
+# http://netcorenoc-plugin-acme-mqtt:8080/mcp
+#   - name: acme-mqtt               # one for each customer and server
+#     customer: acme                # a label, for whoever reads the cluster
+#     image: registry.example.com/acme-mqtt@sha256:…
+#     env: {MQTT_HOST: mqtt.acme.example}
+#     secret: acme-mqtt             # a Secret you create, mounted as files at /run/plugin
+#     secretFiles: [MQTT_PASSWORD, PLUGIN_TOKEN]   # its keys, each given as <key>_FILE
+#     egress: [{cidr: 192.0.2.10/32, port: 1883}]
+#     runtimeClassName: gvisor      # a sandbox, where the cluster has one: for code nobody reviewed
+plugins:
+  servers: []
+  resources:                      # each server's, unless it names its own
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
 # -- Prometheus Operator objects. /api/metrics needs a viewer service token (People & access →
 # Service tokens), kept in a Secret you create.
 monitoring:

@@ -216,6 +216,12 @@ PERMISSIONS: dict[str, str] = {
     # token use credentials, which is what a playbook does — or `secrets.grants`, the admin's.
     "playbooks.read": "editor",
     "playbooks.write": "editor",
+    # A customer's plugins (ADRs #579-#583). An editor sees them, tries them and drafts one; what a
+    # plugin sends, and where, is let happen by an admin alone — the customer's own, so this is
+    # deliberately not among `ESTATE_ADMIN` below.
+    "plugins.read": "editor",
+    "plugins.write": "editor",
+    "plugins.trust": "admin",
     # The NOC's agents (ADRs #465-#467). Seeing the organization and each agent's runs is the
     # NOC's (`editor`). Waking, pausing and resuming one is too — pausing is a kill switch, and a
     # kill switch is cheap to grant and dangerous to withhold (#412); an agent may do it only to

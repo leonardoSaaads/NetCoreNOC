@@ -50,8 +50,6 @@ from netcorenoc.store.core.types import (
     FeedbackResult,
     IngestResult,
 )
-from netcorenoc.store.integrations.destinations import IntegrationMixin
-from netcorenoc.store.integrations.outbox import OutboxMixin
 from netcorenoc.store.learning.autonomy import AutonomyMixin
 from netcorenoc.store.learning.dataset import (
     MAX_CLIENT_MEMBERS,
@@ -90,6 +88,8 @@ from netcorenoc.store.noc.playbooks import NocPlaybookMixin
 from netcorenoc.store.noc.priority import NocPriorityMixin
 from netcorenoc.store.noc.routing import NocRoutingMixin
 from netcorenoc.store.noc.vault import NocVaultMixin
+from netcorenoc.store.plugins.outbox import OutboxMixin
+from netcorenoc.store.plugins.plugins import PluginMixin
 from netcorenoc.store.situations.alarms import AlarmMixin
 from netcorenoc.store.situations.batch_writes import BatchWriteMixin, LinkRow
 from netcorenoc.store.situations.idle import IdleMixin
@@ -142,8 +142,9 @@ class Store(
     NocCircuitMixin,
     # ADR #481: each customer's mailbox and the messages sent to it or read from it.
     NocMailMixin,
-    # ADR #579: the systems the NOC tells, and the outbox their notices wait in.
-    IntegrationMixin,
+    # ADR #579: each customer's plugins, and the outbox that tells them. `PluginMixin` first: the
+    # outbox reads what a plugin remembers through it.
+    PluginMixin,
     OutboxMixin,
     AutonomyMixin,
     # ADR #494: the networks this appliance monitors and how their traps reach it.

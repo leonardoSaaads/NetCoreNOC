@@ -1,0 +1,35 @@
+# REST API: reads from a system's HTTP API, for routines and agents. Copy it and name the requests
+# your equipment answers; each action here is one of them.
+plugin: 1
+id: rest-api
+name: REST API
+version: "1.0"
+about: Reads from a system's own HTTP API.
+for: [access, routines]
+
+fields:
+  base:
+    label: Address
+    type: url
+    placeholder: https://controller.example.com/api
+  token:
+    label: Token
+    secret: true
+    required: false
+    help: Sent as Authorization Bearer.
+  key:
+    label: API key
+    secret: true
+    required: false
+    help: Sent as X-API-Key.
+
+actions:
+  read:
+    label: Read
+    about: "GET one path of the API and answer what it says. Paths look like devices/42/ports."
+    inputs: {path: "The path, under the address"}
+    changes: false
+    offer: true
+    request:
+      url: "{base}/{path|path}"
+      headers: {Accept: application/json, "Authorization?": "Bearer {token}", "X-API-Key?": "{key}"}

@@ -65,6 +65,7 @@ class Run:
     customers: Sequence[int] | None = None
     stack: tuple[int, ...] = ()
     load: Loader | None = None
+    use: stepact.Use | None = None
     prefix: str = ""
     deadline: float = 0.0
 
@@ -191,7 +192,8 @@ async def walk(run: Run, store: Store, now: Callable[[], float]) -> Mapping[str,
                 outcome = await _call(run, store, name, args, now)
             else:
                 try:
-                    host = routine_eval.substitute(str(args.get("host", "{ip}")), run.values)
+                    if action != "plugin":
+                        host = routine_eval.substitute(str(args.get("host", "{ip}")), run.values)
                 except commands.CommandError as exc:
                     outcome = executor.Outcome(False, action, "", f"no host: {exc}", 0.0)
                 else:
@@ -202,7 +204,14 @@ async def walk(run: Run, store: Store, now: Callable[[], float]) -> Mapping[str,
                     else:
                         step = {**step, "do": do}  # what ran is what the case's feed says
                         outcome = await stepact.act(
-                            store, run.sid, host, run.actor, do, left, customers=run.customers
+                            store,
+                            run.sid,
+                            host,
+                            run.actor,
+                            do,
+                            left,
+                            customers=run.customers,
+                            use=run.use,
                         )
             await _record(run, store, name, step, host, outcome, now)
             _keep(run, name, step, outcome)
@@ -224,8 +233,17 @@ async def walk(run: Run, store: Store, now: Callable[[], float]) -> Mapping[str,
 
 
 def _filled(do: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
-    """The action with its command's values filled — each plain, or refused."""
+    """The action with its command's values filled — each plain, or refused. What is given to a
+    plugin is data there, never a command, so any value goes; one the run has not is empty."""
     action, args = next(iter(do.items()))
+    if action == "plugin":
+        given = {
+            k: routine_eval.substitute(v, values, plain=False, missing="")
+            if isinstance(v, str)
+            else v
+            for k, v in (args.get("inputs") or {}).items()
+        }
+        return {action: {**args, "inputs": given}}
     if action != "ssh":
         return {action: args}
     return {action: {**args, "command": routine_eval.substitute(args["command"], values)}}
@@ -266,6 +284,7 @@ async def advise(
     inputs: Mapping[str, str] | None = None,
     customers: Sequence[int] | None = None,
     load: Loader | None = None,
+    use: stepact.Use | None = None,
     now: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
     """Walk a routine because an agent (or a lead) asked, and answer as a tool does (ADRs #492,
@@ -292,6 +311,7 @@ async def advise(
         values=base_values(facts) | dict(inputs or {}),
         customers=customers,
         load=load,
+        use=use,
         stack=(int(chosen["id"]),),
     )
     try:

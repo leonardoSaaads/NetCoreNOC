@@ -14,7 +14,7 @@ The checks are disk and spool against their thresholds; the newest good backup a
 against their ages; WAL archiving or a ``pg_receivewal`` slot for point-in-time recovery; the
 failover set-up (the URL's hosts, the server's role, its standbys); an outside monitor's last call;
 each broker's silence; where people sign in through an identity provider, the super admin's
-emergency access (ADR #574); and the systems the NOC tells, when one takes nothing (ADR #579).
+emergency access (ADR #574); and the customers' plugins, when one keeps failing (ADR #580).
 :meth:`Availability.refresh` runs once a minute under the supervisor, and on demand when the screen
 asks; the banner reads the last result and never waits for one.
 """
@@ -34,7 +34,7 @@ from netcorenoc.crosscutting.process import hostnet
 from netcorenoc.engine.operate import availdb, breakglass, trapsources
 from netcorenoc.engine.operate.availdb import age as _age
 from netcorenoc.engine.operate.availdb import check as _check
-from netcorenoc.engine.operate.availnotify import check_integrations
+from netcorenoc.engine.operate.availplugins import check_plugins
 from netcorenoc.store import STORAGE_ERRORS
 from netcorenoc.store.upkeep.availability import BOUNDS, DEFAULT_THRESHOLDS, THRESHOLDS_KEY
 from netcorenoc.store.upkeep.availability import merged_thresholds as _merged
@@ -129,7 +129,7 @@ class Availability:
         limits, runs, good, brokers, role = dict(DEFAULT_THRESHOLDS), [], {}, [], None
         sources: list[dict[str, Any]] = []
         emergency: dict[str, Any] | None = None
-        integrations: list[dict[str, Any]] = []
+        plugins: list[dict[str, Any]] = []
         try:
             async with self.store.reading():
                 limits = await thresholds(self.store)
@@ -139,7 +139,7 @@ class Availability:
                 role = await self.store.database_role()
                 sources = await self.store.recent_trap_sources(now - trapsources.WINDOW_S)
                 emergency = await breakglass.read(self.store)
-                integrations = await self.store.integrations(enabled=True)
+                plugins = await self.store.plugins_health()
         except STORAGE_ERRORS as exc:
             error = type(exc).__name__
         failover = self.store.failover_status()
@@ -154,7 +154,7 @@ class Availability:
             *self._brokers(brokers, now),
             trapsources.check_sources(sources, self.platform),
             *breakglass.check_access(emergency, now),
-            *check_integrations(integrations, now),
+            *check_plugins(plugins, now),
         ]
         self.last = {
             "at": now,

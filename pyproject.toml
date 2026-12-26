@@ -27,6 +27,9 @@ dependencies = [
     # ADR #453: personal data and secrets are sealed at rest (AES-256-GCM, HKDF) with a vetted
     # implementation; the standard library has none. It also decrypts SNMPv3 traps (#444).
     "cryptography>=51.0.1",
+    # ADR #579: a plugin's document is YAML (or JSON, which is YAML). Read by `safe_load`'s rules
+    # and fewer still: no tags, no aliases (`engine/plugins/yamldoc.py`).
+    "pyyaml>=6.0.5",
 ]
 
 [project.optional-dependencies]
@@ -102,6 +105,7 @@ netcorenoc = [
     # `ui/**/*` alone shipped 49 UI files and left this one behind.
     "ui/.well-known/*",
     "py.typed",
+    "engine/plugins/official/*.yaml",  # ADR #579: the plugins it ships
     # v0.24.0 (ADR #400): the built-in trap pack — the vendors' trap and object names, built by
     # `tools/trappack_build.py`. Without these lines a wheel would ship a pack that is empty.
     "ingest/vocabulary/trappack.tsv.gz",
@@ -176,7 +180,7 @@ mypy_path = ["src", "eval", "tools", "tests/support", "tests/lab"]
 [[tool.mypy.overrides]]
 # asyncpg (ADR #452) ships no type information either; `store/core/db.py` is the one module that
 # touches it, and it annotates what it hands to the rest of the store.
-module = ["pysnmp.*", "pyasn1.*", "asyncpg.*"]
+module = ["pysnmp.*", "pyasn1.*", "asyncpg.*", "yaml.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

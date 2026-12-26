@@ -103,14 +103,13 @@ def test_every_view_in_the_registry_names_an_icon() -> None:
     # ADR #492: 28 -> 29 — Playbooks became Routines, and `#/playbooks` stays as a hidden address.
     # ADR #494: 29 -> 30 — Brokers, each monitored network with its screens under it.
     # ADR #533: 30 -> 31 — a person's profile, a hidden address (`account`) its photo opens.
-    # ADR #582: 31 -> 32 — Integrations, where the team hears about cases.
-    assert len(ids) == 32, f"expected 32 views with icons, parsed {len(ids)}: {ids}"
+    assert len(ids) == 31, f"expected 31 views with icons, parsed {len(ids)}: {ids}"
     known = defined()
     for view_id, icon in ids:
         assert icon in known, f"view {view_id!r} names icon {icon!r}, which is not in the set"
     # `access` and its `users` alias draw one icon: they are the same screen. ADR #494: Brokers
-    # brings its own (`network`), so 26 -> 27. ADR #582: Integrations brings `send`, so 27 -> 28.
-    assert len({icon for _v, icon in ids}) == 28, (
+    # brings its own (`network`), so 26 -> 27.
+    assert len({icon for _v, icon in ids}) == 27, (
         "two views share an icon; they are not the same screen"
     )
 

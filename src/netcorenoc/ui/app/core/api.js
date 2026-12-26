@@ -80,13 +80,26 @@ export function failureText(error, fallback = "") {
 let onUnauthenticated = () => {};
 export function setUnauthenticatedHandler(handler) { onUnauthenticated = handler; }
 
+/** How often a read the appliance put off (429) is asked again: a person who opens several tabs at
+ * once asks more in a second than one allows, and the next second has room for it. */
+const AGAIN = 3;
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+async function answer(path, request) {
+  for (let left = AGAIN; ; left -= 1) {
+    const response = await fetch(path, request);
+    if (response.status !== 429 || request.method !== "GET" || !left) return response;
+    await pause(1000 * (Number(response.headers.get("retry-after")) || 1) + 500 * Math.random());
+  }
+}
+
 export async function api(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
   const headers = { ...(options.headers || {}) };
   if (method !== "GET") Object.assign(headers, MUTATION_HEADERS);
   if (options.json !== undefined) headers["Content-Type"] = "application/json";
 
-  const response = await fetch(path, {
+  const response = await answer(path, {
     method,
     headers,
     credentials: "same-origin",

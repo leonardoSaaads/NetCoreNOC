@@ -10,7 +10,7 @@ customer's new messages from its IMAP mailbox — by UID, read or not (ADR #549)
 
 * an address the customer has not registered (its recipients, copies and workbook) is ``refused``
   and an automatic reply is too — neither is posted;
-* a reply that names no case of this customer is kept as ``unmatched``, for the Email tab;
+* a reply that names no case of this customer is kept as ``unmatched``, for the Communications tab;
 * otherwise it is posted to the case's feed as the customer's (visible to everyone who reads the
   case), and a case **pending** goes back to the NOC queue, unassigned, so the routing gives it to
   the agent with the fewest cases at its tier — the balance the owner asked for. A case being
@@ -40,8 +40,8 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc.crosscutting.mailing import inbox, mail, mailread
 from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.crosscutting.sealing.vault import VaultError
-from netcorenoc.engine.noc import case_ops, cases, custmail, kinds, richtext
-from netcorenoc.engine.noc.agents import WORKING
+from netcorenoc.engine.noc import custmail, kinds, richtext
+from netcorenoc.engine.noc.answered import customer_wrote
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -256,12 +256,7 @@ async def _receive(store: Store, oid: int, reply: custmail.Reply, now: float) ->
         now=now,
     )
     await kept("posted", sid, post=post)
-    if case["status"] in cases.PENDING:
-        await case_ops.requeue(store, sid, "customer_email", now, rebalance=True)
-    elif case["status"] in ("working", "validate") and case.get("agent_id") is not None:
-        agent = await store.noc_agent(int(case["agent_id"]))
-        if agent is not None and agent["status"] in WORKING and agent["adapter"] != "external":
-            await store.noc_wake(int(agent["id"]), "assignment", sid, "system", now)
+    await customer_wrote(store, case, "customer_email", now)
     return "posted"
 
 

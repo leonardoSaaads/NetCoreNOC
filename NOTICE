@@ -39,13 +39,13 @@ its name:
     under the MIT licence, whose text is reproduced at the head of brands.js.
   - Meta, Gmail, iCloud, Zoho, Mailgun, Telegram and PagerDuty: from Simple
     Icons (v16.36.0), dedicated to the public domain under CC0 1.0. Microsoft
-    365, Yahoo, SendGrid, Amazon SES and Slack are shown as monograms on their
-    colours, not marks.
+    365, Yahoo, SendGrid, Amazon SES, Slack and Jira are shown as monograms on
+    their colours, not marks.
 
 The marks are the trademarks of their respective owners; their use identifies
 the provider and implies no endorsement.
 
 No other third-party code is bundled. The runtime Python dependencies
-(pysnmp, aiosqlite, fastapi, uvicorn, pydantic) are declared in pyproject.toml
-and installed from their own distributions under their own licences; they are
+(asyncpg, cryptography, fastapi, pydantic, pysnmp, PyYAML, uvicorn) are declared
+in pyproject.toml and installed from their own distributions under their own licences; they are
 not redistributed in this repository.

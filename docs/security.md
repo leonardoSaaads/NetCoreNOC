@@ -434,24 +434,36 @@ first, and only a message that names a case is fetched — and taken only from a
 of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.
 Its position is kept as a digest of server, port and account, not the address.
 
-## What leaves the appliance (ADRs #579-#582)
+## The customers' plugins (ADRs #579-#583)
 
-[Integrations](integrations.md), the identity provider and agents' webhooks share one client
-(`crosscutting/net/outbound.py`): no redirect followed, the certificate always checked, an answer bounded in
-time and size, and never a link-local or cloud metadata address, judged on the connection itself after the
-name was resolved. An integration uses plain HTTP only inside the network. Private addresses are allowed,
-because receivers live there: an admin can use it to learn whether something inside answers, and each attempt
-is audited.
+A [plugin](plugins.md) connects one customer to its own tools. Anybody can write one, so what it can do is
+bounded by what it is:
 
-* **What a notice carries**: the case's number, priority, status and a link; its title, customer and owner too,
-  unless **Names** is *Hide*. Never a trap, a device's address on its own, a feed post or a credential. A
-  case with no title is named after its situation, which may be a device's address.
-* **Tokens, keys and webhook addresses are sealed twice**, as the vault's are, for that one integration. No
-  route returns one, and `rekey` moves them with the rest.
-* **What a device or a customer wrote is text there**: it is escaped for each system, and cannot format a
-  message, make a link or mention a channel.
-* **Nothing comes back in.** No route of the appliance listens to these systems, and what they answer is only
-  ever shown as text.
+* **One customer never reaches another's.** Every route names the customer, every read of a plugin names it in
+  the SQL, and one outside the caller's scope is the 404 of one that does not exist. Its secrets are sealed for
+  that customer: a sealed value moved to another's row does not open. The statement that queues a notice checks
+  that every element of the case is that customer's; what a group writes is looked for among that customer's open cases
+  alone.
+* **It is data, not code.** A document has no expression, loop or script, is read with no YAML tag, anchor or
+  alias, and is at most 64 KiB. A value is escaped for where it goes, and cannot add a header, climb an address or
+  choose a host.
+* **Nothing runs untrusted.** An admin of that customer reads what it sends, to where, and what agents may use
+  of it. The yes is to a digest, computed again at each use: a changed document, host or MCP tool stops.
+* **It reaches public addresses only**, over HTTPS, until an admin of the whole appliance lets it reach one inside
+  the network, for the hosts it has then. Never a link-local or cloud metadata address. This is judged on the
+  connection, after the name was resolved.
+* **Code runs somewhere else**: an MCP server in the customer's own container, with its own token and a network
+  that opens only what is listed. The appliance holds no container runtime's socket.
+* **Tokens go in and never come out.** They are sealed twice, as the vault's are; no route returns one, an answer
+  that repeats one has it struck out, and `rekey` moves them with the rest.
+* **What comes back is untrusted**: an answer or a message from a group is text for a person and data for an
+  agent, never an instruction. A message gives its writer no right beyond posting in that customer's open cases.
+
+What is said to a plugin's other side is what its document names: the question lists it. Never a trap, a
+credential or an internal post. Each act on a plugin, and each use on a case, is in the audit log.
+
+Plugins, the identity provider and agents' webhooks share one client (`crosscutting/net/outbound.py`): no
+redirect followed, the certificate always checked, an answer bounded in time and size.
 
 ## The audit log
 

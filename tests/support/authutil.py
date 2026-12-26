@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
+from collections.abc import AsyncIterator
+from typing import Any
 
 import httpx
+import uvicorn
 
 from netcorenoc.api import create_app
 from netcorenoc.crosscutting.identity import administration, auth, totp
@@ -129,3 +133,20 @@ async def client_as(app: object, role: str | None) -> httpx.AsyncClient:
         resp = await login(client, role)
         assert resp.status_code == 200, (role, resp.status_code, resp.text)
     return client
+
+
+@contextlib.asynccontextmanager
+async def serving(app: Any) -> AsyncIterator[str]:
+    """The application over real HTTP on a local port; its MCP endpoint's address."""
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off")
+    )
+    task = asyncio.create_task(server.serve())
+    try:
+        while not server.started:
+            await asyncio.sleep(0.02)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        yield f"http://127.0.0.1:{port}/api/mcp"
+    finally:
+        server.should_exit = True
+        await task

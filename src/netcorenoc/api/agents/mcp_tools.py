@@ -181,6 +181,23 @@ TOOLS: tuple[Tool, ...] = (
         open_world=True,
         untrusted=True,
     ),
+    # ADR #583: what this customer's own plugins do, asked for by name on the case. Two tools and
+    # not one for each action: a long list of tools is one a model chooses badly from.
+    _t(
+        "noc_list_plugins",
+        "GET",
+        "/api/noc/cases/{sid}/plugins",
+        "What the customer's plugins can do",
+        **_READ,
+    ),
+    _t(
+        "noc_use_plugin",
+        "POST",
+        "/api/noc/cases/{sid}/plugins",
+        "Use one of the customer's plugins on a case",
+        open_world=True,
+        untrusted=True,
+    ),
     # ADR #492: routines (formerly playbooks) — a customer's troubleshooting, run in one call.
     _t("noc_list_playbooks", "GET", "/api/noc/playbooks", "List routines", **_READ),
     _t("noc_get_playbook", "GET", "/api/noc/playbooks/{playbook_id}", "Get a routine", **_READ),

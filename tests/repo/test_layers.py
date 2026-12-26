@@ -323,9 +323,9 @@ def test_every_layer_has_at_least_one_module(layer: str) -> None:
     assert any(_layer(k) == layer for k in live), f"no module is classified {layer!r}"
 
 
-#: What a domain beside phase 1's six may import from `engine/`: the integrations tell others about
-#: the NOC's cases, so they read the NOC's words (ADR #579).
-BESIDE = {"noc": {"noc"}, "integrations": {"integrations", "noc"}}
+#: What a domain beside phase 1's six may import from `engine/`: the plugins act on the NOC's
+#: cases and lend its routines and agents what they do, so they read the NOC (ADR #579).
+BESIDE = {"noc": {"noc"}, "plugins": {"plugins", "noc"}}
 
 
 @pytest.mark.parametrize("domain", sorted(BESIDE))

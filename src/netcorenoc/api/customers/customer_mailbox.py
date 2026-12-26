@@ -1,8 +1,8 @@
-"""A customer's mailbox, set up in steps from its Email tab (ADR #510).
+"""A customer's mailbox, set up in steps from its Communications tab (ADR #510).
 
 The owner's rule: Access is for the customer's **hosts**; its email is set up where it is used, on
-the Email tab — provider, account, test, save — with its own login, never by storing a credential
-in Access first. So these two routes take the account the wizard describes:
+the Communications tab — provider, account, test, save — with its own login, never by storing a
+credential in Access first. So these two routes take the account the wizard describes:
 
 * ``POST …/mail/try`` — send a test message through it (and, when replies are read, sign in to its
   mailbox) **without storing anything**: the password travels once, to be used and forgotten;
@@ -241,7 +241,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     raise HTTPException(status_code=400, detail=f"{kind}: {exc}") from exc
                 meta = {
                     "name": f"{row['name']} — {'sending' if kind == 'smtp' else 'replies'}"[:80],
-                    "description": "Set up on the customer's Email tab (ADR #510).",
+                    "description": "Set up on the customer's Communications tab (ADR #510).",
                     "kind": kind,
                     "access_level": "view_only",
                     "host": clean_host,

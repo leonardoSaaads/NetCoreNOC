@@ -22,6 +22,7 @@ import { html, Component, cx } from "../../../core/dom.js";
 import { get, post } from "../../../core/api.js";
 import { PasswordInput } from "../../../signin/password.js";
 import { StepUp } from "../../../signin/stepup.js";
+import { Icon } from "../../../widgets/icons.js";
 import { AccessCards, KINDS, KindMark, providerOf } from "./vaultui.js";
 
 let formSeq = 0;
@@ -31,7 +32,7 @@ function blank(kind) {
 }
 
 /** The device kinds as cards: what a person picks first. */
-export function KindPicker({ kinds, onPick, onCancel }) {
+export function KindPicker({ kinds, onPick, onPlugin, onCancel }) {
   return html`<section class="kind-picker panel-block" aria-labelledby="kind-picker-heading">
     <h3 id="kind-picker-heading">What does this credential open?</h3>
     <div class="kind-grid">${kinds.map((k) => html`<button type="button" key=${k.id} class="kind-card"
@@ -40,7 +41,10 @@ export function KindPicker({ kinds, onPick, onCancel }) {
       <span class="kind-card-text"><b>${k.label}</b>
         <span>${(KINDS[k.id] || KINDS.other).help}</span>
         <span class="muted mono">${k.transport.toUpperCase()} ${k.port}</span></span>
-    </button>`)}</div>
+    </button>`)}${onPlugin ? html`<button type="button" class="kind-card" onClick=${onPlugin}>
+      <span class="kind-tile plg-tile plg-own" aria-hidden="true"><${Icon} name="box" /></span>
+      <span class="kind-card-text"><b>Add plugin</b><span>Something else: a REST API, or one of your own.</span></span>
+    </button>` : null}</div>
     <div class="stepup-acts"><button type="button" onClick=${onCancel}>Cancel</button></div>
   </section>`;
 }
@@ -186,7 +190,7 @@ export class SecretForm extends Component {
     } catch { /* the select keeps its current customer */ }
   }
 
-  render({ catalogue, secret, onCancel, secondFactor }, st) {
+  render({ catalogue, secret, onPlugin, onCancel, secondFactor }, st) {
     if (st.stepping) {
       return html`<${StepUp} title=${`Save changes to “${secret.name}”`} action="Save changes"
         consequence=${st.replace ? "The stored secret is replaced, and every lease on it ends."
@@ -197,7 +201,7 @@ export class SecretForm extends Component {
     const kind = this.kind();
     if (!kind) {
       return html`<${KindPicker} kinds=${catalogue.kinds.filter((k) => k.group !== "ai")}
-        onPick=${(id) => this.setKind(id)} onCancel=${onCancel} />`;
+        onPick=${(id) => this.setKind(id)} onPlugin=${onPlugin} onCancel=${onCancel} />`;
     }
     const provider = this.provider();
     const p = this.prefix;

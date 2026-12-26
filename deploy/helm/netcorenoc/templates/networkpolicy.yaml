@@ -63,6 +63,15 @@ spec:
       ports:
         - {port: {{ $.Values.ollama.port }}, protocol: TCP}
     {{- end }}
+    {{- range .Values.plugins.servers }}
+    - to:  # a customer's server (templates/plugins.yaml)
+        - podSelector:
+            matchLabels:
+              netcorenoc-release: {{ $.Release.Name }}
+              netcorenoc-plugin: {{ .name }}
+      ports:
+        - {port: mcp, protocol: TCP}
+    {{- end }}
     {{- with .Values.networkPolicy.egress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

@@ -33,8 +33,8 @@ from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.auditing.audit_seal import REKEY_ACTION
 from netcorenoc.crosscutting.identity import auth
 from netcorenoc.crosscutting.sealing import secretbox, vault
-from netcorenoc.engine.integrations import catalogue
 from netcorenoc.engine.noc import kinds
+from netcorenoc.engine.plugins import settings as plugin_settings
 from netcorenoc.store.core.keyring import SEALED_COLUMNS
 from netcorenoc.store.core.sealing import (
     AUDIT_ANCHOR_META,
@@ -60,12 +60,7 @@ _PLACES = {
     "user_avatar.image": "user_avatar.image",
     "app_user.totp": "app_user.totp",
 }
-_CREDENTIALS = (
-    "noc_secret.sealed",
-    "noc_agent.token",
-    "noc_agent.webhook",
-    "integration.sealed",
-)
+_CREDENTIALS = ("noc_secret.sealed", "noc_agent.token", "noc_agent.webhook", "plugin.sealed")
 
 
 class RekeyError(Exception):
@@ -135,9 +130,9 @@ def _current(name: str) -> bytes:
 
 
 def _binding(name: str, row: int, secret: dict[str, Any] | None) -> str:
-    if name == "integration.sealed":
+    if name == "plugin.sealed":
         assert secret is not None
-        return catalogue.binding(str(secret["ref"]), str(secret["kind"]))
+        return plugin_settings.binding(int(secret["organization_id"]), str(secret["ref"]))
     if name == "noc_secret.sealed":
         assert secret is not None
         return kinds.binding(
@@ -168,8 +163,8 @@ async def _bindings(store: Store, name: str, ids: list[int]) -> dict[int, dict[s
     """What each row's seal names besides its number, for the columns where it does."""
     if name == "noc_secret.sealed":
         return await store.noc_secret_bindings(ids)
-    if name == "integration.sealed":
-        return await store.integration_bindings(ids)
+    if name == "plugin.sealed":
+        return await store.plugin_bindings(ids)
     return {}
 
 

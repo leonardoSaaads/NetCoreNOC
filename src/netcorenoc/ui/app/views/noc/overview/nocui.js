@@ -70,8 +70,8 @@ export function navEntries(agents) {
  * workbook is the **Work Contact** — who to call, company by company. */
 export const BOOK = [["instructions", "Instructions", "book"], ["contacts", "Work Contact", "phone"],
   ["docs", "Additional docs", "doc"], ["circuits", "Circuits", "circuit"],
-  // ADR #481: the customer's own credentials and its email, beside what the agents read.
-  ["access", "Access", "vault"], ["email", "Email", "mail"],
+  // ADR #481: the customer's own credentials and how it is talked to, beside what the agents read.
+  ["access", "Access", "vault"], ["communications", "Communications", "chat"],
   // ADR #501: its troubleshooting, run by the agents in one call and improved case after case.
   ["routines", "Routines", "playbook"]];
 

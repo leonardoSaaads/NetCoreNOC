@@ -252,9 +252,10 @@ def test_the_harness_is_a_test_tool_and_never_a_runtime_dependency() -> None:
     """
     config = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     dependencies = config.split("dependencies = [", 1)[1].split("]", 1)[0]
-    # Seven since ADR #560 (`pyasn1`, imported all along and now declared); six since #453
+    # Eight since ADR #579 (`pyyaml`, which reads a plugin's document); seven since #560 (`pyasn1`,
+    # imported all along and now declared); six since #453
     # (`cryptography`, for the secret key); five from v0.2.0.
-    assert len(re.findall(r'^    "', dependencies, re.MULTILINE)) == 7, (
+    assert len(re.findall(r'^    "', dependencies, re.MULTILINE)) == 8, (
         f"the runtime dependency list changed: {dependencies}"
     )
     for name in ("node", "jsdom", "playwright", "puppeteer"):

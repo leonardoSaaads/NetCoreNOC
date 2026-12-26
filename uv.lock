@@ -1142,6 +1142,7 @@ dependencies = [
     { name = "pyasn1" },
     { name = "pydantic" },
     { name = "pysnmp" },
+    { name = "pyyaml" },
     { name = "uvicorn" },
 ]
 
@@ -1196,6 +1197,7 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=1.5" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=7.1" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.9" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17.8" },
     { name = "setuptools", marker = "extra == 'dev'", specifier = ">=84.1" },
     { name = "shellcheck-py", marker = "extra == 'dev'", specifier = ">=0.12" },

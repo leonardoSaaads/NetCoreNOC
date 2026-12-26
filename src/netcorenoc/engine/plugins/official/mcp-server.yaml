@@ -1,0 +1,40 @@
+# MCP server: any server that speaks the Model Context Protocol over HTTP. Its tools become this
+# customer's, for routines and agents. https://modelcontextprotocol.io
+plugin: 1
+id: mcp-server
+name: MCP server
+version: "1.0"
+about: The tools of any MCP server, for routines and agents.
+for: [access, routines]
+
+fields:
+  url:
+    label: Address
+    type: url
+    placeholder: https://mcp.example.com/mcp
+    help: Slack, Atlassian and PagerDuty have their own; the guide lists their addresses.
+  way:
+    label: Signs in with
+    type: one
+    choices: {bearer: A token (Bearer), account: An account and its API token, token: A PagerDuty API token}
+    default: bearer
+  account:
+    label: Account's email
+    if: {way: account}
+  token:
+    label: Token
+    secret: true
+    required: false
+
+words:
+  scheme:
+    of: way
+    is: {bearer: "Bearer ", token: "Token token="}
+  account:
+    of: way
+    is: {account: "{account}"}
+
+mcp:
+  url: "{url}"
+  headers: {"Authorization?": "{words.scheme}{token}"}
+  basic: {user: "{words.account}", password: "{token}"}

@@ -75,7 +75,6 @@ async def test_the_top_bar_switches_planes_and_the_sidebar_follows(store: Store)
         "All agents",
         "Organization",
         "Vault access",
-        "Integrations",
     ]
     # ADR #473: the customers the NOC serves, between the work and the agents.
     assert noc["navGroups"] == ["Work", "Customers", "Agents", "NOC"]

@@ -34,10 +34,15 @@ __all__ = [
 
 MAX_INPUTS = 10
 MAX_SAVES = 10
-ACTIONS = ("reach", "ping", "trace", "ssh", "snmp_get", "routine")
+ACTIONS = ("reach", "ping", "trace", "ssh", "snmp_get", "plugin", "routine")
+#: The actions whose answer has fields of its own naming: a routine's, a plugin's.
+_OPEN = ("plugin", "routine")
 ENDS = ("resolve", "pending", "queue", "report")
 INPUT_TYPES = ("host", "text", "number")
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_PLUGIN = re.compile(r"[a-z][a-z0-9-]{0,39}")
+#: An action a plugin's document names, or a tool as its MCP server does.
+_PLUGIN_ACTION = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 _CONDITIONS = frozenset(
     {"ok", "contains", "not_contains", "number_after", "above", "below", "vendor", "any"}
 )
@@ -107,7 +112,7 @@ class Names:
         action = self.steps.get(step)
         if action is None:
             raise PlaybookError(f"{where}: {{{name}}} — no step {step!r} that acts")
-        if action != "routine" and field not in FIELDS[action] | COMMON_FIELDS:
+        if action not in _OPEN and field not in FIELDS[action] | COMMON_FIELDS:
             raise PlaybookError(f"{where}: a {action} step has no field {field!r}")
 
 
@@ -215,6 +220,18 @@ def _bounded(where: str, args: Mapping[str, Any], key: str, low: int, high: int)
         raise PlaybookError(f"{where}.{key}: {low} to {high}")
 
 
+def _given(where: str, given: Any, names: Names, longest: int, named: re.Pattern[str]) -> None:
+    """The inputs a step gives: texts, which may name a value, and numbers."""
+    given = keys(where, given, set(given) if isinstance(given, dict) else set())
+    for name, value in given.items():
+        if not named.match(name):
+            raise PlaybookError(f"{where}: {name!r} is not an input's name")
+        if isinstance(value, str):
+            names.check(f"{where}.{name}", text(f"{where}.{name}", value, longest))
+        elif not isinstance(value, int | float) or isinstance(value, bool):
+            raise PlaybookError(f"{where}.{name}: a text or a number")
+
+
 def _action(where: str, do: Any, names: Names) -> str:
     do = keys(where, do, set(ACTIONS))
     if len(do) != 1:
@@ -242,18 +259,18 @@ def _action(where: str, do: Any, names: Names) -> str:
         oids = strings(f"{at}.oids", args["oids"], most=20, longest=200)
         if not oids or not all(re.fullmatch(r"\.?\d+(\.\d+){1,127}", o) for o in oids):
             raise PlaybookError(f"{at}.oids: numeric OIDs")
+    elif action == "plugin":
+        args = keys(at, args, {"use", "action", "inputs"}, {"use", "action"})
+        if not (isinstance(args["use"], str) and _PLUGIN.fullmatch(args["use"])):
+            raise PlaybookError(f"{at}.use: the name a plugin goes by, as in telegram")
+        if not (isinstance(args["action"], str) and _PLUGIN_ACTION.fullmatch(args["action"])):
+            raise PlaybookError(f"{at}.action: one of the plugin's actions")
+        _given(f"{at}.inputs", args.get("inputs", {}), names, 4000, _PLUGIN_ACTION)
     else:
         args = keys(at, args, {"id", "inputs"}, {"id"})
         if not isinstance(args["id"], int) or isinstance(args["id"], bool) or args["id"] < 1:
             raise PlaybookError(f"{at}.id: a routine's id")
-        given = keys(f"{at}.inputs", args.get("inputs", {}), set(args.get("inputs", {}) or {}))
-        for name, value in given.items():
-            if not NAME.match(name):
-                raise PlaybookError(f"{at}.inputs: {name!r} is not an input's name")
-            if isinstance(value, str):
-                names.check(f"{at}.inputs.{name}", text(f"{at}.inputs.{name}", value, 200))
-            elif not isinstance(value, int | float) or isinstance(value, bool):
-                raise PlaybookError(f"{at}.inputs.{name}: a text or a number")
+        _given(f"{at}.inputs", args.get("inputs", {}), names, 200, NAME)
     if "host" in args:
         names.check(f"{at}.host", text(f"{at}.host", args["host"], 253))
     return action
@@ -272,7 +289,7 @@ def _saves(where: str, save: Any, action: str, names: Names) -> None:
         text(f"{at}.{kind}", raw, 200)
         if not raw:
             raise PlaybookError(f"{at}.{kind}: not empty")
-        if kind == "field" and action != "routine" and raw not in FIELDS[action] | COMMON_FIELDS:
+        if kind == "field" and action not in _OPEN and raw not in FIELDS[action] | COMMON_FIELDS:
             raise PlaybookError(f"{at}.field: a {action} step has no field {raw!r}")
         elif kind == "oid" and action != "snmp_get":
             raise PlaybookError(f"{at}.oid: only an snmp_get step reads OIDs")

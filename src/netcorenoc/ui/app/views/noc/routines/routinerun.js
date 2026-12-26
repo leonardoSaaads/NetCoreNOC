@@ -48,7 +48,7 @@ export class RunNow extends Component {
     }
   }
 
-  render({ contract }, { values, sid, busy, error, answer }) {
+  render({ contract, acts }, { values, sid, busy, error, answer }) {
     const inputs = contract.inputs || {};
     return html`<form class="rt-run" onSubmit=${(e) => this.run(e)} autocomplete="off">
       <h4>Run it now</h4>
@@ -61,7 +61,8 @@ export class RunNow extends Component {
         <label class="pe-field"><span>On case (optional)</span><input inputmode="numeric" pattern="[0-9]*" value=${sid}
           placeholder="none — with its inputs alone" onInput=${(e) => this.setState({ sid: e.currentTarget.value })} /></label>
       </div>
-      <p class="hint">Read-only: its checks run now, each audited under you; its conclusion is shown, never applied.</p>
+      <p class="hint">${acts ? "Its checks run now and its plugins act for real," : "Read-only: its checks run now,"}
+        ${" "}each audited under you; its conclusion is shown, never applied.</p>
       <button type="submit" class="primary" disabled=${busy}><${Icon} name="playbook" /> ${busy ? "Running…" : "Run"}</button>
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
       ${answer ? html`<div class="rt-answer" role="status">

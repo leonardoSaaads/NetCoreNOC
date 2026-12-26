@@ -576,18 +576,25 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/customers/custmail.js"),
     ("GET", "/app/views/noc/customers/customers.js"),
     ("GET", "/app/views/noc/customers/custroutines.js"),
-    ("GET", "/app/views/noc/integrations/destform.js"),
-    ("GET", "/app/views/noc/integrations/destination.js"),
-    ("GET", "/app/views/noc/integrations/destui.js"),
-    ("GET", "/app/views/noc/integrations/integrations.js"),
     ("GET", "/app/views/noc/overview/nockpis.js"),
     ("GET", "/app/views/noc/overview/nocoverview.js"),
     ("GET", "/app/views/noc/overview/nocstart.js"),
     ("GET", "/app/views/noc/overview/nocui.js"),
+    ("GET", "/app/views/noc/plugins/plugin.js"),
+    ("GET", "/app/views/noc/plugins/plugindoc.js"),
+    ("GET", "/app/views/noc/plugins/pluginfields.js"),
+    ("GET", "/app/views/noc/plugins/pluginform.js"),
+    ("GET", "/app/views/noc/plugins/pluginimage.js"),
+    ("GET", "/app/views/noc/plugins/pluginlog.js"),
+    ("GET", "/app/views/noc/plugins/pluginshelf.js"),
+    ("GET", "/app/views/noc/plugins/plugintrust.js"),
+    ("GET", "/app/views/noc/plugins/pluginui.js"),
     ("GET", "/app/views/noc/routines/routinedoc.js"),
     ("GET", "/app/views/noc/routines/routineform.js"),
+    ("GET", "/app/views/noc/routines/routineplugin.js"),
     ("GET", "/app/views/noc/routines/routinerun.js"),
     ("GET", "/app/views/noc/routines/routines.js"),
+    ("GET", "/app/views/noc/routines/routinetree.js"),
     ("GET", "/app/views/noc/secrets/credlist.js"),
     ("GET", "/app/views/noc/secrets/nocgrants.js"),
     ("GET", "/app/views/noc/secrets/secretdetail.js"),
@@ -633,7 +640,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/noc/routines.css"),
     ("GET", "/styles/noc/agents.css"),
     ("GET", "/styles/noc/customers.css"),
-    ("GET", "/styles/noc/integrations.css"),
+    ("GET", "/styles/noc/plugins.css"),
     ("GET", "/styles/core/marks.css"),
     ("GET", "/styles/broker/first-run.css"),
     ("GET", "/styles/broker/learning-screens.css"),
@@ -824,16 +831,6 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/customers/{customer_id}/mail/account"),
     ("POST", "/api/noc/exec"),
     ("POST", "/api/noc/secrets/{secret_id}/hostkey"),
-    # ADR #582: the integrations. `/find` before `/{integration_id}`, which would read it as an id.
-    ("GET", "/api/noc/integrations"),
-    ("POST", "/api/noc/integrations"),
-    ("POST", "/api/noc/integrations/find"),
-    ("POST", "/api/noc/integrations/{integration_id}"),
-    ("POST", "/api/noc/integrations/{integration_id}/enabled"),
-    ("POST", "/api/noc/integrations/{integration_id}/delete"),
-    ("POST", "/api/noc/integrations/{integration_id}/test"),
-    ("GET", "/api/noc/integrations/{integration_id}/deliveries"),
-    ("POST", "/api/noc/integrations/{integration_id}/deliveries/{delivery_id}/again"),
     # ADR #533: the guide and a draft's check before `…/{playbook_id}`, which would read them as
     # ids; a run asked for is registered with them.
     ("GET", "/api/noc/playbooks/guide"),
@@ -883,6 +880,22 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail/test"),
+    # ADRs #579-#583: a customer's plugins. `/check` before `/{plugin_id}`, which would read it as
+    # an id.
+    ("GET", "/api/noc/customers/{customer_id}/plugins"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/check"),
+    ("GET", "/api/noc/customers/{customer_id}/plugins/{plugin_id}"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/remove"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/find"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/look"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/trust"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/switch"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/try"),
+    ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/again"),
+    ("GET", "/api/noc/cases/{sid}/plugins"),
+    ("POST", "/api/noc/cases/{sid}/plugins"),
     ("POST", "/api/brokers/ingest"),
     ("GET", "/api/brokers"),
     ("GET", "/api/brokers/{broker_id}"),
@@ -1100,9 +1113,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #556: a check's button, `POST /api/availability/act`, a literal under it — 240.
     # ADRs #570-#574: single sign-on's eleven and SCIM's fifteen, each under a prefix of its own
     # or a literal under one (`/api/me/sso/…`, `/api/users/{uid}/sign-in`) — 266.
-    # ADR #582: the integrations' nine, under a prefix of their own — 275. One can shadow another:
-    # `…/find` stands before `…/{integration_id}` in the baseline above.
-    assert len(live) == 275, (
+    # ADRs #579-#583: a customer's plugins, under a prefix of their own, and their use on a case —
+    # 280. One can shadow another: `…/check` stands before `…/{plugin_id}` in the baseline above.
+    assert len(live) == 280, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "

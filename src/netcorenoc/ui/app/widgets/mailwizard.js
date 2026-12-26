@@ -1,7 +1,7 @@
 /* Email, set up in three steps — provider, account, test and save (ADR #510).
  *
  * The owner's words: as Maintenance is, by steps, each validated before the next. Shared by
- * Settings → Email (the appliance's own mailbox) and a customer's Email tab (the mailbox its cases
+ * Settings → Email (the appliance's own mailbox) and a customer's Communications tab (the mailbox its cases
  * write from, `withImap`), which differ only in where the draft is tried and kept — `onTry` and
  * `onSave` — and in the customer's inbox for replies.
  *

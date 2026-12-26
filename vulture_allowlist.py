@@ -470,15 +470,19 @@ read_group  # unused function (netcorenoc/api/access/scim.py) — a route
 replace_group  # unused function (netcorenoc/api/access/scim.py) — a route
 change_group  # unused function (netcorenoc/api/access/scim.py) — a route
 _._one_way  # pydantic `model_validator` (netcorenoc/api/models/noc.py)
-# ADRs #579-#582: the integrations' routes, registered by decorator, and the two methods urllib
-# calls by name to open a connection.
-add_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
-find_places  # unused function (netcorenoc/api/noc/integrations.py) — a route
-change_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
-switch_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
-remove_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
-test_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
-integration_deliveries  # unused function (netcorenoc/api/noc/integrations.py) — a route
-send_again  # unused function (netcorenoc/api/noc/integrations.py) — a route
+# ADRs #579-#583: the plugins' routes, registered by decorator, and a table PyYAML reads by name.
+add_plugin  # unused function (netcorenoc/api/customers/customer_plugins.py) — a route
+check_plugin  # unused function (netcorenoc/api/customers/customer_plugins.py) — a route
+change_plugin  # unused function (netcorenoc/api/customers/customer_plugins.py) — a route
+remove_plugin  # unused function (netcorenoc/api/customers/customer_plugins.py) — a route
+find_choices  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+look_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+trust_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+switch_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+try_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+deliver_again  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
+use_plugin  # unused function (netcorenoc/api/cases/case_plugins.py) — a route
+yaml_implicit_resolvers  # unused variable (netcorenoc/engine/plugins/yamldoc.py) — PyYAML's own
+# ADR #581: the two methods urllib calls by name to open a connection.
 _.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol
 _.https_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol

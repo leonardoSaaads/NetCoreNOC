@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml  # type: ignore[import-untyped]  # bandit brings it, already in the lock
+import yaml
 
 import netcorenoc
 import release_build

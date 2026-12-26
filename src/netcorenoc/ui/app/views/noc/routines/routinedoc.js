@@ -10,12 +10,13 @@
 
 export const SEVERITIES = ["critical", "major", "minor", "warning"];
 export const ACTIONS = [["ssh", "Run a command (SSH)"], ["snmp_get", "Read SNMP values"], ["ping", "Ping (no credential)"],
-  ["trace", "Trace the path (no credential)"], ["reach", "Reach the management port"]];
+  ["trace", "Trace the path (no credential)"], ["reach", "Reach the management port"], ["plugin", "Use a plugin"]];
 export const BARE = new Set(["reach", "ping", "trace"]);
 export const TESTS = [["ok", "it worked"], ["contains", "the answer contains"], ["lacks", "the answer lacks"]];
 export const TIER_WORD = { 1: "Any agent may run it", 2: "Tier 2 agents and above", 3: "Tier 3 agents and above", 4: "Tier 4 agents only" };
 
-export const task = (over = {}) => ({ action: "ssh", arg: "", test: "ok", text: "", then: "next", else: "noc", ...over });
+/** `arg` is the command, the OIDs or, for a plugin, `handle action`; `inputs` is what that takes. */
+export const task = (over = {}) => ({ action: "ssh", arg: "", inputs: {}, test: "ok", text: "", then: "next", else: "noc", ...over });
 
 /** Ready-made starting points: the commands a first line runs most, in a working order. */
 export const TEMPLATES = [
@@ -31,6 +32,20 @@ export const TEMPLATES = [
       task({ action: "ssh", arg: "show interfaces transceiver", test: "contains", text: "alarm", then: "noc", else: "resolve" })] } },
 ];
 
+/** The checks a tree reaches, each before those it leads to: the order the form lists them in. */
+function inOrder(doc) {
+  const seen = new Set(), last = [];
+  const visit = (name) => {
+    const step = doc.steps[name];
+    if (!step || step.end || seen.has(name)) return;
+    seen.add(name);
+    for (const branch of [...(step.next || [])].reverse()) visit(branch.go);
+    last.push(name);
+  };
+  visit(doc.start);
+  return last.reverse();
+}
+
 /** The form's state from a stored routine, or null when its tree is not the form's shape. */
 export function fromRoutine(r) {
   const doc = r.document;
@@ -39,14 +54,8 @@ export function fromRoutine(r) {
   if (Object.values(doc.steps).some((s) => s.save || s.end === "report" || (s.do && (s.do.routine
     || Object.values(s.do)[0].host)))) return null;
   const m = doc.match || {};
-  const order = [];
-  let at = doc.start;
-  while (at && doc.steps[at] && !doc.steps[at].end && !order.includes(at)) {
-    order.push(at);
-    const next = doc.steps[at].next || [];
-    at = next.length ? next[next.length - 1].go : null;
-    if (!next.length || next.length > 2) return null;
-  }
+  const order = inOrder(doc);
+  if (order.some((name) => ![1, 2].includes((doc.steps[name].next || []).length))) return null;
   const where = (go) => {
     const s = doc.steps[go];
     if (!s) return null;
@@ -68,8 +77,11 @@ export function fromRoutine(r) {
     const then = s.next.length === 2 ? where(first.go) : where(last.go);
     const otherwise = where(last.go);
     if (!then || !otherwise || ("ok" in cond && cond.ok !== true)) return null;
+    const plain = Object.values(args.inputs || {}).every((v) => typeof v === "string");
+    if (action === "plugin" && !plain) return null;
     const norm = (w) => (w === `t${i + 1}` ? "next" : w);
-    tasks.push(task({ action, arg: action === "ssh" ? args.command : action === "snmp_get" ? args.oids.join(", ") : "",
+    tasks.push(task({ action, inputs: args.inputs || {},
+      arg: action === "ssh" ? args.command : action === "snmp_get" ? args.oids.join(", ") : action === "plugin" ? `${args.use} ${args.action}` : "",
       test, text: cond.contains || cond.not_contains || "", then: norm(then), else: norm(otherwise) }));
   }
   const end = (kind) => Object.values(doc.steps).find((s) => s.end === kind) || {};
@@ -81,13 +93,21 @@ export function fromRoutine(r) {
     told: (end("pending").update || {}).description || "" };
 }
 
+/** What a plugin step asks: an input left empty is not given. */
+function pluginArgs(t) {
+  const [use, action] = t.arg.split(" ");
+  const inputs = Object.fromEntries(Object.entries(t.inputs).filter(([, v]) => v !== ""));
+  return { use, action, ...(Object.keys(inputs).length ? { inputs } : {}) };
+}
+
 /** The form's state compiled to the routine tree the server validates. */
 export function compile(st) {
   const steps = {};
   const target = (w, i) => (w === "next" ? (i + 1 < st.tasks.length ? `t${i + 1}` : "noc") : w);
   st.tasks.forEach((t, i) => {
     const args = t.action === "ssh" ? { command: t.arg.trim() }
-      : t.action === "snmp_get" ? { oids: t.arg.split(/[\s,]+/).filter(Boolean) } : {};
+      : t.action === "snmp_get" ? { oids: t.arg.split(/[\s,]+/).filter(Boolean) }
+        : t.action === "plugin" ? pluginArgs(t) : {};
     const cond = t.test === "contains" ? { contains: t.text.trim() } : t.test === "lacks" ? { not_contains: t.text.trim() } : { ok: true };
     steps[`t${i}`] = { do: { [t.action]: args }, next: [{ if: cond, go: target(t.then, i) }, { go: target(t.else, i) }] };
   });

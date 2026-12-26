@@ -1,0 +1,150 @@
+{{- /* ADR #583: one container for each server a customer's plugins use. They share nothing: not a
+pod, not a token of the cluster, not a network. Only the appliance may open one, and one opens only
+what its own `egress` lists — so a customer's server, whoever wrote it, reaches no other customer's,
+nor the appliance, nor the database. Their pods do not carry the release's `instance` label: the
+database admits by it. */ -}}
+{{- $root := . -}}
+{{- $full := include "netcorenoc.fullname" . -}}
+{{- $seen := dict -}}
+{{- range .Values.plugins.servers }}
+{{- if not $root.Values.networkPolicy.enabled }}
+{{- fail "plugins.servers needs networkPolicy.enabled: without it nothing keeps one customer's server from another's" }}
+{{- end }}
+{{- if hasKey $seen .name }}
+{{- fail (printf "plugins.servers: two are called %q" .name) }}
+{{- end }}
+{{- $_ := set $seen .name true }}
+{{- $name := printf "%s-plugin-%s" ($full | trunc 30 | trimSuffix "-") .name }}
+{{- $port := .port | default 8080 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: plugin
+    netcorenoc-plugin: {{ .name }}
+    netcorenoc-customer: {{ .customer }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      netcorenoc-release: {{ $root.Release.Name }}
+      netcorenoc-plugin: {{ .name }}
+  template:
+    metadata:
+      labels:
+        netcorenoc-release: {{ $root.Release.Name }}
+        app.kubernetes.io/component: plugin
+        netcorenoc-plugin: {{ .name }}
+        netcorenoc-customer: {{ .customer }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: server
+          image: {{ .image | quote }}
+          ports:
+            - {name: mcp, containerPort: {{ $port }}}
+          {{- if and .secretFiles (not .secret) }}
+          {{- fail (printf "plugins.servers: %s names secretFiles and no secret to read them from" .name) }}
+          {{- end }}
+          {{- if or .env .secretFiles }}
+          env:
+            {{- range $key, $value := .env }}
+            - {name: {{ $key }}, value: {{ $value | quote }}}
+            {{- end }}
+            {{- range .secretFiles }}
+            - {name: {{ . }}_FILE, value: /run/plugin/{{ . }}}
+            {{- end }}
+          {{- end }}
+          readinessProbe:
+            tcpSocket: {port: mcp}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: mcp}
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml (.resources | default $root.Values.plugins.resources) | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if .secret }}
+            - {name: secret, mountPath: /run/plugin, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- with .secret }}
+        - name: secret
+          secret: {secretName: {{ . }}, defaultMode: 0440}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: plugin
+spec:
+  selector:
+    netcorenoc-release: {{ $root.Release.Name }}
+    netcorenoc-plugin: {{ .name }}
+  ports:
+    - {name: mcp, port: {{ $port }}, targetPort: mcp}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "netcorenoc.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      netcorenoc-release: {{ $root.Release.Name }}
+      netcorenoc-plugin: {{ .name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "netcorenoc.selector" $root | nindent 14 }}
+      ports:
+        - {port: mcp, protocol: TCP}
+  egress:
+    - to:  # the cluster's DNS
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- range .egress }}
+    - to:
+        - ipBlock: {cidr: {{ .cidr | quote }}}
+      ports:
+        - {port: {{ .port }}, protocol: {{ .protocol | default "TCP" }}}
+    {{- end }}
+{{- end }}

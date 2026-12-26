@@ -7,7 +7,8 @@
 # README.md. Generated secrets stay in a directory only this user reads and are never printed.
 #
 # usage: deploy/helm/lab/ci.sh   KIND_CLUSTER (noc-ci) names the cluster, deleted at the end unless
-#        KEEP=1; IMAGE=<an image already built> skips the build; KIND_IMAGE picks the node image;
+#        KEEP=1; IMAGE=<an image already built> skips the build; PYTHON_IMAGE is the base of the
+#        example plugin's; KIND_IMAGE picks the node image;
 #        KIND_CONFIG replaces kind.yaml (a cgroup v1 host needs `failCgroupV1: false`, KEP-5573);
 #        REUSE=1 installs into the cluster KIND_CLUSTER names, Calico and CloudNativePG already in
 #        it, and keeps it.
@@ -53,7 +54,9 @@ fi
 
 group "the image, from this tree"
 if [ -n "${IMAGE:-}" ]; then docker tag "$IMAGE" netcorenoc:ci; else docker build -q -t netcorenoc:ci "$ROOT"; fi
-kind load docker-image netcorenoc:ci --name "$NAME"
+docker build -q -t plugin-mqtt:ci ${PYTHON_IMAGE:+--build-arg PYTHON_IMAGE="$PYTHON_IMAGE"} \
+  "$ROOT/examples/plugins/mqtt"
+kind load docker-image netcorenoc:ci plugin-mqtt:ci --name "$NAME"
 endgroup
 
 group "namespace and secrets"
@@ -68,6 +71,11 @@ kubectl -n "$NS" create secret generic netcorenoc-keys \
 kubectl -n "$NS" create secret generic netcorenoc-db-app-role --type=kubernetes.io/basic-auth \
   --from-literal=username=netcorenoc_app --from-file=password="$D/app.pw" >/dev/null
 kubectl -n "$NS" label secret netcorenoc-db-app-role cnpg.io/reload=true >/dev/null
+for customer in acme vivo; do
+  (umask 077; head -c 32 /dev/urandom | base64 | tr -d '\n' > "$D/$customer.token")
+  kubectl -n "$NS" create secret generic "$customer-mqtt" \
+    --from-file=PLUGIN_TOKEN="$D/$customer.token" >/dev/null
+done
 endgroup
 
 group "the chart"
@@ -110,6 +118,22 @@ leader_ip=$(kubectl -n "$NS" get "$leader" -o jsonpath='{.status.podIP}')
 reaches "$standby" netcorenoc-db-rw 5432 || fail "the standby cannot reach the database"
 if reaches "$standby" "$leader_ip" 8080; then fail "the standby reached the leader's console port"; fi
 echo "policies: the database open, the other pod's console refused"
+# Two customers' plugin servers (ADR #583): the appliance opens each, and neither opens the other,
+# the appliance, the database or the cluster's API.
+acme=deployment/netcorenoc-plugin-acme-mqtt
+for server in acme-mqtt vivo-mqtt; do
+  reaches "$standby" "netcorenoc-plugin-$server" 8080 || fail "the appliance cannot reach $server"
+done
+reaches "$acme" 127.0.0.1 8080 || fail "acme's server does not answer itself"
+while read -r what host port; do
+  if reaches "$acme" "$host" "$port"; then fail "acme's plugin server reached $what"; fi
+done <<EOT
+vivo's netcorenoc-plugin-vivo-mqtt 8080
+the-appliance $leader_ip 8080
+the-database netcorenoc-db-rw 5432
+the-cluster-API kubernetes.default.svc 443
+EOT
+echo "plugins: open to the appliance; a customer's server reaches nothing but what it names"
 endgroup
 
 group "drill: the leader's pod deleted"

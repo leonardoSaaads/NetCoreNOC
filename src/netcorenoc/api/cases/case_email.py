@@ -1,7 +1,7 @@
 """NOC → Cases → Feed → **Send email**, Reply and Reply all (ADR #500).
 
-A customer's Email tab keeps the server side — which credentials send and read, and as whom —
-and every message is written on the case it is about:
+A customer's Communications tab keeps the server side — which credentials send and read, and as
+whom — and every message is written on the case it is about:
 
 * ``POST …/email`` — send one: To, Cc and Bcc, a subject (the case's tag kept), and a body that is
   either the feed editor's **document** (`engine/noc/richtext.py`; never HTML) or plain ``text``

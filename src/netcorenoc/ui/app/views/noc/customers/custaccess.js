@@ -9,9 +9,13 @@
  * sentence why.
  *
  * ADR #507: **hosts only** — SSH, SNMP, Telnet, SFTP, an API. The customer's mailbox is set up on
- * its Email tab, which keeps its own login (in the same vault); a mail credential is neither listed
+ * its Communications tab, which keeps its own login (in the same vault); a mail credential is neither listed
  * nor offered here. And the tab opens on a banner that says what this place is: the keys to the
  * customer's network, sealed, leased to agents as a token and never shown to them.
+ *
+ * What none of those kinds reaches — a REST API, a device no protocol here speaks to — is a plugin
+ * (ADR #579): offered where somebody looks for it, among the kinds, and kept below. The plugins are
+ * shown to whoever may read them, custodian or not: they hold no credential of the vault.
  */
 
 import { html, Component } from "../../../core/dom.js";
@@ -23,6 +27,7 @@ import { Icon } from "../../../widgets/icons.js";
 import { SecretDetail } from "../secrets/secretdetail.js";
 import { SecretForm } from "../secrets/secretform.js";
 import { CredentialTable } from "../secrets/credlist.js";
+import { PluginShelf } from "../plugins/pluginshelf.js";
 
 /** The catalogue a customer's credential is chosen from: what reaches its hosts (not AI, not mail). */
 const hostKinds = (catalogue) => ({ ...catalogue, kinds: catalogue.kinds.filter((k) => k.group === "device") });
@@ -59,7 +64,7 @@ function AccessHero({ c, rows, agents }) {
 export class CustomerAccess extends Component {
   constructor(props) {
     super(props);
-    this.state = { data: null, error: null, creating: false, open: null };
+    this.state = { data: null, error: null, creating: false, open: null, adding: false };
   }
 
   componentDidMount() { this.load(); }
@@ -72,7 +77,14 @@ export class CustomerAccess extends Component {
     }
   }
 
-  render({ c }, { data, error, creating, open }) {
+  render({ c, navigate }, { adding }) {
+    return html`${this.credentials()}<${PluginShelf} c=${c} place="access" navigate=${navigate} adding=${adding}
+      onClosed=${() => this.setState({ adding: false })} />`;
+  }
+
+  credentials() {
+    const { c } = this.props;
+    const { data, error, creating, open } = this.state;
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!data) return html`<p class="muted">Reading ${c.name}'s credentials…</p>`;
     if (!data.custodian) {
@@ -92,6 +104,7 @@ export class CustomerAccess extends Component {
       ${creating ? html`<${SecretForm} catalogue=${hostKinds(data.catalogue)} secondFactor=${data.second_factor}
         customerId=${c.id}
         onSaved=${(saved) => { this.setState({ creating: false, open: saved.id }); this.load(); }}
+        onPlugin=${can("plugins.write") ? () => this.setState({ creating: false, adding: true }) : null}
         onCancel=${() => this.setState({ creating: false })} />` : null}
       ${rows.length ? html`<${CredentialTable} rows=${rows} selected=${open}
           onOpen=${(id) => this.setState({ open: open === id ? null : id })} />`

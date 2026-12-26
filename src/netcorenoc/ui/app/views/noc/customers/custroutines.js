@@ -5,6 +5,7 @@
  * customer's routines and the shared ones that also run on its cases, opens one as its tree, its
  * runs and **how it improved** (every version, who wrote it and why), and lets a lead write a new
  * one for this customer. It is a lead's (ADR #470): anyone else is told so before anything is read.
+ * The plugins stand before the list, whoever reads: they are what a routine works with (ADR #583).
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
@@ -14,6 +15,7 @@ import { can } from "../../../core/session.js";
 import { count, plural, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { readNocAccess } from "../../../core/roster.js";
+import { PluginShelf } from "../plugins/pluginshelf.js";
 import { RoutineForm } from "../routines/routineform.js";
 import { RoutineDetail, TierBadge, matchText } from "../routines/routines.js";
 
@@ -70,7 +72,8 @@ export class CustomerRoutines extends Component {
   }
 
   render({ c, routineId }, { data, error, closed, editing }) {
-    if (closed) return html`<${Empty} icon="playbook" title="Routines are for the NOC's leads" will=${closed} />`;
+    const plugins = html`<${PluginShelf} c=${c} place="routines" navigate=${this.props.navigate} />`;
+    if (closed) return html`<${Empty} icon="playbook" title="Routines are for the NOC's leads" will=${closed} />${plugins}`;
     if (error) return html`<p class="err" role="alert">${error}</p>`;
     if (!data) return html`<p class="muted" aria-busy="true">Reading ${c.name}'s routines…</p>`;
     if (editing) {
@@ -88,6 +91,7 @@ export class CustomerRoutines extends Component {
     </section>`;
     return html`<div class="cust-routines">
       <${RoutineFlow} />
+      ${plugins}
       <div class="cust-routines-head">
         <p class="muted">${plural(own.length, "routine")} of ${c.name}'s, ${plural(shared.length, "shared routine")} ·
           ${" "}${plural(runs, "run")}. An agent runs one in a single call; each version is kept, with why it changed.</p>

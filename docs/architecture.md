@@ -72,7 +72,7 @@ excluded — no runtime edge, no cycle.
 ### The eight domains inside `engine/`
 
 Six form a **strict order with no cycles** (#208); `noc/` stands beside them and imports none of them
-(#454), and `integrations/` imports `noc/` alone (#579).
+(#454), and `plugins/` imports `noc/` alone (#579).
 
 | Domain | Holds | Imports |
 |---|---|---|
@@ -83,7 +83,7 @@ Six form a **strict order with no cycles** (#208); `noc/` stands beside them and
 | `report/` | the deterministic CLI reports | the four above; **nothing imports it but the CLI** |
 | `operate/` | the running appliance — `engine`, `maintenance`, `lanes`, `league_loop`, `proposals`, `intake`, `deadline`, `pipeline`, `availability` | the four above; nothing imports it but the entry points |
 | `noc/` | the NOC plane — credentials, probes, leases, cases, the executor, playbooks, agents, routines, mail | **no other domain**: the broker does not know it exists, and it cannot reach the trap path |
-| `integrations/` | what the NOC tells other systems — the adapters, who hears what, the outbox | `noc` |
+| `plugins/` | a customer's plugins — the document and its checks, trust, its requests, MCP servers, what is heard, the outbox | `noc` |
 
 ### The domains inside `api/` (#536)
 
@@ -98,9 +98,9 @@ Six form a **strict order with no cycles** (#208); `noc/` stands beside them and
 | `learning/` | the scorer, models, decider and autonomy, promotion, the league |
 | `network/` | inventory, hosts, elements, activity, the trap catalogue, maintenance windows |
 | `brokers/` | the brokers and a remote proxy's door |
-| `noc/` | the vault and its custody, access grants, providers, overview, the executor, the integrations |
+| `noc/` | the vault and its custody, access grants, providers, overview, the executor |
 | `cases/` | the case, its feed and email, its agents, routines, playbooks, mentions, the bell |
-| `customers/` | the customers' books |
+| `customers/` | the customers' books, their mailboxes and their plugins |
 | `agents/` | hiring and settings, the in-process runtime and adapters, `agent_context`, the tool catalogue, MCP |
 
 `app.py` registers every route module in a fixed order (FastAPI matches in registration order).
@@ -117,7 +117,7 @@ Six form a **strict order with no cycles** (#208); `noc/` stands beside them and
 | `maintenance/` | maintenance windows: the windows, their compiled form, the ledger |
 | `access/` | accounts, sessions, second factors, recovery, governance, the audit log |
 | `noc/` | the NOC plane: cases, customers, agents, the vault, routing, mail, playbooks |
-| `integrations/` | the destinations of the NOC's notices, and the outbox |
+| `plugins/` | each customer's plugins, and the outbox of what they are told |
 | `upkeep/` | retention, availability records, host samples, ingest gaps |
 | `cli/` | what `netcorenoc` runs against a database from a shell |
 
@@ -135,7 +135,7 @@ Six form a **strict order with no cycles** (#208); `noc/` stands beside them and
 | `mailing/` | outgoing and incoming email, and its authentication |
 | `sealing/` | encryption at rest and the vault's keys |
 | `process/` | settings, runtime configuration, logging, posture, the supervisor, the cluster's API |
-| `net/` | the client integrations, webhooks and single sign-on share (#581) |
+| `net/` | the client plugins, webhooks and single sign-on share (#581) |
 | `sso/` | the identity provider: OpenID Connect, what its groups give, SCIM's shapes |
 
 ### The console inside `ui/app/` (#559)
@@ -243,10 +243,13 @@ read-only act (SSH, SNMP GET, reachability) and returns the answer marked untrus
 are trees of such steps; a matching routine runs before an agent is woken. None of it runs on the
 ingest path or holds `store.lock` across network I/O.
 
-**Integrations** (`engine/integrations/`, #579–#582) tell Telegram, Slack, PagerDuty and webhooks about
-cases. A trigger writes each change of a case (`noc_case_change`) in the transaction that made it; the
-leader's loop turns changes into notices (`fanout`, `integration_delivery`) and sends them (`outbox`), one
-worker for each destination, through an adapter that knows only a `Notice`.
+**Plugins** (`engine/plugins/`, #579–#583) connect one customer to its own tools. A plugin is a document
+(`yamldoc`, `manifest`) that declares fields, actions and rules; nothing in it is code. `trust` names exactly
+what an admin of the customer said yes to, and `live` opens a plugin only while it is that. A trigger writes
+each change of a case (`noc_case_change`) in the transaction that made it; the leader's loop turns changes into
+rows (`fanout`, `plugin_delivery`), runs their rules (`outbox`), one worker for each plugin, and reads what was
+written outside (`listen`). A routine's step and the agents' `noc_use_plugin` go through `use`: an HTTP request
+(`call`) or a tool of an MCP server (`mcpcall`) that runs in the customer's own container.
 
 Not built: write commands on a device, and scoring a routine by whether its resolutions held.
 

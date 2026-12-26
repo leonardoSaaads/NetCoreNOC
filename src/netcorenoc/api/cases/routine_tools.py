@@ -38,6 +38,7 @@ from netcorenoc.engine.noc import playbook, routine_eval, routine_guide, runbook
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.playbook import PlaybookError
 from netcorenoc.engine.noc.routine_walk import base_values
+from netcorenoc.engine.plugins import use as plugin_use
 
 #: ADR #492: what is running because somebody asked — a case, or a caller without one — and the
 #: most at once, so a burst of asks never becomes a burst of sessions on the customers' devices.
@@ -184,6 +185,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 inputs=inputs,
                 customers=customers,
                 load=load,
+                use=plugin_use.step,
             )
             trace = report.pop("trace")
             async with write_txn():

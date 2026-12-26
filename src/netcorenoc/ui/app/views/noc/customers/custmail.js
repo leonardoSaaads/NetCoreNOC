@@ -1,4 +1,4 @@
-/* NOC → a customer → Email: the mailbox the customer's cases write from (ADRs #481, #500, #510).
+/* NOC → a customer → Communications: its email, the mailbox the customer's cases write from (ADRs #481, #500, #510).
  *
  * Whom a message goes to is chosen per email, on each case's feed (Send email, Reply, Reply all).
  * This tab is the integration, and ADR #510 sets it up **here**, in three steps — provider, account,
@@ -102,7 +102,7 @@ export class CustomerMail extends Component {
         </section>`}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
       <section class="panel-block cm-log" aria-labelledby="cm-log-h">
-        <h3 id="cm-log-h">Messages</h3>
+        <h3 id="cm-log-h">Email messages</h3>
         ${data.messages.length ? html`<div class="table-scroll"><table class="data">
           <thead><tr><th scope="col">When</th><th scope="col"></th><th scope="col">Outcome</th>
             <th scope="col">Subject</th><th scope="col">From / to</th><th scope="col">Case</th></tr></thead>

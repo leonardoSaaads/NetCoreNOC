@@ -1,0 +1,63 @@
+# Webhook: any system that takes an HTTP request. Signed as https://www.standardwebhooks.com says,
+# so the receiver checks it with a library that already exists in its language.
+plugin: 1
+id: webhook
+name: Webhook
+version: "1.0"
+about: Any other system that takes an HTTP request.
+for: [communications]
+
+fields:
+  url:
+    label: Address
+    type: url
+    secret: true
+    placeholder: https://example.com/hooks/noc
+    help: It receives a JSON document and answers any 2xx.
+  secret:
+    label: Signing secret
+    secret: true
+    generated: true
+    help: The receiver checks each request with it.
+    link: {text: How to check it, url: "https://www.standardwebhooks.com"}
+
+actions:
+  tell:
+    label: Send an event
+    about: Sends the case to the customer's own system, with a note.
+    inputs:
+      note: {about: Anything to add, required: false}
+    offer: true
+    request:
+      url: "{url}"
+      sign: "{secret}"
+      json:
+        type: case.{event.name}
+        timestamp: "{event.at}"
+        data:
+          message: "{event.line}"
+          note?: "{note}"
+          case:
+            id: "{case.id}"
+            title: "{case.title}"
+            priority: "{case.priority}"
+            status: "{case.status}"
+            resolved: "{case.over}"
+            customer: "{case.customer}"
+            owner?: "{case.owner}"
+            url?: "{case.url}"
+          text?: {author: "{message.author}", said: "{message.text}"}
+
+  try:
+    request:
+      url: "{url}"
+      sign: "{secret}"
+      json: {type: test, timestamp: "{event.at}", data: {message: NetCoreNOC can reach this address.}}
+
+on:
+  case.*:
+    - {do: tell}
+
+test: {do: try}
+
+pace: 0.2

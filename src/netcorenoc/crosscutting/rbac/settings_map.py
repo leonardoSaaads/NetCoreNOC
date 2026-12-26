@@ -3,9 +3,9 @@
 Split from `route_map.py` at the 400-line guard when Microsoft sign-in for a mailbox added two
 routes (ADR #510), on the seam the table already had: everything here configures the appliance
 itself — the SNMP policy (#444), the mailbox it sends from (#445), a Microsoft sign-in for a mailbox
-(#510), the API reference and the schema (ADR #535), the systems it tells (#579) — and names no
-network element. `route_map.py` folds both tables into `ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which
-stay the one authority; nothing reads these two names but it.
+(#510), the API reference and the schema (ADR #535) — and names no network element. `route_map.py`
+folds both tables into `ROUTE_PERMISSIONS` and `ROUTE_SCOPE`, which stay the one authority; nothing
+reads these two names but it.
 
 Every `"unscoped"` scope entry carries its reason on the line above it, because
 `tests/api/core/test_declaration.py` reads them.
@@ -37,19 +37,6 @@ SETTINGS_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/availability/resources"): "config.write",  # ADR #542, after a step-up
     ("POST", "/api/availability/act"): "config.write",  # ADR #556: back up, rehearse a restore
     ("GET", "/api/metrics"): "stats.read",
-    # ADR #579: the systems the NOC tells about its cases, each with its token.
-    ("GET", "/api/noc/integrations"): "config.read",
-    ("POST", "/api/noc/integrations"): "config.write",
-    ("POST", "/api/noc/integrations/find"): "config.write",
-    ("POST", "/api/noc/integrations/{integration_id}"): "config.write",
-    ("POST", "/api/noc/integrations/{integration_id}/enabled"): "config.write",
-    ("POST", "/api/noc/integrations/{integration_id}/delete"): "config.write",
-    ("POST", "/api/noc/integrations/{integration_id}/test"): "config.write",
-    ("GET", "/api/noc/integrations/{integration_id}/deliveries"): "config.read",
-    (
-        "POST",
-        "/api/noc/integrations/{integration_id}/deliveries/{delivery_id}/again",
-    ): "config.write",
 }
 
 SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -76,13 +63,4 @@ SETTINGS_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin
     # ADR #540: the appliance's totals over every broker — a scoped principal gets the version
     # alone, never numbers that are not its own.
     ("GET", "/api/metrics"): "scoped",
-    ("GET", "/api/noc/integrations"): "admin_only",
-    ("POST", "/api/noc/integrations"): "admin_only",
-    ("POST", "/api/noc/integrations/find"): "admin_only",
-    ("POST", "/api/noc/integrations/{integration_id}"): "admin_only",
-    ("POST", "/api/noc/integrations/{integration_id}/enabled"): "admin_only",
-    ("POST", "/api/noc/integrations/{integration_id}/delete"): "admin_only",
-    ("POST", "/api/noc/integrations/{integration_id}/test"): "admin_only",
-    ("GET", "/api/noc/integrations/{integration_id}/deliveries"): "admin_only",
-    ("POST", "/api/noc/integrations/{integration_id}/deliveries/{delivery_id}/again"): "admin_only",
 }

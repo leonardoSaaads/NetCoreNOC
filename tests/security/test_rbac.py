@@ -485,6 +485,11 @@ def test_every_capability_names_the_role_it_was_designed_for() -> None:
         # ADR #465: the agents read and write playbooks; writing also needs the agent grant.
         "playbooks.read": "editor",
         "playbooks.write": "editor",
+        # ADRs #579-#583: a customer's plugins. Drafting one is an editor's; the yes to what it
+        # does is an admin's, the customer's own.
+        "plugins.read": "editor",
+        "plugins.write": "editor",
+        "plugins.trust": "admin",
         # ADRs #465-#467: the NOC's agents, and the MCP door.
         "agents.read": "editor",
         "agents.run": "editor",

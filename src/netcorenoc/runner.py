@@ -40,7 +40,6 @@ from netcorenoc.crosscutting.process.settings import (
 )
 from netcorenoc.crosscutting.process.supervisor import Supervisor as Supervisor
 from netcorenoc.crosscutting.sealing import secretbox, vault
-from netcorenoc.engine.integrations import outbox
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
 from netcorenoc.engine.operate import (
     listening,
@@ -57,6 +56,7 @@ from netcorenoc.engine.operate.deadline import KPI_KEY, Kpi
 from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.engine.operate.resources import ResourceSampler
+from netcorenoc.engine.plugins import outbox
 from netcorenoc.ingest.pipeline import process as ingest_process
 from netcorenoc.ingest.pipeline.process import IngestProcess
 from netcorenoc.ingest.wire import snmpconf
@@ -407,7 +407,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         "noc-checks": lambda: probe.check_loop(store, settings.noc_check_s),
         "noc-cases": lambda: case_loop.case_loop(store, runbook.automation),
         **agent_runtime.loops(store, engine, app),
-        "integrations": lambda: outbox.outbox_loop(store),  # ADR #579: Telegram, Slack, on-call
+        "plugins": lambda: outbox.plugin_loop(store),  # ADR #580: what each customer's are told
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
         "availability": watch.loop,  # ADR #540
         "handoff": lambda: takeover.drain(store, engine),  # ADR #542: what a standby handed over

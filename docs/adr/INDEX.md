@@ -6,10 +6,11 @@ rules are in [`README.md`](README.md).
 
 ## v0.33.0
 
-- [579](0579-what-leaves-the-noc-waits-in-an-outbox.md) What leaves the NOC waits in an outbox, in the database
-- [580](0580-each-system-is-an-adapter-and-a-case-is-one-message-there.md) Each system is an adapter, and a case is one message there
-- [581](0581-integrations-webhooks-and-single-sign-on-share-one-client.md) Integrations, webhooks and single sign-on share one client
-- [582](0582-one-screen-connects-a-system-and-tries-it-first.md) One screen connects a system, and tries it first
+- [579](0579-a-plugin-is-a-document-one-customer-keeps.md) A plugin is a document one customer keeps
+- [580](0580-what-a-plugin-is-told-waits-in-an-outbox.md) What a plugin is told waits in an outbox, in the database
+- [581](0581-a-plugin-does-nothing-until-an-admin-of-its-customer-trusts-it.md) A plugin does nothing until an admin of its customer trusts exactly what it says
+- [582](0582-what-people-write-in-the-group-goes-into-the-case.md) What people write in the group goes into the case
+- [583](0583-what-netcorenoc-does-not-speak-is-an-mcp-server-of-the-customer-s-own.md) What NetCoreNOC does not speak is an MCP server of the customer's own
 
 ## v0.32.0
 

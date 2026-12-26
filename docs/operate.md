@@ -304,16 +304,18 @@ elements in it from each element's page; then fill its book: **Instructions**, *
 * **Access** — a credential for each of its devices: SSH, SNMP, **Telnet over TLS** (or plain
   Telnet for equipment with nothing else) or an API, then **Let agents use it** (a custodian confirms
   with their password); and its mail server — an SMTP and an IMAP credential;
-* **Email** — the recipients of the customer update, the sender, and which of its credentials
-  sends (or the appliance's server, Settings → Email) and which inbox is read for replies.
+* **Communications** — its email: the recipients of the customer update, the sender, which of its credentials
+  sends (or the appliance's server, Settings → Email) and which inbox is read for replies. And its own
+  chats and tools, as plugins;
+* **Routines** — its troubleshooting, and the plugins that reach what SSH and SNMP do not.
 
 A sent customer update is then emailed to the customer, its subject tagged with the case; the
 customer's reply lands on the case's feed, and a case waiting on the customer goes back to the
 queue for whichever agent at its tier has the fewest cases.
 
-**Your team, where it already is** (ADR #580). **Integrations** tells Telegram, Slack, PagerDuty or any
-system of yours about new cases, those nobody took in time and those resolved
-([`integrations.md`](integrations.md)).
+**Each customer's own tools** (ADR #579). **Add plugin**, in any of the three, connects it to Telegram, Slack,
+Jira, PagerDuty, an API or an MCP server. What the customer's group writes goes into the case, and an admin of
+that customer trusts each plugin before it does anything ([`plugins.md`](plugins.md)).
 
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 
