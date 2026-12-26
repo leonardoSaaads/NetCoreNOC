@@ -48,11 +48,12 @@ latest_release() {
 }
 
 # Who built the archive (docs/install.md, "Verifying a release"). Only where `gh` is here and signed
-# in: an archive it does not vouch for is refused; without it, what to run elsewhere is said.
+# in: an archive it does not vouch for is refused, and so is one it could not check (its own message
+# is shown, and says which); without it, what to run elsewhere is said.
 attested() {
   if command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1; then
     gh attestation verify "$1" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null ||
-      die "the download is not signed by $REPO's release workflow: do not use it"
+      die "the download's signature is not confirmed: it was not signed by $REPO's release workflow (do not use it), or this host cannot reach GitHub's and sigstore.dev's servers to check it. Which: gh's message above, docs/troubleshoot.md"
     say "checked: built and signed by $REPO's release workflow"
   else
     say "who built it: gh attestation verify $2 --repo $REPO  (docs/install.md)"

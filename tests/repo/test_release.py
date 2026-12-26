@@ -308,8 +308,10 @@ def test_the_bootstrap_checks_the_release_and_who_built_it(tmp_path: Path) -> No
     asked = (tmp_path / "gh.txt").read_text()
     assert "--signer-workflow leonardoSaaads/NetCoreNOC/.github/workflows/release.yml" in asked
     forged = _bootstrap(tmp_path, gh='[ "$1" = auth ]')
-    assert forged.returncode == 1 and "is not signed by" in forged.stderr
+    assert forged.returncode == 1 and "was not signed by" in forged.stderr
     assert "installer:" not in forged.stdout
+    # A host that cannot reach the signature gets the same refusal, not an accusation.
+    assert "or this host cannot reach" in forged.stderr and "sigstore.dev" in forged.stderr
     (tmp_path / "fake/SHA256SUMS").write_text(f"{'0' * 64}  netcorenoc-9.9.9-src.tar.gz\n")
     changed = _bootstrap(tmp_path)
     assert changed.returncode == 1 and "does not match its SHA256SUMS" in changed.stderr

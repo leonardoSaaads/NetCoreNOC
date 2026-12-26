@@ -611,7 +611,9 @@ gh attestation verify netcorenoc-0.31.0-src.tar.gz --repo leonardoSaaads/NetCore
 
 It prints the workflow and the commit; anything built or changed elsewhere fails. Add
 `--signer-workflow leonardoSaaads/NetCoreNOC/.github/workflows/release.yml` in a pipeline of yours.
-Where `gh` is signed in, `install.sh` checks its download so by itself.
+Where `gh` is signed in, `install.sh` checks its download so by itself. The images' and the chart's
+signatures are in `ghcr.io` too: `--bundle-from-oci` reads them there. A network that blocks the
+check: [`troubleshoot.md`](troubleshoot.md#the-downloads-signature-is-not-confirmed).
 
 **What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.31.0-amd64.spdx.json` and its like for arm64 and
 for PostgreSQL's image are files of the release, for your scanner; the same is in the registry, with

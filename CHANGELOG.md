@@ -9,6 +9,12 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- `install.sh`, with the GitHub CLI signed in on a network that blocks Sigstore, said the download was
+  not signed. It still refuses it, and now says that the check may not have been possible, and
+  [what to do](docs/troubleshoot.md#the-downloads-signature-is-not-confirmed) (#569).
+
 ## [0.31.0] - 2026-12-26 — "no trap lost, every trap timed"
 
 **The first release with published images.** Everything since 0.30.0, by what it is for; each item in
