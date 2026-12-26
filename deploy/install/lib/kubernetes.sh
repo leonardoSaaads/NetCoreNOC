@@ -33,7 +33,7 @@ k8s::_version() { sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "${CF
 k8s::_operators() {
   ui::step "The operators: Envoy Gateway, cert-manager${CFG[db]/#bundled/, CloudNativePG}"
   local work two=0
-  work=$(mktemp -d)
+  sys::scratch work
   mkdir -p "$work/envoy-gateway" "$work/cnpg"
   [ "$(k8s::_schedulable)" -ge 2 ] && two=1
   sys::fetch "$ENVOY_GATEWAY_URL" "$work/envoy-gateway/manifest.yaml"
@@ -58,7 +58,7 @@ k8s::_operators() {
     sys::run kubectl apply --server-side -f "$work/barman.yaml"
     k8s::_ready cnpg-system/barman-cloud
   fi
-  [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+  rm -rf "$work"
 }
 
 # ADR #555, the two-node drill: the operators' one pod each was lost with its node, and the
@@ -380,8 +380,7 @@ k8s::_fresh() {
 
 k8s::_secrets() {
   local ns=${CFG[namespace]} work restart=0
-  work=$(mktemp -d)
-  chmod 700 "$work"
+  sys::scratch work
   # Written, then applied: a pipe into a printed command (--dry-run) could end its writer early.
   printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: %s\n' "$ns" |
     sys::write "${CFG[state]}/namespace.yaml" 0644
@@ -427,7 +426,7 @@ k8s::_secrets() {
     ui::secret cf_api_token_file "The Cloudflare API token" "$work/cf"
     sys::run kubectl -n cert-manager create secret generic cloudflare-api-token --from-file=api-token="$work/cf"
   fi
-  [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+  rm -rf "$work"
 }
 
 k8s::apply() {

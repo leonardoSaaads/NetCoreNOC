@@ -167,6 +167,7 @@ ui::_log_header() {
 ui::_log_end() {
   local rc=$?
   trap - ERR  # what is ending already said why (ui::die, sys::stopped)
+  sys::tidy  # this trap took the place of the installer's own
   ui::_spin_stop
   if [ "$UI_SPLIT" = 1 ]; then
     [ "$rc" -eq 0 ] && ui::_close ok

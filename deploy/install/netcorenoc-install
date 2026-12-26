@@ -78,6 +78,7 @@ INSTALLER_PATH="$HERE/$(basename "${BASH_SOURCE[0]}")"
 ORIGINAL_ARGS=("$@")
 # ADR #553: where it stopped, the command that ran there and its exit status (sys::stopped).
 trap 'sys::stopped $? "$BASH_COMMAND"' ERR
+trap sys::tidy EXIT
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
 

@@ -28,6 +28,22 @@ sys::run() {
   return "$rc"
 }
 
+# sys::scratch VAR — a folder of this run's own (0700), its path put in VAR. Keys, tokens and
+# downloads are made there, and it goes when the run ends, however it ends: a step that failed or a
+# Ctrl-C would otherwise leave them in /tmp.
+SYS_SCRATCH=()
+sys::scratch() {
+  local made
+  made=$(mktemp -d)
+  SYS_SCRATCH+=("$made")
+  printf -v "$1" '%s' "$made"
+}
+
+sys::tidy() {
+  [ "${#SYS_SCRATCH[@]}" = 0 ] || rm -rf "${SYS_SCRATCH[@]}"
+  SYS_SCRATCH=()
+}
+
 # The ERR trap's report (ADR #553): where it stopped — the line of the step that failed, not
 # sys::run's own —, the command that ran there, and its exit status, taken by the trap before
 # anything else can change it: trap 'sys::stopped $? "$BASH_COMMAND"' ERR
