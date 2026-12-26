@@ -1,7 +1,7 @@
 /* Which brokers and which NOC customers one person reaches (ADR #508): the person editor's
  * "Brokers & customers" tab.
  *
- * Two planes, two choices — each Every / Only these / None: a person may work Claro's NOC and see
+ * Two planes, two choices — each Every / Only these / None: a person may work Acme's NOC and see
  * none of its brokers, or watch two brokers and have no NOC at all. A viewer, an editor and an admin
  * alike; an admin limited this way administers its own brokers and customers and nothing of the
  * appliance's (the server takes those capabilities away). The **super admin** is never limited: the

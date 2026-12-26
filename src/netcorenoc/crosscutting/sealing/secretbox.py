@@ -19,13 +19,9 @@ handing the password over. Opening one takes the row, ``secret.key`` **and** ``s
 two of the three open nothing. The two key files only add up to two walls when they are kept
 apart, so :func:`warnings` says so when both sit in one directory.
 
-A third subkey of the secrets key signs the leases agents present instead of a credential
-(:meth:`SecretBox.sign`, `engine/noc/lease.py`): a lease never carries secret material, and a forged
-one fails here.
-
 **Rotation** (ADR #544): ``secrets.key`` holds keys one a line as ``secret.key`` does — the first
 in use, the others read only; ``python -m netcorenoc admin rekey`` re-seals every credential under
-the keys in use. A lease signed under a previous key still verifies until that key is removed.
+the keys in use.
 
 Memory: Python cannot promise to erase a string, so a decrypted value lives only for the request
 that asked for it (a custodian's reveal), the data key in a ``bytearray`` overwritten after use. It
@@ -35,7 +31,6 @@ is never logged, audited or returned to an agent.
 from __future__ import annotations
 
 import base64
-import hashlib
 import hmac
 import json
 import logging
@@ -82,7 +77,6 @@ class SecretBox:
     """The keys derived from the secrets key. ``repr`` is withheld: it would print key material."""
 
     _wrap_key: bytes
-    _lease_key: bytes
     kid: bytes
     #: ADR #544: the previous keys, read only — newest first.
     previous: tuple[SecretBox, ...] = ()
@@ -93,7 +87,6 @@ class SecretBox:
             raise VaultError(f"a secrets key is {vault.KEY_BYTES} bytes; this one is {len(key)}")
         return cls(
             _wrap_key=_subkey(key, b"netcorenoc credential kek v1"),
-            _lease_key=_subkey(key, b"netcorenoc lease v1"),
             kid=_subkey(key, b"netcorenoc secrets key id v1")[:_KID],
         )
 
@@ -184,14 +177,6 @@ class SecretBox:
         ):
             raise VaultError("a sealed credential does not hold named text fields")
         return payload
-
-    def sign(self, message: bytes) -> bytes:
-        """HMAC-SHA256 of ``message`` under the lease subkey."""
-        return hmac.new(self._lease_key, message, hashlib.sha256).digest()
-
-    def verify(self, message: bytes, signature: bytes) -> bool:
-        """Signed under the key in use or a previous one (ADR #544)."""
-        return any(hmac.compare_digest(b.sign(message), signature) for b in (self, *self.previous))
 
 
 def is_sealed(value: object) -> bool:

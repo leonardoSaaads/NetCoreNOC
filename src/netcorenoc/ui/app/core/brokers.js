@@ -1,6 +1,6 @@
 /* The brokers, as the console lists them (ADR #494) — one read for the whole Broker plane.
  *
- * A broker is one monitored network, owned by one customer: "Claro Nordeste", "Claro Sul". The
+ * A broker is one monitored network, owned by one customer: "Acme North-East", "Acme South". The
  * sidebar's *Brokers* group names each one and, under the one open, its five screens — Network
  * graph, Timeline, Entities, Maintenance and Learning — each showing that network alone. The list
  * is read here while the Broker plane is on screen (`brokers.read`, every role; the server sends

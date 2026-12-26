@@ -249,7 +249,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """Wake an agent now (merged into the run it already has queued, if any)."""
         await may_run(principal, agent_id)
         # ADR #531: a case outside the caller's customers is answered as one that does not exist —
-        # a person limited to Vivo could otherwise set an agent to work a Claro case.
+        # a person limited to Globex could otherwise set an agent to work an Acme case.
         sid = body.situation_id
         if sid is not None and not await in_scope(sid, await ctx.scope_for(principal)):
             raise HTTPException(400, "situation_id: no such case")

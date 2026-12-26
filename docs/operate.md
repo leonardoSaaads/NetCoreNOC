@@ -323,9 +323,9 @@ AI agents are optional. The NOC's **Overview** lists what is missing, each item 
    then an agent says it has no access and sets the case *Pending connectivity*; it is woken the
    moment access is granted.
 
-An agent never receives a password: it leases a short-lived token for one device and the appliance
-runs the read-only command for it. Who stored, read or changed a credential, and which agent leased
-and used it, is in the audit log ([`security.md`](security.md#the-credential-vault-noc--each-customers-access)).
+An agent never receives a password: it leases the credential for one device, for minutes, and the
+appliance runs the read-only command for it. Who stored, read or changed a credential, and which
+agent leased and used it, is in the audit log ([`security.md`](security.md#the-credential-vault-noc--each-customers-access)).
 Credentials stored before they belonged to a customer are under **Vault access → Not assigned**:
 open each and choose its customer with **Change…**.
 

@@ -373,9 +373,10 @@ changed only by a custodian, stepped up and audited. The rules, each a test in
   and deleting a person's account (ADR #548). A service token cannot step up, so none of these is
   open to automation.
 * **Agents get leases, never secrets.** Agent access is off per credential until a custodian
-  switches it on. A service token an admin named an agent may then lease a credential: a signed
-  (HS256), short-lived (15 min, at most 1 h) token bound to that agent and that credential, holding
-  no secret. Changing the credential, switching agents off or withdrawing the agent ends its leases.
+  switches it on. A service token an admin named an agent may then lease a credential: a short
+  name (`lease-` and ten characters, 50 random bits, kept as a SHA-256) for one credential, good for
+  15 minutes and at most an hour, holding no secret and refused from any token but that agent's own
+  (ADR #567). Changing the credential, switching agents off or withdrawing the agent ends its leases.
   A lease is spent through the executor (`POST /api/noc/exec`, above): the secret stays on the
   appliance's side.
 * **Everything is in the audit log**: who stored, changed, deleted or read a credential, who switched
@@ -485,7 +486,7 @@ snapshot, a read-only SQL injection:
 | A person's recovery email, display name, photo | AES-256-GCM, sealed to its column | unreadable; the email's lookup is a keyed digest |
 | The SMTP password, SNMPv3 keys, the community HMAC key | AES-256-GCM | unreadable |
 | The NOC's device credentials (SSH, SNMP, API tokens…) | ChaCha20-Poly1305 under a data key wrapped by the **secrets key**, then AES-256-GCM, both bound to host and port | unreadable — and needs `secrets.key` as well |
-| Lease ids | SHA-256 | not reversible; a lease holds no secret anyway |
+| Leases | SHA-256 | a guess that matched one would still need its agent's own token, within the hour; a lease holds no secret |
 | Passwords | scrypt over an HMAC with the key | not testable offline, guess by guess |
 | Session ids, reset links, token values | SHA-256 of 256 random bits | not reversible |
 | The audit log | hash chain + HMAC seal | readable; not rewritable without detection |
@@ -543,17 +544,17 @@ Every broker change is admin-only (`brokers.write`), and so the inputs of the vi
 
 ## A person limited to customers (ADR #499)
 
-People & access → a person → **Customers**: *every customer*, or *only these*. "Claro - viewer"
-made with Claro alone sees, from its first sign-in (the limit is written in the commit that makes
+People & access → a person → **Customers**: *every customer*, or *only these*. "Acme - viewer"
+made with Acme alone sees, from its first sign-in (the limit is written in the commit that makes
 the account):
 
-* **Broker**: Claro's brokers — every element Claro owns, in every broker (`org:<id>`), and a
-  broker of Claro's with no element yet — and the situations, map, Timeline and windows over them;
-* **NOC**: Claro's book (instructions, workbook, documents, circuits, email settings), its cases
+* **Broker**: Acme's brokers — every element Acme owns, in every broker (`org:<id>`), and a
+  broker of Acme's with no element yet — and the situations, map, Timeline and windows over them;
+* **NOC**: Acme's book (instructions, workbook, documents, circuits, email settings), its cases
   and feeds, its routines (a shared routine too, without its runs on other customers' cases), an
-  agent's runs and cases on Claro's cases only — and, if an admin names it a custodian, Claro's
+  agent's runs and cases on Acme's cases only — and, if an admin names it a custodian, Acme's
   credentials alone: never another customer's, never a shared one such as an AI provider's key, and
-  a new one is filed under Claro.
+  a new one is filed under Acme.
 
 Anything else answers the same 404 as a record that does not exist. An admin is never limited.
 The limit is the `org:` selectors in that person's entry of the visibility policy — versioned,

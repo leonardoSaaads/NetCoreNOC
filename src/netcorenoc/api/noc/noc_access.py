@@ -207,40 +207,25 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if not await gate.is_agent(ctx, principal):
             raise HTTPException(status_code=403, detail=gate.NOT_AGENT)
         assert principal.ref is not None
+        scope = await ctx.scope_for(principal)
         now = time.time()
-        async with store.reading():
-            row = await store.noc_get_secret(secret_id)
-            live = await store.noc_live_leases(principal.ref, now)
-        if row is not None and not (await ctx.scope_for(principal)).allows_org(
-            row.get("organization_id")
-        ):
-            row = None  # ADR #499: another customer's credential, for a scoped agent
-        if row is None or not _device(row):
-            # A credential agents may not use is indistinguishable from one that does not exist.
-            raise HTTPException(status_code=404, detail="no such credential for agents")
-        if live >= MAX_LIVE_LEASES:
-            raise HTTPException(
-                status_code=409,
-                detail=f"at most {MAX_LIVE_LEASES} live leases; revoke one you no longer need",
-            )
-        jti, issued = lease.new_id(), int(now)
-        claims = lease.Claims(
-            jti=jti,
-            sub=principal.ref,
-            sid=secret_id,
-            ref=str(row.get("ref") or ""),
-            ver=int(row["version"]),
-            kind=str(row["kind"]),
-            host=str(row["host"]),
-            port=int(row["port"]),
-            scope=str(row["access_level"]),
-            iat=issued,
-            nbf=issued,
-            exp=issued + body.ttl_s,
-        )
+        # One commit reads the credential and lends it, so a change to it either ends this lease
+        # with the others or is already what this lease is for (ADR #567).
         async with write_txn():
+            row = await store.noc_get_secret(secret_id)
+            if row is not None and not scope.allows_org(row.get("organization_id")):
+                row = None  # ADR #499: another customer's credential, for a scoped agent
+            if row is None or not _device(row):
+                # A credential agents may not use is indistinguishable from one that does not exist.
+                raise HTTPException(status_code=404, detail="no such credential for agents")
+            if await store.noc_live_leases(principal.ref, now) >= MAX_LIVE_LEASES:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"at most {MAX_LIVE_LEASES} live leases; revoke one you no longer need",
+                )
+            name, expires_at = lease.new(), int(now) + body.ttl_s
             lease_id = await store.noc_create_lease(
-                lease.digest(jti), secret_id, principal.ref, principal.actor, now, claims.exp
+                lease.digest(name), secret_id, principal.ref, principal.actor, now, expires_at
             )
             await audit_row(
                 request,
@@ -257,10 +242,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 },
             )
         return {
-            "lease": lease.issue(claims),
+            "lease": name,
             "lease_id": lease_id,
             "token_type": "noc-lease",  # nosec B105 - the kind of token, not a credential
-            "expires_at": claims.exp,
+            "expires_at": expires_at,
             "secret": _summary(row),
         }
 
@@ -272,8 +257,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         state = await gate.lease_state(ctx, request, principal, body.lease, now)
         if state.reason is not None:
             return {"active": False, "reason": state.reason}
-        claims, row, secret = state.claims, state.row, state.secret
-        assert claims is not None and row is not None and secret is not None
+        row, secret = state.row, state.secret
+        assert row is not None and secret is not None
         async with write_txn():
             await store.noc_use_lease(int(row["id"]), now)
             await audit_row(
@@ -282,15 +267,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 "noc.lease.use",
                 "ok",
                 object_type="noc_secret",
-                object_id=str(claims.sid),
+                object_id=str(row["secret_id"]),
                 details={"lease_id": row["id"], "agent": row["subject_name"]},
             )
         return {
             "active": True,
             "lease_id": row["id"],
-            "sub": claims.sub,
-            "scope": claims.scope,
-            "exp": claims.exp,
+            "sub": row["subject_ref"],
+            "scope": secret["access_level"],
+            "exp": row["expires_at"],
             "secret": _summary(secret),
         }
 

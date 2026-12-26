@@ -2,7 +2,7 @@
  *
  * Split from `shell.js` (ADR #494), where it sat as a helper, when a screen's heading began to
  * depend on its address: a broker's screens are titled with the broker's name and the screen —
- * "Claro Nordeste · Network graph" — from the view's `heading(params)`, and the Overview draws its
+ * "Acme North-East · Network graph" — from the view's `heading(params)`, and the Overview draws its
  * broker at the heading's right (`aside`), as a Grafana dashboard draws its variables.
  *
  * The heading is `tabindex="-1"`: the shell moves focus to it on every route change, so a keyboard

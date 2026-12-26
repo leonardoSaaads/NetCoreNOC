@@ -131,7 +131,7 @@ export class BrokerWizard extends Component {
   network() {
     const s = this.state;
     return html`<div class="grid-form brk-form">
-      <label>Name <input type="text" value=${s.name} maxlength="80" placeholder="Claro Nordeste"
+      <label>Name <input type="text" value=${s.name} maxlength="80" placeholder="Acme North-East"
         onInput=${(e) => this.setState({ name: e.target.value })} /></label>
       <label>Customer <select onChange=${(e) => this.setState({ customer: Number(e.target.value) })}>
         ${s.customers.map((c) => html`<option key=${c.id} value=${c.id}

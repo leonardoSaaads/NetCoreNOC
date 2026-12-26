@@ -14,13 +14,15 @@ Tier 2, and a case climbs one tier at a time, never past its priority's ceiling.
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, cast
 
+import httpx
 import pytest
 
 from netcorenoc.engine.noc import agent_loop, case_loop, routing
 from netcorenoc.store import Store
 
+import authutil
 import util
 
 
@@ -209,3 +211,63 @@ async def test_the_climb_for_criticality_honours_the_customer(store: Store) -> N
         routed = await store.noc_cases_routed()
     assert [(r["situation_id"], r["agent_id"]) for r in routed] == [(sid, tier1)]
     assert "customer_id" in routed[0]
+
+
+async def test_the_owner_is_the_agent_the_case_is_with(store: Store) -> None:
+    """ADR #568, seen while filming: a case reassigned from one agent to another went on naming
+    the first as its owner — who could still resolve it, and the second could not."""
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    clients: dict[str, httpx.AsyncClient] = {}
+    ids: dict[str, int] = {}
+    try:
+        for name in ("Vega", "Orion"):
+            made = await admin.post(
+                "/api/noc/agents", json={"name": name, "role": "engineer", "adapter": "external"}
+            )
+            assert made.status_code == 200, made.text
+            ids[name] = int(made.json()["agent"]["id"])
+            clients[name] = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=cast(Any, app)),
+                base_url="http://testserver",
+                headers={"Authorization": f"Bearer {made.json()['token']}"},
+            )
+        sid = await _case(store)
+        url = f"/api/noc/cases/{sid}"
+
+        async def owner() -> str | None:
+            now_with = (await admin.get(url)).json()["owner"]
+            return None if now_with is None else str(now_with["name"])
+
+        assert (
+            await admin.post(f"{url}/assign", json={"agent_id": ids["Vega"]})
+        ).status_code == 200
+        assert await owner() is None, "routed, not taken"
+        assert (await clients["Vega"].post(f"{url}/take", json={})).status_code == 200
+        assert await owner() == "Vega"
+
+        moved = await admin.post(f"{url}/assign", json={"agent_id": ids["Orion"]})
+        assert moved.json()["owner"]["name"] == "Orion" and moved.json()["status"] == "working"
+        done = {"cause": "carrier_fiber_cut", "solution": "Spliced."}
+        assert (await clients["Vega"].post(f"{url}/resolve", json=done)).status_code == 403
+        assert (await clients["Orion"].get(url)).json()["owner"]["you"] is True
+
+        # A person who took it stays its owner while an agent helps.
+        assert (await admin.post(f"{url}/take", json={})).status_code == 200
+        mine = await owner()
+        assert (
+            await admin.post(f"{url}/assign", json={"agent_id": ids["Vega"]})
+        ).status_code == 200
+        assert await owner() == mine != "Vega"
+
+        # Waiting on someone and handed to the people: no agent owns it any more.
+        async with store.lock:
+            await store.noc_case_move(
+                sid, "pending_customer", time.time(), "test", owner=("token:1", "Vega", "agent")
+            )
+            await store.noc_case_assign(sid, None, time.time(), with_people=True)
+            await store.commit()
+        assert await owner() is None
+    finally:
+        for client in (admin, *clients.values()):
+            await client.aclose()

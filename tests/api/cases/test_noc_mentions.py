@@ -92,6 +92,7 @@ async def test_a_mention_wakes_the_agent_and_rings_the_persons_bell(store: Store
             "notified": [admin_id],
             "woken": [agent["id"]],
             "not_woken": [],
+            "unmatched": [],
         }
         async with store.reading():
             runs = await store.noc_agent_runs(int(agent["id"]))
@@ -326,3 +327,71 @@ async def test_the_agent_working_the_case_is_offered_first(store: Store) -> None
     finally:
         await admin.aclose()
         await viewer.aclose()
+
+
+#: Who this author may mention: two people whose names overlap, an agent of two words, and two
+#: agents a viewer is shown under one name.
+CANDIDATES = [
+    ("user", 7, "ana"),
+    ("user", 8, "ana-maria"),
+    ("agent", 2, "Iara"),
+    ("agent", 3, "Vega L1"),
+    ("agent", 4, "NOC agent"),
+    ("agent", 5, "NOC agent"),
+]
+
+
+def test_a_name_typed_by_hand_is_the_mention_it_means() -> None:
+    """ADR #568, seen while filming: `@Iara` typed without picking from the list told nobody."""
+    for typed, read in {
+        "@Iara please look": "@[Iara](agent:2) please look",
+        "@iara, now": "@[Iara](agent:2), now",
+        "ask (@vega l1) or @ana.": "ask (@[Vega L1](agent:3)) or @[ana](user:7).",
+        "@ana-maria and @ana": "@[ana-maria](user:8) and @[ana](user:7)",
+        "@[Iara](agent:2) as picked": "@[Iara](agent:2) as picked",
+        "mail ana@example.com": "mail ana@example.com",
+        "5 @ 10G, @2x": "5 @ 10G, @2x",
+    }.items():
+        assert feed.resolve_typed(typed, CANDIDATES) == (read, []), typed
+
+
+def test_a_typed_name_that_means_nobody_or_two_is_said_and_left_as_typed() -> None:
+    text = "@bob @anabel @ana.lima @NOC agent @bob"
+    assert feed.resolve_typed(text, CANDIDATES) == (
+        text,
+        ["bob", "anabel", "ana.lima", "NOC agent"],
+    )
+    full = "@Iara " + "x" * (feed.MAX_BODY - 6)
+    assert feed.resolve_typed(full, CANDIDATES)[0] == full, "no room for the longer spelling"
+
+
+async def test_a_typed_mention_reaches_them_and_one_that_reaches_nobody_is_said(
+    store: Store,
+) -> None:
+    _e, _q, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    editor = await authutil.client_as(app, "editor")
+    viewer = await authutil.client_as(app, "viewer")
+    try:
+        sid = await _case(store)
+        agent = await _hire(admin, "Iara")
+        url = f"/api/noc/cases/{sid}/feed"
+        boss = authutil.ROLE_USER["admin"]
+        sent = await editor.post(
+            url, json={"body": f"@iara @{boss} @ghost: the link flaps", "visibility": "internal"}
+        )
+        assert sent.status_code == 200, sent.text
+        told = sent.json()["mentioned"]
+        assert told["woken"] == [agent["id"]] and told["unmatched"] == ["ghost"]
+        assert told["notified"] == [await _uid(store, "admin")]
+        assert (await admin.get("/api/me/mentions")).json()["unread"] == 1
+        body = (await editor.get(url)).json()["posts"][0]["body"]
+        assert body.startswith(f"@[Iara](agent:{agent['id']}) @[{boss}](user:"), body
+        # A viewer is told no more than its own list tells it: a real name matches nobody.
+        asked = await viewer.post(url, json={"body": "@Iara @noc agent hi", "visibility": "all"})
+        assert asked.status_code == 200, asked.text
+        assert asked.json()["mentioned"]["unmatched"] == ["Iara"]
+        assert asked.json()["mentioned"]["woken"] == [agent["id"]]
+    finally:
+        for client in (admin, editor, viewer):
+            await client.aclose()

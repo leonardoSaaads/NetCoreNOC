@@ -2,9 +2,9 @@
 
 The claims a rotation rests on, before any database: a value sealed under the previous key still
 opens and a new one is sealed under the key in use; a lookup digest is matched under both; a
-password made with the previous key still signs in and asks to be rewritten; a credential and a
-lease signed under the previous secrets key still open and verify. And the file itself: comments
-and blank lines ignored, the same key twice or too many keys refused.
+password made with the previous key still signs in and asks to be rewritten; a credential sealed
+under the previous secrets key still opens. And the file itself: comments and blank lines ignored,
+the same key twice or too many keys refused.
 """
 
 from __future__ import annotations
@@ -135,19 +135,16 @@ def test_a_recovery_code_made_under_the_previous_key_is_matched_by_its_digest() 
 
 
 @pytest.mark.usefixtures("rotating")
-def test_a_credential_and_a_lease_under_the_previous_secrets_key_still_open_and_verify() -> None:
+def test_a_credential_under_the_previous_secrets_key_still_opens() -> None:
     old = secretbox.SecretBox.from_key(OLD)
     try:
         vault.configure(vault.Vault.from_key(OLD))
         token = old.seal("noc:ref:ssh", {"username": "noc", "password": "pw"})
-        signature = old.sign(b"lease")
     finally:
         vault.configure(vault.Vault.from_keys([NEW, OLD]))
     box = secretbox.current()
     kids = secretbox.SecretBox.token_kids(token)
     assert kids == (old.kid, vault.Vault.from_key(OLD).kid)
     assert box.open("noc:ref:ssh", token) == {"username": "noc", "password": "pw"}
-    assert box.verify(b"lease", signature)
     resealed = box.seal("noc:ref:ssh", box.open("noc:ref:ssh", token))
     assert secretbox.SecretBox.token_kids(resealed) == (box.kid, vault.current().kid)
-    assert not secretbox.SecretBox.from_key(NEW).verify(b"lease", signature)

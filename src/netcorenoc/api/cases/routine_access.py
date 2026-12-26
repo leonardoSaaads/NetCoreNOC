@@ -116,7 +116,7 @@ class RoutineAccess:
     @staticmethod
     def readable(version: dict[str, Any], top: int, scope: Any) -> bool:
         """ADR #501: an earlier version is read under its own tier and customer as well as the
-        routine's — one moved from Claro to every customer does not show Claro's old tree."""
+        routine's — one moved from Acme to every customer does not show Acme's old tree."""
         return int(version["tier"]) <= top and RoutineAccess.reaches(version, scope)
 
     async def case_facts(self, sid: int, principal: auth.Principal) -> dict[str, Any]:
