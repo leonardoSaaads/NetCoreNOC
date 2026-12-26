@@ -162,7 +162,7 @@ def test_every_runtime_module_is_assigned_a_layer() -> None:
     assert not unplaced, (
         f"under src/netcorenoc with no layer: {unplaced}. Every module lives in a layer directory "
         "(DIRECTORY_LAYER) or is one of the four entry modules at the root (ROOT_LAYER). A third "
-        "possibility is a decision, not an oversight — record it in docs/adr/DECISIONS.md."
+        "possibility is a decision, not an oversight — record it in docs/adr/."
     )
 
 

@@ -1,7 +1,7 @@
 # Architecture
 
 How the appliance is built, where code goes, and the rules between the parts. What is not built yet
-is in [`plans/`](plans/); why each thing is the way it is, in [`adr/DECISIONS.md`](adr/DECISIONS.md).
+is in [`plans/`](plans/); why each thing is the way it is, in [`docs/adr/`](adr/README.md).
 
 ## One runtime identity
 

@@ -2,7 +2,7 @@
 
 A specification for something not built yet goes in this folder, as **measurements and open
 questions**. It leaves when it is built: the reason stays in the
-[decision log](../adr/DECISIONS.md), the instructions in the pages people use, and the file in git
+[decision log](../adr/README.md), the instructions in the pages people use, and the file in git
 ([`record.md`](../record.md) says at which commit).
 
 No plan is open today. These items are what the built ones left behind:

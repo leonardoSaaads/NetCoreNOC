@@ -4,7 +4,7 @@ Every finding this project has issued and not closed: what it is, how to reprodu
 reproduction printed, why it matters or what would repair it, and its disposition. The series is
 continuous and never renumbered; **the next one is F177**.
 
-**A finding leaves this page when it is closed** ([decision #565](adr/DECISIONS.md)). A closed one
+**A finding leaves this page when it is closed** ([decision #565](adr/0565-the-readme-shows-the-product-working-for-five-minutes.md)). A closed one
 named anywhere — a docstring, a test, the `CHANGELOG` — is read with its reproduction and its
 measurement in the last version that carried it:
 

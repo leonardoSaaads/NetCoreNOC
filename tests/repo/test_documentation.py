@@ -2,8 +2,8 @@
 
 Three registers, one rule — a pointer in the tree must resolve:
 
-1. **Decision numbers** (`#N`) cited in code, tests and documents resolve to an entry of
-   `docs/adr/DECISIONS.md` (#201).
+1. **Decision numbers** (`#N`) cited in code, tests and documents resolve to a file of
+   `docs/adr/` (#201), each named for its number and listed in the index (#566).
 2. **Test citations** (`tests/<area>/test_x.py::test_name`) in `src/` name a real test (F101).
 3. **Roles** the operator-facing documents name are roles the appliance has (F137).
 
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+import adr_index
+
 import paths
 
 REPO_ROOT = paths.REPO_ROOT
@@ -30,7 +32,7 @@ DOCS = REPO_ROOT / "docs"
 
 # --- the decision citations resolve (#201) ---------------------------------------------------
 #
-# v0.15.0 dropped 50 entries from `DECISIONS.md` and renumbered nothing, on a measurement of which
+# v0.15.0 dropped 50 entries from the decision log and renumbered nothing, on a measurement of which
 # numbers the tree cites. The measurement was made in a scratch script and then the entries were
 # deleted, which is the wrong order: principle 8 says the instrument precedes the change it
 # measures. This is the instrument, added in the same release, so that the next person to condense
@@ -38,12 +40,10 @@ DOCS = REPO_ROOT / "docs"
 
 _CITATION = re.compile(r"(?<![A-Za-z0-9])#(\d{1,3})(?![0-9A-Za-z])")
 _CITATION_RANGE = re.compile("#(\\d+)\\s*[-\u2013]\\s*#(\\d+)")  # ASCII hyphen or en dash
-_DECISION_HEADING = re.compile(r"^## (\d+)\. ", re.MULTILINE)
 
 
 def _decision_numbers() -> set[int]:
-    text = (DOCS / "adr" / "DECISIONS.md").read_text(encoding="utf-8")
-    return {int(n) for n in _DECISION_HEADING.findall(text)}
+    return {d.number for d in adr_index.decisions()}
 
 
 def _citations_in(text: str) -> set[int]:
@@ -123,9 +123,40 @@ def test_every_decision_number_cited_in_the_tree_resolves_to_an_entry() -> None:
         if missing:
             dangling[str(path.relative_to(REPO_ROOT))] = missing
     assert not dangling, (
-        "these files cite decision numbers that no longer resolve in docs/adr/DECISIONS.md; "
+        "these files cite decision numbers that no longer resolve in docs/adr/; "
         f"an entry may be removed ONLY when nothing cites it (#201): {dangling}"
     )
+
+
+def test_the_decision_index_is_what_the_files_say() -> None:
+    """ADR #566: one file per decision, and an index nobody writes by hand."""
+    found = adr_index.decisions()
+    assert len(found) > 500, "a control: the log is read, not an empty folder"
+    written = (DOCS / "adr" / adr_index.INDEX).read_text(encoding="utf-8")
+    assert written == adr_index.render(found), "run `make adr-index`"
+    strays = {p.name for p in (DOCS / "adr").iterdir()} - {d.file for d in found}
+    assert strays == {adr_index.INDEX, "README.md"}, "every other file is a decision"
+
+
+@pytest.mark.parametrize(
+    ("files", "says"),
+    [
+        ({"0007-a-title.md": "# 8. A title\n\nRelease: v1.0.0\n"}, "its heading 8"),
+        ({"0007-a-title.md": "# 7. A title\n\n- **Decision**: x\n"}, "Release: vX.Y.Z"),
+        ({"7-a-title.md": "# 7. A title\n\nRelease: v1.0.0\n"}, "NNNN-title.md"),
+        (
+            {f"0007-{t}.md": "# 7. A title\n\nRelease: v1.0.0\n" for t in ("one", "two")},
+            "used twice: \\[7\\]",
+        ),
+    ],
+)
+def test_a_misnamed_decision_or_a_number_used_twice_is_refused(
+    tmp_path: Path, files: dict[str, str], says: str
+) -> None:
+    for name, text in files.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=says):
+        adr_index.decisions(tmp_path)
 
 
 def test_the_citation_reader_sees_comments_and_strings_and_nothing_else(tmp_path: Path) -> None:

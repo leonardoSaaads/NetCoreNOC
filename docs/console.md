@@ -39,7 +39,7 @@ filter, and each row names its broker when more than one is monitored.
 ## Brokers — each monitored network, on its own (ADRs #494-#497)
 
 A **broker** is one network this appliance monitors, owned by one customer; a customer may have
-several (Claro's North-East and its South). Each correlates, maps and learns from its own traps
+several (Acme's North-East and its South). Each correlates, maps and learns from its own traps
 alone. The sidebar lists **All brokers**, then each broker; under the one open are its five screens,
 each showing **that network alone**:
 
@@ -579,7 +579,7 @@ ringed node for the probable root cause (`app/shell/logo.js`, the same drawing a
 
 Dark, light, or your system's preference; compact or comfortable density; and since v0.16.4 the
 sidebar collapses to icons. All three are remembered in cookies that carry a name from a closed set
-and nothing else — never a user id, never a token ([#172](adr/DECISIONS.md), [#290](adr/DECISIONS.md)).
+and nothing else — never a user id, never a token ([#172](adr/0172-theme-persistence-goes-to-a-cookie-not-localstorage.md), [#290](adr/0290-the-sidebars-state-is-a-cookie-because-the-themes-already.md)).
 
 The sidebar is **one tab stop** with arrow-key navigation, and focus moves into the work area when
 you navigate. Collapsed it is icon-only, so every item keeps its label in the accessible tree and
@@ -640,7 +640,7 @@ the alarm — [`operate.md`](operate.md) says why that matters after an incident
 The shell is a navigation sidebar and a work area. Until v0.15.2 there was a third — a 320-pixel
 detail panel — and **no view ever wrote to it**: it showed *"Select something to see its detail
 here."* on all seventeen screens, permanently, and was hidden outright below 760 px. It is removed
-rather than completed ([decision #219](adr/DECISIONS.md)), because what a selection would have
+rather than completed ([decision #219](adr/0219-the-detail-panel-is-removed-because-no-view-populates.md)), because what a selection would have
 shown is already in the expanded card, in place. The work area is 320 px wider on every screen.
 
 ## Two things the console does not do

@@ -32,7 +32,8 @@ development folder explains itself: [`tests/`](../tests/README.md), [`eval/`](..
 
 | | |
 |---|---|
-| [`adr/DECISIONS.md`](adr/DECISIONS.md) | Every design decision, numbered, with its reason ([format](adr/README.md)) |
+| [`docs/adr/`](adr/README.md) | Every design decision, one file each, with its reason ([by release](adr/INDEX.md)) |
+| [`changelog/`](changelog/) | Every release in full; the summary of the newest is [`CHANGELOG.md`](../CHANGELOG.md) |
 | [`findings.md`](findings.md) | Defects still open, each with its reproduction |
 | [`plans/`](plans/README.md) | What is not built yet, and what the built plans left open |
 | [`analysis/`](analysis/) | Pre-registered analysis plans: written before the data, hash-guarded, never edited |
