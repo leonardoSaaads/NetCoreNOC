@@ -8,14 +8,14 @@ type: application
 # Released with the appliance, so the chart's version is the appliance's: `tools/release_check.py`
 # fails a tag where either disagrees with the package. Published as an OCI artifact and installed
 # by digest (docs/install.md).
-version: 0.30.0
-appVersion: "0.30.0"
+version: 0.31.0
+appVersion: "0.31.0"
 # In-place pod resize (`pods/resize`) is GA in 1.35, and 1.35's kubelet refuses cgroup v1 by
 # default (KEP-5573): both are assumed.
 kubeVersion: ">=1.35.0-0"
-home: https://github.com/leonardosaaads/netcorenoc
+home: https://github.com/leonardoSaaads/NetCoreNOC
 sources:
-  - https://github.com/leonardosaaads/netcorenoc
+  - https://github.com/leonardoSaaads/NetCoreNOC
 keywords:
   - snmp
   - noc

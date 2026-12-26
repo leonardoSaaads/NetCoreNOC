@@ -2,7 +2,11 @@
 #
 #     docker compose up -d --build
 #
-# starts the appliance, its own PostgreSQL 18 and its backups, and generates every password.
+# starts the appliance, its own PostgreSQL 18 and its backups, and generates every password. In a
+# release's source archive the images are published and nothing is built (ADR #569):
+#
+#     docker compose --env-file deploy/images.env up -d --no-build     # and --env-file .env, if any
+#
 # Kubernetes (high availability) is the production path for more than one node: docs/install.md.
 #
 # Your situation, and what to change — search this file for the tag in brackets:
@@ -63,8 +67,8 @@ services:
   #   db_app_password     the runtime role `netcorenoc_app`: the appliance
   #   db_backup_password  `netcorenoc_backup`: the backup service
   db-secret:
-    image: netcorenoc-postgres:18.7       # built by `postgres` below; no registry has it
-    pull_policy: never
+    image: ${NETCORENOC_POSTGRES_IMAGE:-netcorenoc-postgres:18.7}
+    pull_policy: never                    # `postgres` below builds it, or pulls it
     user: "0"                             # root, only to chown the files it writes, then it exits
     <<: *hardened
     cap_add:
@@ -94,7 +98,7 @@ services:
   # PostgreSQL 18, the official image patched and without `gosu`, started as `postgres` so it needs
   # no capability (deploy/postgres/Dockerfile says why; pin its base by digest in production).
   postgres:
-    image: netcorenoc-postgres:18.7
+    image: ${NETCORENOC_POSTGRES_IMAGE:-netcorenoc-postgres:18.7}
     build:
       context: ./deploy/postgres
     container_name: netcorenoc-postgres
@@ -192,7 +196,7 @@ services:
   # the backup role what they need, and exits.
   db-migrate:
     build: .
-    image: netcorenoc:local
+    image: ${NETCORENOC_IMAGE:-netcorenoc:local}
     user: "10002"
     command: ["python", "-m", "netcorenoc", "db", "migrate"]
     restart: "no"
@@ -218,7 +222,7 @@ services:
   # database and kept 14 days. COPY THE VOLUME OFF THIS HOST (docs/runbook.md). The key files are
   # not in it: back them up apart. The database's own image, so its tools match the server.
   backup:
-    image: netcorenoc-postgres:18.7
+    image: ${NETCORENOC_POSTGRES_IMAGE:-netcorenoc-postgres:18.7}
     pull_policy: never
     container_name: netcorenoc-backup
     restart: unless-stopped
@@ -274,7 +278,7 @@ services:
   # delete an audit row.
   netcorenoc:
     build: .
-    image: netcorenoc:local
+    image: ${NETCORENOC_IMAGE:-netcorenoc:local}
     container_name: netcorenoc
     # The instance's name in the lock, the audit and Settings → Availability's picture: a word,
     # not the container's random id (ADR #556).

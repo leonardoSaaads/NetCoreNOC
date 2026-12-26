@@ -46,7 +46,10 @@ diag::_specific() {
     'Run the current installer again: it makes them again and restarts the appliance.' \
     'imagepullbackoff|errimagepull|errimageneverpull' \
     "The cluster could not get the appliance's image." \
-    'On k3s run the installer again (it builds the image and hands it to k3s); elsewhere push it to a registry the cluster reaches and give it with --image.' \
+    'A release: every node must reach ghcr.io over HTTPS, or give --image from a registry it reaches. From the source on k3s: run the installer again (it builds the image and hands it to k3s).' \
+    'ghcr\.io.*(i/o timeout|timeout|denied|unauthorized|connection refused|no such host|deadline exceeded)' \
+    "This release's images could not be pulled from ghcr.io." \
+    'This host must reach ghcr.io and pkg-containers.githubusercontent.com over HTTPS; behind a proxy, give it to Docker too (docs/troubleshoot.md#installing). Or build them here: --build.' \
     'deb\.debian\.org|security\.debian\.org' \
     "The image's build could not reach Debian's package mirror (deb.debian.org)." \
     'This host must reach deb.debian.org over HTTPS; behind a proxy, give it to Docker too (docs/troubleshoot.md#installing).' \

@@ -5,15 +5,27 @@
 
 k8s::ask() {
   ui::ask namespace "The namespace" netcorenoc
-  # On k3s the image is built here and named for the embedded mirror, which shares it with the
-  # other servers (ADR #557); elsewhere the cluster pulls it from a registry it reaches.
-  local image
-  image="netcorenoc:$(k8s::_version)"
-  [ "${CFG[mode]}" != k3s ] || image="$K3S_REGISTRY/netcorenoc:$(k8s::_version)"
-  ui::ask image "The appliance's image (the cluster must be able to pull it)" "$image"
+  ui::ask image "The appliance's image (the cluster must be able to pull it)" "$(k8s::_default_image)"
   ui::choose traps "How do traps reach the appliance?" "$([ "${CFG[mode]}" = k3s ] && echo proxy || echo loadbalancer)" \
     "loadbalancer|A LoadBalancer Service that keeps the devices' addresses (MetalLB, a cloud NLB)" \
     "proxy|Broker proxies at the sites (or on this host), over HTTPS: addresses kept, traps buffered"
+}
+
+# k8s::_default_image — a release's published image, by digest (ADR #569). From the source: on k3s
+# it is built here and named for the embedded mirror, which shares it with the other servers
+# (ADR #557); elsewhere it is one you pushed to a registry the cluster reaches.
+k8s::_default_image() {
+  if release::published; then release::image NETCORENOC_IMAGE
+  elif [ "${CFG[mode]}" = k3s ]; then printf '%s/netcorenoc:%s' "$K3S_REGISTRY" "$(k8s::_version)"
+  else printf 'netcorenoc:%s' "$(k8s::_version)"; fi
+}
+
+# k8s::_image_values IMAGE — `registry/name:tag@sha256:…` as the chart's three values.
+k8s::_image_values() {
+  local name=${1%%@*} tag='' digest=''
+  case $1 in *@*) digest=${1#*@} ;; esac
+  case ${name##*/} in *:*) tag=${name##*:} name=${name%:*} ;; esac
+  printf 'image:\n  repository: "%s"\n  tag: "%s"\n  digest: "%s"\n' "$name" "$tag" "$digest"
 }
 
 k8s::_version() { sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "${CFG[source]}/deploy/helm/netcorenoc/Chart.yaml"; }
@@ -186,7 +198,7 @@ k8s::_values() {
   local public=0
   case ${CFG[exposure]} in letsencrypt | cloudflare) public=1 ;; esac
   printf '# Written by deploy/install/netcorenoc-install. No secret here: they are in Secrets.\n'
-  printf 'image:\n  repository: "%s"\n  tag: "%s"\n' "${CFG[image]%:*}" "${CFG[image]##*:}"
+  k8s::_image_values "${CFG[image]}"
   printf 'keys: {existingSecret: netcorenoc-keys}\n'
   if [ "${CFG[db]}" = managed ]; then
     printf 'database:\n  mode: external\n  external:\n'

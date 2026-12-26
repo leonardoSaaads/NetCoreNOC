@@ -1,82 +1,284 @@
-# Optional, opt-in release workflow. DORMANT by default: it only runs when a maintainer pushes a
-# version tag (v*), and even then it only builds the sdist + wheel and the packaged Helm chart and
-# attaches them to a GitHub Release using the built-in GITHUB_TOKEN. Publishing to PyPI / a
-# container or chart registry and any artifact signing / SBOM step are left COMMENTED and opt-in
-# (see the bottom of this file) — a future decision, requiring no setup now. The release is fully
-# valid with this workflow absent or dormant; nothing here can publish anywhere by accident.
+# A release (ADR #569; the steps for the maintainer are in docs/release.md).
 #
-# Every action is pinned by commit SHA (the `# vX.Y.Z` comment is the human-readable tag).
+# Runs when a version tag (v*) is pushed, and publishes nothing before the last job:
+#
+#   check     the tag is the version every file declares, its commit is on main and CI passed there
+#   image     the two images, amd64 and arm64, each built on its own processor, pushed by digest
+#   package   one name over the processors, the chart, the archives, the SBOMs; each one signed
+#   verify    a machine that has nothing, with no account: the installer, from what was packaged
+#   publish   the GitHub Release
+#
+# On a pull request that changes what a release is made of, `rehearse` alone runs: the same scripts,
+# with a registry of its own that ends with the job. Nothing leaves it.
+#
+# Signing is GitHub's artifact attestation: a certificate that names this workflow, this repository
+# and the commit, issued for the run and never stored. There is no key to keep or to lose.
+# Every action is pinned by commit SHA; what the scripts pull is pinned in them.
 
 name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/release_*"
+      - "Dockerfile"
+      - "docker-compose.yml"
+      - "deploy/postgres/**"
+      - "deploy/install/**"
 
-# Least privilege: only the permission needed to create a Release and upload its assets.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
-  contents: write
+  contents: read
+
+env:
+  REGISTRY: ghcr.io/leonardosaaads
 
 jobs:
-  build-and-release:
-    runs-on: ubuntu-latest
+  rehearse:
+    name: rehearse (${{ matrix.arch }})
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Helm, from its module (the Go checksum database verifies it)
+        run: |
+          GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build, package and install, against a registry on this machine
+        run: tools/release_rehearse.sh
+
+  check:
+    name: check (tag, main, CI)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: The tag is the version every file declares
+        id: version
+        run: |
+          python tools/release_check.py --tag "$GITHUB_REF_NAME"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: The commit is on main, and main's required checks passed on it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::$GITHUB_SHA is not on main: tag a commit of main"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | select(.conclusion == "success") | .name' > passed.txt
+          jq -r '.rules[] | select(.type == "required_status_checks")
+                 | .parameters.required_status_checks[].context' .github/rulesets/main.json > required.txt
+          test -s required.txt
+          missing=$(grep -vxFf passed.txt required.txt || true)
+          test -z "$missing" ||
+            { echo "::error::not passed on this commit (wait for CI, then re-run this job):"; echo "$missing"; exit 1; }
+
+  image:
+    name: image (${{ matrix.image }}, ${{ matrix.arch }})
+    needs: check
+    strategy:
+      matrix:
+        image: [netcorenoc, netcorenoc-postgres]
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    outputs: # each leg writes the one line that is its own
+      netcorenoc-amd64: ${{ steps.push.outputs.netcorenoc-amd64 }}
+      netcorenoc-arm64: ${{ steps.push.outputs.netcorenoc-arm64 }}
+      netcorenoc-postgres-amd64: ${{ steps.push.outputs.netcorenoc-postgres-amd64 }}
+      netcorenoc-postgres-arm64: ${{ steps.push.outputs.netcorenoc-postgres-arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Sign in to ghcr.io with this run's own token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push by digest, with its SBOM and BuildKit's provenance
+        id: push
+        env:
+          IMAGE: ${{ matrix.image }}
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          digest=$(tools/release_image.sh "$IMAGE" "$REGISTRY" "$VERSION")
+          test -n "$digest"
+          echo "$IMAGE-$ARCH=$digest" >> "$GITHUB_OUTPUT"
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
+      - name: No fixable critical finding (ADR #532)
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          docker pull --quiet "$REGISTRY/$IMAGE@$DIGEST"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            image --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            "$REGISTRY/$IMAGE@$DIGEST"
+
+  package:
+    name: package (images named, chart, archives, SBOMs, signatures)
+    needs: [check, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # the certificate each attestation is signed with
+      attestations: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - name: Install build tooling
-        run: pip install "build==1.6.1"
-      - name: Verify version agreement (pyproject / package / CHANGELOG)
-        run: python tools/release_check.py
-      - name: Build sdist + wheel
-        run: python -m build
-      # The Helm chart, packaged for the Release (ADR #543): the operator pushes it to their own
-      # registry and installs it by digest (docs/install.md). Helm is built from its module with
-      # the Go checksum database verifying it, as in ci.yml.
-      - name: Package the Helm chart
+      - name: Build tools (build from uv.lock; Helm from its module)
         run: |
+          pip install "build==1.6.1"
           GOTOOLCHAIN=auto GOBIN="$RUNNER_TEMP/bin" go install helm.sh/helm/v4/cmd/helm@v4.3.3
-          "$RUNNER_TEMP/bin/helm" lint --strict deploy/helm/netcorenoc -f deploy/helm/lab/values-kind.yaml
-          "$RUNNER_TEMP/bin/helm" package deploy/helm/netcorenoc -d dist
-      # The source the installer fetches (install.sh, ADR #547), and the checksums it verifies
-      # every download against: one file of `sha256sum` lines for everything attached.
-      - name: Source archive and SHA256SUMS
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Sign in to ghcr.io with this run's own token
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          git archive --format=tar.gz --prefix="netcorenoc-$version/" -o "dist/netcorenoc-$version-src.tar.gz" HEAD
-          cp install.sh dist/install.sh
-          (cd dist && sha256sum -- * > SHA256SUMS)
-      - name: Attach artifacts to the GitHub Release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | "$RUNNER_TEMP/bin/helm" registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: One name over both processors, and each image's SBOM as a file
+        id: images
+        env:
+          APPLIANCE: "${{ needs.image.outputs.netcorenoc-amd64 }} ${{ needs.image.outputs.netcorenoc-arm64 }}"
+          POSTGRES: "${{ needs.image.outputs.netcorenoc-postgres-amd64 }} ${{ needs.image.outputs.netcorenoc-postgres-arm64 }}"
+        run: |
+          # shellcheck disable=SC2086 # two digests, two arguments
+          echo "netcorenoc=$(tools/release_index.sh netcorenoc "$REGISTRY" "$VERSION" dist $APPLIANCE)" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086
+          echo "postgres=$(tools/release_index.sh netcorenoc-postgres "$REGISTRY" "$VERSION" dist $POSTGRES)" >> "$GITHUB_OUTPUT"
+      - name: The wheel, the source, the chart with the digest in it, SHA256SUMS
+        env:
+          APPLIANCE: ${{ steps.images.outputs.netcorenoc }}
+          POSTGRES: ${{ steps.images.outputs.postgres }}
+        run: |
+          python -m build
+          python tools/release_build.py --out dist \
+            --image "$REGISTRY/netcorenoc:$VERSION@$APPLIANCE" \
+            --postgres-image "$REGISTRY/netcorenoc-postgres:$VERSION@$POSTGRES"
+      - name: Push the chart
+        id: chart
+        run: |
+          helm push "dist/netcorenoc-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee push.txt
+          digest=$(sed -n 's/^Digest: *\(sha256:[0-9a-f]\{64\}\)$/\1/p' push.txt)
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Sign the appliance's image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          files: dist/*
-          generate_release_notes: true
-        # Uses the automatically-provided GITHUB_TOKEN; no secret is referenced or printed.
+          subject-name: ${{ env.REGISTRY }}/netcorenoc
+          subject-digest: ${{ steps.images.outputs.netcorenoc }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Sign PostgreSQL's image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/netcorenoc-postgres
+          subject-digest: ${{ steps.images.outputs.postgres }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Sign the chart
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/charts/netcorenoc
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Sign the files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
 
-      # --- OPT-IN publishing / signing (all disabled) -----------------------------------------
-      # Enabling any of the following is a deliberate, future decision. They are intentionally
-      # left commented so they cannot run by accident and require no account/secret today.
-      #
-      # Publish to PyPI (needs Trusted Publishing or a PYPI_API_TOKEN secret; add
-      #   `id-token: write` to permissions for Trusted Publishing):
-      # - name: Publish to PyPI
-      #   uses: pypa/gh-action-pypi-publish@release/v1   # pin by SHA before enabling
-      #
-      # Publish a container image (needs registry login + `packages: write`):
-      # - name: Log in to GHCR
-      #   uses: docker/login-action@<sha>   # pin by SHA before enabling
-      # - name: Build and push image
-      #   uses: docker/build-push-action@<sha>   # pin by SHA before enabling
-      #
-      # Publish the Helm chart as an OCI artifact (needs `packages: write`; the digest printed is
-      # what operators install by):
-      # - name: Push the chart
-      #   run: |
-      #     echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      #     helm push dist/netcorenoc-*.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
-      #
-      # Sign artifacts / generate an SBOM (e.g. sigstore/cosign, anchore/sbom-action):
-      # - name: Sign artifacts
-      #   uses: sigstore/gh-action-sigstore-python@<sha>   # pin by SHA before enabling
+  # What a stranger does: a machine that never built this, no account at the registry, the installer
+  # out of the archive. It fails while a package is still private, which each one is the first time.
+  verify:
+    name: verify (install the release, ${{ matrix.arch }})
+    needs: [check, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Each package is public
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          private=0
+          for name in netcorenoc netcorenoc-postgres charts/netcorenoc; do
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:${REGISTRY#*/}/$name:pull" | jq -r .token) || token=
+            curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+              -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json" \
+              "https://ghcr.io/v2/${REGISTRY#*/}/$name/manifests/$VERSION" && continue
+            echo "::error::$name cannot be pulled without an account: make the package public (docs/release.md), then re-run the failed jobs"
+            private=1
+          done
+          exit "$private"
+      - name: Install it from its archive, and nothing is built
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          mkdir release && tar -xzf dist/netcorenoc-*-src.tar.gz -C release --strip-components=1
+          release/tools/release_try.sh "$PWD/release"
+
+  publish:
+    name: publish (the GitHub Release)
+    needs: [check, verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Publish, complete from its first second
+        # `gh release create` with files makes a draft, attaches them, then publishes: with
+        # immutable releases on (docs/release.md) nothing can be added or changed after that.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          tar -xzf dist/netcorenoc-"$VERSION"-src.tar.gz --strip-components=1 "netcorenoc-$VERSION/CHANGELOG.md"
+          awk -v v="[$VERSION]" '/^## /{on = ($2 == v)} on' CHANGELOG.md | tail -n +2 > notes.md
+          test -s notes.md
+          title="v$VERSION — $(sed -n "s/^## \[$VERSION\][^\"]*\"\(.*\)\"\$/\1/p" CHANGELOG.md)"
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$title" --notes-file notes.md
