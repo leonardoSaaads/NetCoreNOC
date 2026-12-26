@@ -470,3 +470,15 @@ read_group  # unused function (netcorenoc/api/access/scim.py) — a route
 replace_group  # unused function (netcorenoc/api/access/scim.py) — a route
 change_group  # unused function (netcorenoc/api/access/scim.py) — a route
 _._one_way  # pydantic `model_validator` (netcorenoc/api/models/noc.py)
+# ADRs #579-#582: the integrations' routes, registered by decorator, and the two methods urllib
+# calls by name to open a connection.
+add_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
+find_places  # unused function (netcorenoc/api/noc/integrations.py) — a route
+change_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
+switch_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
+remove_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
+test_integration  # unused function (netcorenoc/api/noc/integrations.py) — a route
+integration_deliveries  # unused function (netcorenoc/api/noc/integrations.py) — a route
+send_again  # unused function (netcorenoc/api/noc/integrations.py) — a route
+_.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol
+_.https_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol

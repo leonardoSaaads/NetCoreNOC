@@ -52,10 +52,10 @@ module's layer is where it was saved (#207).
 | Layer | Directory | Owns |
 |---|---|---|
 | **http** | `api/` — `app`, `core/` (perimeter, context, declaration), `models/`, and eleven domains | HTTP semantics, the security boundary, request and response shape. **No domain rule** |
-| **engine** | `engine/` — seven subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
-| **data** | `store/` — nine domains, below — with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
+| **engine** | `engine/` — eight subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
+| **data** | `store/` — ten domains, below — with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
 | **ingest** | `ingest/` — `wire/`, `vocabulary/`, `pipeline/` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in |
-| **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/`, `sso/` | Identity, single sign-on and provisioning, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
+| **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/`, `net/`, `sso/` | Identity, single sign-on and provisioning, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
 
 The package **root** holds four modules and no others: `__init__.py`, and the entry surface
 `__main__.py`, `main.py` and `runner.py`. `python -m netcorenoc.main` is a public interface (the
@@ -69,10 +69,10 @@ from anywhere and imports only cross-cutting. `tests/repo/test_layers.py` parses
 imports and enforces it; its exemption list is empty. Type-only imports (`if TYPE_CHECKING:`) are
 excluded — no runtime edge, no cycle.
 
-### The seven domains inside `engine/`
+### The eight domains inside `engine/`
 
-Six form a **strict order with no cycles** (#208); the seventh, `noc/`, stands beside them and
-imports none of them (#454).
+Six form a **strict order with no cycles** (#208); `noc/` stands beside them and imports none of them
+(#454), and `integrations/` imports `noc/` alone (#579).
 
 | Domain | Holds | Imports |
 |---|---|---|
@@ -83,6 +83,7 @@ imports none of them (#454).
 | `report/` | the deterministic CLI reports | the four above; **nothing imports it but the CLI** |
 | `operate/` | the running appliance — `engine`, `maintenance`, `lanes`, `league_loop`, `proposals`, `intake`, `deadline`, `pipeline`, `availability` | the four above; nothing imports it but the entry points |
 | `noc/` | the NOC plane — credentials, probes, leases, cases, the executor, playbooks, agents, routines, mail | **no other domain**: the broker does not know it exists, and it cannot reach the trap path |
+| `integrations/` | what the NOC tells other systems — the adapters, who hears what, the outbox | `noc` |
 
 ### The domains inside `api/` (#536)
 
@@ -97,7 +98,7 @@ imports none of them (#454).
 | `learning/` | the scorer, models, decider and autonomy, promotion, the league |
 | `network/` | inventory, hosts, elements, activity, the trap catalogue, maintenance windows |
 | `brokers/` | the brokers and a remote proxy's door |
-| `noc/` | the vault and its custody, access grants, providers, overview, the executor |
+| `noc/` | the vault and its custody, access grants, providers, overview, the executor, the integrations |
 | `cases/` | the case, its feed and email, its agents, routines, playbooks, mentions, the bell |
 | `customers/` | the customers' books |
 | `agents/` | hiring and settings, the in-process runtime and adapters, `agent_context`, the tool catalogue, MCP |
@@ -116,6 +117,7 @@ imports none of them (#454).
 | `maintenance/` | maintenance windows: the windows, their compiled form, the ledger |
 | `access/` | accounts, sessions, second factors, recovery, governance, the audit log |
 | `noc/` | the NOC plane: cases, customers, agents, the vault, routing, mail, playbooks |
+| `integrations/` | the destinations of the NOC's notices, and the outbox |
 | `upkeep/` | retention, availability records, host samples, ingest gaps |
 | `cli/` | what `netcorenoc` runs against a database from a shell |
 
@@ -133,6 +135,7 @@ imports none of them (#454).
 | `mailing/` | outgoing and incoming email, and its authentication |
 | `sealing/` | encryption at rest and the vault's keys |
 | `process/` | settings, runtime configuration, logging, posture, the supervisor, the cluster's API |
+| `net/` | the client integrations, webhooks and single sign-on share (#581) |
 | `sso/` | the identity provider: OpenID Connect, what its groups give, SCIM's shapes |
 
 ### The console inside `ui/app/` (#559)
@@ -239,6 +242,11 @@ credential twice, under two keys, and the executor opens the seal inside the app
 read-only act (SSH, SNMP GET, reachability) and returns the answer marked untrusted. **Routines**
 are trees of such steps; a matching routine runs before an agent is woken. None of it runs on the
 ingest path or holds `store.lock` across network I/O.
+
+**Integrations** (`engine/integrations/`, #579–#582) tell Telegram, Slack, PagerDuty and webhooks about
+cases. A trigger writes each change of a case (`noc_case_change`) in the transaction that made it; the
+leader's loop turns changes into notices (`fanout`, `integration_delivery`) and sends them (`outbox`), one
+worker for each destination, through an adapter that knows only a `Notice`.
 
 Not built: write commands on a device, and scoring a routine by whether its resolutions held.
 

@@ -46,9 +46,11 @@ MODULE_ORDER: tuple[str, ...] = (
     "models/brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
     "models/people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
     "models/sso.py",  # ADR #570: the identity provider's configuration and a sign-in's start
+    "models/integrations.py",  # ADR #582: what connects a system
     "core/public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
     "core/reference.py",  # v0.30.0: one sentence per route, for the API reference
     "core/reference_sso.py",  # ADR #570: the same, for single sign-on and SCIM
+    "core/reference_integrations.py",  # ADR #582: the same, for the integrations
     # v0.26.0: the shipped model as the console sees it, off `learning/decider.py`
     "learning/shipped_view.py",
     "learning/league_view.py",  # v0.27.0: the league as the console sees it (ADRs #423, #427)
@@ -170,6 +172,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "cases/case_feed.py",
     "cases/case_email.py",  # ADR #500
     "noc/noc_exec.py",
+    "noc/integrations.py",  # ADR #579
     "cases/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for
     "cases/playbooks.py",
     "agents/agents.py",

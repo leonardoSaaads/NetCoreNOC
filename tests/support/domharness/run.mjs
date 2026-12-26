@@ -25,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createEnvironment, evaluateModules, settle } from "./env.mjs";
 import { runSelfTests } from "./selftest.mjs";
+import { integrationScenarios } from "./integrations.mjs";
 import { ssoScenarios } from "./sso.mjs";
 
 // An `async function` that throws REJECTS; it does not throw at the call site. Collecting them
@@ -150,6 +151,7 @@ function buttonIn(node, prefix) {
 
 const scenarios = {
   ...ssoScenarios({ boot, proofOf }),
+  ...integrationScenarios({ boot, proofOf }),
 
   /** Boot and report what the role can see. Invariant 1 reads this. */
   async boot(params) {

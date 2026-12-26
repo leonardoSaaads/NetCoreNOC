@@ -311,6 +311,10 @@ A sent customer update is then emailed to the customer, its subject tagged with 
 customer's reply lands on the case's feed, and a case waiting on the customer goes back to the
 queue for whichever agent at its tier has the fewest cases.
 
+**Your team, where it already is** (ADR #580). **Integrations** tells Telegram, Slack, PagerDuty or any
+system of yours about new cases, those nobody took in time and those resolved
+([`integrations.md`](integrations.md)).
+
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 
 1. **Agents → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)

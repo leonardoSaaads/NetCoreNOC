@@ -323,7 +323,13 @@ def test_every_layer_has_at_least_one_module(layer: str) -> None:
     assert any(_layer(k) == layer for k in live), f"no module is classified {layer!r}"
 
 
-def test_the_noc_domain_imports_no_other_engine_domain() -> None:
+#: What a domain beside phase 1's six may import from `engine/`: the integrations tell others about
+#: the NOC's cases, so they read the NOC's words (ADR #579).
+BESIDE = {"noc": {"noc"}, "integrations": {"integrations", "noc"}}
+
+
+@pytest.mark.parametrize("domain", sorted(BESIDE))
+def test_the_noc_domain_imports_no_other_engine_domain(domain: str) -> None:
     """**The broker does not know the NOC exists** (ADR #454).
 
     `engine/noc/` is phase 2's domain. It may use the store and cross-cutting, and nothing in the
@@ -331,17 +337,17 @@ def test_the_noc_domain_imports_no_other_engine_domain() -> None:
     would put phase 2 one import away from the trap path, which is the invariant that outranks
     everything else here. Read from the AST, every module of the domain.
     """
-    noc = sorted((PKG / "engine" / "noc").glob("*.py"))
-    assert len(noc) >= 4, f"only {len(noc)} module(s) in engine/noc/; the walk broke"
+    noc = sorted((PKG / "engine" / domain).glob("*.py"))
+    assert len(noc) >= 4, f"only {len(noc)} module(s) in engine/{domain}/; the walk broke"
     offenders = []
     for path in noc:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
                 parts = node.module.split(".")
-                if parts[:2] == ["netcorenoc", "engine"] and parts[2:3] != ["noc"]:
+                if parts[:2] == ["netcorenoc", "engine"] and not set(parts[2:3]) <= BESIDE[domain]:
                     offenders.append(f"{path.name} imports {node.module}")
-    assert not offenders, "engine/noc/ reaches into a phase 1 domain:\n  " + "\n  ".join(offenders)
+    assert not offenders, f"engine/{domain}/ reaches too far:\n  " + "\n  ".join(offenders)
 
 
 #: ADR #536: what `api/core/` and `api/models/` may import from inside `api/`. The domains

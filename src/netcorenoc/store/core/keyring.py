@@ -26,6 +26,7 @@ SEALED_COLUMNS: dict[str, tuple[str, str, str]] = {
     "noc_secret.sealed": ("noc_secret", "id", "sealed"),
     "noc_agent.token": ("noc_agent", "id", "token_sealed"),
     "noc_agent.webhook": ("noc_agent", "id", "webhook_key_sealed"),
+    "integration.sealed": ("integration", "id", "sealed"),
 }
 
 
@@ -75,6 +76,13 @@ class KeyringMixin(StoreBase):
             "SELECT id, ref, kind, host, port, protocol_version, access_level FROM noc_secret "
             "WHERE id = ANY(?)",
             (ids,),
+        )
+        return {int(r["id"]): dict(r) for r in await cur.fetchall()}
+
+    async def integration_bindings(self, ids: list[int]) -> dict[int, dict[str, Any]]:
+        """What each destination's seal is bound to (`catalogue.binding`), by id."""
+        cur = await self.conn.execute(
+            "SELECT id, ref, kind FROM integration WHERE id = ANY(?)", (ids,)
         )
         return {int(r["id"]): dict(r) for r in await cur.fetchall()}
 

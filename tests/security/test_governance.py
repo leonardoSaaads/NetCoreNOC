@@ -1687,6 +1687,14 @@ def test_f39_every_mutating_handler_uses_the_transaction_helper() -> None:
                     for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
                 ), "the waiting route started writing; it needs write_txn() after all"
                 continue
+            if route == "/api/noc/integrations/find":
+                # ADR #582: the chats a bot is in. A read, and a POST only so that the bot's token
+                # is in no address and no log. Held to the preview's rule.
+                assert not any(
+                    write in body
+                    for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
+                ), "the find route started writing; it needs write_txn() after all"
+                continue
             # `/api/rbac` and `/api/scope` delegate to `_write_policy`, the single write path for
             # both policy kinds, which takes the helper once on their behalf.
             # ADR #570: a sign-in, a confirmation and a test begin in one place, `sso_flow.begin`.

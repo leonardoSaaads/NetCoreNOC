@@ -434,6 +434,25 @@ first, and only a message that names a case is fetched — and taken only from a
 of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.
 Its position is kept as a digest of server, port and account, not the address.
 
+## What leaves the appliance (ADRs #579-#582)
+
+[Integrations](integrations.md), the identity provider and agents' webhooks share one client
+(`crosscutting/net/outbound.py`): no redirect followed, the certificate always checked, an answer bounded in
+time and size, and never a link-local or cloud metadata address, judged on the connection itself after the
+name was resolved. An integration uses plain HTTP only inside the network. Private addresses are allowed,
+because receivers live there: an admin can use it to learn whether something inside answers, and each attempt
+is audited.
+
+* **What a notice carries**: the case's number, priority, status and a link; its title, customer and owner too,
+  unless **Names** is *Hide*. Never a trap, a device's address on its own, a feed post or a credential. A
+  case with no title is named after its situation, which may be a device's address.
+* **Tokens, keys and webhook addresses are sealed twice**, as the vault's are, for that one integration. No
+  route returns one, and `rekey` moves them with the rest.
+* **What a device or a customer wrote is text there**: it is escaped for each system, and cannot format a
+  message, make a link or mention a channel.
+* **Nothing comes back in.** No route of the appliance listens to these systems, and what they answer is only
+  ever shown as text.
+
 ## The audit log
 
 Append-only and **hash-chained**: each row commits to its predecessor, so a deletion or an edit

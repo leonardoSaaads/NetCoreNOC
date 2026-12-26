@@ -4,6 +4,13 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.33.0
+
+- [579](0579-what-leaves-the-noc-waits-in-an-outbox.md) What leaves the NOC waits in an outbox, in the database
+- [580](0580-each-system-is-an-adapter-and-a-case-is-one-message-there.md) Each system is an adapter, and a case is one message there
+- [581](0581-integrations-webhooks-and-single-sign-on-share-one-client.md) Integrations, webhooks and single sign-on share one client
+- [582](0582-one-screen-connects-a-system-and-tries-it-first.md) One screen connects a system, and tries it first
+
 ## v0.32.0
 
 - [570](0570-people-sign-in-through-one-openid-connect-provider.md) People sign in through one OpenID Connect provider

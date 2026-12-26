@@ -40,6 +40,8 @@
 * **Secure by default**: two-factor sign-in for every person, or your company's own accounts
   ([single sign-on and provisioning](docs/sso.md)), credentials
   sealed twice, a hash-chained audit log you can search by period, person and section.
+* **Tells your team where it already is**: Telegram, Slack, PagerDuty or a signed webhook, one message for
+  each case, kept until it is delivered ([integrations](docs/integrations.md)).
 * **Kubernetes by default**: a leader and a standby that takes over in seconds, PostgreSQL in three
   zones with continuous backups, two ways in (inside and outside the network it watches). One host
   instead: Docker Compose. No accepted trap is lost to a slow model, a restart or a failover.

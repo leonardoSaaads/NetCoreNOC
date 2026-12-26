@@ -800,7 +800,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 480 -> 516 — single sign-on: twenty-six /api pairs (a sign-in and a
     # confirmation at the provider, its settings, a person's way in, SCIM 2.0's fifteen), seven UI
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
-    assert len(served) == 516, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #582: 516 -> 530 — the integrations: nine /api pairs, four UI modules, a stylesheet.
+    assert len(served) == 530, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -811,7 +812,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
-    assert len(api_pairs) == 266, (
+    # ADR #582: 266 -> 275, the integrations' nine.
+    assert len(api_pairs) == 275, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1064,7 +1066,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 480 -> 516 — single sign-on: twenty-six /api pairs (a sign-in and a
     # confirmation at the provider, its settings, a person's way in, SCIM 2.0's fifteen), seven UI
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
-    assert len(served) == 516, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #582: 516 -> 530 — the integrations: nine /api pairs, four UI modules, a stylesheet.
+    assert len(served) == 530, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1075,7 +1078,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
-    assert len(api_pairs) == 266, (
+    # ADR #582: 266 -> 275, the integrations' nine.
+    assert len(api_pairs) == 275, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1369,7 +1373,9 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #556: 71 -> 72. A check's fix (a backup now, a restore rehearsed): `config.write`, admin.
     # ADR #570: 72 -> 78. The identity provider read, tested and saved, its provisioning token made
     # and dropped (`config.*`), and how an account signs in (`users.manage`): admin.
-    assert len(ADMIN_ONLY) == 78, len(ADMIN_ONLY)
+    # ADR #582: 78 -> 87. The integrations: listed, tried, saved, tested and removed, with what each
+    # was told. They hold tokens and say where the NOC's cases go: `config.*`, admin.
+    assert len(ADMIN_ONLY) == 87, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).

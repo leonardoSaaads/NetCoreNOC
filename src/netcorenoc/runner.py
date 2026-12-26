@@ -40,6 +40,7 @@ from netcorenoc.crosscutting.process.settings import (
 )
 from netcorenoc.crosscutting.process.supervisor import Supervisor as Supervisor
 from netcorenoc.crosscutting.sealing import secretbox, vault
+from netcorenoc.engine.integrations import outbox
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
 from netcorenoc.engine.operate import (
     listening,
@@ -337,8 +338,7 @@ async def _serve(settings: Settings, store: Store) -> None:
             + engine.shadow.warnings()
             + engine.capture.warnings()
             + list(store.integrity_warnings)
-            # v0.21.0: a curated time zone this host cannot resolve. A constant per process,
-            # so it is computed once above rather than per request like the rest of this list.
+            # v0.21.0: a curated time zone this host cannot resolve, computed once above.
             + timezone_warnings
             + supervisor.warnings()
             + watch.warnings()
@@ -407,6 +407,7 @@ async def _serve(settings: Settings, store: Store) -> None:
         "noc-checks": lambda: probe.check_loop(store, settings.noc_check_s),
         "noc-cases": lambda: case_loop.case_loop(store, runbook.automation),
         **agent_runtime.loops(store, engine, app),
+        "integrations": lambda: outbox.outbox_loop(store),  # ADR #579: Telegram, Slack, on-call
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
         "availability": watch.loop,  # ADR #540
         "handoff": lambda: takeover.drain(store, engine),  # ADR #542: what a standby handed over

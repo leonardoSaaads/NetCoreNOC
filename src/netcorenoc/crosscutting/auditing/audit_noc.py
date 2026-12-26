@@ -82,5 +82,14 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         # ADR #477: an admin stopped serving a customer — its book deleted, its elements back in
         # the default organization; the row names what went, by kind, and who confirmed it.
         "noc.customer.end",
+        # ADR #579: a system the NOC tells — who added, changed, switched, removed or tried it,
+        # and who asked for a notice again. Never its token, nor an address that holds one.
+        "noc.integration.create",
+        "noc.integration.update",
+        "noc.integration.enable",
+        "noc.integration.disable",
+        "noc.integration.delete",
+        "noc.integration.test",
+        "noc.integration.resend",
     }
 )

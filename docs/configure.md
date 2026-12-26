@@ -344,6 +344,12 @@ that case registered are taken; the rest of the mailbox is never read whole, rec
 who may still use a password, and provisioning. Nothing of it is an environment variable: the client
 secret is sealed in the database, like the mail server's. [`sso.md`](sso.md) has every step.
 
+## Integrations
+
+**NOC → Integrations**: Telegram, Slack, PagerDuty and webhooks. Nothing of it is an environment variable: the
+tokens are sealed in the database. [`integrations.md`](integrations.md) has every step. What was sent is kept
+for 30 days.
+
 ## Retention: three tiers, and lowering one deletes rows
 
 The feedback dataset has its own retention, separate from `NETCORENOC_RETENTION_DAYS`:

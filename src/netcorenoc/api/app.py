@@ -243,6 +243,7 @@ def create_app(
     cases.case_email.register(app, ctx)  # ADR #500: email from the case's feed
     customers.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
     noc.noc_exec.register(app, ctx)  # ADR #462: the executor
+    noc.integrations.register(app, ctx)  # ADR #579: Telegram, Slack, PagerDuty, webhooks
     # ADR #533: `…/playbooks/guide` and `…/check` before `…/{playbook_id}`, which would read them
     # as ids; a run asked for is with them.
     cases.routine_tools.register(app, ctx)

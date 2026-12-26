@@ -50,6 +50,8 @@ from netcorenoc.store.core.types import (
     FeedbackResult,
     IngestResult,
 )
+from netcorenoc.store.integrations.destinations import IntegrationMixin
+from netcorenoc.store.integrations.outbox import OutboxMixin
 from netcorenoc.store.learning.autonomy import AutonomyMixin
 from netcorenoc.store.learning.dataset import (
     MAX_CLIENT_MEMBERS,
@@ -140,6 +142,9 @@ class Store(
     NocCircuitMixin,
     # ADR #481: each customer's mailbox and the messages sent to it or read from it.
     NocMailMixin,
+    # ADR #579: the systems the NOC tells, and the outbox their notices wait in.
+    IntegrationMixin,
+    OutboxMixin,
     AutonomyMixin,
     # ADR #494: the networks this appliance monitors and how their traps reach it.
     BrokerMixin,

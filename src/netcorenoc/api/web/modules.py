@@ -203,6 +203,11 @@ UI_MODULES = (
     "app/views/noc/customers/custmail.js",
     "app/views/noc/customers/customers.js",
     "app/views/noc/customers/custroutines.js",
+    # app/views/noc/integrations/
+    "app/views/noc/integrations/destform.js",
+    "app/views/noc/integrations/destination.js",
+    "app/views/noc/integrations/destui.js",
+    "app/views/noc/integrations/integrations.js",
     # app/views/noc/overview/
     "app/views/noc/overview/nockpis.js",
     "app/views/noc/overview/nocoverview.js",

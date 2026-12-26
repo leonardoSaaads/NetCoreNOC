@@ -45,6 +45,7 @@ import { Audit } from "../views/admin/audit/audit.js";
 import { Account } from "../views/admin/account/account.js";
 import { Profile } from "../views/admin/account/profile.js";
 import { Secrets } from "../views/noc/secrets/secrets.js";
+import { Integrations } from "../views/noc/integrations/integrations.js";
 import { Cases } from "../views/noc/cases/cases.js";
 import { NocOverview } from "../views/noc/overview/nocoverview.js";
 import { NocKpis } from "../views/noc/overview/nockpis.js";
@@ -236,6 +237,12 @@ export const VIEWS = [
     id: "secrets", label: "Vault access", icon: "vault", group: "noc", plane: "noc",
     capability: "secrets.read", component: Secrets,
     summary: "Who holds the vault, and the credentials no customer owns yet.",
+  },
+  {
+    // ADR #582: Telegram, Slack, PagerDuty and webhooks — where the NOC's cases are told.
+    id: "integrations", label: "Integrations", icon: "send", group: "noc", plane: "noc",
+    capability: "config.read", component: Integrations,
+    summary: "Where your team hears about cases.",
   },
 
   /* ---------- reachable by address, not offered in navigation ---------- */

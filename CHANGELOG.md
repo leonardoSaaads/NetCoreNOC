@@ -9,6 +9,21 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Integrations** ([`docs/integrations.md`](docs/integrations.md)): the NOC tells **Telegram**, **Slack**,
+  **PagerDuty** or any system that takes a signed webhook about new cases, those nobody took in time and those
+  resolved (#580). One message for each case, kept up to date. Nothing is saved before a test message arrived
+  (#582).
+- **What is sent waits until it is taken**: kept in the database and tried again, in order; one that does not
+  answer holds back no other, and is a warning in the bell and on Availability (#579).
+
+### Changed
+
+- **The identity provider, agents' webhooks and integrations share one client** (#581), which never opens a
+  link-local or cloud metadata address, whatever a name resolves to.
+- The schema gains `0064_integrations.sql`. Nothing is sent until an admin adds an integration.
+
 ## [0.32.0] - 2026-12-26 — "your accounts, your database"
 
 **People sign in with the organization's own accounts, and the appliance runs on a managed PostgreSQL under
