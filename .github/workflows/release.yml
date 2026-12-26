@@ -185,9 +185,15 @@ jobs:
             --postgres-image "$REGISTRY/netcorenoc-postgres:$VERSION@$POSTGRES"
       - name: Push the chart
         id: chart
+        # v0.32.0's stopped here: the registry answered "not found" to the tag of the manifest it had
+        # just taken. The same push again is the same digest.
         run: |
-          helm push "dist/netcorenoc-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee push.txt
-          digest=$(sed -n 's/^Digest: *\(sha256:[0-9a-f]\{64\}\)$/\1/p' push.txt)
+          for wait in 0 10 30; do
+            sleep "$wait"
+            helm push "dist/netcorenoc-$VERSION.tgz" "oci://$REGISTRY/charts" 2>&1 | tee push.txt
+            digest=$(sed -n 's/^Digest: *\(sha256:[0-9a-f]\{64\}\)$/\1/p' push.txt)
+            [ -z "$digest" ] || break
+          done
           test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       - name: Sign the appliance's image
