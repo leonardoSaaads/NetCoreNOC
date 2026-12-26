@@ -17,7 +17,7 @@ Release: v0.31.0
 - **Nothing public until it works**: the tag must be the version every file declares, on `main`, with
   the seven checks passed on that commit. Before the GitHub Release exists, a machine with nothing
   installs it from its archive with no account, on both processors. That job also finds a package
-  still private, which `ghcr.io` makes each one at its first push and only its owner can change.
+  still private, as `ghcr.io` may make a new one: only its owner can change that.
 - **Rehearsed**: `tools/release_rehearse.sh` runs the same scripts against a local registry, on every
   pull request that changes what a release is made of.
 - **No `latest`**: a tag that moves is an upgrade nobody asked for, across a database migration.

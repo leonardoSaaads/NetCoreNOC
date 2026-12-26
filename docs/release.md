@@ -40,8 +40,8 @@ asked to upgrade.
 4. **Follow the [`Release` workflow](https://github.com/leonardoSaaads/NetCoreNOC/actions/workflows/release.yml)**:
    it checks the tag, builds, signs, installs the release on two clean machines, and only then
    publishes it.
-5. **The first time only**: `verify` stops with *cannot be pulled without an account*, because GitHub
-   makes a new package private. For each of the three —
+5. **If `verify` stops with *cannot be pulled without an account***, GitHub made a new package private.
+   The three of 0.31.0 were public from their first push; one with a new name may not be. For each —
    [`netcorenoc`](https://github.com/users/leonardoSaaads/packages/container/netcorenoc/settings),
    [`netcorenoc-postgres`](https://github.com/users/leonardoSaaads/packages/container/netcorenoc-postgres/settings),
    [`charts/netcorenoc`](https://github.com/users/leonardoSaaads/packages/container/charts%2Fnetcorenoc/settings)

@@ -24,6 +24,19 @@ too: `Environment=HTTPS_PROXY=…` in a drop-in of `docker.service` (`systemctl 
 `systemctl restart docker`. A cluster that reaches only your own registry: copy the images there
 ([`install.md`](install.md#kubernetes)). Or build them on the server: `--build`.
 
+### The download's signature is not confirmed
+
+Where the GitHub CLI is signed in, `install.sh` has it check who built the release, and stops when the
+answer is not yes. `gh`'s message, just above the error, says which case it is:
+
+- **`HTTP 404`, or `verifying with issuer`**: the file was not built by this repository's release
+  workflow. Do not use it; report it as [`SECURITY.md`](../SECURITY.md) says.
+- **A host name with `Forbidden`, a timeout, or `no valid Sigstore verifiers`**: this host's network
+  does not let it check. It must reach `api.github.com`, `tuf-repo.github.com`,
+  `tuf-repo-cdn.sigstore.dev` and `*.blob.core.windows.net` over HTTPS. Where it cannot, check the
+  release on a computer that can ([`install.md`](install.md#verifying-a-release)), then install with
+  `gh` signed out: the archive is still checked against its `SHA256SUMS`.
+
 ### Behind a proxy, the image's build cannot download
 
 The build runs in its own container, which does not see the host's `HTTPS_PROXY`. Give the proxy
