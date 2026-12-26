@@ -297,6 +297,7 @@ k8s::_shape() {
     ui::say "  500m and 1 GiB, each Envoy proxy 100m and 128 MiB."
   fi
   [ "${CFG[mode]}" = kubernetes ] && [ "${CFG[traps]}" = loadbalancer ] && k8s::_excluded
+  [ "${CFG[mode]}" = kubernetes ] && [ "$count" -gt 1 ] && k8s::_dns
   if [ "$count" = 2 ] && [ "${CFG[mode]}" = kubernetes ]; then
     ui::warn "two nodes: the NOC rides out the loss of the node without the control plane (one appliance pod and
          one database instance on each; measured: about 80 s without traps, then the other leads). Not
@@ -446,6 +447,22 @@ k8s::_secrets() {
     sys::run kubectl -n cert-manager create secret generic cloudflare-api-token --from-file=api-token="$work/cf"
   fi
   rm -rf "$work"
+}
+
+# ADR #577: a cluster with one CoreDNS (k3s, k3d and minikube start with one; kubeadm and the clouds
+# with two or more) loses every name with the node that runs it. The appliance keeps the address of
+# the database it already knew; a pod that starts then knows none. This cluster is not the
+# installer's own (k3s::_dns scales that one), so it is asked, as with the label above.
+k8s::_dns() {
+  local have
+  have=$(kubectl -n kube-system get deployment coredns -o jsonpath='{.spec.replicas}' 2>/dev/null || true)
+  [ "$have" = 1 ] || return 0
+  ui::warn "one CoreDNS serves this whole cluster: with the node it runs on goes every name, and a pod
+         that starts then does not find the database. Two, on two nodes (docs/install.md#two-nodes):
+         kubectl -n kube-system scale deployment/coredns --replicas=2"
+  if ui::confirm_no "Run two now?"; then
+    sys::run kubectl -n kube-system scale deployment/coredns --replicas=2
+  fi
 }
 
 k8s::apply() {

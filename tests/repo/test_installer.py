@@ -281,11 +281,15 @@ def test_a_rerun_keeps_the_secrets_it_finds_and_asks_for_none_again() -> None:
 
 
 def _cluster(
-    tmp_path: Path, nodes: list[str], pods: list[str] | None = None, excluded: str = ""
+    tmp_path: Path,
+    nodes: list[str],
+    pods: list[str] | None = None,
+    excluded: str = "",
+    coredns: int = 2,
 ) -> Path:
     """A kubectl that answers only k8s::_shape's queries: the nodes (name|cpu|memory|
-    unschedulable|taint effects|Ready), the pods (node|namespace|phase|cpu,memory;…) and the nodes
-    labelled exclude-from-external-load-balancers (name|taint effects)."""
+    unschedulable|taint effects|Ready), the pods (node|namespace|phase|cpu,memory;…), the nodes
+    labelled exclude-from-external-load-balancers (name|taint effects) and CoreDNS's replicas."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (tmp_path / "nodes").write_text("".join(f"{n}\n" for n in nodes))
@@ -296,6 +300,7 @@ def _cluster(
         "#!/bin/sh\n"
         f'case "$*" in *exclude-from-external*) cat {tmp_path / "excluded"} ;;'
         f' "get nodes"*) cat {tmp_path / "nodes"} ;; "get pods -A"*) cat {tmp_path / "pods"} ;;'
+        f" *'deployment coredns'*) echo {coredns} ;;"
         " *) exit 1 ;; esac\n"
     )
     kubectl.chmod(0o755)
@@ -351,6 +356,18 @@ def test_two_kubernetes_nodes_get_two_of_each_and_a_database_that_keeps_writing(
     # The drill: with the leader on that node no trap arrived (MetalLB honours the label).
     assert "cp: takes workloads but is excluded from load balancers" in out
     assert "kubectl label node cp node.kubernetes.io/exclude-from-external-load-balancers-" in out
+
+
+def test_one_coredns_on_a_cluster_of_two_nodes_is_said(tmp_path: Path) -> None:
+    """ADR #577: with the only CoreDNS on the lost node, no pod finds the database by its name."""
+    nodes = ["a|8|16Gi|||True", "b|8|16Gi|||True"]
+    scale = "kubectl -n kube-system scale deployment/coredns --replicas=2"
+    for coredns, there in ((1, nodes), (2, nodes), (1, nodes[:1])):
+        root = tmp_path / f"{coredns}-{len(there)}"
+        root.mkdir()
+        out = _dry(root, "--mode", "kubernetes", "--hostname", "noc.lan", "--backup", "local",
+                   path=_cluster(root, there, coredns=coredns))  # fmt: skip
+        assert (scale in out) == (coredns == 1 and len(there) == 2), out
 
 
 def test_three_workers_keep_the_chart_s_shape_and_a_tainted_control_plane_is_no_node(

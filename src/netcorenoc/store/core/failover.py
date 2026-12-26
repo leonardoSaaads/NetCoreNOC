@@ -45,7 +45,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
 
-__all__ = ["Follower", "NoServerError", "Target", "connect", "harden", "targets"]
+__all__ = ["Follower", "NoServerError", "Target", "connect", "harden", "hosts", "targets"]
 
 log = logging.getLogger("netcorenoc")
 
@@ -150,6 +150,11 @@ def _host_port(entry: str) -> tuple[str, str]:
         return host, rest.lstrip(":")
     host, _, port = entry.partition(":")
     return host, port
+
+
+def hosts(dsn: str) -> frozenset[str]:
+    """The names in ``dsn``, whose addresses the loop keeps when the DNS stops answering (#577)."""
+    return frozenset(_host_port(target.label)[0] for target in targets(dsn))
 
 
 def harden(raw: asyncpg.Connection, user_timeout_s: float) -> None:
