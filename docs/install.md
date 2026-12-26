@@ -232,7 +232,7 @@ hostname, certificate and allowed networks (`allowedCIDRs`, required on the exte
    one-time password is printed, once.
 
 ```sh
-helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.31.0 \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.32.0 \
   -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
@@ -243,10 +243,10 @@ organization's registry (Harbor, zot, ECR, Artifact Registry, ACR), copy both th
 the image is; its digest is the same everywhere:
 
 ```sh
-helm pull oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.31.0     # netcorenoc-0.31.0.tgz
-helm push netcorenoc-0.31.0.tgz oci://registry.example/charts
-docker buildx imagetools create --tag registry.example/noc/netcorenoc:0.31.0 \
-  ghcr.io/leonardosaaads/netcorenoc:0.31.0                                    # every processor's
+helm pull oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.32.0     # netcorenoc-0.32.0.tgz
+helm push netcorenoc-0.32.0.tgz oci://registry.example/charts
+docker buildx imagetools create --tag registry.example/noc/netcorenoc:0.32.0 \
+  ghcr.io/leonardosaaads/netcorenoc:0.32.0                                    # every processor's
 helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest> \
   -n noc -f your-values.yaml --set image.repository=registry.example/noc/netcorenoc --wait --timeout 20m
 ```
@@ -454,7 +454,7 @@ docker run -d --name netcorenoc \
   -e NETCORENOC_DATABASE_URL=postgresql://netcorenoc@db.example:5432/netcorenoc \
   -e NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password \
   -v /etc/netcorenoc/db_password:/run/secrets/db_password:ro \
-  ghcr.io/leonardosaaads/netcorenoc:0.31.0     # or yours: docker build -t netcorenoc .
+  ghcr.io/leonardosaaads/netcorenoc:0.32.0     # or yours: docker build -t netcorenoc .
 docker logs netcorenoc     # the one-time bootstrap admin password is here
 ```
 
@@ -611,10 +611,10 @@ Every image, the chart and every file of a release is signed by the workflow tha
 [GitHub CLI](https://cli.github.com/), signed in to any account:
 
 ```sh
-gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc:0.31.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc-postgres:0.31.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify oci://ghcr.io/leonardosaaads/charts/netcorenoc:0.31.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify netcorenoc-0.31.0-src.tar.gz --repo leonardoSaaads/NetCoreNOC   # any file of it
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc:0.32.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc-postgres:0.32.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/charts/netcorenoc:0.32.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify netcorenoc-0.32.0-src.tar.gz --repo leonardoSaaads/NetCoreNOC   # any file of it
 ```
 
 It prints the workflow and the commit; anything built or changed elsewhere fails. Add
@@ -623,9 +623,9 @@ Where `gh` is signed in, `install.sh` checks its download so by itself. The imag
 signatures are in `ghcr.io` too: `--bundle-from-oci` reads them there. A network that blocks the
 check: [`troubleshoot.md`](troubleshoot.md#the-downloads-signature-is-not-confirmed).
 
-**What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.31.0-amd64.spdx.json` and its like for arm64 and
+**What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.32.0-amd64.spdx.json` and its like for arm64 and
 for PostgreSQL's image are files of the release, for your scanner; the same is in the registry, with
-BuildKit's own provenance: `docker buildx imagetools inspect ghcr.io/leonardosaaads/netcorenoc:0.31.0
+BuildKit's own provenance: `docker buildx imagetools inspect ghcr.io/leonardosaaads/netcorenoc:0.32.0
 --format '{{json .SBOM}}'`. Which releases get security fixes: [`SECURITY.md`](../SECURITY.md).
 
 ## Verifying what you installed

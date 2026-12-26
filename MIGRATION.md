@@ -19,12 +19,17 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
-## Unreleased — single sign-on (#570-#574)
+## v0.32.0 — single sign-on, a managed database on Kubernetes (#570-#578)
 
 **Migration 0063 applies at boot** (four tables and one column of `session`). Nothing else changes until an
 admin switches single sign-on on ([`docs/sso.md`](docs/sso.md)): accounts, passwords and two-factor work as
 before. To move people who already have an account, see
 [there](docs/sso.md#people-who-already-have-an-account-here).
+
+**With a managed database**: a URL that goes through a **transaction** pooler (Supabase's port 6543,
+PgBouncer's `pool_mode = transaction`) now stops the start. It never kept one appliance per schema; use the
+session pooler or a direct connection
+([`docs/configure.md`](docs/configure.md#a-managed-postgresql-supabase-and-others)).
 
 ## v0.31.0 — replies by UID, Settings → Email's inbox, Ollama, the first sign-in (#549-#552)
 
