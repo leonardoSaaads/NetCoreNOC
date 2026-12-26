@@ -14,11 +14,11 @@
 # A chart that generated them would generate new ones on every GitOps sync, and delete them on
 # uninstall — and without the key files every sealed value in the database is unreadable.
 
-# -- The appliance's image: built from this repository's Dockerfile and pushed to your registry
-# (no image is published for you: .github/workflows/release.yml leaves publishing opt-in). Install
-# by digest in production: a tag can be moved, a digest cannot.
+# -- The appliance's image. A published chart (oci://ghcr.io/leonardosaaads/charts/netcorenoc) holds
+# its release's digest here (ADR #569): a tag can be moved, a digest cannot. From this repository's
+# source it is empty, and the image is the release's tag. For your own registry, set all three.
 image:
-  repository: netcorenoc      # e.g. registry.example.com/noc/netcorenoc
+  repository: ghcr.io/leonardosaaads/netcorenoc
   tag: ""          # empty: the chart's appVersion
   digest: ""       # sha256:…; when set, the tag is ignored
   pullPolicy: IfNotPresent

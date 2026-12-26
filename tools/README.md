@@ -13,7 +13,11 @@ Each tool runs with the project's virtual environment and needs no extra depende
 | `storm_check.py` | Sends a storm of distinct alarms over UDP through the real path — receiver, raw spool, decoder, engine — and reports each trap's decision latency against the KPI; `--restart-at` restarts the engine mid-storm; exits 1 if any trap was not kept (kernel drops included), or past the limit with `--require-kpi`. `make storm`. | Sizing a host for the per-trap KPI and proving nothing is lost (#447-#451). |
 | `pgtemp.py` | Finds a PostgreSQL for the suite (`NETCORENOC_TEST_DATABASE_URL`, else a private cluster from the local binaries) and makes throwaway databases on it from a migrated template; drops them at exit. | Imported by `tests/conftest.py`, the evaluation and the benchmarks; `python tools/pgtemp.py` prints the server it uses. |
 | `db_bench.py` | The database benchmark (ADR #452): host-sample writes, a storm of distinct alarms classified by the real engine while console clients poll the API, every route again at rest, and the bytes on disk. `make db-bench`. | Comparing database changes on one host; `--json` keeps the report. |
-| `release_check.py` | Checks that the version agrees in `pyproject.toml`, the package, `CHANGELOG.md` and the Helm chart. | `make release-check`; the release workflow. |
+| `adr_index.py` | Writes `docs/adr/INDEX.md`, the decisions by release, from their files; `--check` refuses a stale one. | `make adr-index`, after adding a decision (ADR #566). |
+| `release_check.py` | Checks that the version agrees in `pyproject.toml`, the package, `CHANGELOG.md`, `uv.lock` and the Helm chart, and with `--tag`, that the tag says it too. | `make release-check`; the release workflow. |
+| `release_image.sh`, `release_index.sh` | Build one of the release's images for this processor and push it by digest; name them over every processor and write their SBOMs. | The release workflow (ADR #569). |
+| `release_build.py` | Writes what a release attaches: the chart and the source archive with the images' digests in them, `install.sh`, `SHA256SUMS`. | The release workflow. |
+| `release_rehearse.sh`, `release_try.sh` | A whole release on this machine, with a registry of its own; install an unpacked release as a stranger would and check what runs. They change the host. | The release workflow's rehearsal on a pull request; [`docs/release.md`](../docs/release.md). |
 
 ## Sending traps without equipment
 

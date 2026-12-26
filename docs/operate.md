@@ -277,7 +277,8 @@ version beside this release's — `version 45 (this release: 45)` — and the sc
 lower first number is migrations not yet applied (start the appliance, or run `db migrate`); a
 higher one is a database a newer release migrated, which the console also warns about.
 
-**Upgrade:** take a backup, then `git pull && docker compose up -d --build`. The database is
+**Upgrade:** take a backup, then run the installer again (from a clone: `git pull && docker compose
+up -d --build`). The database is
 upgraded automatically at start and cannot be downgraded — the backup is your way back. From
 v0.30.0 or earlier, the SQLite file is imported once, before the first start: see
 [`MIGRATION.md`](../MIGRATION.md), which also lists what each version changed.
@@ -323,9 +324,9 @@ AI agents are optional. The NOC's **Overview** lists what is missing, each item 
    then an agent says it has no access and sets the case *Pending connectivity*; it is woken the
    moment access is granted.
 
-An agent never receives a password: it leases a short-lived token for one device and the appliance
-runs the read-only command for it. Who stored, read or changed a credential, and which agent leased
-and used it, is in the audit log ([`security.md`](security.md#the-credential-vault-noc--each-customers-access)).
+An agent never receives a password: it leases the credential for one device, for minutes, and the
+appliance runs the read-only command for it. Who stored, read or changed a credential, and which
+agent leased and used it, is in the audit log ([`security.md`](security.md#the-credential-vault-noc--each-customers-access)).
 Credentials stored before they belonged to a customer are under **Vault access → Not assigned**:
 open each and choose its customer with **Change…**.
 

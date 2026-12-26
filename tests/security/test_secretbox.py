@@ -3,14 +3,12 @@
 The claims a breach tests (ADRs #455, #458): a credential opens only with the database row **and**
 `secret.key` **and** `secrets.key`; it opens only for the metadata it was sealed with, so a row
 whose host was rewritten does not open; a tampered seal is refused without echoing anything; and a
-lease carries no secret, is refused with any algorithm but HS256, and is refused when forged,
-expired, or for another audience.
+lease (ADR #567) is a short name that carries nothing, read the same however a model writes it.
 """
 
 from __future__ import annotations
 
 import base64
-import json
 from pathlib import Path
 
 import pytest
@@ -105,64 +103,47 @@ def test_the_secrets_key_file_is_created_owner_only_and_a_shared_directory_is_sa
 # --- leases -------------------------------------------------------------------------------
 
 
-def _claims(now: int = 1_000_000, ttl: int = 900) -> lease.Claims:
-    return lease.Claims(
-        jti=lease.new_id(),
-        sub="token:7",
-        sid=3,
-        ref="ref1",
-        ver=1,
-        kind="ssh_password",
-        host="10.0.0.1",
-        port=22,
-        scope="diagnostic",
-        iat=now,
-        nbf=now,
-        exp=now + ttl,
-    )
+def test_a_lease_is_a_short_name_a_model_can_carry_and_the_store_cannot_replay() -> None:
+    names = {lease.new() for _ in range(500)}
+    assert len(names) == 500
+    for name in names:
+        assert len(name) == 16 and name.startswith("lease-")
+        assert not set(name.removeprefix("lease-")) & set("ilou"), "nothing that reads as a digit"
+        assert lease.read(name) == name
+        assert name not in lease.digest(name)
 
 
-def test_a_lease_carries_no_secret_and_decodes_to_what_was_issued() -> None:
-    claims = _claims()
-    token = lease.issue(claims)
-    _header, payload, _sig = token.split(".")
-    body = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    assert set(body) == set(lease.Claims.__dataclass_fields__)
-    assert "password" not in token and "root-pw" not in token
-    assert lease.decode(token, 1_000_100) == claims
+@pytest.mark.parametrize(
+    "written",
+    [
+        "lease-k7m2q9xd01",
+        "  LEASE-K7M2Q9XD01 ",
+        "`lease-k7m2q9xd01`",
+        '"lease-k7m2q9xd01"',
+        "k7m2q9xd01",
+        "lease-k7m2q-9xd01",
+        "lease-k7m2q9xdol",  # o for 0, l for 1
+    ],
+)
+def test_a_lease_reads_the_same_however_a_model_writes_it(written: str) -> None:
+    assert lease.read(written) == "lease-k7m2q9xd01"
 
 
-def test_a_lease_is_refused_when_forged_expired_early_or_for_another_algorithm() -> None:
-    token = lease.issue(_claims())
-    header, payload, sig = token.split(".")
-    with pytest.raises(lease.LeaseError, match="expired"):
-        lease.decode(token, 1_000_000 + 900 + lease.LEEWAY_S + 1)
-    with pytest.raises(lease.LeaseError, match="not yet valid"):
-        lease.decode(token, 1_000_000 - lease.LEEWAY_S - 1)
-    forged = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    forged["scope"] = "root"
-    tampered = base64.urlsafe_b64encode(json.dumps(forged).encode()).rstrip(b"=").decode()
-    with pytest.raises(lease.LeaseError, match="bad signature"):
-        lease.decode(f"{header}.{tampered}.{sig}", 1_000_100)
-    for alg in ("none", "HS512", "RS256"):
-        other = (
-            base64.urlsafe_b64encode(json.dumps({"alg": alg, "typ": "JWT"}).encode())
-            .rstrip(b"=")
-            .decode()
-        )
-        with pytest.raises(lease.LeaseError, match="unsupported algorithm"):
-            lease.decode(f"{other}.{payload}.{sig}", 1_000_100)
-    with pytest.raises(lease.LeaseError, match="bad signature"):
-        secretbox.configure(secretbox.SecretBox.from_key(bytes(range(32))))
-        try:
-            lease.decode(token, 1_000_100)
-        finally:
-            from conftest import TEST_BOX
-
-            secretbox.configure(TEST_BOX)
-    for bad in ("", "a.b", "x" * 5000, "a.b.c"):
-        with pytest.raises(lease.LeaseError):
-            lease.decode(bad, 1_000_100)
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "",
+        "lease-",
+        "lease-k7m2q9xd0",
+        "lease-k7m2q9xd012",
+        "lease-k7m2q9xd0u",
+        "7",
+        "a.b.c",
+        "é" * 10,
+    ],
+)
+def test_what_is_not_a_leases_name_is_refused_before_the_store_is_read(bad: str) -> None:
+    assert lease.read(bad) is None
 
 
 # --- the catalogue and the light ----------------------------------------------------------

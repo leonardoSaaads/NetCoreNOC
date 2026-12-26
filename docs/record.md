@@ -11,7 +11,7 @@ git log --diff-filter=D --name-only v0.14.0..HEAD -- docs/   # what this release
 ```
 
 There is no ledger, no manifest and no index of removed files, deliberately: git already is one, and
-a second copy would be the thing that goes stale. The reason is [decision #197](adr/DECISIONS.md).
+a second copy would be the thing that goes stale. The reason is [decision #197](adr/0197-a-release-writes-no-gate-document-no-scope-document-no-build.md).
 
 ## Reading a `docs/gates/…` citation in a docstring
 
@@ -128,13 +128,22 @@ path at `e55975d`.
 
 ## December 2026: what the Kubernetes round left behind
 
-At **`0006424`** on `main` ([decision #565](adr/DECISIONS.md)):
+At **`0006424`** on `main` ([decision #565](adr/0565-the-readme-shows-the-product-working-for-five-minutes.md)):
 
 | Removed | What it was | Now |
 |---|---|---|
 | `docs/plans/kubernetes.md` | the plan for 99.9 %, built (ADRs #542-#558) | [`install.md`](install.md), [`runbook.md`](runbook.md), the chart; what is open in [`plans/`](plans/README.md) |
 | the closed entries of `docs/findings.md` | defects fixed between v0.15.1 and today | [`findings.md`](findings.md) keeps the open ones and says how to read a closed one |
 | `docs/media/netcorenoc-promo.mp4`, `.gif` | the one-minute video, which a README on GitHub cannot play | the film in the [`README.md`](../README.md) |
+
+## v0.31.0: the decision log and the changelog, split
+
+At **`53400aa`** on `main` ([decision #566](adr/0566-one-file-per-decision-and-one-changelog-file-per-release.md)):
+
+| Before | Now |
+|---|---|
+| `docs/adr/DECISIONS.md` | one file per decision in [`adr/`](adr/README.md), the numbers unchanged |
+| every section of `CHANGELOG.md` | the newest release's summary there, each version in full in [`changelog/`](changelog/) |
 
 ## Reading a `HANDOFF.md §N` citation
 
@@ -152,7 +161,7 @@ Seven analysis plans in [`analysis/`](analysis/) are pinned by SHA-256 in
 `tests/repo/test_preregistration.py`. Each hash lives in **two** files on purpose: one alone could be
 edited quietly in the same commit as the plan it guards; two make that an obviously deliberate diff.
 The second home used to be the release's phase-gate document. Those are deleted, so it is this
-section — [decision #204](adr/DECISIONS.md).
+section — [decision #204](adr/0204-the-pre-registration-hashes-second-home-moves-to-docs-record.md).
 
 The first four hashes were **copied, not recomputed**, from the gate documents at `3ecf237`. There
 is no gate document for the fifth or the sixth: v0.15.0 deleted the directory, so `v0.16.0`'s and
@@ -170,8 +179,8 @@ is no gate document for the fifth or the sixth: v0.15.0 deleted the directory, s
 
 The temporal claim — that each plan was written before the results it governs — never rested on the
 gate document. It rests on the ratifying commit, which changed nothing else and is permanent.
-`v0.14.0-gate0` and `v0.16.0-gate0` each carry their plan's hash in the tag's own annotation,
-independently of any file.
+The tags `v0.14.0-gate0` and `v0.16.0-gate0`, named above, were made on a maintainer's machine and never
+pushed: no tag is on the remote before `v0.31.0` (F74), and nothing rests on them.
 
 ## The simulated network's seed
 

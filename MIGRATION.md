@@ -19,7 +19,7 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
-## Unreleased — replies by UID, Settings → Email's inbox, Ollama, the first sign-in (#549-#552)
+## v0.31.0 — replies by UID, Settings → Email's inbox, Ollama, the first sign-in (#549-#552)
 
 **Migration 0061 applies at boot** (three columns of `noc_customer_mail` and an index). Then:
 
@@ -38,7 +38,7 @@ v0.30.0 are in `git show e55975d:MIGRATION.md`.
   New accounts give theirs at the first sign-in (ADR #551).
 * `POST /api/login` with `new_password` for an admin with no recovery address needs `email` too.
 
-## Unreleased — the installer, port 80 a redirect, where a trap came from (#546-#548)
+## v0.31.0 — the installer, port 80 a redirect, where a trap came from (#546-#548)
 
 **No migration.** Nothing to do to upgrade, unless a script deletes accounts; what changes under you:
 
@@ -59,7 +59,7 @@ v0.30.0 are in `git show e55975d:MIGRATION.md`.
 * **A state varbind named in words** (`ACTIVE`/`RESOLVED` and the like) now clears on the first
   cycle; alarms such a device left active before the upgrade stay until cleared by hand.
 
-## Unreleased — Kubernetes the default, key rotation, the sweep in batches (#542-#545)
+## v0.31.0 — Kubernetes the default, key rotation, the sweep in batches (#542-#545)
 
 **Migrations 0059 and 0060 apply at boot** (the standby's tables and the early clears, empty).
 Nothing else to do to upgrade; what changes under you:
@@ -78,7 +78,7 @@ Nothing else to do to upgrade; what changes under you:
 * **The retention sweep runs a batch at a time**, once a minute: after an upgrade with a backlog,
   old rows go over minutes, not in one pass.
 
-## Unreleased — the pruning before Kubernetes
+## v0.31.0 — the pruning before Kubernetes
 
 A release that removes rather than adds. What you may have to do:
 
@@ -99,7 +99,7 @@ A release that removes rather than adds. What you may have to do:
 * **`GET /api/config`** reports every effective setting with its origin, and the container's
   resource limits (Settings → System → Environment).
 
-## Unreleased — availability: backups to a moment and a database that can fail over (#540)
+## v0.31.0 — availability: backups to a moment and a database that can fail over (#540)
 
 **Migration 0058 applies at boot** (the `backup_run` table and `record_backup_run`, both empty).
 Nothing else changes unless you take the new pieces; with Compose, two steps make the new `backup`
@@ -142,7 +142,7 @@ service work on a database created before it:
   `target_session_attrs=read-write`, or a managed service's writable endpoint
   ([`docs/runbook.md`](docs/runbook.md#4-a-database-that-fails-over)).
 
-## Unreleased — a routine's draft kept on the server (#539)
+## v0.31.0 — a routine's draft kept on the server (#539)
 
 Nothing to do: **migration 0057 applies at boot** (the `noc_playbook_draft` table, empty).
 
@@ -154,7 +154,7 @@ Nothing to do: **migration 0057 applies at boot** (the `noc_playbook_draft` tabl
   MCP client that lets an agent call only read-only tools without asking will now ask for it.
 * **A write's body takes `document` or `draft_id`, exactly one**; both, or neither, is a 422.
 
-## Unreleased — the console gzipped and preloaded (#538)
+## v0.31.0 — the console gzipped and preloaded (#538)
 
 Nothing to do. The console's JavaScript and CSS now arrive gzipped when the browser accepts it,
 and `index.html` preloads its modules.
@@ -165,7 +165,7 @@ and `index.html` preloads its modules.
 * **A cache or CDN in front** must honour `Vary: Accept-Encoding`, which every JS and CSS answer
   now carries, so a browser that refuses gzip never gets the gzipped bytes.
 
-## Unreleased — an agent's run kept small; `api/` in its domains (#536, #537)
+## v0.31.0 — an agent's run kept small; `api/` in its domains (#536, #537)
 
 Nothing to do: **migration 0056 applies at boot** (a run's `cached_tokens`, 0 for the runs before).
 
@@ -183,7 +183,7 @@ Nothing to do: **migration 0056 applies at boot** (a run's `cached_tokens`, 0 fo
 * **Code that imports `netcorenoc.api.routes.<module>`** imports
   `netcorenoc.api.<domain>.<module>` (#536 lists where each went); nothing served changes.
 
-## Unreleased — the API's schema asks for an identity (#535)
+## v0.31.0 — the API's schema asks for an identity (#535)
 
 **A script or code generator that downloads the OpenAPI schema without a token must send one now**,
 or use the offline copy. The schema is served at `/api/openapi.json` to any signed-in person or
@@ -198,7 +198,7 @@ python -m netcorenoc openapi --output openapi.json   # no appliance, no token: t
 **Migration 0055 applies at boot**: a one-line comment on every table and function, no data or
 rule changed. Answers no longer carry a `server` header.
 
-## Unreleased — routines as tools, a person's profile (#533)
+## v0.31.0 — routines as tools, a person's profile (#533)
 
 Nothing to run. **Migrations 0053 and 0054 apply at boot**, both additive: a routine's run may have
 no case (`noc_playbook_run.situation_id` accepts `NULL`), and an account has a sealed Brief Summary
@@ -219,7 +219,7 @@ Behaviour you will notice: a critical case is routed to the entry agent when no 
 works for its customer (it waited in the queue before); a case held by Tier 1 that turns critical
 stays with Tier 1 when nobody works above it (it went to the people before).
 
-## Unreleased — PostgreSQL 18 and Python 3.14 (#532)
+## v0.31.0 — PostgreSQL 18 and Python 3.14 (#532)
 
 **With Compose this upgrade has a step of its own: PostgreSQL moves from 17 to 18, and a major
 version cannot read the one before it.** The database is dumped on 17, the old cluster set aside,
@@ -271,14 +271,14 @@ with (`pyproject.toml`), so `pip install --upgrade` brings them along.
 **What you will notice**: the database container runs as uid 70 with no added capability, and the
 appliance's image has no `pip` (nothing ran it there; its own vendored libraries were reported).
 
-## Unreleased — routines keep their versions; Routines on each customer (#501, #502)
+## v0.31.0 — routines keep their versions; Routines on each customer (#501, #502)
 
 Migration **0049** applies at start and is additive: each routine's current tree becomes its first
 kept version. Nothing to do. **What you will notice**: a customer's page has a **Routines** tab; a
 routine shows *How it improved*; an edit asks what changed and why. The NOC's Overview shows only
 its set-up panels until the first case, and only the overview after it.
 
-## Unreleased — email written and answered on the case's feed (#500)
+## v0.31.0 — email written and answered on the case's feed (#500)
 
 Migration **0048** applies at start and is additive: each message keeps its Cc, Bcc, the message it
 answers, its text and the editor's document, and a feed post may be an email.
@@ -292,7 +292,7 @@ editor's *Customer update* fills it in). An agent does the same through `noc_cas
 **What to do**: nothing. Whom a customer's updates used to go to is not carried over: the first
 email on a case names them, and every reply after it is addressed for you.
 
-## Unreleased — brokers: one appliance, many networks (#494-#498)
+## v0.31.0 — brokers: one appliance, many networks (#494-#498)
 
 Migration **0047** applies at start and is additive. **Everything you have becomes the Default
 broker's**: every element, situation, window, learned affinity and setting, and every trap no other
@@ -321,7 +321,7 @@ token), `POST /api/elements/{ne_id}/broker`, and `POST /api/brokers/ingest` (the
 authenticated by its token only). Visibility policies accept **`broker:<id>`**. Capabilities
 `brokers.read` (viewer) and `brokers.write` (admin) are new. A manual merge across brokers is a 409.
 
-## Unreleased — routines, by customer and tier (#491-#493)
+## v0.31.0 — routines, by customer and tier (#491-#493)
 
 Migration **0046** applies at start and is additive. **What you will notice**: NOC → Playbooks is
 **NOC → Routines** (the old address still opens it); every existing playbook becomes a tier-1
@@ -333,7 +333,7 @@ and a token holding the agent grant that is not a hired agent is held to tier 1.
 action needed: a Pending situation is answered by Accept or Reject only, and *Close situation* is
 gone (*Clear all active* resolves it) (#491).
 
-## Unreleased — two-factor sign-in, required for every person (#482)
+## v0.31.0 — two-factor sign-in, required for every person (#482)
 
 Migration **0045** applies at start and is additive. **What you will notice**: every session ends
 at the upgrade, and each person's next sign-in asks them to set up an authenticator app (scan a QR
@@ -348,7 +348,7 @@ Labelling and Corpus are one screen, **Learning** (#484; the old addresses still
 is in tabs (#485); `GET /api/audit` takes filters (#486); Ollama agents gain a `num_ctx` setting,
 16 384 by default (#487).
 
-## Unreleased — each customer's credentials and email (#481)
+## v0.31.0 — each customer's credentials and email (#481)
 
 Migration **0044** applies at start and is additive. **What to do**: the device credentials you
 stored before belong to no customer; open each under *NOC → Vault access → Not assigned* and choose
@@ -359,7 +359,7 @@ credential carries `customer_id`; `GET /api/noc/secrets` takes `customer_id` or 
 `POST /api/noc/cases/{sid}/customer-update` answers `email` as a list of sentences (was `false`);
 the SMTP credential kind is no longer leasable by agents; the AI providers' keys are under *Agents*.
 
-## Unreleased — the case is opened on request (#480)
+## v0.31.0 — the case is opened on request (#480)
 
 Migration **0043** drops the trigger that opened a NOC case for every situation that became open.
 **Behaviour you will notice**: confirming a grouping opens the situation and **no case** — press
@@ -367,14 +367,14 @@ Migration **0043** drops the trigger that opened a NOC case for every situation 
 untouched. A program that relied on `POST /api/situations/{sid}/promote` to create a case must call
 the new route after it.
 
-## Unreleased — the console's identity (#479)
+## v0.31.0 — the console's identity (#479)
 
 Nothing to do: no migration and no setting. The console looks different (neutral greys, Inter, a new
 mark). A reverse proxy that sets its own `Content-Security-Policy` must allow `font-src 'self'`, or
 the console falls back to the system font. Two files are new on the served surface:
 `/app/logo.js` and `/vendor/inter-5.3.0.latin.woff2`.
 
-## Unreleased — agents that work a case with nothing typed (#478)
+## v0.31.0 — agents that work a case with nothing typed (#478)
 
 Nothing to do: migration **0042** (the time a case spent pending, the cycle reason `access`)
 applies at start and is additive; a case pending at the upgrade starts its pause then. Behaviour you
@@ -386,7 +386,7 @@ Docker host is `host.docker.internal` under *Secrets → AI providers → Ollama
 (NetCoreNOC does not read `OLLAMA_HOST`). On NixOS, let the Docker bridge reach port 11434 (for
 example `networking.firewall.trustedInterfaces = [ "docker0" ];` or the compose network's bridge).
 
-## Unreleased — the owner's adjustments (#477)
+## v0.31.0 — the owner's adjustments (#477)
 
 Nothing to do: migration **0041** (when a customer's service ended, and who ended it) applies at
 start and is additive. A local Ollama stored with a key keeps it (it is now the "proxy token");
@@ -394,7 +394,7 @@ start and is additive. A local Ollama stored with a key keeps it (it is now the 
 Ollama endpoint; `/api/organizations` and `/api/noc/customers` leave out a customer whose service
 ended, and adding it again (`POST /api/organizations`, its slug) reinstates it.
 
-## Unreleased — the operators' review round (#474-#476)
+## v0.31.0 — the operators' review round (#474-#476)
 
 Nothing to do: migration **0040** (what each case heard of its alarms, the cycle reason `alarm`,
 the pending status `pending_monitoring`) applies at start and is additive. Behaviour you will
@@ -406,7 +406,7 @@ scalar's number (MikroTik's temperature) is now **one alarm per device**, not on
 alarms already standing per reading stay until cleared by hand. `GET /api/situations` rows carry
 `root_class`, `device_label` and `root_port`; `GET /api/noc/overview` carries `reachability`.
 
-## Unreleased — the NOC at a glance, AI providers and customers (#470-#473)
+## v0.31.0 — the NOC at a glance, AI providers and customers (#470-#473)
 
 Nothing to do to upgrade the database: migrations **0038** (the `lead` grant and the `openai`
 adapter) and **0039** (the customers' books) apply at start and are additive. Then:
@@ -423,7 +423,7 @@ adapter) and **0039** (the customers' books) apply at start and are additive. Th
   route keeps the 1 MiB ceiling). A reverse proxy in front of the appliance that caps bodies lower
   must let that path through — `client_max_body_size 13m;` for that location in nginx.
 
-## Unreleased — the NOC's agents and the MCP server (#464-#469)
+## v0.31.0 — the NOC's agents and the MCP server (#464-#469)
 
 Nothing to do to upgrade the database: migrations **0036** (a case's priority and restore clock)
 and **0037** (the agents, their runs, and routing on cases) apply at start; existing cases keep
@@ -447,7 +447,7 @@ their priority, and their restore clock is filled from their history. Then:
 * **MikroTik RouterOS commands** (`/… print`) are now accepted by the executor and playbooks, read
   only.
 
-## Unreleased — the executor and playbooks (#462, #463)
+## v0.31.0 — the executor and playbooks (#462, #463)
 
 Nothing to do to upgrade the database: migration **0035** adds the playbook tables and the SSH
 host key beside each credential. Then:
@@ -461,7 +461,7 @@ host key beside each credential. Then:
 * **No playbook exists until someone stores one**, so every new case still goes to the NOC queue.
   A stored playbook is active at once and acts only on credentials whose agent access is on.
 
-## Unreleased — NOC cases (#459-#461)
+## v0.31.0 — NOC cases (#459-#461)
 
 Nothing to do to upgrade: migration **0034** adds the case tables and the trigger that opens one
 for every situation that becomes `open`. Then:
@@ -474,7 +474,7 @@ for every situation that becomes `open`. Then:
   customer's to read too. They see networks rather than addresses, and no names; narrow
   `cases.read` or `cases.post` in *Roles* to withhold either.
 
-## Unreleased — the NOC plane and its credential vault (#454-#458)
+## v0.31.0 — the NOC plane and its credential vault (#454-#458)
 
 Nothing to do to upgrade: migration **0033** adds the vault's four tables and runs by itself. Then:
 
@@ -490,7 +490,7 @@ Nothing to do to upgrade: migration **0033** adds the vault's four tables and ru
   and port to read its greeting (SSH, SMTP) or see it open. `NETCORENOC_NOC_CHECK_S=0` stops that;
   a device that logs every connection will log these.
 
-## Unreleased — three processes, a spool and a KPI
+## v0.31.0 — three processes, a spool and a KPI
 
 No grouping decision changes (`make eval` is byte-identical). Its schema change on SQLite —
 migration `0030`, six `host_sample` columns — is part of PostgreSQL's baseline. What you will

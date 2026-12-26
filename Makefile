@@ -7,7 +7,7 @@ PYTHON ?= .venv/bin/python
 PYTEST_WORKERS ?= auto
 PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadgroup
 
-.PHONY: install lock pins identity qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
+.PHONY: install lock adr-index pins identity qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
 	fmt migrate pg-test-up pg-test-down db-bench audit-verify dist dist-image release-check eval eval-baseline corpus sim train train-validate train-verify \
 	lab lab-demo lab-cut lab-repair lab-status \
 	bias-report dataset-stats agreement-report shadow-report census
@@ -41,6 +41,10 @@ deadcode:
 # Vendored third-party asset integrity (§A.6): fail if d3's bytes drift from the pinned SHA-256.
 checksums:
 	$(PYTHON) -m pytest -q tests/security/test_supply_chain.py
+
+# The list of decisions by release, from the files of docs/adr/ (ADR #566).
+adr-index:
+	$(PYTHON) tools/adr_index.py
 
 # Structure guard + documentation link check (v0.5.0): src/ layout, import resolution, and no
 # broken relative Markdown links. Also runs as part of `make test`.

@@ -173,7 +173,7 @@ host::_compose() {
   elif ! docker compose version >/dev/null 2>&1; then
     host::error "Docker Compose v2 is needed (\`docker compose version\`): $(host::fix docker)"
   else
-    host::_buildx
+    release::published || host::_buildx  # nothing is built from a release (ADR #569)
   fi
   if host::selinux_enforcing; then
     host::warning "SELinux is enforcing: the settings, keys and certificate this writes are labelled for containers (chcon container_file_t)"

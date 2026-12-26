@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -47,6 +47,7 @@ __all__ = [
     "mask_addresses",
     "mentions",
     "requeues",
+    "resolve_typed",
     "unescape",
     "unknown_readers",
     "visible",
@@ -60,6 +61,9 @@ VISIBILITIES: dict[str, str] = {
 MAX_BODY = 8000
 #: ADR #518: a mention as the console writes it — ``@[Ana Lima](user:7)``, ``@[Iara](agent:2)``.
 MENTION = re.compile(r"@\[([^\]\n]{1,80})\]\((user|agent):(\d{1,9})\)")
+#: Where a mention typed by hand starts: an ``@`` before a letter, at the start of a word — so
+#: neither the ``@`` of an email address nor of ``@[Name](agent:3)``, which is already resolved.
+_TYPED = re.compile(r"(?:\A|(?<=[\s(]))@([^\W\d_][\w.\-]{0,39})")
 #: The most a post may mention: a feed is not a mailing list.
 MAX_MENTIONS = 10
 #: The most people one `specified` post may name.
@@ -177,6 +181,51 @@ def mentions(text: str) -> list[tuple[str, int, str]]:
             seen.add(key)
             out.append((kind, int(ident), label.strip()))
     return out[:MAX_MENTIONS]
+
+
+def _named_at(rest: str, names: Mapping[str, Collection[tuple[str, int, str]]]) -> str | None:
+    """The longest of ``names`` (longest first, case-folded) that ``rest`` starts with, whole:
+    ``@ana`` is not Ana in ``@ana-maria`` nor in ``@ana.lima``."""
+    for name in names:
+        if rest[: len(name)].casefold() != name:
+            continue
+        after = rest[len(name) : len(name) + 2]
+        if not after or not (
+            after[0].isalnum() or after[0] == "_" or (after[0] in ".-" and after[1:2].isalnum())
+        ):
+            return name
+    return None
+
+
+def resolve_typed(text: str, candidates: Iterable[tuple[str, int, str]]) -> tuple[str, list[str]]:
+    """``text`` with each ``@Name`` typed by hand written as the mention it means (ADR #568), and
+    the names that mean nobody — or two — in order. ``candidates`` are the ``(kind, id, name)`` this
+    author may mention, so a name nobody matched tells them nothing they may not know."""
+    named: dict[str, set[tuple[str, int, str]]] = {}
+    for kind, ident, name in candidates:
+        label = name.replace("[", "").replace("]", "").strip()
+        if label:
+            named.setdefault(label.casefold(), set()).add((kind, ident, label))
+    longest = {k: named[k] for k in sorted(named, key=len, reverse=True)}
+    out: list[str] = []
+    unmatched: list[str] = []
+    at = 0
+    for match in _TYPED.finditer(text):
+        if match.start() < at:
+            continue
+        rest = text[match.start(1) :]
+        key = _named_at(rest, longest)
+        if key is None or len(longest[key]) != 1:
+            typed = rest[: len(key)] if key else match.group(1).rstrip(".-")
+            if typed not in unmatched:
+                unmatched.append(typed)
+            continue
+        ((kind, ident, label),) = longest[key]
+        out += [text[at : match.start()], f"@[{label}]({kind}:{ident})"]
+        at = match.start(1) + len(key)
+    whole = "".join([*out, text[at:]])
+    # A post as long as a post may be has no room for the longer spelling: it is kept as typed.
+    return (whole, unmatched[:MAX_MENTIONS]) if len(whole) <= MAX_BODY else (text, unmatched)
 
 
 def unescape(text: str) -> str:

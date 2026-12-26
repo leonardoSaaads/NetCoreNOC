@@ -21,7 +21,7 @@ follow the coordinated disclosure policy in SECURITY.md.
 - [ ] `make security` is green (bandit, pip-audit)
 - [ ] Tests were added or updated for this change
 - [ ] Docs and `CHANGELOG.md` updated where relevant
-- [ ] **No new runtime dependency** (dev/CI tooling only, justified in `docs/adr/DECISIONS.md`)
+- [ ] **No new runtime dependency** (dev/CI tooling only, justified in `docs/adr/`)
 - [ ] Commits follow Conventional Commits
 
 ## `make eval` delta (required if a scored path changed)

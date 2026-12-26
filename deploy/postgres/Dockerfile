@@ -14,6 +14,10 @@
 #   docker pull postgres:18.7-alpine3.24 && docker inspect --format='{{index .RepoDigests 0}}' postgres:18.7-alpine3.24
 ARG POSTGRES_IMAGE=postgres:18.7-alpine3.24
 FROM ${POSTGRES_IMAGE}
+LABEL org.opencontainers.image.title="NetCoreNOC's PostgreSQL" \
+      org.opencontainers.image.description="The official PostgreSQL 18 image, patched and without gosu" \
+      org.opencontainers.image.source="https://github.com/leonardoSaaads/NetCoreNOC" \
+      org.opencontainers.image.licenses="PostgreSQL"
 RUN apk upgrade --no-cache \
     && rm -f /usr/local/bin/gosu \
     && ! command -v gosu

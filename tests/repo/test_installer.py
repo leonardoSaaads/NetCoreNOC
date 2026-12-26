@@ -48,7 +48,10 @@ def _dry(tmp_path: Path, *args: str, path: Path | None = None) -> str:
     secret.write_text(SECRET)
     flags = {"@": str(secret)}
     argv = [flags.get(a, a) for a in args]
+    scratch = tmp_path / "scratch"
+    scratch.mkdir(exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in ("KUBECONFIG",)}
+    env["TMPDIR"] = str(scratch)
     if path is not None:  # commands found first, in place of this host's
         env["PATH"] = f"{path}{os.pathsep}{env.get('PATH', '')}"
     done = subprocess.run(
@@ -71,6 +74,7 @@ def _dry(tmp_path: Path, *args: str, path: Path | None = None) -> str:
     assert done.returncode == 0, out
     assert SECRET not in out
     assert not (tmp_path / "state").exists()  # a dry run writes nothing
+    assert list(scratch.iterdir()) == []
     return out
 
 
@@ -342,6 +346,40 @@ def test_a_step_that_fails_is_named_by_its_line_and_its_command(tmp_path: Path) 
     assert done.returncode == 1
     assert "stopped at steps.sh:5 (exit 3): sh -c exit\\ 3" in done.stderr, done.stderr
     assert "run the" in done.stderr and "installer again" in done.stderr
+
+
+@pytest.mark.parametrize("end", ["exit 1", "kill -TERM $PPID; sleep 1", "kill -INT $PPID; exit 1"])
+def test_a_run_that_ends_early_leaves_no_key_behind(tmp_path: Path, end: str) -> None:
+    """The key files and the database's password were left in /tmp when the step that makes their
+    Secrets failed or was interrupted; k3s's join token always was."""
+    scratch, seen, bin_ = tmp_path / "scratch", tmp_path / "seen", tmp_path / "bin"
+    scratch.mkdir()
+    bin_.mkdir()
+    kubectl = bin_ / "kubectl"
+    kubectl.write_text(
+        '#!/bin/sh\ncase "$*" in *"create secret"*) '
+        f'wc -c "$TMPDIR"/*/secret.key >{seen}; {end} ;; *"get secret"*) exit 1 ;; esac\n'
+    )
+    kubectl.chmod(0o755)
+    main = INSTALLER.read_text(encoding="utf-8")
+    script = tmp_path / "steps.sh"
+    script.write_text(
+        main[: main.index("\nusage()")].replace("${BASH_SOURCE[0]}", str(INSTALLER))
+        + f"\nCFG=([namespace]=noc [db]=bundled [backup]=local [exposure]=internal"
+        f" [state]={tmp_path}/state [join]=10.0.0.1 [join_token_file]={kubectl})\n"
+        "k3s::ask\nui::log_start\nui::step Secrets\nk8s::_secrets\n"
+    )
+    env = os.environ | {
+        "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
+        "TMPDIR": str(scratch),
+        "NETCORENOC_LOG_DIR": str(tmp_path / "log"),
+    }
+    done = subprocess.run(
+        ["bash", str(script)], capture_output=True, text=True, env=env, timeout=30
+    )
+    assert done.returncode != 0
+    assert seen.read_text().startswith("45 "), "the step had the key file in hand"
+    assert list(scratch.iterdir()) == [], done.stdout + done.stderr
 
 
 def test_the_key_files_are_keys_the_appliance_takes(tmp_path: Path) -> None:

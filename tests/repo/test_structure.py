@@ -68,7 +68,7 @@ TEST_AREAS = frozenset(
 # the per-release record; those are deleted and their contents are at `3ecf237`. What remains is
 # organised by what a reader is trying to do, so the guard now asserts the *reader-facing* files
 # exist rather than that a set of producer-named directories does.
-DOCS_TAXONOMY = ["adr", "analysis", "plans"]
+DOCS_TAXONOMY = ["adr", "analysis", "changelog", "plans"]
 
 
 # Every runtime submodule must resolve from the installed package under its unchanged name.

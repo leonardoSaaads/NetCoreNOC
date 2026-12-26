@@ -9,8 +9,8 @@ asks for act through it. **Each action runs outside the lock** (`executor.py`, #
   for one to ping was the owner's complaint (ADR #533);
 * ``reach`` is ICMP, or TCP to the port of a credential for the host when there is one;
 * ``ssh`` and ``snmp_get`` use the vault's credential for the host — one whose agent access a
-  custodian switched on, **of the run's customer or of none** (a routine on Claro's case never
-  logs in with Vivo's credential), and whose access level is the least that suffices — opened in
+  custodian switched on, **of the run's customer or of none** (a routine on Acme's case never
+  logs in with Globex's credential), and whose access level is the least that suffices — opened in
   this process and never written anywhere.
 
 Every action is an audit row (`noc.exec`) under whoever acted: a credential's act names the

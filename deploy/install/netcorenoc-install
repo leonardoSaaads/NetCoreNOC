@@ -26,7 +26,7 @@
 #   --env NAME=VALUE (repeatable: a setting of docs/configure.md, such as ALLOWLIST=10.0.0.0/8 or
 #                    RETENTION_DAYS=30; never a secret; kept for the next run; NAME= removes it)
 #   --server URL  --listen ADDR:PORT  --proxy-token-file FILE  --ca-file FILE  --proxy-sha256 HEX
-#   --no-build (compose: use the images already built or pulled)
+#   --build (build the images here, even in a release)  --no-build (compose: use those already here)
 #   --check (only check this host for the mode: what it lacks, and the command for each; no change)
 #   --yes (no questions)     --dry-run (print what it would do; change nothing)    -h, --help
 #   --debug (every command and its output as it happens; NETCORENOC_DEBUG=1 does the same). Without
@@ -44,6 +44,8 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/lib/sys.sh"
 # shellcheck source=lib/versions.sh
 . "$HERE/lib/versions.sh"
+# shellcheck source=lib/release.sh
+. "$HERE/lib/release.sh"
 # shellcheck source=lib/database.sh
 . "$HERE/lib/database.sh"
 # shellcheck source=lib/backup.sh
@@ -76,6 +78,7 @@ INSTALLER_PATH="$HERE/$(basename "${BASH_SOURCE[0]}")"
 ORIGINAL_ARGS=("$@")
 # ADR #553: where it stopped, the command that ran there and its exit status (sys::stopped).
 trap 'sys::stopped $? "$BASH_COMMAND"' ERR
+trap sys::tidy EXIT
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "${BASH_SOURCE[0]}"; }
 
@@ -87,7 +90,7 @@ parse_args() {
       --dry-run) DRY_RUN=1 ;;
       --debug) UI_MODE=debug ;;
       --check) CHECK_ONLY=1 YES=1 ;;
-      --no-build) CFG[build]=--no-build ;;
+      --build | --no-build) CFG[build]=$1 ;;
       --dir) CFG[source]=${2:?--dir needs a value}; shift ;;
       --env) SETTINGS_ARGS+=("${2:?--env needs NAME=VALUE}"); shift ;;
       --state-dir) CFG[state]=${2:?--state-dir needs a value}; shift ;;

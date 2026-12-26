@@ -20,8 +20,10 @@
 #   NETCORENOC_VERSION  a release (v0.31.0) or a commit; default: the latest release, else `main`
 #   NETCORENOC_DIR      where the source goes (default /opt/netcorenoc as root, else ~/netcorenoc)
 #
-# A release is checked against the SHA256SUMS published with it. Without a release, a branch is
-# fetched at the commit it points to now, which is shown before anything runs.
+# A release is checked against the SHA256SUMS published with it and, where the GitHub CLI is signed
+# in, against its signature: built by this repository's release workflow and nothing else (ADR #569).
+# Its images are pulled, not built. Without a release, a branch is fetched at the commit it points
+# to now, which is shown before anything runs, and its images are built here.
 set -eu
 
 REPO="leonardoSaaads/NetCoreNOC"
@@ -43,6 +45,18 @@ fetch() {  # fetch URL DEST [ACCEPT]
 latest_release() {
   fetch "$API/releases/latest" "$1/release.json" 2>/dev/null || return 1
   sed -n 's/^ *"tag_name": *"\([^"]*\)".*/\1/p' "$1/release.json" | head -1
+}
+
+# Who built the archive (docs/install.md, "Verifying a release"). Only where `gh` is here and signed
+# in: an archive it does not vouch for is refused; without it, what to run elsewhere is said.
+attested() {
+  if command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1; then
+    gh attestation verify "$1" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null ||
+      die "the download is not signed by $REPO's release workflow: do not use it"
+    say "checked: built and signed by $REPO's release workflow"
+  else
+    say "who built it: gh attestation verify $2 --repo $REPO  (docs/install.md)"
+  fi
 }
 
 # The command that adds a package on this distribution (from /etc/os-release).
@@ -68,7 +82,9 @@ main() {
   if [ "$(id -u)" -eq 0 ]; then dir=${NETCORENOC_DIR:-/opt/netcorenoc}; else dir=${NETCORENOC_DIR:-$HOME/netcorenoc}; fi
   command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "curl or wget is needed: $(add_cmd curl)"
   work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT INT TERM
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   version=${NETCORENOC_VERSION:-}
   [ -n "$version" ] || version=$(latest_release "$work" || true)
@@ -82,6 +98,7 @@ main() {
       got=$(sha256sum "$work/src.tar.gz" | cut -d' ' -f1)
       [ -n "$want" ] && [ "$got" = "$want" ] || die "the download does not match its SHA256SUMS: do not use it"
       say "checked: SHA-256 $got"
+      attested "$work/src.tar.gz" "$asset"
       ;;
     *)
       ref=${version:-main}
@@ -98,11 +115,15 @@ main() {
   fi
   mkdir -p "$dir"
   # Over the previous version: its settings (.env, docker-compose.override.yml, secrets/, tls/)
-  # are not in the archive, so they stay.
+  # are not in the archive, so they stay. A commit's source has no published images: those of the
+  # release it replaces must not be taken for its own.
+  rm -f "$dir/deploy/images.env"
   tar -xzf "$work/src.tar.gz" -C "$dir" --strip-components=1 --no-same-owner
   printf '%s\n' "$version" >"$dir/.netcorenoc-version"
   say "unpacked in $dir"
-  if [ -t 0 ] || [ ! -r /dev/tty ]; then
+  rm -rf "$work"  # `exec` below ends this shell without its EXIT trap
+  # No terminal at all (cloud-init, `ssh host command`): /dev/tty is there and does not open.
+  if [ -t 0 ] || ! (: </dev/tty) 2>/dev/null; then
     exec bash "$dir/deploy/install/netcorenoc-install" --dir "$dir" "$@"
   fi
   # Piped into sh: questions come from the terminal (the installer reads /dev/tty), not stdin.

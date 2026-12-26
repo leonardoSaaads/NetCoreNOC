@@ -61,7 +61,9 @@ function mentionNotes(m) {
   if (!m) return [];
   return [m.woken.length ? `Woke ${m.woken.length === 1 ? "the agent" : `${m.woken.length} agents`} you mentioned.` : null,
     m.notified.length ? `Notified ${m.notified.length === 1 ? "the person" : `${m.notified.length} people`} you mentioned.` : null,
-    ...m.not_woken.map((n) => `${n.why}, so it was not woken.`)];
+    ...m.not_woken.map((n) => `${n.why}, so it was not woken.`),
+    ...(m.unmatched || []).map((name) =>
+      `“@${name}” matched nobody you can mention here, so nobody was told: type @ and pick a name from the list.`)];
 }
 
 export class CaseFeed extends Component {

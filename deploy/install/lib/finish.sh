@@ -43,9 +43,11 @@ finish::conf() {
     [ -z "${CFG[$key]:-}" ] || printf '%s=%s\n' "${key^^}" "${CFG[$key]}"
   done
   [ "${CFG[mode]}" != compose ] || printf 'CONSOLE_PORT=%s\n' "${CFG[console_port]:-8080}"
-  for key in image email allowed; do
+  for key in email allowed; do
     [ -z "${CFG[$key]:-}" ] || printf '%s=%s\n' "${key^^}" "${CFG[$key]}"
   done
+  # Only an image you chose: this version's own is the next version's next time (ADR #569).
+  case ${CFG[image]:-} in "" | "$(k8s::_default_image)") ;; *) printf 'IMAGE=%s\n' "${CFG[image]}" ;; esac
   [ -n "$UI_LOG" ] && printf 'LOG=%s\n' "$UI_LOG"
   printf 'INSTALLED=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }

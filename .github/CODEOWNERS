@@ -1,0 +1,14 @@
+# Who reviews what (docs/release.md, "The repository's settings"). GitHub asks the owner of each file
+# a pull request changes for a review. It is not required while the project has one maintainer.
+# The last matching line wins: a second maintainer takes a folder by a line of its own.
+
+*                             @leonardoSaaads
+
+# What a mistake in would reach every installation: the security boundary, the vault and sealing,
+# the schema, and what a release is built and signed with.
+/src/netcorenoc/api/core/     @leonardoSaaads
+/src/netcorenoc/crosscutting/ @leonardoSaaads
+/src/netcorenoc/migrations/   @leonardoSaaads
+/.github/                     @leonardoSaaads
+/tools/release_*              @leonardoSaaads
+/install.sh                   @leonardoSaaads

@@ -1,9 +1,9 @@
 """GitHub Actions hygiene lint (v0.5.0), stdlib-only and dev-only.
 
-Even though the committed workflows are dormant until the maintainer enables them, they must be
-safe by construction: every referenced action is pinned by a full commit SHA (never a floating
-tag), every workflow declares a least-privilege ``permissions:`` block, and the opt-in
-publishing steps in the release workflow stay commented so nothing can publish by accident.
+The committed workflows are safe by construction: every referenced action is pinned by a full commit
+SHA (never a floating tag), every workflow declares a least-privilege ``permissions:`` block, and
+what publishes is this repository's own scripts, not an action that would hold the credentials. What
+the release workflow may do, job by job: ``tests/repo/test_release.py`` (ADR #569).
 
 Parsing is deliberately text-based (comment lines ignored) so the lint needs no YAML dependency.
 """
@@ -22,7 +22,7 @@ WORKFLOW_DIR = REPO_ROOT / ".github" / "workflows"
 
 _USES = re.compile(r"^\s*(?:-\s*)?uses:\s*(?P<action>[^@\s]+)@(?P<ref>\S+)")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
-# Actions that would publish outside the repo — must never appear as an ACTIVE step.
+# Actions that publish with credentials handed to them: none is used (ADR #569).
 _PUBLISHING = ("pypi-publish", "docker/login-action", "docker/build-push-action", "cosign")
 
 
@@ -72,12 +72,18 @@ def test_every_workflow_declares_permissions(wf: Path) -> None:
 
 @pytest.mark.parametrize("wf", _workflows(), ids=lambda p: p.name)
 def test_no_active_publishing_step(wf: Path) -> None:
-    """The opt-in publish/sign steps must stay commented — cannot publish by accident."""
+    """Publishing is `release.yml`'s own steps: the tools they run are pinned, and in the tree."""
     offenders = [
         f"{wf.name}:{ln} {action}"
         for ln, action, _ in _active_uses(wf)
         if any(marker in action for marker in _PUBLISHING)
     ]
-    assert not offenders, "publishing steps must remain commented/opt-in:\n  " + "\n  ".join(
-        offenders
-    )
+    assert not offenders, "no action that publishes for us is used:\n  " + "\n  ".join(offenders)
+
+
+@pytest.mark.parametrize("wf", _workflows(), ids=lambda p: p.name)
+def test_what_is_handed_the_docker_socket_is_named_by_digest(wf: Path) -> None:
+    """The socket is the whole runner, and in `release.yml` the run's token with it: a tag that
+    moved would hand both to whoever moved it."""
+    given = re.findall(r"-v /var/run/docker\.sock:\S+ (\S+)", wf.read_text(encoding="utf-8"))
+    assert all(re.search(r"@sha256:[0-9a-f]{64}$", image) for image in given), given

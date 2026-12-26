@@ -9,7 +9,8 @@ with a mismatched version. Exits non-zero (naming the mismatch) if they disagree
 searches the tree for version declarations and fails on one this file does not read (F73,
 DECISIONS #230).
 
-    python tools/release_check.py
+    python tools/release_check.py                 # before tagging
+    python tools/release_check.py --tag v0.31.0   # release.yml: the tag says the same (#569)
 """
 
 from __future__ import annotations
@@ -63,12 +64,23 @@ def chart_versions() -> tuple[str, str]:
     return found["version"], found["appVersion"]
 
 
+def _tag(argv: list[str]) -> str:
+    """The value of `--tag`; a tag is `v` and the version."""
+    if "--tag" not in argv:
+        return ""
+    tag = "".join(argv[argv.index("--tag") + 1 :][:1])
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise SystemExit(f"not a release's tag (vX.Y.Z): {tag!r}")
+    return tag
+
+
 def main() -> int:
     if {"-h", "--help"} & set(sys.argv[1:]):
         print(__doc__)
         return 0
     chart, app = chart_versions()
-    versions = {
+    versions = {f"the tag {tag}": tag.removeprefix("v")} if (tag := _tag(sys.argv[1:])) else {}
+    versions |= {
         "pyproject.toml": pyproject_version(),
         "src/netcorenoc/__init__.py": package_version(),
         "CHANGELOG.md": changelog_version(),

@@ -1,13 +1,13 @@
 """Which customers one person serves: their entry in the visibility policy (ADR #499).
 
-A person limited to Claro sees Claro's brokers — every element Claro owns, in every broker
-(`org:<id>`) — and Claro's side of the NOC: its book, cases, routines and credentials. This module
+A person limited to Acme sees Acme's brokers — every element Acme owns, in every broker
+(`org:<id>`) — and Acme's side of the NOC: its book, cases, routines and credentials. This module
 writes that one entry: a new version of the **whole** scope policy, appended and activated the way
 `POST /api/scope` does it, so it is versioned, audited by the caller and reversible from the
 policy's history like any other change.
 
 It runs **inside the caller's write transaction**, which is the point: creating a person and
-limiting them is one commit, so there is no moment at which "Claro - viewer" exists and sees every
+limiting them is one commit, so there is no moment at which "Acme - viewer" exists and sees every
 customer. A subject's other selectors (an address, a CIDR, `broker:<id>`) are kept: this edits the
 customers, not the whole entry, and the screen shows what else the entry holds.
 """

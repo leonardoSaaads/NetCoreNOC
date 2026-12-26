@@ -1,132 +1,69 @@
-"""The lease an agent presents instead of a credential (ADR #458).
+"""The lease an agent presents instead of a credential (ADRs #458, #567).
 
 An agent never receives a password, a key or a community. It asks for a **lease** on one credential
-and gets a compact JWS — a JWT signed HS256 under a subkey of the secrets key
-(`crosscutting/sealing/secretbox.py`) — that **carries no secret material at all**: which
-credential, which host and port, what access level, who it was issued to, when it expires, and a
-random id. Whatever acts on the device for the agent (the executor, next) checks the lease, opens
-the seal itself and keeps the secret on its side; the agent only ever holds the lease.
+and gets a short name — ``lease-k7m2q9xd4h`` — that stands for one row the appliance keeps: which
+credential, which agent, until when. Whatever acts on the device for the agent (`executor.py`)
+looks the row up, opens the seal itself and keeps the secret on its side; the agent only ever holds
+the name.
+
+**A name, not a signed token** (ADR #567). A language model carries the lease from one call to the
+next by writing it out again, and small models garbled the ~400 characters a JWS takes. Its
+signature proved nothing the row does not: every use already read the row.
 
 Why each property is there:
 
-* **Signed, and only HS256.** The header is compared whole: ``alg: none``, an RS/HS confusion, or
-  any algorithm but the one this appliance signs with is refused before the signature is read.
-* **Short-lived**: 15 minutes by default, one hour at most, with 30 s of clock leeway.
-* **Bound to the agent** (``sub``, the token's row identity): a lease copied out of an agent's
-  context is useless to anyone not also holding that agent's bearer token.
-* **Bound to one credential** (``sid`` and its ``ref``) and to its ``ver``: changing the
-  credential — a new password, a new host — or switching agent access off ends its leases.
-* **Revocable**: the store keeps a SHA-256 of each lease's id, and an introspection refuses a lease
-  whose row is revoked, expired or gone.
+* **Bound to the agent**: a use also needs that agent's own bearer token, so a lease copied out of
+  its context is useless to anyone else — which is what lets the name be short.
+* **Unguessable all the same**: 50 random bits, and the store keeps only their SHA-256.
+* **Short-lived**: 15 minutes by default, one hour at most.
+* **Bound to one credential as it was**: changing the credential — a new password, a new host — or
+  switching agent access off ends its leases in the same commit.
+* **Forgiving to read** (Crockford's base 32): no letter that reads as a digit; case, spaces, the
+  prefix and quotes around it do not matter.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
-import json
 import secrets
-from dataclasses import asdict, dataclass
-from typing import Any
-
-from netcorenoc.crosscutting.sealing import secretbox
 
 __all__ = [
-    "AUDIENCE",
     "DEFAULT_TTL_S",
-    "ISSUER",
+    "MAX_LEASE_CHARS",
     "MAX_TTL_S",
     "MIN_TTL_S",
-    "Claims",
-    "LeaseError",
-    "decode",
+    "PREFIX",
     "digest",
-    "issue",
-    "new_id",
+    "new",
+    "read",
 ]
 
-ISSUER = "netcorenoc"
-AUDIENCE = "netcorenoc-noc-executor"
 DEFAULT_TTL_S = 900
 MIN_TTL_S = 60
 MAX_TTL_S = 3600
-LEEWAY_S = 30
-MAX_LEASE_CHARS = 4096
-_HEADER = {"alg": "HS256", "typ": "JWT"}
+PREFIX = "lease-"
+#: What a caller may send: the name, with room for the quotes or the sentence around it.
+MAX_LEASE_CHARS = 64
+#: Crockford's base 32: the digits and the lower-case letters without i, l, o and u.
+_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz"
+_CHARS = 10
+_READ_AS = str.maketrans({"o": "0", "i": "1", "l": "1", "-": None, " ": None})
 
 
-class LeaseError(ValueError):
-    """A lease that is not valid. The message says why in a word an agent can act on."""
+def new() -> str:
+    """A new lease's name. Shown to the agent once; the store keeps its digest."""
+    return PREFIX + "".join(secrets.choice(_ALPHABET) for _ in range(_CHARS))
 
 
-@dataclass(frozen=True)
-class Claims:
-    jti: str
-    sub: str  # the agent: "token:<id>"
-    sid: int  # the credential's row id
-    ref: str  # the credential's reference, bound into its seal
-    ver: int  # the credential's version when the lease was issued
-    kind: str
-    host: str
-    port: int
-    scope: str  # the access level
-    iat: int
-    nbf: int
-    exp: int
-    iss: str = ISSUER
-    aud: str = AUDIENCE
+def read(text: str) -> str | None:
+    """The lease ``text`` names, written the one way :func:`new` writes it; None when it is not a
+    lease's name at all."""
+    name = text.strip().strip("\"'`<>").strip().lower().removeprefix(PREFIX).translate(_READ_AS)
+    if len(name) != _CHARS or not set(name) <= set(_ALPHABET):
+        return None
+    return PREFIX + name
 
 
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _unb64(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
-def new_id() -> str:
-    """192 random bits."""
-    return secrets.token_urlsafe(24)
-
-
-def digest(jti: str) -> str:
-    """What the store keeps of a lease id."""
-    return hashlib.sha256(jti.encode("ascii")).hexdigest()
-
-
-def issue(claims: Claims) -> str:
-    """The signed lease. Its value is shown to the agent once and kept nowhere."""
-    header = _b64(json.dumps(_HEADER, separators=(",", ":"), sort_keys=True).encode("ascii"))
-    payload = _b64(json.dumps(asdict(claims), separators=(",", ":"), sort_keys=True).encode())
-    signing_input = f"{header}.{payload}".encode("ascii")
-    return f"{header}.{payload}.{_b64(secretbox.current().sign(signing_input))}"
-
-
-def decode(lease: str, now: float) -> Claims:
-    """The claims of a valid lease, or :class:`LeaseError`. Checks the signature, the algorithm,
-    the issuer, the audience and the clock — **not** revocation, which is the store's row."""
-    if not lease or len(lease) > MAX_LEASE_CHARS or lease.count(".") != 2:
-        raise LeaseError("malformed")
-    header_b64, payload_b64, signature_b64 = lease.split(".")
-    try:
-        header = json.loads(_unb64(header_b64))
-        signature = _unb64(signature_b64)
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise LeaseError("malformed") from exc
-    if header != _HEADER:
-        raise LeaseError("unsupported algorithm")
-    if not secretbox.current().verify(f"{header_b64}.{payload_b64}".encode("ascii"), signature):
-        raise LeaseError("bad signature")
-    try:
-        body: dict[str, Any] = json.loads(_unb64(payload_b64))
-        claims = Claims(**body)
-    except (ValueError, TypeError, UnicodeDecodeError) as exc:
-        raise LeaseError("malformed") from exc
-    if claims.iss != ISSUER or claims.aud != AUDIENCE:
-        raise LeaseError("wrong issuer or audience")
-    if now > claims.exp + LEEWAY_S:
-        raise LeaseError("expired")
-    if now + LEEWAY_S < claims.nbf:
-        raise LeaseError("not yet valid")
-    return claims
+def digest(name: str) -> str:
+    """What the store keeps of a lease."""
+    return hashlib.sha256(name.encode("ascii")).hexdigest()

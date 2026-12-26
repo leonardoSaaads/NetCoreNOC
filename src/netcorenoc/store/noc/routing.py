@@ -28,13 +28,25 @@ class NocRoutingMixin(StoreBase):
         with_people: bool = False,
     ) -> None:
         """Route a case to ``agent_id`` (None: to nobody). ``tier`` raises the case's tier;
-        ``escalated`` stamps the climb; ``with_people`` marks it past the agents."""
+        ``escalated`` stamps the climb; ``with_people`` marks it past the agents.
+
+        **An agent's ownership moves with the case** (ADR #568): to the agent it is now with, or to
+        nobody. A person's never does — they took it, and an agent they ask for helps them."""
         await self.conn.execute(
-            "UPDATE noc_case SET agent_id = ?, assigned_at = ?, "
+            "WITH heir AS (SELECT 'token:' || token_id AS ref, name FROM noc_agent "
+            "WHERE id = ? AND token_id IS NOT NULL) "
+            "UPDATE noc_case SET "
+            "owner_ref = CASE WHEN owner_kind = 'agent' THEN (SELECT ref FROM heir) "
+            "ELSE owner_ref END, "
+            "owner_name = CASE WHEN owner_kind = 'agent' THEN (SELECT name FROM heir) "
+            "ELSE owner_name END, "
+            "owner_kind = CASE WHEN owner_kind = 'agent' AND NOT EXISTS (SELECT 1 FROM heir) "
+            "THEN NULL ELSE owner_kind END, "
+            "agent_id = ?, assigned_at = ?, "
             "tier = GREATEST(tier, COALESCE(?, tier)), "
             "escalated_at = CASE WHEN ? THEN ? ELSE escalated_at END, with_people = ?, "
             "version = version + 1, updated_at = ? WHERE situation_id = ?",
-            (agent_id, now, tier, escalated, now, with_people, now, situation_id),
+            (agent_id, agent_id, now, tier, escalated, now, with_people, now, situation_id),
         )
 
     async def noc_cases_unrouted(self, limit: int = 100) -> list[int]:

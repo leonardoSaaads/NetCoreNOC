@@ -151,11 +151,13 @@ under 5 000.
 | It goes here | Not here |
 |---|---|
 | A finding → [`docs/findings.md`](docs/findings.md), **five lines**: what, reproduction command, measured output, disposition | a per-release security review |
-| A decision → [`docs/adr/DECISIONS.md`](docs/adr/DECISIONS.md), **six lines**: decision, reason, release | a phase-gate document |
+| A decision → [`docs/adr/`](docs/adr/README.md), **six lines**: decision, reason, release | a phase-gate document |
 | A specification for an unbuilt release → [`docs/plans/`](docs/plans/), as **measurements and open questions** | a scope document |
-| Anything else → a commit message and a `CHANGELOG` line | a build report |
+| Anything else → a commit message, a line in `CHANGELOG.md` under *Unreleased* if whoever runs it should know, and the detail in [`docs/changelog/`](docs/changelog/) | a build report |
 
 **Working notes during a build are scratch files outside the repository.**
+
+After adding a decision, `make adr-index` writes [its index](docs/adr/INDEX.md).
 
 The decision log is **append-only in the sense that matters**: an entry is never renumbered, and a
 superseded decision is superseded by a new entry rather than rewritten. An entry that no code cites
@@ -167,23 +169,18 @@ docstrings in `src/` and `tests/` name these numbers.
 > **The only irreversible act in this repository is a force-push or a history rewrite of `main`.**
 
 Everything else is recoverable. A deleted file is at the commit that held it; a bad decision is
-superseded by the next one; a wrong tag is moved. That is why deleting documentation is cheap, and
+superseded by the next one. That is why deleting documentation is cheap, and
 why this project stopped preserving what git already preserves — see
 [`docs/record.md`](docs/record.md).
 
 **Never** `git push --force` to `main`, rebase it, amend a published commit, or retag an existing
 tag onto a different commit.
 
-### Tags
+### Tags and releases
 
-Tags are a convenience for finding a release. Nothing gates on one. If a tag is missing from the
-remote:
-
-```sh
-git tag -a v0.14.0 <sha> -m "v0.14.0 — the model family"    # only if it does not exist
-git push origin v0.14.0
-git ls-remote --tags origin                                  # verify
-```
+A `v*` tag publishes a version: signed images, the chart, the archives. Only the maintainer pushes
+one, from `main`, with CI green on that commit, and it is never moved. The steps, and the settings
+that protect them: [`docs/release.md`](docs/release.md).
 
 ## Commit and PR conventions
 
@@ -193,7 +190,7 @@ git ls-remote --tags origin                                  # verify
 - **Branch off the default branch**, keep the branch focused, open a pull request, and fill in
   `.github/PULL_REQUEST_TEMPLATE.md`.
 - **Record ambiguity calls.** If your change resolves a genuine design ambiguity, add a numbered
-  entry to [`docs/adr/DECISIONS.md`](docs/adr/DECISIONS.md) — context, choice, reason, in about six
+  entry to [`docs/adr/`](docs/adr/README.md) — context, choice, reason, in about six
   lines. Never renumber an existing entry.
 
 ## Trap simulator and replay

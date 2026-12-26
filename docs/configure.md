@@ -193,7 +193,7 @@ sudo chown 10001 secrets/db_password.txt            # the appliance's user in th
 # in .env, WITHOUT the password (Supabase: Project Settings -> Database -> Connection string):
 # NETCORENOC_DATABASE_URL=postgresql://postgres.<project-ref>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
 # NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password
-docker compose up -d --build --no-deps netcorenoc
+docker compose up -d --build --no-deps netcorenoc     # a release's archive: --env-file deploy/images.env --env-file .env up -d --no-build …
 ```
 
 `--no-deps` starts the appliance alone: without it Compose also starts the bundled database, which

@@ -83,6 +83,10 @@ YAML
 
 compose::_env() {
   printf '# Written by deploy/install/netcorenoc-install. Settings only: no secret is kept here.\n'
+  if release::published; then  # ADR #569: this release's images, by digest
+    printf 'NETCORENOC_IMAGE=%s\n' "$(release::image NETCORENOC_IMAGE)"
+    printf 'NETCORENOC_POSTGRES_IMAGE=%s\n' "$(release::image NETCORENOC_POSTGRES_IMAGE)"
+  fi
   printf 'NETCORENOC_TRAP_PORT=%s\n' "${CFG[trap_port]}"
   if [ "${CFG[exposure]}" = lan ] || [ "${CFG[exposure]}" = cert ]; then
     printf 'NETCORENOC_TLS_CERT=/run/tls/tls.crt\nNETCORENOC_TLS_KEY=/run/tls/tls.key\n'
@@ -155,7 +159,12 @@ compose::apply() {
   if host::selinux_enforcing && sys::has chcon; then
     sys::run chcon -R -t container_file_t "$dir/secrets" "$dir/tls"
   fi
-  ui::step "Building and starting (the first build takes a few minutes)"
+  if release::published; then
+    CFG[build]=--no-build
+    ui::step "Pulling this release's images and starting"
+  else
+    ui::step "Building and starting (the first build takes a few minutes)"
+  fi
   local compose=(docker compose --project-directory "$dir" -f "$dir/docker-compose.yml"
     -f "$dir/docker-compose.override.yml")
   # A new certificate: the appliance reads it at its start, and one that stopped on the old one
@@ -169,9 +178,10 @@ compose::apply() {
   else
     sys::run "${compose[@]}" up -d "${CFG[build]:---build}" --wait || compose::_failed "${compose[@]}"
   fi
-  # ADR #554: a build leaves the image it replaced untagged; two years of upgrades would keep
-  # every one of them. Only those dangling ones go.
-  if [ "${CFG[build]:-}" != --no-build ]; then sys::run docker image prune -f; fi
+  # ADR #554: a build leaves the image it replaced untagged; only those dangling ones go. A release
+  # leaves the one before it (ADR #569).
+  if release::published; then release::prune
+  elif [ "${CFG[build]:-}" != --no-build ]; then sys::run docker image prune -f; fi
   finish::record
   finish::done
 }

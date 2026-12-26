@@ -34,8 +34,7 @@ k3s::ask() {
   [ -n "${CFG[join]:-}" ] || return 0
   [[ ${CFG[join]} =~ ^[A-Za-z0-9.:-]+$ ]] || ui::die "--join ${CFG[join]}: an address or a name"
   # Kept outside /etc until the plan is accepted: nothing on the host changes before "Go ahead?".
-  K3S_ASKED=$(mktemp -d)
-  trap 'rm -rf "$K3S_ASKED"' EXIT
+  sys::scratch K3S_ASKED
   # Run again on a server that joined, it keeps the token it has: given again only to change it.
   if [ -z "${CFG[join_token_file]:-}" ] && [ -r "$K3S_JOIN_TOKEN" ] && [ -s "$K3S_JOIN_TOKEN" ]; then
     cp "$K3S_JOIN_TOKEN" "$K3S_ASKED/token"
@@ -48,7 +47,7 @@ k3s::ask() {
 k3s::apply() {
   sys::root "k3s"
   local work changed=0
-  work=$(mktemp -d)
+  sys::scratch work
   [ -z "${CFG[join]:-}" ] || k3s::_reach
   k3s::_firewall
   ui::step "k3s's configuration: $([ -n "${CFG[join]:-}" ] && echo "joining ${CFG[join]}" || echo "the first server of a cluster")"
@@ -91,7 +90,7 @@ k3s::apply() {
     k3s::_node
     k3s::_mirror_watch
     sys::udp_buffer
-    [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+    rm -rf "$work"
     k3s::_joined
     return 0
   fi
@@ -109,7 +108,7 @@ k3s::apply() {
   k3s::_dns
   sys::udp_buffer
   k3s::_image
-  [ "${DRY_RUN:-0}" = 1 ] || rm -rf "$work"
+  rm -rf "$work"
 }
 
 # The cluster's DNS on more than one server (ADR #557). k3s runs one CoreDNS: the lab lost every
@@ -266,7 +265,7 @@ k3s::_spread() {
   nodes=$(kubectl get nodes --no-headers 2>/dev/null | awk -v me="$me" '$2 == "Ready" && $1 != me {print $1}' || true)
   [ -n "$nodes" ] || return 0
   ui::step "The image on the other servers ($(echo $nodes | tr ' ' ','))"
-  work=$(mktemp -d)
+  sys::scratch work
   for node in $nodes; do
     k3s::_pull_pod "$node" >"$work/$node.yaml"
     sys::run kubectl apply -f "$work/$node.yaml"

@@ -189,13 +189,23 @@ async def test_an_agent_gets_a_lease_never_a_secret_and_loses_it_when_things_cha
         issued = await agent.post(lease_url, json={"ttl_s": 120, "purpose": "situation 12"})
         assert issued.status_code == 200 and SECRET not in issued.text
         value = issued.json()["lease"]
+        assert len(value) == 16, "a name a small model writes back without garbling it (#567)"
+        stored = await (await store.conn.execute("SELECT jti_hash FROM noc_lease")).fetchall()
+        assert value not in json.dumps([dict(r) for r in stored]), "the store keeps its digest"
         check = await agent.post("/api/noc/leases/introspect", json={"lease": value})
         assert check.json()["active"] is True and check.json()["scope"] == "root"
         assert SECRET not in check.text
         stolen = await other.post("/api/noc/leases/introspect", json={"lease": value})
         assert stolen.json() == {"active": False, "reason": "issued to another agent"}
-        forged = await agent.post("/api/noc/leases/introspect", json={"lease": value[:-3] + "AAA"})
-        assert forged.json()["active"] is False
+        last = "0" if value[-1] != "0" else "1"
+        forged = await agent.post("/api/noc/leases/introspect", json={"lease": value[:-1] + last})
+        assert forged.json() == {"active": False, "reason": "unknown; ask for a new one"}
+        rewritten = f" `{value.upper()}` "
+        again = await agent.post("/api/noc/leases/introspect", json={"lease": rewritten})
+        assert again.json()["active"] is True, "as a model writes it"
+        numbered = str(issued.json()["lease_id"])
+        by_id = await agent.post("/api/noc/leases/introspect", json={"lease": numbered})
+        assert by_id.json()["active"] is False, "a lease's id is not its name"
 
         # A new password ends the lease: it was issued for the credential as it was.
         edit = {**_new(), "fields": {"username": "noc", "password": "rotated-password!!"}}

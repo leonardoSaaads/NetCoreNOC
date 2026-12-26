@@ -342,6 +342,8 @@ ctl::reconfigure() {
   [ -z "${C[JOINED]:-}" ] || ui::die "this server joined ${C[JOINED]}: run it on the first server, where the release is"
   for key in NAMESPACE DEVICES TRAP_PORT TRAPS DB BACKUP EXPOSURE HOSTNAME CONSOLE_PORT IMAGE EMAIL ALLOWED; do
     flag=${key,,}
+    # Before ADR #569 the version's own image was recorded too, which an upgrade would have kept.
+    [ "$key" != IMAGE ] || [[ ${C[IMAGE]:-} != netcorenoc.invalid/* ]] || continue
     [ -z "${C[$key]:-}" ] || args+=("--${flag//_/-}" "${C[$key]}")
   done
   first=$(ctl::first_block 2>/dev/null || true)

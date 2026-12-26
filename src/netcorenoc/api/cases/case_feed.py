@@ -53,6 +53,20 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=404, detail=NO_SUCH)
         return case
 
+    async def offered(case: dict[str, Any], principal: auth.Principal) -> list[dict[str, Any]]:
+        """Who this caller may mention on this case (ADRs #518, #522): a person is offered when
+        they can open it — its customer is theirs."""
+        async with store.reading():
+            found = await case_mentions.candidates(store, case, principal.role)
+        people = [{"id": f["id"], "role": f["title"]} for f in found if f["kind"] == "user"]
+        allowed = {
+            int(p["id"])
+            for p in await people_view.people_seeing(
+                store, governance, people, customer_id=case.get("customer_id")
+            )
+        }
+        return [f for f in found if f["kind"] != "user" or int(f["id"]) in allowed]
+
     @route.get("/api/noc/cases/{sid}/feed", operation_id="noc_case_feed")
     async def case_feed(
         sid: int,
@@ -98,8 +112,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         sid: int, body: PostIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
         """Post on the case feed. ``internal`` is the NOC's (`cases.work`); ``specified`` names
-        its readers. A person's post on a pending case returns it to the NOC queue."""
-        await visible_case(sid, await scope_for(principal))
+        its readers. A person's post on a pending case returns it to the NOC queue. A mention may
+        be typed, `@Name`: `mentioned.unmatched` lists the names nobody here has."""
+        seen = await visible_case(sid, await scope_for(principal))
         reader = reader_of(request, principal)
         if body.visibility == "internal" and not reader.works:
             raise HTTPException(status_code=403, detail="internal posts are the NOC's")
@@ -115,6 +130,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         actor = actor_of(principal)
         now = time.time()
         text = feed.unescape(body.body) if actor.kind == "agent" else body.body
+        unmatched: list[str] = []
+        if "@" in text:
+            text, unmatched = feed.resolve_typed(  # ADR #568
+                text, [(f["kind"], f["id"], f["name"]) for f in await offered(seen, principal)]
+            )
         async with store.reading():
             found = await case_mentions.check(store, text, principal.role)  # ADR #518
         async with write_txn():
@@ -156,7 +176,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     "mentions": len(found),
                 },
             )
-        return {"id": post_id, "requeued": requeued, "mentioned": mentioned}
+        return {
+            "id": post_id,
+            "requeued": requeued,
+            "mentioned": {**mentioned, "unmatched": unmatched},
+        }
 
     @route.post("/api/noc/cases/{sid}/customer-update", operation_id="noc_send_customer_update")
     async def send_update(
@@ -201,20 +225,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         sid: int, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
         """Who you may mention on this case's feed (ADR #518): its customer's agents, and the
-        people — when you may be shown who people are. Write ``@[Name](agent:ID)``."""
+        people — when you may be shown who people are. Write ``@[Name](agent:ID)``, or ``@Name``
+        when only one has that name."""
         case = await visible_case(sid, await scope_for(principal))
-        async with store.reading():
-            found = await case_mentions.candidates(store, case, principal.role)
-        # ADR #522: a person is offered when they can open this case — its customer is theirs.
-        people = [{"id": f["id"], "role": f["title"]} for f in found if f["kind"] == "user"]
-        allowed = {
-            int(p["id"])
-            for p in await people_view.people_seeing(
-                store, governance, people, customer_id=case.get("customer_id")
-            )
-        }
-        found = [f for f in found if f["kind"] != "user" or int(f["id"]) in allowed]
-        return {"mentionable": found}
+        return {"mentionable": await offered(case, principal)}
 
     @route.get("/api/noc/people", operation_id="noc_list_people")
     async def people(principal: auth.Principal = Depends(security)) -> dict[str, Any]:

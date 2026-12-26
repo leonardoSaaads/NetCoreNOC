@@ -1,6 +1,6 @@
 /* Brokers: the networks this appliance monitors, each on its own (ADR #494).
  *
- * A broker is one monitored network owned by one customer — Claro's North-East and Claro's South
+ * A broker is one monitored network owned by one customer — Acme's North-East and Acme's South
  * are two. Each learns from its own traps alone: its correlation, its map, its timeline, its
  * elements and its models. So the screens that show a network live **inside** its broker, and the
  * sidebar's *Brokers* group names each one with them underneath:

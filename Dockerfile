@@ -27,6 +27,12 @@ RUN pip install --no-cache-dir "uv==${UV_VERSION}" \
     && pip install --no-cache-dir --prefix=/install --no-deps .
 
 FROM ${PYTHON_IMAGE}
+# Whose image this is (ADR #569): the registry links it to the repository, and the installer finds
+# by it the images an upgrade left behind. release.yml adds the version and the commit.
+LABEL org.opencontainers.image.title="NetCoreNOC" \
+      org.opencontainers.image.description="SNMP trap correlation and NOC cases: the appliance" \
+      org.opencontainers.image.source="https://github.com/leonardoSaaads/NetCoreNOC" \
+      org.opencontainers.image.licenses="Apache-2.0"
 # The IANA time-zone database (v0.21.0, D2). **An operating-system package, not a Python runtime
 # dependency** — `pyproject.toml` is unchanged and `zoneinfo` is in the standard library; what it
 # lacks on a slim image is the *data*, which every Linux distribution ships as `tzdata`. Prime
