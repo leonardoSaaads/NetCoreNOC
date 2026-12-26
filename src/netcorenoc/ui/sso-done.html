@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetCoreNOC</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles/core/tokens.css">
+<link rel="stylesheet" href="/styles/core/base.css">
+<link rel="stylesheet" href="/styles/core/sign-in.css">
+<script src="/sso-done.js" defer></script>
+</head>
+<body>
+<!-- ADR #573: where a confirmation or a test at the identity provider ends. The window that began
+     it learns the outcome from the server; this one says only that it is over, and closes. -->
+<main class="login"><div class="login-panel"><div class="login-card">
+  <header class="login-head"><h1><span>Net<b>CoreNOC</b></span></h1><h2>You can close this window</h2>
+    <p class="hint">The result is in the window you came from.</p></header>
+</div></div></main>
+</body>
+</html>

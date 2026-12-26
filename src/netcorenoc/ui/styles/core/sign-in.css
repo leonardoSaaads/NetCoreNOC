@@ -103,7 +103,7 @@
 .login-card > input { width: 100%; margin-bottom: var(--space-3); min-height: 40px; }
 .login-card > button { width: 100%; margin-top: var(--space-4); min-height: 40px; }
 .login-card > .err { margin: var(--space-3) 0 0; }
-.login-foot { margin: var(--space-4) 0 0; text-align: center; font-size: var(--fs-sm); }
+.login-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-4); margin: var(--space-4) 0 0; font-size: var(--fs-sm); }
 
 /* The second step (ADR #482), in the same card. */
 .tf-card { animation: tf-in 0.2s ease-out; }

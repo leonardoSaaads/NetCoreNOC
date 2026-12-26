@@ -55,6 +55,9 @@ STATIC_ASSETS = {
     "favicon.svg": "image/svg+xml",
     # v0.30.0 (ADR #446): the sign-in artwork, self-hosted because `img-src 'self'`.
     "login-bg.svg": "image/svg+xml",
+    # ADR #573: where a window at the identity provider ends; it closes itself.
+    "sso-done.html": "text/html; charset=utf-8",
+    "sso-done.js": "application/javascript",
     # ADR #479: the console's typeface, self-hosted because the CSP allows `font-src 'self'` only.
     "vendor/inter-5.3.0.latin.woff2": "font/woff2",
     # RFC 9116 machine-readable security contact. Static, public, unauthenticated, additive to

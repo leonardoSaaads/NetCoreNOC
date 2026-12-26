@@ -54,7 +54,7 @@ DISPLAY_NAME = "app_user.display_name"
 SUMMARY = "app_user.summary"
 AVATAR = "user_avatar.image"
 #: `meta` keys whose values are secrets.
-SECRET_META = frozenset({"config.email", "config.snmp", "community_hmac_key"})
+SECRET_META = frozenset({"config.email", "config.snmp", "config.sso", "community_hmac_key"})
 KID_META = "vault.kid"
 #: ADR #544: ``<key id>:<epoch>`` — the key in use, and when it took over from the recorded one.
 ROTATION_META = "vault.rotation"

@@ -25,6 +25,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
+from netcorenoc.api.access import sso_people
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import ProfileIn
@@ -145,6 +146,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             email = (body.email or "").strip() or None
             if email is not None and not mail.valid_address(email):
                 raise HTTPException(status_code=400, detail="that is not an email address")
+            if email != user["email"]:
+                await sso_people.refuse_by_hand(ctx, uid, "the address is set")
             if action == "user.update" and email != user["email"]:
                 _within(request, str(user["role"]))  # the address a reset link would go to
             if action == "profile.update" and email != user["email"]:
@@ -276,6 +279,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if user is None:
                 raise HTTPException(status_code=404, detail="no such user")
             _within(request, str(user["role"]))
+            await sso_people.refuse_by_hand(ctx, uid, "the password is changed")
             await store.replace_password(uid, hashed, time.time())
             revoked = await store.revoke_user_sessions(uid)
             await audit_row(

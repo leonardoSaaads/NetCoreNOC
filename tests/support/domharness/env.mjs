@@ -256,6 +256,19 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
     hash,
     pathname: "/",
     reload: () => dialogCalls.push({ kind: "reload" }),
+    // ADR #570: leaving for the identity provider. Recorded; the document stays.
+    assign: (url) => dialogCalls.push({ kind: "assign", url }),
+  };
+  // ADR #573: windows the page opens at the provider. Each is recorded with where it was led.
+  const windows = [];
+  const open = (url) => {
+    const page = {
+      url, opener: "this page", closed: false,
+      close: () => { page.closed = true; },
+      location: { replace: (to) => { page.url = to; } },
+    };
+    windows.push(page);
+    return page;
   };
   const windowListeners = new Map();
   const window = {
@@ -280,6 +293,9 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
     fetch: (path, init) => network.fetch(path, init),
     EventSource: function EventSource(url) { return new FakeEventSource(url, eventSources); },
     location,
+    open,
+    // The one use of it: taking a refusal's code out of the address bar.
+    history: { replaceState: (_state, _title, to) => { location.hash = to.includes("#") ? to.slice(to.indexOf("#")) : ""; } },
     setInterval: (fn, ms) => { timers.push({ kind: "interval", fn, ms }); return timers.length; },
     clearInterval: () => {},
     setTimeout: (fn, ms) => { timers.push({ kind: "timeout", fn, ms }); return timers.length; },
@@ -317,7 +333,7 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
 
   const env = {
     context, sandbox, document, network, eventSources, dialogCalls, d3Calls, timers,
-    cookies: cookieJar, location, DomEvent, Document,
+    cookies: cookieJar, location, windows, DomEvent, Document,
     /** Move the pinned clock forward by a stated number of milliseconds. */
     advanceClock(ms) { return sandbox.__advanceClock(ms); },
     /** Fire a window-level event the way the browser does (the router listens for `hashchange`). */

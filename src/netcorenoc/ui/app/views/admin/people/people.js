@@ -22,6 +22,7 @@ import { Destructive } from "../../../widgets/destructive.js";
 import { session, can, passwordPolicy } from "../../../core/session.js";
 import { CapGrid, sameSet, isFixed } from "./capgrid.js";
 import { PasswordReset, TwoFactorReset } from "./personsecurity.js";
+import { FollowsGroups, SignInWay, ThroughBadge } from "./personsignin.js";
 import { StepUpFields, stepupBody } from "../../../signin/stepup.js";
 import { AccessScope, AccessBadge } from "./custscope.js";
 
@@ -71,9 +72,10 @@ const sameAccess = (a, b) => sameList(a.brokers, b.brokers) && sameList(a.custom
 /** Create or edit one person. `user` is null for a new account. */
 export class PersonEditor extends Component {
   /** Whether the brokers-and-customers choice is sent (ADR #508): an admin who may write it, for
-   * anyone but the super admin — an admin too. */
+   * anyone but the super admin — an admin too — and whoever follows their groups (ADR #571). */
   scoping() {
-    return can("scope.write") && !(this.props.user && this.props.user.owner);
+    const { user } = this.props;
+    return can("scope.write") && !(user && (user.owner || user.sso));
   }
 
   constructor(props) {
@@ -143,9 +145,11 @@ export class PersonEditor extends Component {
     }
   }
 
-  render({ user, rbac, onClose, onSaved }, { name, email, username, password, role, caps, busy, error, tab }) {
+  render({ user, rbac, provider, onClose, onSaved }, { name, email, username, password, role, caps, busy, error, tab }) {
     // ADR #508: the super admin's role is fixed, like the sole admin's.
     const sole = user && (user.sole_admin || user.owner);
+    // ADR #571: an account the provider signs in — who they are and what they reach is said there.
+    const there = user && user.sso ? (provider ? provider.name : "single sign-on") : null;
     const base = accessOf(rbac, role, null);
     const policy = passwordPolicy();
     const self = user && user.username === session().user;
@@ -169,7 +173,7 @@ export class PersonEditor extends Component {
             ${user || username ? html`<span class="muted">@${user ? user.username : username}</span>` : null}
             <span class=${`role-pill role-${role}`}>${role}</span>
             ${user && user.owner ? html`<${AccessBadge} user=${user} />` : null}
-            ${user ? user.two_factor
+            ${there ? html`<${ThroughBadge} name=${there} />` : user ? user.two_factor
               ? html`<span class="acct-2fa-on"><${Icon} name="shield" /> Two-factor on</span>`
               : html`<span class="badge badge-warn">no two-factor yet</span>` : null}
             ${custom ? html`<span class="badge badge-warn">custom access</span>` : null}
@@ -192,9 +196,10 @@ export class PersonEditor extends Component {
               onInput=${(e) => this.setState({ name: e.currentTarget.value })} />
             <small class="muted">Shown beside the photo.${user ? html` The username stays <b>${user.username}</b>.` : ""}</small></label>
           <label class="pe-field"><span>Recovery email</span>
-            <input type="email" value=${email} maxlength="254" placeholder="name@example.com"
+            <input type="email" value=${email} maxlength="254" placeholder="name@example.com" disabled=${!!there}
               onInput=${(e) => this.setState({ email: e.currentTarget.value })} />
-            <small class="muted">Where a password-reset link goes, once Settings → Email is set up.</small></label>
+            <small class="muted">${there ? `As ${there} sends it.`
+              : "Where a password-reset link goes, once Settings → Email is set up."}</small></label>
           ${user ? null : html`
             <label class="pe-field"><span>Username</span>
               <input value=${username} required maxlength="64" autocapitalize="off" spellcheck=${false}
@@ -206,8 +211,8 @@ export class PersonEditor extends Component {
               <small class="muted">${policy ? `${policy.min}–${policy.max} characters. ` : ""}They choose their own at first sign-in.</small></label>`}
         </div>
         <div class="pe-field pe-role"><span>Role</span>
-          <${RoleSwitch} value=${role} disabled=${sole} onChange=${(r) => this.setRole(r)} />
-          <small class="muted">${user && user.owner ? "The super admin: always an admin, with everything."
+          <${RoleSwitch} value=${role} disabled=${sole || !!there} onChange=${(r) => this.setRole(r)} />
+          <small class="muted">${there ? "What their groups give them." : user && user.owner ? "The super admin: always an admin, with everything."
             : sole ? "The only admin: add another admin first."
             : `The most this person can ever hold — narrow it on Access.${user ? " Changing it signs them out." : ""}`}</small>
         </div>
@@ -215,8 +220,9 @@ export class PersonEditor extends Component {
 
       ${on === "customers" ? html`<section class="panel-block acct-card pe-customers">
         <h3><${Icon} name="network" /> Brokers & customers</h3>
-        <${AccessScope} value=${this.state.reach} owner=${user && user.owner}
-          onChange=${(next) => this.setState({ reach: next })} />
+        ${there ? html`<${FollowsGroups} name=${there} groups=${user.sso.groups} />` : null}
+        <fieldset class="as-is" disabled=${!!there}><${AccessScope} value=${this.state.reach} owner=${user && user.owner}
+          onChange=${(next) => this.setState({ reach: next })} /></fieldset>
       </section>` : null}
 
       ${on === "access" ? html`<section class="panel-block acct-card pe-access">
@@ -231,7 +237,11 @@ export class PersonEditor extends Component {
       </section>` : null}
 
       ${on === "security" ? html`<div class="acct-grid">
-        <section class="panel-block acct-card">
+        ${provider && !user.owner || there ? html`<section class="panel-block acct-card">
+          <h3><${Icon} name="shield" /> How they sign in</h3>
+          <${SignInWay} user=${user} provider=${provider || { name: there, passwords: "everyone" }} onDone=${onSaved} />
+        </section>` : null}
+        ${there ? null : html`<section class="panel-block acct-card">
           <h3><${Icon} name="lock" /> Password</h3>
           <p class="muted acct-lead">A temporary password they must change at their next sign-in.</p>
           <${PasswordReset} user=${user} onDone=${onSaved} />
@@ -241,12 +251,12 @@ export class PersonEditor extends Component {
             <span class=${cx("badge", user.two_factor ? "badge-ok" : "badge-warn")}>${user.two_factor ? "On" : "Off"}</span></h3>
           <p class="muted acct-lead">For a lost phone: their next sign-in sets up a new authenticator.</p>
           <${TwoFactorReset} user=${user} />
-        </section>
+        </section>`}
         ${!sole ? html`<section class="panel-block acct-card pe-danger">
           <h3><${Icon} name="warn" /> Delete this account</h3>
           <${Destructive} compact title=${`Delete ${user.username}`} previewLabel="Delete…"
             confirmLabel=${`Delete ${user.username}`}
-            consequence=${"The account and its sessions are removed now. Its audit history is kept. Confirm it is you: your username, password and authenticator code."}
+            consequence=${"The account and its sessions are removed now. Its audit history is kept. Confirm it is you."}
             preview=${async () => ({ measured: true })}
             renderPreview=${() => html`<${StepUpFields} secondFactor=${enrolment()}
               onChange=${(v) => { this.deleting = v; }} />`}

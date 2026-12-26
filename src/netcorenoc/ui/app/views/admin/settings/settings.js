@@ -18,9 +18,9 @@
  * fact with no control, never a greyed-out input. A greyed input says "you may not"; a fact says
  * "this is what is true", and they are different sentences (§6.1).
  *
- * ## Two tabs: what is the appliance's alone (ADR #525)
+ * ## Three tabs: what is the appliance's alone (ADR #525)
  *
- * **Email** (the SMTP server recovery links go through; ADR #445) and **System** (the three classes
+ * **Single sign-on** (the organization's identity provider; ADR #570), **Email** (the SMTP server recovery links go through; ADR #445) and **System** (the three classes
  * above, in `settings/system.js` since ADR #516). Everything that belongs to one network is that
  * broker's: which model decides, its judge, its site training and its autonomy are Brokers → a
  * broker → Learning, and what its devices may send is Brokers → a broker → SNMP. The tabs that used
@@ -33,10 +33,12 @@ import { can } from "../../../core/session.js";
 import { EmailPanel } from "./email.js";
 import { Icon } from "../../../widgets/icons.js";
 import { brokerAlias } from "../../broker/brokers/brokers.js";
+import { SsoPanel } from "./sso.js";
 import { SystemSettings } from "./system.js";
 
 const TABS = [
   ["system", "System", "config.read", SystemSettings, "settings"],
+  ["sso", "Single sign-on", "config.read", SsoPanel, "shield"],
   ["email", "Email", "config.read", EmailPanel, "mail"],
 ];
 

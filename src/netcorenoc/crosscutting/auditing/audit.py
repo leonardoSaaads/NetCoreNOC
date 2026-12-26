@@ -55,6 +55,9 @@ ACTIONS: frozenset[str] = frozenset(
         "login.fail",
         "login.lockout",
         "logout",
+        # ADR #574: the super admin used a password while everyone else signs in through the
+        # identity provider. Its own action: the first thing to look for after an incident.
+        "login.emergency",
         "password.change",
         # v0.30.0 (ADR #445): a recovery link asked for (matched or not), and a password set by one.
         "password.reset.request",
@@ -79,6 +82,12 @@ ACTIONS: frozenset[str] = frozenset(
         "snmp.config.change",
         "email.config.change",
         "email.test",
+        # ADRs #570-#572: the identity provider — what is trusted, a test of it, the token its
+        # provisioning uses, and a group it pushed. A person it changes is `user.*`, `role.change`.
+        "sso.config.change",
+        "sso.test",
+        "sso.token",
+        "sso.group",
         "availability.change",  # ADR #540: a threshold, or a broker's silence alert
         "backup.record",  # ADR #540: a backup, restore drill or key check recorded
         "backup.request",  # ADR #556: a backup or restore drill asked for from the console

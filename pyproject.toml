@@ -145,7 +145,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 known-local-folder = [
     # tests/support/
     "apisource", "authutil", "behaviour_identity", "biasfixture", "dockerignore", "domdriver",
-    "fakeimap", "fakesmtp", "leaguefixtures", "modelfixtures", "modelutil", "paths", "pins", "uifixtures", "uiscreens",
+    "fakeidp", "fakeimap", "fakesmtp", "leaguefixtures", "modelfixtures", "modelutil", "paths", "pins", "uifixtures", "uiscreens",
     "util",
     # tests/lab/ (the simulated network element package)
     "ne",

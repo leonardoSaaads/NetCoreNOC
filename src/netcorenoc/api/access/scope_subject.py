@@ -89,6 +89,24 @@ async def set_organizations(
         principals[subject] = selectors
     else:
         principals.pop(subject, None)
+    return {
+        "kind": "scope",
+        "action": "applied",
+        "subject": subject,
+        "organizations": None if organizations is None else wanted,
+        **await _activate(store, document, principals, before, actor, note),
+    }
+
+
+async def _activate(
+    store: Store,
+    document: dict[str, Any],
+    principals: dict[str, list[str]],
+    before: dict[str, Any] | None,
+    actor: str,
+    note: str,
+) -> dict[str, Any]:
+    """Append and activate the policy with these entries; the audit's before and after."""
     document = {**document, "version": 1, "principals": principals}
     text, doc_hash = canonical(document)
     problems = shaping.scope_policy_errors(shaping.parse_scope_policy(text))
@@ -98,10 +116,6 @@ async def set_organizations(
     policy_id = await store.insert_governance_policy("scope", text, doc_hash, actor, now, note)
     await store.set_active_governance_policy("scope", policy_id, actor, now)
     return {
-        "kind": "scope",
-        "action": "applied",
-        "subject": subject,
-        "organizations": None if organizations is None else wanted,
         "before": {"policy_id": int(before["id"]), "doc_hash": before["doc_hash"]}
         if before
         else None,
@@ -168,37 +182,66 @@ async def set_access(
             )
     document, before = await active_document(store)
     principals = dict(document.get("principals") or {})
-    kept = [s for s in principals.get(subject, []) if not s.startswith((PREFIX, BROKER, NOC))]
-    plane: list[str] = []
-    if brokers is not None or customers is not None or kept:
-        plane += [shaping.BROKER_ALL] if brokers is None else [f"{BROKER}{b}" for b in brokers]
-        if customers is None:
-            plane.append(shaping.NOC_ALL)
-        elif customers:
-            plane += [f"{NOC}{c}" for c in customers]
-        else:
-            plane.append(shaping.NOC_NONE)
-    selectors = kept + plane
-    if brokers is None and customers is None and not kept:
-        principals.pop(subject, None)
-    else:
-        principals[subject] = selectors
-    document = {**document, "version": 1, "principals": principals}
-    text, doc_hash = canonical(document)
-    problems = shaping.scope_policy_errors(shaping.parse_scope_policy(text))
-    if problems:
-        raise HTTPException(status_code=400, detail="; ".join(problems))
-    now = time.time()
-    policy_id = await store.insert_governance_policy("scope", text, doc_hash, actor, now, note)
-    await store.set_active_governance_policy("scope", policy_id, actor, now)
+    _write_planes(principals, subject, brokers, customers)
     return {
         "kind": "scope",
         "action": "applied",
         "subject": subject,
         "brokers": brokers,
         "customers": customers,
-        "before": {"policy_id": int(before["id"]), "doc_hash": before["doc_hash"]}
-        if before
-        else None,
-        "after": {"policy_id": policy_id, "doc_hash": doc_hash},
+        **await _activate(store, document, principals, before, actor, note),
+    }
+
+
+def _write_planes(
+    principals: dict[str, list[str]],
+    subject: str,
+    brokers: list[int] | None,
+    customers: list[int] | None,
+) -> None:
+    """``subject``'s entry with these brokers and customers, in place (`set_access`'s rules)."""
+    kept = [s for s in principals.get(subject, []) if not s.startswith((PREFIX, BROKER, NOC))]
+    if brokers is None and customers is None and not kept:
+        principals.pop(subject, None)
+        return
+    plane = [shaping.BROKER_ALL] if brokers is None else [f"{BROKER}{b}" for b in brokers]
+    if customers is None:
+        plane.append(shaping.NOC_ALL)
+    elif customers:
+        plane += [f"{NOC}{c}" for c in customers]
+    else:
+        plane.append(shaping.NOC_NONE)
+    principals[subject] = kept + plane
+
+
+async def set_many(
+    store: Store,
+    reach: dict[str, tuple[list[int] | None, list[int] | None]],
+    actor: str,
+    note: str,
+) -> dict[str, Any] | None:
+    """The brokers and customers of several subjects in **one** version of the policy — what a
+    change to a provider's groups writes (ADR #571). None, and nothing written, when every one
+    of them already reaches exactly that. A broker or customer that is gone is left out: a rule
+    that still names it must not stop a sign-in."""
+    known_brokers = {int(b["id"]) for b in await store.brokers()}
+    known_customers = {int(c["id"]) for c in await store.noc_customers()}
+    document, before = await active_document(store)
+    held = dict(document.get("principals") or {})
+    principals = dict(held)
+    for subject, (brokers, customers) in reach.items():
+        _write_planes(
+            principals,
+            subject,
+            None if brokers is None else sorted(known_brokers.intersection(brokers)),
+            None if customers is None else sorted(known_customers.intersection(customers)),
+        )
+    if principals == held:
+        return None
+    changed = sorted(s for s in reach if principals.get(s) != held.get(s))
+    return {
+        "kind": "scope",
+        "action": "applied",
+        "subjects": changed,
+        **await _activate(store, document, principals, before, actor, note),
     }

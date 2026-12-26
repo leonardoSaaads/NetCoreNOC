@@ -17,7 +17,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.access import scope_subject
+from netcorenoc.api.access import scope_subject, sso_people
 from netcorenoc.api.core import stepup_gate
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -29,6 +29,21 @@ from netcorenoc.crosscutting.identity import administration, auth
 def _within(request: Request, role: str) -> None:
     if not administration.within_grant(request.state.capabilities, role):
         raise HTTPException(status_code=403, detail=administration.BEYOND_GRANT)
+
+
+def _provided(
+    person: dict[str, Any] | None, groups: dict[int, tuple[str, ...] | None]
+) -> dict[str, Any] | None:
+    """What the provider says about an account it signs in; None for one with a password."""
+    if person is None:
+        return None
+    said = groups[int(person["id"])]
+    return {
+        "active": person["active"],
+        "origin": person["origin"],
+        "groups": None if said is None else list(said),
+        "last_sign_in_at": person["last_sign_in_at"],
+    }
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -55,6 +70,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             enrolled = await store.second_factor_users()
             enabled_admins = [r for r in rows if r["role"] == "admin" and not r["disabled"]]
             document, _row = await scope_subject.active_document(store)
+            provided = {int(p["id"]): p for p in await store.sso_people()}
+            groups = await sso_people.groups_of(ctx, list(provided.values()))
         sole = enabled_admins[0]["id"] if len(enabled_admins) == 1 else None
         # ADR #482: whether each person has an authenticator (never anything about it).
         # ADR #499: the customers each serves (None: every one), and whether that can be narrowed.
@@ -68,7 +85,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 # super admin, whose reach nobody can limit — every other person can be.
                 "access": scope_subject.access_of(document, f"user:{row['id']}"),
                 "owner": bool(row.get("is_owner")),
-                "scopable": not row.get("is_owner"),
+                # ADR #571: an account the provider signs in — its role and reach are its groups',
+                # so neither is set here.
+                "scopable": not row.get("is_owner") and int(row["id"]) not in provided,
+                "sso": _provided(provided.get(int(row["id"])), groups),
             }
             for row in rows
         ]
@@ -155,6 +175,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             # is an affordance — this is the control (principle 6, DECISIONS #233).
             if await administration.would_remove_last_admin(store, user, new_role=body.role):
                 raise HTTPException(status_code=400, detail=administration.LAST_ADMIN_REFUSAL)
+            await sso_people.refuse_by_hand(ctx, uid, "the role follows their groups")
             await store.set_user_role(uid, body.role, time.time())
             await store.revoke_user_sessions(uid)  # role change revokes sessions
             await audit_row(

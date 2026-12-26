@@ -436,7 +436,9 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/signin/login.js"),
     ("GET", "/app/signin/mssignin.js"),
     ("GET", "/app/signin/password.js"),
+    ("GET", "/app/signin/provider.js"),
     ("GET", "/app/signin/recover.js"),
+    ("GET", "/app/signin/sso.js"),
     ("GET", "/app/signin/stepup.js"),
     ("GET", "/app/signin/twofactor.js"),
     ("GET", "/app/views/admin/account/account.js"),
@@ -449,6 +451,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/people/people.js"),
     ("GET", "/app/views/admin/people/peoplelist.js"),
     ("GET", "/app/views/admin/people/personsecurity.js"),
+    ("GET", "/app/views/admin/people/personsignin.js"),
     ("GET", "/app/views/admin/people/roles.js"),
     ("GET", "/app/views/admin/people/scopeexamples.js"),
     ("GET", "/app/views/admin/people/tokenspanel.js"),
@@ -467,6 +470,10 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/settings/settings.js"),
     ("GET", "/app/views/admin/settings/snmp.js"),
     ("GET", "/app/views/admin/settings/snmpuser.js"),
+    ("GET", "/app/views/admin/settings/sso.js"),
+    ("GET", "/app/views/admin/settings/ssogroups.js"),
+    ("GET", "/app/views/admin/settings/ssoguides.js"),
+    ("GET", "/app/views/admin/settings/ssoscim.js"),
     ("GET", "/app/views/admin/settings/system.js"),
     ("GET", "/app/views/broker/brokers/brokeradmin.js"),
     ("GET", "/app/views/broker/brokers/brokeravail.js"),
@@ -614,6 +621,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/admin/people.css"),
     ("GET", "/styles/broker/learning.css"),
     ("GET", "/styles/admin/settings.css"),
+    ("GET", "/styles/admin/sso.css"),
     ("GET", "/styles/noc/plane.css"),
     ("GET", "/styles/noc/secrets.css"),
     ("GET", "/styles/noc/cases.css"),
@@ -630,6 +638,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/broker/proxy.css"),
     ("GET", "/favicon.svg"),
     ("GET", "/login-bg.svg"),
+    ("GET", "/sso-done.html"),
+    ("GET", "/sso-done.js"),
     ("GET", "/vendor/inter-5.3.0.latin.woff2"),
     ("GET", "/.well-known/security.txt"),
     ("POST", "/api/login"),
@@ -890,6 +900,33 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/brokers/{broker_id}/availability"),
     ("POST", "/api/brokers/{broker_id}/availability"),
     ("GET", "/api/metrics"),
+    # ADRs #570-#574: single sign-on, a person's way in, and SCIM.
+    ("POST", "/api/login/sso"),
+    ("GET", "/api/login/sso/callback"),
+    ("POST", "/api/me/sso/confirm"),
+    ("POST", "/api/me/sso/flow"),
+    ("POST", "/api/login/sso/logout"),
+    ("GET", "/api/sso"),
+    ("POST", "/api/sso/test"),
+    ("POST", "/api/sso"),
+    ("POST", "/api/sso/scim-token"),
+    ("DELETE", "/api/sso/scim-token"),
+    ("POST", "/api/users/{uid}/sign-in"),
+    ("GET", "/api/scim/v2/ServiceProviderConfig"),
+    ("GET", "/api/scim/v2/ResourceTypes"),
+    ("GET", "/api/scim/v2/Schemas"),
+    ("GET", "/api/scim/v2/Users"),
+    ("GET", "/api/scim/v2/Users/{uid}"),
+    ("POST", "/api/scim/v2/Users"),
+    ("PUT", "/api/scim/v2/Users/{uid}"),
+    ("PATCH", "/api/scim/v2/Users/{uid}"),
+    ("DELETE", "/api/scim/v2/Users/{uid}"),
+    ("GET", "/api/scim/v2/Groups"),
+    ("GET", "/api/scim/v2/Groups/{gid}"),
+    ("POST", "/api/scim/v2/Groups"),
+    ("PUT", "/api/scim/v2/Groups/{gid}"),
+    ("PATCH", "/api/scim/v2/Groups/{gid}"),
+    ("DELETE", "/api/scim/v2/Groups/{gid}"),
     ("POST", "/api/mcp"),
 ]
 
@@ -1046,7 +1083,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # and a broker's (`…/{broker_id}/availability`, a literal below a broker's id) — 237.
     # ADR #542: the hand-over and the pods' size, two literals under `/api/availability/` — 239.
     # ADR #556: a check's button, `POST /api/availability/act`, a literal under it — 240.
-    assert len(live) == 240, (
+    # ADRs #570-#574: single sign-on's eleven and SCIM's fifteen, each under a prefix of its own
+    # or a literal under one (`/api/me/sso/…`, `/api/users/{uid}/sign-in`) — 266.
+    assert len(live) == 266, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "

@@ -78,10 +78,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     @route.get("/api/login/options")
     async def login_options() -> dict[str, Any]:
-        """What the sign-in screen may offer. A boolean, and nothing about any account."""
+        """What the sign-in screen may offer, and nothing about any account: a reset link, and
+        the provider people sign in through with who may still use a password (ADR #574)."""
         async with store.reading():
             config = mail.from_document(await store.get_meta(mail.META_KEY))
-        return {"recovery": config.can_recover}
+            sso = await store.sso_config()
+        return {
+            "recovery": config.can_recover,
+            "sso": {"name": sso.name, "passwords": sso.passwords} if sso.enabled else None,
+        }
 
     @route.post("/api/password-reset", status_code=202)
     async def request_reset(body: ResetRequestIn, request: Request) -> dict[str, str]:

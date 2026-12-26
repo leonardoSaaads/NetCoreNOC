@@ -13,7 +13,8 @@ before an outage, answered from what the appliance can see, with one state:
 The checks are disk and spool against their thresholds; the newest good backup and restore drill
 against their ages; WAL archiving or a ``pg_receivewal`` slot for point-in-time recovery; the
 failover set-up (the URL's hosts, the server's role, its standbys); an outside monitor's last call;
-and each broker's silence. :meth:`Availability.refresh` runs once a minute under the supervisor,
+each broker's silence; and, where people sign in through an identity provider, the super admin's
+emergency access (ADR #574). :meth:`Availability.refresh` runs once a minute under the supervisor,
 and on demand when the screen asks; the banner reads the last result and never waits for one.
 """
 
@@ -29,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.process import hostnet
-from netcorenoc.engine.operate import availdb, trapsources
+from netcorenoc.engine.operate import availdb, breakglass, trapsources
 from netcorenoc.engine.operate.availdb import age as _age
 from netcorenoc.engine.operate.availdb import check as _check
 from netcorenoc.store import STORAGE_ERRORS
@@ -125,6 +126,7 @@ class Availability:
         error: str | None = None
         limits, runs, good, brokers, role = dict(DEFAULT_THRESHOLDS), [], {}, [], None
         sources: list[dict[str, Any]] = []
+        emergency: dict[str, Any] | None = None
         try:
             async with self.store.reading():
                 limits = await thresholds(self.store)
@@ -133,6 +135,7 @@ class Availability:
                 brokers = await self.store.broker_intakes()
                 role = await self.store.database_role()
                 sources = await self.store.recent_trap_sources(now - trapsources.WINDOW_S)
+                emergency = await breakglass.read(self.store)
         except STORAGE_ERRORS as exc:
             error = type(exc).__name__
         failover = self.store.failover_status()
@@ -146,6 +149,7 @@ class Availability:
             availdb.failover(failover, role, error, now, cluster),
             *self._brokers(brokers, now),
             trapsources.check_sources(sources, self.platform),
+            *breakglass.check_access(emergency, now),
         ]
         self.last = {
             "at": now,

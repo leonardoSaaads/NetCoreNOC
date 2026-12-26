@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import lease
@@ -29,13 +29,23 @@ __all__ = [
 
 class StepUpIn(BaseModel):
     """The person's own username and password again, and the current code from their
-    authenticator app (ADRs #456, #482). Never stored, logged or audited."""
+    authenticator app (ADRs #456, #482) — or, for a person who signs in through the identity
+    provider, the handle of the confirmation it just gave (ADR #573). Never stored, logged or
+    audited."""
 
     model_config = ConfigDict(extra="forbid")
 
-    username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=1, max_length=auth.MAX_PASSWORD)
+    username: str = Field(default="", max_length=64)
+    password: str = Field(default="", max_length=auth.MAX_PASSWORD)
     otp: str | None = Field(default=None, max_length=12)
+    sso: str | None = Field(default=None, min_length=16, max_length=128)
+
+    @model_validator(mode="after")
+    def _one_way(self) -> StepUpIn:
+        typed = bool(self.username or self.password or self.otp)
+        if typed == (self.sso is not None) or (typed and not (self.username and self.password)):
+            raise ValueError("confirm with a username and a password, or at the provider")
+        return self
 
 
 class SecretIn(BaseModel):

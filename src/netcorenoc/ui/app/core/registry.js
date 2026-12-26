@@ -164,7 +164,7 @@ export const VIEWS = [
     id: "settings", label: "Settings", icon: "settings", group: "administer",
     // ADR #525: System and Email only; models, autonomy, training and SNMP are each broker's.
     capability: "config.read", component: Settings,
-    summary: "What is the appliance's alone: every parameter, data retention, its guarantees, and email.",
+    summary: "What is the appliance's alone: every parameter, data retention, its guarantees, single sign-on and email.",
   },
   {
     id: "quarantine", label: "Quarantine", icon: "quarantine", group: "administer",

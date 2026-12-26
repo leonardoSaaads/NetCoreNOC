@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.access import scope_subject
+from netcorenoc.api.access import scope_subject, sso_people
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import PolicyIn, SubjectAccessIn
@@ -319,6 +319,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     raise HTTPException(status_code=404, detail="no such user")
                 if user.get("is_owner"):
                     raise HTTPException(status_code=400, detail=scope_subject.OWNER_REFUSAL)
+                await sso_people.refuse_by_hand(ctx, int(key), "the reach follows their groups")
             elif not any(int(t["id"]) == int(key) for t in await store.list_tokens()):
                 raise HTTPException(status_code=404, detail="no such token")
             if body.planes_sent():

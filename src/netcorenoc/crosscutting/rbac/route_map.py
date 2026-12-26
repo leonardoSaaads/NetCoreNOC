@@ -22,6 +22,11 @@ from netcorenoc.crosscutting.rbac.account_map import (
 )
 from netcorenoc.crosscutting.rbac.broker_map import BROKER_ROUTE_PERMISSIONS, BROKER_ROUTE_SCOPE
 from netcorenoc.crosscutting.rbac.noc_map import NOC_ROUTE_PERMISSIONS, NOC_ROUTE_SCOPE
+from netcorenoc.crosscutting.rbac.people_map import (
+    PEOPLE_PUBLIC_ROUTES,
+    PEOPLE_ROUTE_PERMISSIONS,
+    PEOPLE_ROUTE_SCOPE,
+)
 from netcorenoc.crosscutting.rbac.settings_map import (
     SETTINGS_ROUTE_PERMISSIONS,
     SETTINGS_ROUTE_SCOPE,
@@ -31,6 +36,7 @@ from netcorenoc.crosscutting.rbac.tables import PERMISSIONS
 # Route (METHOD, templated path) -> required capability. THE authorization map.
 ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     **ACCOUNT_ROUTE_PERMISSIONS,  # the caller's own account (`account_map.py`)
+    **PEOPLE_ROUTE_PERMISSIONS,  # everyone's accounts, single sign-on (`people_map.py`)
     ("GET", "/api/stats"): "stats.read",
     ("GET", "/api/graph"): "graph.read",
     ("GET", "/api/classes"): "classes.read",
@@ -69,17 +75,6 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # v0.16.2: promotion WITHOUT judging, one of two actions `PREREGISTRATION-0.16.2.md` §2.2
     # registers; the other is `POST …/feedback` with `verdict: confirm`, which already asserts.
     ("POST", "/api/situations/{sid}/promote"): "situation.promote",
-    ("GET", "/api/users"): "users.manage",
-    ("POST", "/api/users"): "users.manage",
-    # Round 4: deleting a person asks the admin to step up, as removing a broker does.
-    ("POST", "/api/users/{uid}/delete"): "users.manage",
-    ("POST", "/api/users/{uid}/role"): "users.manage",
-    ("POST", "/api/users/{uid}/profile"): "users.manage",
-    ("POST", "/api/users/{uid}/password-reset"): "users.manage",
-    # ADR #482: forget someone else's authenticator (lost phone and recovery codes).
-    ("POST", "/api/users/{uid}/two-factor/reset"): "users.manage",
-    ("POST", "/api/users/{uid}/avatar"): "users.manage",
-    ("DELETE", "/api/users/{uid}/avatar"): "users.manage",
     ("GET", "/api/tokens"): "tokens.manage",
     ("POST", "/api/tokens"): "tokens.manage",
     ("DELETE", "/api/tokens/{tid}"): "tokens.manage",
@@ -192,6 +187,7 @@ PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # ADR #494: a remote proxy's door. No person or account calls it: the proxy's token is its
         # identity, compared in constant time in the handler, and names exactly one broker.
         ("POST", "/api/brokers/ingest"),
+        *PEOPLE_PUBLIC_ROUTES,  # the identity provider's doors (`people_map.py`)
     }
 )
 
@@ -246,15 +242,6 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     # just declared here, it is the only way the route can reach a row at all.
     ("POST", "/api/alarms/clear"): "scoped",
     ("POST", "/api/situations/{sid}/promote"): "scoped",
-    ("GET", "/api/users"): "admin_only",
-    ("POST", "/api/users"): "admin_only",
-    ("POST", "/api/users/{uid}/delete"): "admin_only",
-    ("POST", "/api/users/{uid}/role"): "admin_only",
-    ("POST", "/api/users/{uid}/profile"): "admin_only",
-    ("POST", "/api/users/{uid}/password-reset"): "admin_only",
-    ("POST", "/api/users/{uid}/two-factor/reset"): "admin_only",
-    ("POST", "/api/users/{uid}/avatar"): "admin_only",
-    ("DELETE", "/api/users/{uid}/avatar"): "admin_only",
     ("GET", "/api/tokens"): "admin_only",
     ("POST", "/api/tokens"): "admin_only",
     ("DELETE", "/api/tokens/{tid}"): "admin_only",
@@ -382,6 +369,7 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     ("POST", "/api/search"): "admin_only",
     ("POST", "/api/search/stop"): "admin_only",
     ("GET", "/api/judge"): "scoped",
+    **PEOPLE_ROUTE_SCOPE,  # accounts and single sign-on (`people_map.py`)
     **SETTINGS_ROUTE_SCOPE,  # the appliance's settings, each with its reason (`settings_map.py`)
     **NOC_ROUTE_SCOPE,
 }

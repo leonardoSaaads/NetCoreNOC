@@ -30,7 +30,7 @@ export const THEMES = ["dark", "light", "system"];
 /** The sidebar's two states (v0.16.4, DECISIONS #290). A closed set, like the theme's. */
 export const NAV_STATES = ["expanded", "collapsed"];
 
-function readCookie(name) {
+export function readCookie(name) {
   for (const pair of String(globalThis.document.cookie || "").split(";")) {
     const at = pair.indexOf("=");
     if (at === -1) continue;
@@ -39,13 +39,13 @@ function readCookie(name) {
   return null;
 }
 
-function writeCookie(name, value) {
-  // One year. `SameSite=Strict` so it never travels on a cross-site navigation; `Path=/` because
-  // the console is served from the root. No `Secure` flag: the appliance is routinely deployed on
+export function writeCookie(name, value, seconds = 31536000) {
+  // One year, unless said. `SameSite=Strict` so it never travels on a cross-site navigation; `Path=/`
+  // because the console is served from the root. No `Secure` flag: the appliance is routinely deployed on
   // plain HTTP inside a management network, and a cookie that silently failed to persist there
   // would be worse than one that carries a theme name in the clear.
   globalThis.document.cookie =
-    `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Strict`;
+    `${name}=${encodeURIComponent(value)}; Path=/; Max-Age=${seconds}; SameSite=Strict`;
 }
 
 function validated(value, allowed, fallback) {

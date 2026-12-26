@@ -25,11 +25,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.identity import auth, totp
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["SECOND_FACTOR_STATES", "StepUpOutcome", "confirm", "enrolment", "second_factor"]
+__all__ = [
+    "SECOND_FACTOR_STATES",
+    "StepUpOutcome",
+    "confirm",
+    "confirm_at_provider",
+    "enrolment",
+    "second_factor",
+]
 
 #: What the second-factor check may answer.
 SECOND_FACTOR_STATES = frozenset({"verified", "not-enrolled", "failed"})
@@ -37,6 +45,7 @@ SECOND_FACTOR_STATES = frozenset({"verified", "not-enrolled", "failed"})
 REFUSED = "confirm your username, password and authenticator code to do this"
 TOKEN_REFUSED = "a service token cannot confirm an identity; a person must do this"  # nosec B105
 LOCKED = "too many attempts; try again later"
+AT_PROVIDER = "that confirmation was already used or is too old: confirm again"
 
 
 @dataclass(frozen=True)
@@ -82,7 +91,7 @@ async def second_factor(store: Store, user_id: int, code: str | None, now: float
 
 async def confirm(
     store: Store,
-    throttle: auth.LoginThrottle,
+    throttle: LoginThrottle,
     principal: auth.Principal,
     *,
     username: str,
@@ -120,10 +129,30 @@ async def confirm(
     return StepUpOutcome(True, factor)
 
 
+async def confirm_at_provider(
+    store: Store, principal: auth.Principal, handle: str, session_hash: str, now: float
+) -> StepUpOutcome:
+    """Has the identity provider just confirmed the session's own person (ADR #573)? They have no
+    password here, so it asked for their credentials again and said when; the handle of that answer
+    is spent by this check, and is worth nothing in another session or two minutes later."""
+    if principal.is_token or principal.user_id is None:
+        return StepUpOutcome(False, "not-enrolled", "token")
+    async with store.lock:
+        given = await store.spend_sso_confirmation(
+            auth.hash_token(handle), int(principal.user_id), session_hash, now
+        )
+        await store.commit()
+    if given is None:
+        return StepUpOutcome(False, "failed", "provider")
+    return StepUpOutcome(True, f"sso:{given.get('second_factor', 'provider')}")
+
+
 def refusal(outcome: StepUpOutcome) -> str:
     """The sentence a refused confirmation answers with: the same for every wrong credential."""
     if outcome.reason == "token":
         return TOKEN_REFUSED
     if outcome.reason == "locked":
         return LOCKED
+    if outcome.reason == "provider":
+        return AT_PROVIDER
     return REFUSED

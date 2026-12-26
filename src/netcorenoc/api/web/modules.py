@@ -50,7 +50,9 @@ UI_MODULES = (
     "app/signin/login.js",
     "app/signin/mssignin.js",
     "app/signin/password.js",
+    "app/signin/provider.js",
     "app/signin/recover.js",
+    "app/signin/sso.js",
     "app/signin/stepup.js",
     "app/signin/twofactor.js",
     # app/views/admin/account/
@@ -66,6 +68,7 @@ UI_MODULES = (
     "app/views/admin/people/people.js",
     "app/views/admin/people/peoplelist.js",
     "app/views/admin/people/personsecurity.js",
+    "app/views/admin/people/personsignin.js",
     "app/views/admin/people/roles.js",
     "app/views/admin/people/scopeexamples.js",
     "app/views/admin/people/tokenspanel.js",
@@ -85,6 +88,10 @@ UI_MODULES = (
     "app/views/admin/settings/settings.js",
     "app/views/admin/settings/snmp.js",
     "app/views/admin/settings/snmpuser.js",
+    "app/views/admin/settings/sso.js",
+    "app/views/admin/settings/ssogroups.js",
+    "app/views/admin/settings/ssoguides.js",
+    "app/views/admin/settings/ssoscim.js",
     "app/views/admin/settings/system.js",
     # app/views/broker/brokers/
     "app/views/broker/brokers/brokeradmin.js",

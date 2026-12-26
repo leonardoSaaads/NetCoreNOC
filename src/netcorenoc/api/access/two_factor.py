@@ -24,6 +24,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from netcorenoc.api.access import emergency, sso_people
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
@@ -93,6 +94,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 left = f" {done.remaining} more {'try' if done.remaining == 1 else 'tries'}."
                 raise HTTPException(status_code=401, detail=WRONG + left)
             assert done.principal is not None and done.session_token is not None
+            # ADR #574: while people sign in through the provider, a password is the super admin's
+            # way in for an emergency — recorded as that, and told to every admin.
+            used = (await store.sso_config()).emergency_only
             if done.method == "enrolled":
                 await audit_row(
                     request,
@@ -106,12 +110,14 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             await audit_row(
                 request,
                 done.principal,
-                "login.ok",
+                "login.emergency" if used else "login.ok",
                 "ok",
                 object_type="user",
                 object_id=str(done.user_id),
                 details={"second_factor": done.method, "recovery_left": done.recovery_left},
             )
+        if used:
+            await emergency.tell_the_admins(ctx, done.principal.actor, source_ip, now)
         response.set_cookie(
             auth.COOKIE_NAME,
             done.session_token,
@@ -137,6 +143,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if codes_throttle.locked_for(principal.actor, source_ip, now) > 0:
             raise HTTPException(status_code=429, detail=LOCKED)
         async with store.reading():
+            await sso_people.refuse_by_hand(ctx, uid, "the authenticator is set")
             user = await store.get_user(uid)
             stored = await store.second_factor_secret(uid)
         right = user is not None and await asyncio.to_thread(
@@ -217,6 +224,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             user = await store.get_user(uid)
             if user is None:
                 raise HTTPException(status_code=404, detail="no such user")
+            await sso_people.refuse_by_hand(ctx, uid, "the authenticator is set")
             had = await store.clear_second_factor(uid)
             revoked = await store.revoke_user_sessions(uid)
             await audit_row(

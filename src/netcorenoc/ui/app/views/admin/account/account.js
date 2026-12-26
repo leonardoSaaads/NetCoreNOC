@@ -8,7 +8,8 @@
  *   * **Security** — the password (changing it signs out every session, this one included) and
  *     two-factor sign-in (ADR #482): when it was set up and last used, how many recovery codes are
  *     left, new codes, and moving it to a new phone. Both of the last two ask for the password and
- *     a current code; a session alone is not enough.
+ *     a current code; a session alone is not enough. An account of the identity provider's has
+ *     none of these here, and the tab says where they are (ADR #570).
  *   * **Permissions** — the role and what it lets you do, by category, as counts; the full list is
  *     one click away. It is the set the SERVER resolved for this session (`/api/me`).
  */
@@ -58,7 +59,8 @@ class Header extends Component {
         <h2>${me.displayName || me.user}</h2>
         <p class="acct-meta"><span class="muted">@${me.user}</span>
           <span class=${`role-pill role-${me.role}`}>${me.role}</span>
-          ${tf && tf.enrolled ? html`<span class="acct-2fa-on"><${Icon} name="shield" /> Two-factor on</span>` : null}
+          ${me.sso ? html`<span class="acct-2fa-on"><${Icon} name="shield" /> Signs in with ${me.sso}</span>`
+            : tf && tf.enrolled ? html`<span class="acct-2fa-on"><${Icon} name="shield" /> Two-factor on</span>` : null}
           ${me.email ? html`<span class="muted"><${Icon} name="mail" /> ${me.email}</span>` : null}</p>
         ${status ? html`<p class=${status.ok ? "ok-note" : "err"} role="status">${status.text}</p>` : null}
       </div>
@@ -103,10 +105,10 @@ class Profile extends Component {
             onInput=${(e) => this.setState({ summary: e.currentTarget.value })}></textarea>
           <small class="muted">${summary.length}/600 — what colleagues read when they open your profile
             ${me.userId != null ? html` (<a href=${`#/people/${me.userId}`}>see it</a>)` : null}.</small></label>
-        <label class="pe-field"><span>Recovery email</span>
-          <input type="email" value=${email} maxlength="254" placeholder="you@example.com"
+        <label class="pe-field"><span>${me.sso ? "Email" : "Recovery email"}</span>
+          <input type="email" value=${email} maxlength="254" placeholder="you@example.com" disabled=${!!me.sso}
             autocomplete="email" onInput=${(e) => this.setState({ email: e.currentTarget.value })} />
-          <small class="muted">Where “Forgot your password?” sends a reset link, once an admin set up email.</small></label>
+          <small class="muted">${me.sso ? `As ${me.sso} sends it.` : html`Where “Forgot your password?” sends a reset link, once an admin set up email.`}</small></label>
         ${emailChanged ? html`<label class="pe-field"><span>Current password</span>
           <input type="password" value=${password} required autocomplete="current-password"
             onInput=${(e) => this.setState({ password: e.currentTarget.value })} />
@@ -157,6 +159,15 @@ class Password extends Component {
       ${outcome ? html`<p class=${outcome.ok ? "ok-note" : "err"} role="alert">${outcome.message}</p>` : null}
     </section>`;
   }
+}
+
+/** Security, for an account of the identity provider's: both are kept there. */
+function SignInThere({ name }) {
+  return html`<section class="panel-block acct-card">
+    <h3><${Icon} name="shield" /> You sign in with ${name}</h3>
+    <p class="muted acct-lead">Your password and your second factor are kept there: change them in your ${name} account.
+      This console asks you to sign in there again before anything that matters.</p>
+  </section>`;
 }
 
 /** The password and a current code, for the two acts that change the authenticator. */
@@ -294,7 +305,8 @@ export class Account extends Component {
           onClick=${() => this.go(key)}><${Icon} name=${icon} /> ${label}</button>`)}
       </div>
       ${tab === "profile" ? html`<${Profile} />` : null}
-      ${tab === "security" ? html`<div class="acct-grid"><${TwoFactor} /><${Password} /></div>` : null}
+      ${tab === "security" ? html`<div class="acct-grid">${session().sso
+        ? html`<${SignInThere} name=${session().sso} />` : html`<${TwoFactor} /><${Password} />`}</div>` : null}
       ${tab === "permissions" ? html`<${Permissions} />` : null}
     </div>`;
   }

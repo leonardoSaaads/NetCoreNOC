@@ -17,7 +17,10 @@ __all__ = ["SECTIONS", "section_of"]
 #: name -> (what the console calls it, the first words of its actions)
 SECTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
     "sign-in": ("Sign-in & accounts", ("login", "logout", "password", "twofactor", "profile")),
-    "people": ("People, roles & tokens", ("user", "role", "token", "rbac", "scope", "governance")),
+    "people": (
+        "People, roles & tokens",
+        ("user", "role", "token", "rbac", "scope", "governance", "sso"),
+    ),
     "situations": (
         "Situations & alarms",
         ("situation", "alarm", "label", "feedback", "severity", "entity", "maintenance", "notice"),

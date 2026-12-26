@@ -54,7 +54,8 @@ from netcorenoc.api.core.perimeter import (
     Perimeter,
     RateLimiter,
 )
-from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
+from netcorenoc.crosscutting.sso.scim import ScimError
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.pods import Pods
 from netcorenoc.ingest.vocabulary import trappack
@@ -116,7 +117,7 @@ def create_app(
     extra_stats: Callable[[], dict[str, Any]] | None = None,
     rate_capacity: float = RATE_CAPACITY,
     rate_refill: float = RATE_REFILL,
-    throttle: auth.LoginThrottle | None = None,
+    throttle: LoginThrottle | None = None,
     tls_enabled: bool = False,
     runtime: RuntimeConfig | None = None,
     warnings: Callable[[], list[str]] | None = None,
@@ -134,7 +135,7 @@ def create_app(
     # class does not pay for decompressing it. Cached: every later call is free.
     trappack.pack()
     preview_limiter = RateLimiter(preview_rate_capacity, preview_rate_refill)
-    throttle = throttle or auth.LoginThrottle()
+    throttle = throttle or LoginThrottle()
     store = engine.store
 
     # The whole HTTP security boundary, built once.
@@ -147,6 +148,7 @@ def create_app(
     app.middleware("http")(perimeter.security_headers)
     app.add_exception_handler(RequestValidationError, _invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(OutOfRangeError, _out_of_range)  # type: ignore[arg-type]
+    app.add_exception_handler(ScimError, access.scim.refused)  # type: ignore[arg-type]
     for away in STORAGE_ERRORS:
         app.add_exception_handler(away, _database_away)
     app.add_exception_handler(Exception, _server_error)
@@ -264,6 +266,12 @@ def create_app(
     # ADR #540: availability — the checks, thresholds, records, a broker's silence, metrics.
     settings.availability.register(app, ctx)
     settings.metrics.register(app, ctx)
+    # ADRs #570-#574: the identity provider — signing in through it, the settings that trust it,
+    # moving an account to it, and the people and groups it provisions.
+    access.sso.register(app, ctx)
+    settings.sso.register(app, ctx)
+    access.sign_in_way.register(app, ctx)
+    access.scim.register(app, ctx)
     agents.mcp_endpoint.register(app, ctx)  # ADR #466: the MCP endpoint, last — it calls the others
 
     # F40: the gate's completeness half. `DeclaredRoutes` refuses at registration and gives the

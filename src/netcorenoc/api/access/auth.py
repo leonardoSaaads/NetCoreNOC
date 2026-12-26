@@ -20,6 +20,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
+from netcorenoc.api.access import sso_people
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import _client_ip
@@ -64,6 +65,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 new_password=body.new_password,
                 source_ip=source_ip,
                 now=time.time(),
+                emergency_only=(await store.sso_config()).emergency_only,
             )
             if outcome.status == "locked":
                 await audit_row(
@@ -77,7 +79,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 )
                 await store.commit()
                 raise HTTPException(status_code=429, detail=outcome.message)
-            if outcome.status in ("fail", "policy"):
+            if outcome.status in ("fail", "policy", "not_here"):
                 await audit_row(
                     request,
                     None,
@@ -91,6 +93,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 await store.commit()
                 if outcome.status == "policy":
                     raise HTTPException(status_code=400, detail=outcome.message)
+                if outcome.status == "not_here":
+                    raise HTTPException(status_code=403, detail=outcome.message)
                 raise HTTPException(status_code=401, detail=outcome.message)
             if outcome.status == "must_change":
                 await store.commit()
@@ -161,11 +165,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """
         capabilities: frozenset[str] = request.state.capabilities
         scope = await ctx.perimeter.full_scope_for(principal)
-        person = factor = None
+        person = factor = provider = None
         if principal.user_id is not None:
             async with store.reading():
                 person = await store.person(int(principal.user_id))
                 factor = await store.second_factor(int(principal.user_id))
+                if await store.sso_person(int(principal.user_id)) is not None:
+                    provider = (await store.sso_config()).name
         return {
             "user": principal.actor,
             # v0.25.0 (ADR #401, #402): who you are as a person — your id, the name you chose and
@@ -193,6 +199,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             # ADR #508: the super admin, whose access nobody — themselves included — can take away.
             "owner": principal.is_owner,
             "password_policy": auth.password_policy(),
+            # ADR #570: the provider this person signs in through, by name — they have no password
+            # or authenticator here, and confirm an act there (ADR #573). Null for everyone else.
+            "sso": provider,
             # ADR #482: this person's authenticator — whether one is enrolled, since when, last
             # used, and how many recovery codes are left. Never the secret. Null for a token.
             "two_factor": None
@@ -215,6 +224,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if policy is not None:
             raise HTTPException(status_code=400, detail=policy)
         async with write_txn():
+            await sso_people.refuse_by_hand(ctx, principal.user_id, "the password is changed")
             user = await store.get_user(principal.user_id)
             if user is None or not auth.verify_password(body.old_password, user["password_hash"]):
                 await audit_row(

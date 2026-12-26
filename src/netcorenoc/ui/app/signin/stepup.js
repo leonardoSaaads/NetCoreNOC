@@ -12,22 +12,59 @@
  * has an authenticator (`secondFactor`, from the vault's own answer); every account that can reach
  * this has one, since every session is opened by a code. A code already used is refused, so the
  * field asks for the one the app shows now.
+ *
+ * ## Through the identity provider (ADR #573)
+ *
+ * An account of the provider's has neither here: it confirms by signing in there again, in a window
+ * of its own (`provider.js`), and the act carries the handle of that one sign-in. The consumers of
+ * this file do not tell the two apart: `StepUp`'s `onConfirm` and `stepupBody` give either body.
  */
 
 import { html, Component } from "../core/dom.js";
 import { PasswordInput } from "./password.js";
+import { ProviderWindow } from "./provider.js";
+import { post } from "../core/api.js";
 import { session } from "../core/session.js";
 
 let fieldSeq = 0;
 const EMPTY = { username: "", password: "", otp: "" };
 
+/** The provider's name when this person confirms there, else null. */
+const provider = () => (session() || {}).sso || null;
+const beginThere = () => post("/api/me/sso/confirm", {});
+
 /** The step-up as a request body: the server's field names, an empty code sent as null. */
 export function stepupBody(value) {
+  if (value && value.sso) return { sso: value.sso };
+  if (provider()) throw new Error(`Confirm with ${provider()} first.`);
   return { username: value.username.trim(), password: value.password, otp: value.otp.trim() || null };
 }
 
-/** Just the three fields, reporting every change — for a card that has its own buttons. */
-export class StepUpFields extends Component {
+/** The same for an account of the provider's: one button, then who it said the person is. */
+class ConfirmThere extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { confirmed: false };
+  }
+
+  render({ onChange }, { confirmed }) {
+    if (confirmed) {
+      return html`<p class="ok-note" role="status">${provider()} confirmed it is you (${session().user}).${" "}
+        <button type="button" class="linkish" onClick=${() => { onChange({}); this.setState({ confirmed: false }); }}>
+          Confirm again</button></p>`;
+    }
+    return html`<${ProviderWindow} name=${provider()} label=${`Confirm with ${provider()}`} begin=${beginThere}
+      onDone=${(flow) => { onChange({ sso: flow }); this.setState({ confirmed: true }); }} />`;
+  }
+}
+
+/** What confirms it is you, reporting every change — for a card that has its own buttons. */
+export function StepUpFields(props) {
+  return provider() ? html`<${ConfirmThere} onChange=${props.onChange} />` : html`<${OwnFields} ...${props} />`;
+}
+
+/** The three fields of an account with a password and an authenticator here. */
+class OwnFields extends Component {
   constructor(props) {
     super(props);
     fieldSeq += 1;
@@ -86,9 +123,20 @@ export class StepUp extends Component {
     this.setState({ value: { ...EMPTY }, attempt: this.state.attempt + 1 });
   }
 
-  render({ title, action, consequence, secondFactor, onCancel, danger }, state) {
+  render({ title, action, consequence, secondFactor, onConfirm, onCancel, danger }, state) {
     const { value, attempt, busy, error } = state;
     const me = session();
+    if (provider()) {
+      return html`<div class="stepup panel-block" role="group" aria-label=${title}>
+        <h4 class="stepup-title">${title}</h4>
+        <p class="muted stepup-why">Confirm it is you (${me.user}): sign in with ${provider()} again, in the
+          window this opens.${consequence ? ` ${consequence}` : ""}</p>
+        <${ProviderWindow} name=${provider()} label=${action} danger=${danger} begin=${beginThere}
+          onDone=${(flow) => onConfirm({ sso: flow })}>
+          <button type="button" onClick=${onCancel}>Cancel</button>
+        <//>
+      </div>`;
+    }
     return html`<form class="stepup panel-block" onSubmit=${(e) => this.submit(e)} autocomplete="off">
       <h4 class="stepup-title">${title}</h4>
       <p class="muted stepup-why">Confirm it is you${me ? ` (${me.user})` : ""}: your username and
