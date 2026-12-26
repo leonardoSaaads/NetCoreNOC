@@ -27,6 +27,7 @@ import sys
 from collections.abc import Callable
 
 from netcorenoc import __version__
+from netcorenoc.crosscutting.process import names
 from netcorenoc.crosscutting.process.logsetup import configure_logging
 from netcorenoc.crosscutting.process.settings import (
     ENV_PREFIX,
@@ -39,6 +40,7 @@ from netcorenoc.engine.operate.flap import FlapDetector
 from netcorenoc.engine.operate.gaps import GAP_CLOSE_S, GapTracker
 from netcorenoc.engine.operate.takeover import StepDownError
 from netcorenoc.runner import HttpServerStartError, Supervisor, operator_warnings, run
+from netcorenoc.store.core import failover
 
 # The re-export surface, written down rather than inherited by accident: `mypy --strict` forbids
 # implicit re-export, which makes this list the explicit statement of what `netcorenoc.main` is.
@@ -141,7 +143,7 @@ def _stopper(task: asyncio.Task[None]) -> Callable[[], None]:
 def _main() -> None:
     settings = Settings.from_env()
     configure_logging(settings.log_json)
-    loop_main = asyncio.new_event_loop()
+    loop_main = names.Loop(failover.hosts(settings.database_url))  # ADR #577
     task = loop_main.create_task(run(settings))
     stop = _stopper(task)
     for sig in (signal.SIGINT, signal.SIGTERM):

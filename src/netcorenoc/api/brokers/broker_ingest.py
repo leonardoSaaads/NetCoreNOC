@@ -72,12 +72,6 @@ def _decoded(body: ProxyBatchIn) -> list[bytes]:
     return out
 
 
-def _blocked(limiter: RateLimiter, key: str, now: float) -> bool:
-    """Whether this address has spent its failures — read without spending one."""
-    tokens, last = limiter.buckets.get(key, (limiter.capacity, now))
-    return min(limiter.capacity, tokens + (now - last) * limiter.refill) < 1.0
-
-
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the proxy's door on `app`."""
     store, engine, write_txn = ctx.store, ctx.engine, ctx.write_txn
@@ -108,7 +102,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """Accept a numbered batch of a proxy's traps. See the module docstring."""
         client = _client_ip(request)
         now = time.monotonic()
-        if _blocked(failures, client, now) or not batches.allow(client, now):
+        if failures.spent(client, now) or not batches.allow(client, now):
             raise HTTPException(status_code=429, detail="rate limit exceeded")
         broker_id = await _broker(request, client)
         report = {"host": body.host, "backlog": body.backlog, "dropped": body.dropped}

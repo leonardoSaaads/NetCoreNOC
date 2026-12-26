@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `lib/host.sh` | ADR #552: the distribution (`/etc/os-release`), root once through `sudo`, `doas` or `run0` right after the mode, and the checks the mode needs — each lack with the command for this distribution, or NixOS's configuration; ports read from `/proc/net`, the firewall, SELinux, a local Ollama. `--check` runs them alone |
 | `lib/versions.sh` | Every version installed, pinned: the ones the lab and CI were tested with |
 | `lib/release.sh` | ADR #569: a release's own images, by digest, from `deploy/images.env` in its archive: pulled, not built; `--build` builds them here all the same |
-| `lib/database.sh` | Its own PostgreSQL, or a managed one (Supabase, RDS, Cloud SQL, Neon): its URL without the password, and the password in a file |
+| `lib/database.sh` | Its own PostgreSQL, or a managed one (Supabase, RDS, Cloud SQL, Neon): its URL without the password, the password in a file, and its CA. On Kubernetes the appliance runs as a role of its own, which the migration makes (ADR #576) |
 | `lib/backup.sh` | Backups on this host, or to S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) |
 | `lib/exposure.sh` | How people reach the console: Compose — a certificate made here, your own, or a Cloudflare Tunnel; Kubernetes — the cluster's own CA, Let's Encrypt over HTTP-01, or Let's Encrypt through Cloudflare DNS |
 | `lib/compose.sh` | Docker Compose: writes `.env` and `docker-compose.override.yml` beside the unchanged `docker-compose.yml`, the secrets in `secrets/` (0700), then `docker compose up` |
@@ -40,6 +40,11 @@ sudo deploy/install/netcorenoc-install --yes --mode compose --db managed \
   --db-url 'postgresql://postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require' \
   --db-password-file /root/db.pw --exposure tunnel --hostname noc.example.com \
   --cf-tunnel-token-file /root/tunnel.token
+
+# k3s with Supabase, the database's identity checked (its CA: Database → Settings → SSL):
+sudo deploy/install/netcorenoc-install --yes --mode k3s --db managed --hostname noc.example.com \
+  --db-url 'postgresql://postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
+  --db-password-file /root/db.pw --db-ca-file /root/prod-ca-2021.crt
 
 # A cluster, backups to Cloudflare R2, Let's Encrypt through Cloudflare DNS:
 deploy/install/netcorenoc-install --yes --mode kubernetes --backup s3 --s3-bucket noc-backups \

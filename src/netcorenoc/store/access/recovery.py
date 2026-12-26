@@ -77,6 +77,7 @@ class RecoveryMixin(StoreBase):
         """The enabled accounts a reset request names: by username, else by address."""
         cur = await self.conn.execute(
             "SELECT id, username, email FROM app_user WHERE NOT disabled AND email IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM sso_identity i WHERE i.user_id = app_user.id) "
             "AND (username=? OR (email_index = ANY(?) AND NOT EXISTS "
             "(SELECT 1 FROM app_user WHERE username=?))) ORDER BY id LIMIT ?",
             (login, email_indexes(login), login, MAX_ACCOUNTS_PER_EMAIL),

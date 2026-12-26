@@ -4,7 +4,8 @@
  * username), role, what they reach — every broker and NOC customer, or how many of each, and
  * whether their permissions are the role's or custom — whether they have two-factor, and when they
  * were added. The super admin's row says so, with a crown. On a phone the access and the dates fold
- * under the name. Choosing a row opens the person.
+ * under the name. Choosing a row opens the person. An account the identity provider signs in says
+ * so, and one it switched off or gives no access says that (ADR #571).
  */
 
 import { html, Component } from "../../../core/dom.js";
@@ -34,13 +35,21 @@ export function AccessChips({ user }) {
     ${chip("headset", "NOC", a.customers, "customer", "No NOC")}`;
 }
 
+/** The second factor: this console's own, or the provider's to ask for. */
+function Factor({ user, name }) {
+  if (user.sso) return html`<span class="muted">At ${name}</span>`;
+  return user.two_factor ? html`<span class="pl-ok"><${Icon} name="check" /> On</span>`
+    : html`<span class="warn-text"><${Icon} name="warn" /> Not yet</span>`;
+}
+
 export class PeopleList extends Component {
   constructor(props) {
     super(props);
     this.state = { q: "" };
   }
 
-  render({ users, rbac, onOpen }, { q }) {
+  render({ users, rbac, provider, onOpen }, { q }) {
+    const through = provider ? provider.name : "Single sign-on";
     const me = session();
     const needle = q.trim().toLowerCase();
     const shown = users.filter((u) => !needle || [u.username, u.display_name, u.role]
@@ -65,13 +74,12 @@ export class PeopleList extends Component {
               <span class="person-id"><b>${u.display_name || u.username}</b>
                 <span class="muted">@${u.username}${u.username === me.user ? " · you" : ""}</span></span>
             </span>
-            <span role="cell"><span class=${`role-pill role-${u.role}`}>${u.role}</span></span>
+            <span role="cell"><span class=${`role-pill role-${u.role}`}>${u.role}</span>
+              ${u.disabled ? html` <span class="badge badge-warn">No access</span>` : null}</span>
             <span class="pl-access" role="cell"><${AccessChips} user=${u} />
               ${access && access.custom ? html`<span class="badge badge-warn" title="Permissions narrowed for this person">
                 custom permissions</span>` : null}</span>
-            <span class="pl-2fa" role="cell">${u.two_factor
-              ? html`<span class="pl-ok"><${Icon} name="check" /> On</span>`
-              : html`<span class="warn-text"><${Icon} name="warn" /> Not yet</span>`}</span>
+            <span class="pl-2fa" role="cell"><${Factor} user=${u} name=${through} /></span>
             <span class="pl-added muted" role="cell" title=${timeTitle(u.created_at)}>
               ${u.must_change_password ? "must set password" : relative(u.created_at)}</span>
           </button>`;

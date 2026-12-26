@@ -157,6 +157,7 @@ async def _drive(engine: Engine, items: list[QueueItem], promote: bool = True) -
                     last_ts = max(last_ts, item.ts)
                 live = len(engine.correlator.index) + sum(len(m) for m in engine.members.values())
                 peak = max(peak, live)
+            await engine.upkeep.flush(engine.store)  # what a batch owes, as `_transaction` ends one
             await engine.store.commit()
         if promote:
             # A promotion sweep at the synthetic chunk time (no wall clock — deterministic).

@@ -53,15 +53,17 @@ export class Access extends Component {
   async read() {
     const tab = this.tab();
     const wants = {
-      people: [["users", "/api/users"], ["rbac", "/api/rbac"]],
+      people: [["users", "/api/users"], ["rbac", "/api/rbac"], ["ways", "/api/login/options"]],
       roles: [["rbac", "/api/rbac"]],
       tokens: [["tokens", "/api/tokens"], ["rbac", "/api/rbac"]],
       visibility: [["scope", "/api/scope"], ["users", "/api/users"], ["tokens", "/api/tokens"]],
     }[tab] || [];
-    const need = { users: "users.manage", rbac: "rbac.read", tokens: "tokens.manage", scope: "scope.read" };
+    const need = { users: "users.manage", ways: "users.manage", rbac: "rbac.read", tokens: "tokens.manage",
+      scope: "scope.read" };
     try {
       const pairs = await Promise.all(wants.filter(([key]) => can(need[key]))
-        .map(async ([key, path]) => [key, await get(path)]));
+        // The provider's name dresses this screen; without it the people are still listed.
+        .map(async ([key, path]) => [key, await (key === "ways" ? get(path).catch(() => null) : get(path))]));
       this.setState({ data: { ...this.state.data, ...Object.fromEntries(pairs) }, error: null });
     } catch (error) {
       this.setState({ error });
@@ -78,16 +80,18 @@ export class Access extends Component {
     this.read();
   }
 
-  body(tab, { users, rbac, tokens, scope }) {
+  body(tab, { users, rbac, tokens, scope, ways }) {
+    // ADR #570: the identity provider, when there is one: `{ name, passwords }`.
+    const provider = ways && ways.sso;
     if (tab === "people") {
       if (!users) return html`<${Loading} label="Reading accounts" />`;
       const { editing } = this.state;
       if (editing != null) {
         const user = editing === "new" ? null : users.find((u) => u.id === editing);
-        return html`<${PersonEditor} key=${editing} user=${user} rbac=${rbac}
+        return html`<${PersonEditor} key=${editing} user=${user} rbac=${rbac} provider=${provider}
           onClose=${() => this.setState({ editing: null })} onSaved=${() => this.saved()} />`;
       }
-      return html`<${PeopleList} users=${users} rbac=${rbac}
+      return html`<${PeopleList} users=${users} rbac=${rbac} provider=${provider}
         onOpen=${(id) => this.setState({ editing: id })} />`;
     }
     if (tab === "roles") {

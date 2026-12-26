@@ -45,8 +45,10 @@ MODULE_ORDER: tuple[str, ...] = (
     "models/customers.py",  # the customers' books (ADR #473)
     "models/brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
     "models/people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
+    "models/sso.py",  # ADR #570: the identity provider's configuration and a sign-in's start
     "core/public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
     "core/reference.py",  # v0.30.0: one sentence per route, for the API reference
+    "core/reference_sso.py",  # ADR #570: the same, for single sign-on and SCIM
     # v0.26.0: the shipped model as the console sees it, off `learning/decider.py`
     "learning/shipped_view.py",
     "learning/league_view.py",  # v0.27.0: the league as the console sees it (ADRs #423, #427)
@@ -68,6 +70,12 @@ MODULE_ORDER: tuple[str, ...] = (
     "core/broker_view.py",  # ADR #496: a read narrowed to one broker's network, for the read routes
     # ADR #511: the step-up, for the vault and for a broker's irreversible acts
     "core/stepup_gate.py",
+    # ADRs #570-#574: a browser sent to the provider and back, a provider's person here, what SCIM
+    # does to people and groups, and the mail an emergency sign-in sends.
+    "access/sso_flow.py",
+    "access/sso_people.py",
+    "access/scim_people.py",
+    "access/emergency.py",
     "noc/noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
     "cases/case_view.py",  # how a case and its feed read, shared by both case route modules
     "cases/case_mentions.py",  # ADR #518: what a mention on a case's feed does
@@ -182,6 +190,11 @@ MODULE_ORDER: tuple[str, ...] = (
     "web/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
     "settings/availability.py",  # ADR #540: the checks, thresholds, records, broker silence
     "settings/metrics.py",  # ADR #540: the Prometheus exposition
+    # ADRs #570-#574, in the order `create_app` registers them.
+    "access/sso.py",
+    "settings/sso.py",
+    "access/sign_in_way.py",
+    "access/scim.py",
     "agents/mcp_endpoint.py",
 )
 

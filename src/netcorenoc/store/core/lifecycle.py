@@ -25,6 +25,7 @@ from typing import Any
 import asyncpg
 
 from netcorenoc.crosscutting.process import posture
+from netcorenoc.store.core import session
 from netcorenoc.store.core.base import StoreBase
 from netcorenoc.store.core.errors import STORAGE_ERRORS
 from netcorenoc.store.core.privileges import grant_backup, grant_runtime
@@ -72,12 +73,6 @@ class PendingMigrationsError(StoreRefusedError):
     """The schema is behind this version and this role may not migrate it (ADR #453)."""
 
 
-def _lock_key(schema: str, purpose: str) -> int:
-    """A stable signed 64-bit advisory-lock key for one schema and one purpose."""
-    digest = hashlib.sha256(f"netcorenoc:{purpose}:{schema}".encode()).digest()
-    return int.from_bytes(digest[:8], "big", signed=True)
-
-
 class LifecycleMixin(StoreBase):
     async def grant_backup(self, role: str) -> bool:
         """`privileges.grant_backup`, as the schema's owner (``db migrate``, ADR #540). The caller
@@ -101,6 +96,9 @@ class LifecycleMixin(StoreBase):
                 "NetCoreNOC needs 17 or newer (18 is tested)"
             )
         if self._exclusive:
+            if await session.shared(raw, await self._db.connect()):
+                await self.close()
+                raise StoreRefusedError(session.SHARED)
             await self._take_instance()
             raw = self._db.writer_raw()  # a standby's wait may have replaced the connection
         if not self._create and not await raw.fetchval(
@@ -154,7 +152,7 @@ class LifecycleMixin(StoreBase):
         seconds (`Supervisor.transient_max`), instead of turning every database failover into an
         appliance failover; not for a leader gone with its node (`standby.may_try`, ADR #555).
         """
-        key = _lock_key(self._db.schema, "instance")
+        key = session.lock_key(self._db.schema, "instance")
         seen, grace = self._db.follow.reconnects, 0.0
         while True:
             if self._db.follow.reconnects != seen:  # here or in the hook's own rollback
@@ -203,7 +201,7 @@ class LifecycleMixin(StoreBase):
             ) from exc
 
     async def _apply_migrations(self, raw: asyncpg.Connection) -> None:
-        key = _lock_key(self._db.schema, "migrate")
+        key = session.lock_key(self._db.schema, "migrate")
         async with raw.transaction():
             await raw.execute("SELECT pg_advisory_xact_lock($1)", key)
             # Only when it is missing: `CREATE SCHEMA IF NOT EXISTS` needs CREATE on the database
@@ -334,7 +332,8 @@ class LifecycleMixin(StoreBase):
                     self._exclusive
                     and self.led_since is not None
                     and not await self._db.writer_raw().fetchval(
-                        "SELECT pg_try_advisory_lock($1)", _lock_key(self._db.schema, "instance")
+                        "SELECT pg_try_advisory_lock($1)",
+                        session.lock_key(self._db.schema, "instance"),
                     )
                 ):
                     self.instance_lost = True

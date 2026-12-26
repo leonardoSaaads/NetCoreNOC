@@ -19,6 +19,13 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## Unreleased — single sign-on (#570-#574)
+
+**Migration 0063 applies at boot** (four tables and one column of `session`). Nothing else changes until an
+admin switches single sign-on on ([`docs/sso.md`](docs/sso.md)): accounts, passwords and two-factor work as
+before. To move people who already have an account, see
+[there](docs/sso.md#people-who-already-have-an-account-here).
+
 ## v0.31.0 — replies by UID, Settings → Email's inbox, Ollama, the first sign-in (#549-#552)
 
 **Migration 0061 applies at boot** (three columns of `noc_customer_mail` and an index). Then:

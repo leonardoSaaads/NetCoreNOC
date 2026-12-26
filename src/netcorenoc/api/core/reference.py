@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from netcorenoc.api.core.reference_sso import SSO_REFERENCE
+
 
 class Entry(NamedTuple):
     """A summary ending "(leads)": beyond its capability, the route answers only an admin, a person
@@ -36,6 +38,7 @@ CUSTOMERS = "NOC — Customers"
 BROKERS = "Brokers"
 
 REFERENCE: dict[tuple[str, str], Entry] = {
+    **{route: Entry(*said) for route, said in SSO_REFERENCE.items()},
     ("POST", "/api/login"): Entry(PUBLIC, "Sign in: the password step (answers with a challenge)"),
     ("POST", "/api/login/code"): Entry(
         PUBLIC, "Second step of signing in: the authenticator code (sets a cookie)"

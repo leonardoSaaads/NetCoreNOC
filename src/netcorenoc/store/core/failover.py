@@ -45,7 +45,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
 
-__all__ = ["Follower", "NoServerError", "Target", "connect", "harden", "targets"]
+__all__ = ["Follower", "NoServerError", "Target", "connect", "harden", "hosts", "targets"]
 
 log = logging.getLogger("netcorenoc")
 
@@ -152,6 +152,11 @@ def _host_port(entry: str) -> tuple[str, str]:
     return host, port
 
 
+def hosts(dsn: str) -> frozenset[str]:
+    """The names in ``dsn``, whose addresses the loop keeps when the DNS stops answering (#577)."""
+    return frozenset(_host_port(target.label)[0] for target in targets(dsn))
+
+
 def harden(raw: asyncpg.Connection, user_timeout_s: float) -> None:
     """TCP keepalive and ``TCP_USER_TIMEOUT`` on the connection's socket (Linux; a no-op where the
     options or the socket are not there — a Unix socket has no peer to lose).
@@ -176,6 +181,20 @@ def harden(raw: asyncpg.Connection, user_timeout_s: float) -> None:
                 sock.setsockopt(level, option, value)
 
 
+async def _open(target: Target, options: dict[str, Any], limits: tuple[float, float]) -> Any:
+    """One host's connection, hardened. **A pooler says it has no server to give with PostgreSQL's
+    code for a defect** (XX000: ``EMAXCONNSESSION``, ``EAUTHQUERY`` while the database restarts),
+    and only here, before any statement: so here it is what it means, a server that did not answer,
+    and is retried (ADR #575)."""
+    connect_timeout_s, user_timeout_s = limits
+    try:
+        raw = await asyncpg.connect(target.dsn, timeout=connect_timeout_s, **options)
+    except asyncpg.exceptions.InternalServerError as exc:
+        raise NoServerError(f"{target.label} has no connection to give: {exc}") from exc
+    harden(raw, user_timeout_s)
+    return raw
+
+
 async def connect(
     hosts: Sequence[Target],
     *,
@@ -189,14 +208,13 @@ async def connect(
     ``preferred`` (a label) is tried first. One host raises what asyncpg raised, as before; with
     several, :class:`NoServerError` names each host and why it was passed over."""
     ordered = sorted(hosts, key=lambda t: t.label != preferred)
+    limits = (connect_timeout_s, tcp_user_timeout_s)
     if len(ordered) == 1:
-        raw = await asyncpg.connect(ordered[0].dsn, timeout=connect_timeout_s, **options)
-        harden(raw, tcp_user_timeout_s)
-        return raw, ordered[0]
+        return await _open(ordered[0], options, limits), ordered[0]
     passed: list[str] = []
     for target in ordered:
         try:
-            raw = await asyncpg.connect(target.dsn, timeout=connect_timeout_s, **options)
+            return await _open(target, options, limits), target
         except _NEXT_HOST as exc:
             reason = (
                 "a standby"
@@ -205,9 +223,6 @@ async def connect(
             )
             passed.append(f"{target.label} ({reason})")
             log.debug("database host %s passed over: %s", target.label, reason)
-            continue
-        harden(raw, tcp_user_timeout_s)
-        return raw, target
     raise NoServerError("no database host answered as asked: " + "; ".join(passed))
 
 

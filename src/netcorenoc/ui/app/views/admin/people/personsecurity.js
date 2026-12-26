@@ -11,6 +11,20 @@ import { html, Component } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
 import { CopyButton } from "../../../widgets/copy.js";
 
+/** A password shown this once, to hand to its owner. */
+export function OneTimePassword({ user, password, onDone }) {
+  return html`<div class="token-issued pw-reset" role="status">
+    <p><b>Give ${user.username} this one-time password now.</b> It will not be shown again;
+      they must choose their own when they sign in.</p>
+    <div class="token-value">
+      <input readonly value=${password} aria-label="One-time password" autocomplete="off"
+        onFocus=${(e) => e.currentTarget.select()} />
+      <${CopyButton} text=${password} primary=${true} />
+    </div>
+    <button type="button" onClick=${onDone}>Done</button>
+  </div>`;
+}
+
 /** An administrator's one power over someone's password: replace it, and hand over the new one. */
 export class PasswordReset extends Component {
   constructor(props) {
@@ -29,18 +43,7 @@ export class PasswordReset extends Component {
   }
 
   render({ user, onDone }, { open, busy, issued, error }) {
-    if (issued) {
-      return html`<div class="token-issued pw-reset" role="status">
-        <p><b>Give ${user.username} this one-time password now.</b> It will not be shown again;
-          they must choose their own when they sign in.</p>
-        <div class="token-value">
-          <input readonly value=${issued} aria-label="One-time password" autocomplete="off"
-            onFocus=${(e) => e.currentTarget.select()} />
-          <${CopyButton} text=${issued} primary=${true} />
-        </div>
-        <button type="button" onClick=${onDone}>Done</button>
-      </div>`;
-    }
+    if (issued) return html`<${OneTimePassword} user=${user} password=${issued} onDone=${onDone} />`;
     if (!open) {
       return html`<button type="button" class="linkish" onClick=${() => this.setState({ open: true })}>
         Reset password…</button>`;

@@ -202,12 +202,14 @@ database:
     passwordSecret:
       name: ""
       key: password
-    # The owner's URL and password, for the migration Job.
+    # The owner's URL and password, for the migration Job: it makes the runtime role
+    # (netcorenoc_app) when the server has none, with the password above.
     ownerUrl: ""
     ownerPasswordSecret:
       name: ""
       key: password
-    caSecret:                     # mounted at /run/netcorenoc-db/ca.crt
+    caSecret:                     # mounted at /run/netcorenoc-db/ca.crt; none: not mounted, and
+                                  # sslmode=require encrypts without checking who answers
       name: ""
       key: ca.crt
 

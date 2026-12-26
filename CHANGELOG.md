@@ -9,11 +9,49 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Single sign-on** with OpenID Connect ([`docs/sso.md`](docs/sso.md)): Keycloak, Microsoft Entra ID, Okta,
+  or SAML through Keycloak (#570). **Groups there give the role and the reach here**, by rules an admin
+  writes (#571); a connection is switched on only after a sign-in tested it.
+- **Provisioning** (SCIM 2.0): the provider creates people, moves them between groups and switches them off;
+  whoever leaves is signed out at once (#572).
+- What asks who is there again — a credential, a deletion, agents — is confirmed **at the provider** by the
+  people it signs in (#573).
+- **Emergency access**: the super admin always keeps a password, optionally the only one, and its use is told
+  to every admin (#574).
+- **A managed database on k3s and Kubernetes**, Supabase's among them: the installer's `--db managed` with
+  `--db-ca-file` to verify who answers, the appliance's own role made by the migration, its password never
+  sent (#576), and the server drawn beside the cluster on **Settings → System → Availability**.
+
+### Changed
+
+- **A storm is stored about a quarter faster**, and three trips to the database fewer for each new alarm
+  (#578). [How far the database may be](docs/configure.md#a-managed-postgresql-supabase-and-others) is
+  documented, with figures.
+- The schema gains `0063_single_sign_on.sql`. Accounts, passwords and two-factor stay as they are until
+  single sign-on is switched on.
+
 ### Fixed
 
+- **Behind a connection pooler, a leader frozen with its node kept its lock and the standby never took over**:
+  the pooler dropped the time limit that ends a silent session, without a word. Now 58 to 61 s, as without
+  one; PgBouncer, which refused the connection, works in session mode too (#575).
+- **With the cluster's only DNS on the node that was lost, no appliance led until it came back**: the standby
+  held the lock and could not find the database. It keeps the address it knew (#577), and the installer
+  offers a second CoreDNS where a cluster of two nodes or more runs one.
+- A pooler with no connection to give, or whose database restarts, is waited for. It was logged as a crash,
+  and a standby stopped.
+- A transaction pooler (Supabase's port 6543) is refused at start, by the appliance and the installer: every
+  appliance behind it would hold the lock that keeps one per schema.
+- `--db managed` on k3s or Kubernetes never installed: the chart asked for a certificate the installer had not
+  asked about. The network policies now let the appliance reach a database outside the cluster.
 - `install.sh`, with the GitHub CLI signed in on a network that blocks Sigstore, said the download was
   not signed. It still refuses it, and now says that the check may not have been possible, and
   [what to do](docs/troubleshoot.md#the-downloads-signature-is-not-confirmed) (#569).
+- The broker proxy logs a new reason for not reaching the server as soon as it meets it. It used to stay
+  quiet when the first one had already been said a few times: a corrected token in a file others can read
+  was refused with nothing in the log.
 
 ## [0.31.0] - 2026-12-26 — "no trap lost, every trap timed"
 

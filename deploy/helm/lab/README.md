@@ -145,7 +145,7 @@ agent on Gemini 3.5 Flash-Lite through the lab's egress proxy. Then each failure
 | database primary deleted | the console open on that case | each poll answered 503 for the seconds of the switch (a 500 and a traceback before ADR #543) |
 | both key files rotated (runbook §7) | the appliance running, the agent's Gemini key sealed | `admin rekey` re-sealed 5 values; the audit chain verified; sign-in, the agent and the console worked before and after the old line was removed. The keys Secret is immutable: External Secrets wrote the new one once it was deleted |
 | a worker node powered off (`docker kill`), then the `out-of-service` taint | the standby and a database replica on it | both pods deleted 10 s after the taint, `Pending` (local volumes) until the node came back; both ready 20 s after |
-| each zone drained, its node restarted, uncordoned, in turn (a node upgrade) | 5 traps a second for 25 min, through the proxy | the zones took 42 s, 150 s and 47 s; the leader moved twice, the primary once. The primary's zone hung until uncordoned by hand: see below. 7 498 of 7 500 traps counted: the proxy delivered all 7 500 and the leader's spool held every one from the 344th on, so two consecutive traps were lost inside the appliance in the first minute, while the first zone drained. Ruled out since: neither pod's spool held a record past its cursor (nothing was handed over), no dead letter, no rollback left unretried. Not explained (the old pods' logs went with them; the host's disk was also nearly full); open |
+| each zone drained, its node restarted, uncordoned, in turn (a node upgrade) | 5 traps a second for 25 min, through the proxy | the zones took 42 s, 150 s and 47 s; the leader moved twice, the primary once. The primary's zone hung until uncordoned by hand: see below. 7 498 of 7 500 traps counted: the proxy delivered all 7 500 and the leader's spool held every one from the 344th on, so two consecutive traps were lost inside the appliance in the first minute, while the first zone drained. Ruled out since: neither pod's spool held a record past its cursor (nothing was handed over), no dead letter, no rollback left unretried. Not explained then (the old pods' logs went with them; the host's disk was also nearly full); a stop that lost traps was fixed since (ADR #563), and the drill repeated below lost none |
 | soak: an hour, the leader deleted every 10 minutes (5 hand-overs), the database primary deleted once at 35 min | 5 traps a second through the proxy, 18 000 in all | **18 000 of 18 000 counted**; the leader's memory 276–302 MiB with no growth, the standby's about 100 MiB; each spool pruned after its hand-over; during the switch the ingest answered 503 and the proxy sent again. Pod logs kept across restarts (`kubectl logs -f` per pod, reattached) |
 | the chart pushed to a registry and installed by digest | — | `helm upgrade` from `oci://…@sha256:…` rendered what the local chart renders; a wrong digest was refused |
 
@@ -180,10 +180,55 @@ A 15-minute run, 5 traps a second through the broker proxy, while the servers we
 | **all three servers killed for 61 s** (a site's power) | 109 s in all: back about 50 s after they started | none lost: the proxy held 283 traps and sent them when the appliance answered |
 | the run | — | **4 500 sent, 4 500 counted** (225 for each of 20 `ifIndex`), 0 dropped |
 
+**The zones again, after ADR #563.** Three k3s servers, one per zone; every trap its own `ifIndex`, so
+what is missing is known by number, not by a count; through the broker proxy, with no policies and a
+NodePort in place of the Gateway. CoreDNS ran one pod per zone: with k3s's single one, the zone that
+held it also took the database's name away.
+
+| Failure | Traps | Console away |
+|---|---|---|
+| each zone drained, its server restarted, uncordoned, in turn; each back in 33 to 39 s | 1 262 of 1 262 at 10 a second | 4 s, 10 s and 10 s |
+| the same at 40 a second | 5 105 of 5 105 | 21 s and 10 s; none in the zone with neither the leader nor the primary |
+| the leader's zone killed, then the primary's | 2 081 of 2 081 | 26 s, then 92 s |
+| the zone with **both the leader and the primary** killed, and kept away until the console answered | 1 268 of 1 268 | 81 s: Kubernetes takes about 50 s to call the node lost, then CloudNativePG promotes |
+
+The proxy held what the appliance could not take, and sent it when it answered. Straight UDP has no
+such buffer: with no leader there is nobody to receive it.
+
 The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then cleared with
 `status` `ACTIVE`/`RESOLVED`) left its 17 alarms active before ADR #546; they clear now, on a
 broker by range (Docker Compose) and through the proxy on k3d.
 
+
+### k3s and Supabase (ADR #575 to #578)
+
+Two nodes of k3s on k3d, the installer's `--mode kubernetes --db managed`, numbered traps through a broker
+proxy, the console in a browser. First beside Supabase's own PostgreSQL and Supavisor in containers, then
+twice from a GitHub runner to a real free project in us-east-1 (PostgreSQL 17.12, the session pooler,
+`verify-full` with Supabase's certificate).
+
+| On the real project | First run | Second run, after #577 and #578 |
+|---|---|---|
+| a round trip, median | 4.7 ms | 8.4 ms |
+| the install, to two ready pods | 34 s | 40 s |
+| signed in with an authenticator; the first alarm on the screen | 2.4 s | 3.0 s |
+| leader pod deleted | 13 s away | 18 and 19 s away, with a storm's backlog in hand |
+| every session of the appliance ended at once | none away | none away |
+| **the leader's node frozen, the cluster's only CoreDNS on it** | **nothing led until it came back** (287 s) | a new leader **65 s** after, the console 69 s away |
+| traps | 1 022 of 6 318 stored when the run ended, the rest still in the proxy | **2 712 of 2 712** |
+| 600 new alarms at once | — | stored at about 9 a second: the round trip is the limit |
+
+| Seen | Now |
+|---|---|
+| the pooler dropped the time limits asked for at the start of a session, so a frozen leader kept its lock for good | set on the session: a new leader after 58 and 61 s (#575) |
+| on the transaction pooler (6543) six clients of six held the lock | refused before anything is installed or written |
+| the installer had never installed with a managed database | the runtime role, its password and the certificate are made and passed (#576) |
+| one CoreDNS, gone with its node | the database's last address is kept (#577); the installer offers a second CoreDNS |
+| 11.75 trips to the database for a new alarm | 8.78 (#578), and [the figures by distance](../../../docs/configure.md#a-managed-postgresql-supabase-and-others) |
+
+What the project itself showed: the Data API's roles (`anon`, `authenticated`, `service_role`) read none of
+the tables; Supabase's advisors have no exposure to report, and warn of five functions without a fixed
+`search_path`, all of which run with the caller's rights and are called by the appliance with its own.
 
 ### Two nodes on kubeadm: Ubuntu Server 24.04 and Debian 13 (ADR #555)
 

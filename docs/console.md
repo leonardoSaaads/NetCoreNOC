@@ -69,7 +69,7 @@ situation), else the last broker opened; with one network they show the screen a
 | View | The question it answers |
 |---|---|
 | **People & access** | Who can sign in, what each person and program may do, and what they see — four tabs: **People** (accounts; one opens like Your account — a header with the photo, name, role and two-factor, then **Profile**, **Customers** (every customer, or only these — their brokers and their side of the NOC, ADR #499), **Access** (its capability grid) and **Security** (password, two-factor, delete), ADR #490), **Roles** (what every person of a role holds by default), **Service tokens** (credentials for programs, each with a purpose, shown once — with a three-step start and the **API reference**) and **Visibility** (which network elements viewers and editors see, with worked examples — `org:<id>` names every element a customer owns, `broker:<id>` every element of a broker) |
-| **Settings** | What is the appliance's alone (ADR #525): **System** (every parameter, in three classes, with its precedence and its impact; data retention; the guarantees; what needs a restart) and **Email** (the SMTP server recovery links go through). Models, the judge, site training and autonomy are each broker's — **Brokers → a broker → Learning** — and what its devices may send is **Brokers → a broker → SNMP**. The old addresses (`?tab=correlation`, `autonomy`, `search`, `snmp`, `#/scorer`) open those screens |
+| **Settings** | What is the appliance's alone (ADR #525): **System** (every parameter, in three classes, with its precedence and its impact; data retention; the guarantees; what needs a restart), **Single sign-on** (the identity provider, what each group gives, emergency access and provisioning, [`sso.md`](sso.md)) and **Email** (the SMTP server recovery links go through). Models, the judge, site training and autonomy are each broker's — **Brokers → a broker → Learning** — and what its devices may send is **Brokers → a broker → SNMP**. The old addresses (`?tab=correlation`, `autonomy`, `search`, `snmp`, `#/scorer`) open those screens |
 | **Quarantine** | Datagrams the parser refused. **Reading this list is audited** |
 | **Audit log** | ADR #486: every change, found by **period** (1 h to 30 days, or two dates), **person**, **section** (sign-in, people, situations, models, settings, NOC, audit — each with its count), **outcome** and a text; rows open in place (source address, details); *Load older* pages back; *Download view* saves the rows on screen as CSV; *Export all* the whole chain as NDJSON |
 
@@ -294,6 +294,12 @@ The sign-in screen is the card and nothing else it does not need: username, pass
 admin has set up **Settings → Email** — **Forgot your password?**, which emails a single-use link to
 the account's recovery address. The link opens a new-password form with the same confirmation and
 length indicator as every other password form. Without email, the card says to ask an admin.
+
+With [single sign-on](sso.md) the first button is **Sign in with** your provider, and *Sign in with a
+password* is a line under it — *Emergency access* where only the super admin may use one (ADR #574). A
+link opened before signing in still opens its screen afterwards. An account of the provider's has its
+role, its reach and its email read-only here, says which groups gave them, and confirms what asks for a
+confirmation in a window at the provider (ADR #573).
 
 ### Access: roles and people (v0.25.0)
 

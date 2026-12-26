@@ -12,7 +12,7 @@
 # never a flag's value: it is typed (not shown) or read from a file named by a *-file flag.
 #
 #   --mode MODE              --dir DIR (the source; default: this tree)   --state-dir DIR
-#   --db bundled|managed     --db-url URL      --db-password-file FILE
+#   --db bundled|managed     --db-url URL      --db-password-file FILE   --db-ca-file FILE (PEM)
 #   --backup local|s3        --s3-bucket B  --s3-prefix P  --s3-region R  --s3-endpoint URL
 #                            --s3-key-id-file FILE  --s3-secret-file FILE
 #   --exposure lan|cert|tunnel (compose) · internal|letsencrypt|cloudflare (k3s, kubernetes)
@@ -99,7 +99,7 @@ parse_args() {
         key=${key//-/_}
         [ $# -ge 2 ] || ui::die "$1 needs a value"
         case $key in
-          mode | db | db_url | db_password_file | backup | s3_bucket | s3_prefix | s3_region | s3_endpoint | \
+          mode | db | db_url | db_password_file | db_ca_file | backup | s3_bucket | s3_prefix | s3_region | s3_endpoint | \
             s3_key_id_file | s3_secret_file | exposure | hostname | email | allowed | tls_cert | tls_key | \
             cf_tunnel_token_file | cf_api_token_file | trap_port | console_port | namespace | image | traps | server | \
             listen | proxy_token_file | ca_file | proxy_sha256 | devices | join | join_token_file | node_ip) CFG[$key]=$2 ;;
@@ -119,7 +119,7 @@ parse_args() {
 summary() {
   ui::step "The plan"
   local key
-  for key in mode join node_ip devices db db_url backup s3_bucket s3_prefix s3_endpoint exposure hostname allowed trap_port namespace image traps server listen; do
+  for key in mode join node_ip devices db db_url db_ca_file backup s3_bucket s3_prefix s3_endpoint exposure hostname allowed trap_port namespace image traps server listen; do
     [ -n "${CFG[$key]:-}" ] && printf '  %-10s %s\n' "$key" "${CFG[$key]}"
   done
   settings::summary

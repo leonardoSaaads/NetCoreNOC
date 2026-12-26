@@ -55,6 +55,7 @@ async def test_migrations_are_idempotent(db_url: str) -> None:
             (60, "0060_early_clear.sql"),
             (61, "0061_mail_cursor.sql"),
             (62, "0062_backup_request.sql"),
+            (63, "0063_single_sign_on.sql"),
         ]
         assert all(len(r["checksum"]) == 64 for r in rows)
         assert s.integrity_warnings == []
@@ -194,7 +195,7 @@ async def test_situation_lifecycle_and_merge(store: Store) -> None:
     assert merged is not None
     assert merged["status"] == "resolved" and merged["resolution"] == "merged"
     assert not await store.all_cleared(s1)
-    await store.set_root(s1, a.alarm_id)
+    await store.touch_situations([(102.0, a.alarm_id, s1)])
     # **v0.16.2 (DECISIONS #274): the appliance's own close REFUSES here.** Both members are still
     # active, and `open -> resolved` requires that none is. Until this release this call resolved
     # the situation and recorded `idle`, which removed a live alarm from every live view — the

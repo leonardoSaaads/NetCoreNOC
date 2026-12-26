@@ -15,13 +15,16 @@ import asyncpg
 from netcorenoc.store.core.errors import STORAGE_ERRORS
 
 
-async def release(raw: asyncpg.Connection) -> None:
+async def release(raw: asyncpg.Connection) -> bool:
     """What the pool does to a connection coming back: undo a transaction a cancelled block left
     open, and nothing else. asyncpg's default also sends ``RESET ALL``, ``UNLISTEN *``, ``CLOSE
     ALL`` and an advisory unlock — a round trip on every console request for state no block here
-    ever sets (readers and side writes set no session settings, listen to nothing, lock nothing)."""
-    if raw.is_in_transaction():
-        await raw.reset()
+    ever sets (readers and side writes set no session settings, listen to nothing, lock nothing).
+    True when it was reset, and so has lost the store's settings (`session.prepare`)."""
+    if not raw.is_in_transaction():
+        return False
+    await raw.reset()
+    return True
 
 
 async def undo(raw: asyncpg.Connection, rollback: Callable[[], Awaitable[None]]) -> None:

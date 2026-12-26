@@ -24,10 +24,13 @@ ENV_PREFIX = "NETCORENOC_"
 
 #: Fields shown with their password removed, and fields shown only as set or not: a key's or a
 #: certificate's path tells an admin nothing to act on and widens what the page discloses (F9).
-_URLS = frozenset({"database_url", "database_owner_url"})
+_URLS = frozenset({"database_url", "database_owner_url", "db_runtime_url"})
 _HIDDEN = frozenset({"secret_key_file", "secrets_key_file", "tls_cert", "tls_key"})
 #: Read at startup outside the fields: password files (folded into the URLs) and the SMTP password.
-_SECRET_INPUTS = ("DATABASE_PASSWORD_FILE", "DATABASE_OWNER_PASSWORD_FILE", "SMTP_PASSWORD")
+_SECRET_INPUTS = (
+    *(f"{url}_PASSWORD_FILE" for url in ("DATABASE", "DATABASE_OWNER", "DB_RUNTIME")),
+    "SMTP_PASSWORD",
+)
 
 
 def read_env(suffix: str, default: str | None = None) -> str | None:
@@ -252,6 +255,8 @@ class Settings:
     # ADR #453: the runtime role `db migrate` grants the appliance's privileges to, when it runs
     # as the owner and the appliance runs as another role (the Compose recipe).
     db_runtime_role: str = ""
+    # ADR #576: that role's own URL. Given, `db migrate` makes the role, on a managed database.
+    db_runtime_url: str = ""
     # ADR #540: the backup service's role, which `db migrate` lets record its runs (and no more).
     db_backup_role: str = ""
     # Files the appliance keeps on its own disk: the trap spool (ADR #450) and the secret key
@@ -321,6 +326,11 @@ class Settings:
                 else ""
             ),
             db_runtime_role=_identifier("DB_RUNTIME_ROLE", s("DB_RUNTIME_ROLE", "")),
+            db_runtime_url=(
+                _database_url(runtime, s("DB_RUNTIME_PASSWORD_FILE", ""), "DB_RUNTIME")
+                if (runtime := s("DB_RUNTIME_URL", ""))
+                else ""
+            ),
             db_backup_role=_identifier("DB_BACKUP_ROLE", s("DB_BACKUP_ROLE", "")),
             db_readers=_count("DB_READERS", cls.db_readers, 1, 64),
             db_statement_cache=_count("DB_STATEMENT_CACHE", cls.db_statement_cache, 0, 100_000),

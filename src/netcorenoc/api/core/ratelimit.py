@@ -32,6 +32,11 @@ class RateLimiter:
         self.buckets[key] = (tokens - 1.0, now)
         return True
 
+    def spent(self, key: str, now: float) -> bool:
+        """Whether ``key`` has nothing left — read, without spending: a bucket of failures."""
+        tokens, last = self.buckets.get(key, (self.capacity, now))
+        return min(self.capacity, tokens + (now - last) * self.refill) < 1.0
+
     def _bound(self, now: float) -> None:
         """Forget the fullest buckets first: a full bucket is indistinguishable from no bucket,
         and the emptiest belong to the clients being limited. Until v0.28.0 this cleared every

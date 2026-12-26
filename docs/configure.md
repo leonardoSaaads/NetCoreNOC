@@ -90,6 +90,8 @@ database on a host.
 | `NETCORENOC_DATABASE_OWNER_URL` | *(unset)* | The **schema owner's** URL, when the appliance's own role (`NETCORENOC_DATABASE_URL`) is not the owner. Used at start, and by `db migrate`, to create and migrate the schema and grant the runtime role its privileges; then closed. Unset, the appliance's role must own the schema (it is then warned about) |
 | `NETCORENOC_DATABASE_OWNER_PASSWORD_FILE` | *(unset)* | The owner's password, from a file, as for the runtime role |
 | `NETCORENOC_DB_RUNTIME_ROLE` | *(unset)* | For `db migrate` run as the owner: the role to grant the runtime privileges to (Compose: `netcorenoc_app`) |
+| `NETCORENOC_DB_RUNTIME_URL` | *(unset)* | For `db migrate` run as the owner of a database that has no such role yet: the URL the appliance will use (its `NETCORENOC_DATABASE_URL`). The role is created, or given its password when that one does not sign in, and never otherwise touched. The server receives the password's SCRAM verifier, never the password (ADR #576). The Helm chart sets it |
+| `NETCORENOC_DB_RUNTIME_PASSWORD_FILE` | *(unset)* | That role's password, from a file: printable ASCII |
 | `NETCORENOC_SECRET_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secret.key` | The key that seals personal data and secrets in the database and keys the password hashes and the audit chain (ADR #453). Created owner-only (`0600`) on the first start; a file any user may read is refused. **Back it up apart from the database**: without it every sealed value and every password is unreadable. One key per line, the one in use first: a rotation adds a line (ADR #544) |
 | `NETCORENOC_SECRETS_KEY_FILE` | `<NETCORENOC_DATA_DIR>/secrets.key` (the image: `/var/lib/netcorenoc-vault/secrets.key`, on a volume of its own) | The **second** key the NOC's device credentials are sealed under (ADR #455): a credential opens only with the database row, `secret.key` **and** this file. Created owner-only on the first start; a file any user may read is refused. Keep it **apart** from `secret.key` — in one directory, a copy of that directory opens every credential, and the vault's screens say so. Back it up separately: without it every stored credential is lost (store them again) |
 | `NETCORENOC_DB_CONNECT_TIMEOUT_S` | `10` | How long each host of the URL is given to answer before the next is tried (ADR #540). With several hosts, a failover is followed within this per host that is down |
@@ -137,12 +139,17 @@ rewrite the audit log — and so can any injection or code-execution bug running
 appliance a role that only reads and writes rows (ADR #453):
 
 ```sql
--- as an administrator of the database
-CREATE ROLE netcorenoc     LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE;  -- owner
-CREATE ROLE netcorenoc_app LOGIN PASSWORD '...' NOSUPERUSER NOCREATEDB NOCREATEROLE;  -- runtime
+-- as an administrator of the database, in psql
+CREATE ROLE netcorenoc     LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;  -- owner
+CREATE ROLE netcorenoc_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;  -- runtime
+\password netcorenoc
+\password netcorenoc_app
 GRANT CREATE, CONNECT ON DATABASE netcorenoc TO netcorenoc;
 GRANT CONNECT ON DATABASE netcorenoc TO netcorenoc_app;
 ```
+
+`\password` sends a verifier. `CREATE ROLE … PASSWORD '…'` sends the password itself, and a server
+that logs DDL keeps it in its logs, unless it masks it as Supabase does.
 
 Then either run the migrations as the owner before each upgrade —
 `NETCORENOC_DATABASE_URL=<owner URL> NETCORENOC_DB_RUNTIME_ROLE=netcorenoc_app python -m netcorenoc
@@ -150,9 +157,10 @@ db migrate` — or give the appliance `NETCORENOC_DATABASE_OWNER_URL` as well, a
 grants at start. The runtime role gets `SELECT, INSERT, UPDATE, DELETE` on the tables and nothing
 on the twelve append-only ones beyond reading and appending; it cannot run DDL, truncate, disable a
 trigger or delete an audit row (`prune_audit_log` prunes, and refuses the last day). Started with a
-role that owns the schema, the appliance works as before and logs that it does. **Compose does this
-for you** (`db-migrate` and `netcorenoc_app`). On Supabase the `postgres` role is the owner: create
-`netcorenoc_app` as above in the SQL editor and give the appliance its URL.
+role that owns the schema, the appliance works as before and logs that it does. **Compose
+does this for you** (`db-migrate` and `netcorenoc_app`), **and so do the Helm chart and the installer
+on Kubernetes**, with a managed database too: given the owner's URL (on Supabase, `postgres`), the
+migration makes `netcorenoc_app` itself (`NETCORENOC_DB_RUNTIME_URL`, ADR #576).
 
 ### The secret key
 
@@ -207,7 +215,7 @@ if the appliance's role is not the owner ([Two roles](#two-roles-one-owns-the-sc
 |---|---|
 | **Session pooler**, `…pooler.supabase.com:5432` | **Yes.** It works over IPv4 and keeps one server connection per client connection, which the appliance needs |
 | Direct connection, `db.<project-ref>.supabase.co:5432` | Yes. IPv6 unless the project has the IPv4 add-on |
-| Transaction pooler, port **6543** | **No.** It hands each transaction a different server connection; the appliance's instance lock is a session advisory lock and its statements are prepared once per connection, so both break |
+| Transaction pooler, port **6543** | **No**, and the appliance refuses to start on it (ADR #575). It lends the same server connection to every client; the lock that keeps one appliance per schema belongs to that connection, so two appliances would both hold it |
 
 **Any other managed PostgreSQL 17 or newer** — Neon, Amazon RDS, Google Cloud SQL, Azure Database
 for PostgreSQL, your own cluster — works the same way: only `NETCORENOC_DATABASE_URL` changes. The
@@ -224,7 +232,42 @@ with `pool_mode = transaction`). Without Docker, set `NETCORENOC_DATABASE_URL` a
   it is created: the project's `anon` and `authenticated` roles cannot read a row. Do not add
   `netcorenoc` to the exposed schemas.
 * **Connections.** The appliance holds up to 1 + `NETCORENOC_DB_READERS` connections (5 by
-  default), and a CLI command two or three more while it runs; check they fit the plan's limit.
+  default), a standby one, and a CLI command two or three more while it runs; check they fit the
+  plan's limit. Supabase's session pooler takes as many clients per role as its pool is large — 15
+  on the smallest sizes — and refuses the next with `EMAXCONNSESSION`: a rolling upgrade of two pods
+  passes through 10, so keep `NETCORENOC_DB_READERS` at 6 or less there, or enlarge the pool
+  (Database → Settings → Connection pooling).
+* **Distance.** Storing a new alarm takes about nine trips to the database, one after the other, so the
+  round trip sets how fast a storm is stored (ADR #578; every trap a new alarm, the worst case, on one
+  machine; in the first row its CPU is the limit):
+
+  | Round trip | New alarms a second |
+  |---|---|
+  | 0.1 ms, the same host | 148 |
+  | 3 ms, another zone or a pooler in the region | 29 |
+  | 7 ms, a nearby region | 11 |
+
+  Run the appliance in the database's region. What a storm brings above that rate waits in the spool,
+  on disk, and is stored after; for storms every day, keep the database beside the appliance.
+* **The session's settings are set, not asked for** (ADR #575). A pooler answers the start-up packet
+  itself: Supabase's drops the time limits a client asks for there, and PgBouncer refuses the
+  connection. The appliance sets them once it is connected, so the reader's 30 s limit and the
+  fence that frees a frozen leader's lock (`NETCORENOC_WATCHDOG_S`) hold behind either. A role's own
+  `statement_timeout` (Supabase: 2 minutes) is lifted for the writer and the migrations.
+
+**On Kubernetes or k3s**, the installer asks for the database and does the rest — the Secrets, the
+runtime role, TLS:
+
+```sh
+sudo deploy/install/netcorenoc-install --yes --mode k3s --hostname noc.example.com --db managed \
+  --db-url 'postgresql://postgres.<project-ref>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
+  --db-password-file /root/db.pw --db-ca-file /root/prod-ca-2021.crt
+```
+
+`--db-ca-file` is the certificate the provider publishes (Supabase: Database → Settings → SSL
+configuration → *Download certificate*): with it the server's identity is verified, without it the
+connection is encrypted only, and the installer says so. With the chart alone, the same goes in
+`database.external` ([`values.yaml`](../deploy/helm/netcorenoc/values.yaml)).
 
 ## Stored settings — three classes, and one of them has no control
 
@@ -294,6 +337,12 @@ the wizard's **Replies** box (or *Read replies* on the card) with the same accou
 above. Every minute the new messages are read by UID — opened or not — and only those naming a case
 (`[NetCoreNOC #N]` in the subject, or answering one of its messages) from an address a customer of
 that case registered are taken; the rest of the mailbox is never read whole, recorded or changed.
+
+## Single sign-on
+
+**Settings → Single sign-on**: the identity provider people sign in through, what each of its groups gives,
+who may still use a password, and provisioning. Nothing of it is an environment variable: the client
+secret is sealed in the database, like the mail server's. [`sso.md`](sso.md) has every step.
 
 ## Retention: three tiers, and lowering one deletes rows
 

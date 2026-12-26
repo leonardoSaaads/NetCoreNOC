@@ -85,8 +85,7 @@ spec:
             {{- toYaml .Values.search.job.resources | nindent 12 }}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
-            - {name: db-ca, mountPath: /run/netcorenoc-db, readOnly: true}
-            - {name: db-password, mountPath: /run/netcorenoc-db-password, readOnly: true}
+            {{- include "netcorenoc.dbMounts" (dict "root" . "owner" false) | nindent 12 }}
       volumes:
         - name: tmp
           emptyDir: {medium: Memory, sizeLimit: 64Mi}

@@ -1439,6 +1439,9 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
     # person who started it. It names no network element and stores nothing; the routes that save
     # what it signed in are scoped (a customer's) or the appliance's own settings (admin).
     session_only |= {("POST", "/api/mail/oauth/start"), ("POST", "/api/mail/oauth/poll")}
+    # ADR #573: the caller confirming, at their identity provider, that they are still there, and
+    # the page that waits for the answer. Both name the caller's own session and nothing else.
+    session_only |= {("POST", "/api/me/sso/confirm"), ("POST", "/api/me/sso/flow")}
     # The four spellings of *"this handler resolved the caller's visibility"*. The first is the
     # literal every route wrote until v0.21.0; the other three are `WindowAccess`'s, and
     # `test_every_indirect_scope_call_really_resolves_the_scope` reads their source so that
@@ -1676,13 +1679,26 @@ def test_f39_every_mutating_handler_uses_the_transaction_helper() -> None:
                     for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
                 ), "the sign-in route started writing; it needs write_txn() after all"
                 continue
+            if route == "/api/me/sso/flow":
+                # ADR #573: how a confirmation at the provider went. A read, and a POST only so
+                # that the window's handle is in no address and no log. Held to the preview's rule.
+                assert not any(
+                    write in body
+                    for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
+                ), "the waiting route started writing; it needs write_txn() after all"
+                continue
             # `/api/rbac` and `/api/scope` delegate to `_write_policy`, the single write path for
             # both policy kinds, which takes the helper once on their behalf.
-            reaches = "write_txn()" in body or "await _write_policy(" in body
+            # ADR #570: a sign-in, a confirmation and a test begin in one place, `sso_flow.begin`.
+            reaches = any(
+                call in body for call in ("write_txn()", "await _write_policy(", "sso_flow.begin(")
+            )
             assert reaches, f"{route} mutates without the transaction helper"
     assert "async def _write_policy(" in source
     delegated = source[source.index("async def _write_policy(") :][:2000]
     assert "write_txn()" in delegated, "the shared policy write path lost the transaction helper"
+    begun = source[source.index("async def begin(") :][:2000]
+    assert "write_txn()" in begun, "a sign-in at the provider begins without the transaction helper"
 
 
 def _all_indices(text: str, needle: str) -> list[int]:

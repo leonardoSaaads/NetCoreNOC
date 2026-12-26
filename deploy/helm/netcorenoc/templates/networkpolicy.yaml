@@ -51,6 +51,8 @@ spec:
               cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
       ports:
         - {port: 5432, protocol: TCP}
+    {{- else }}
+    {{- include "netcorenoc.dbEgress" . | nindent 4 }}
     {{- end }}
     - ports:  # the API server, for the role label and the size (its address is the cluster's)
         - {port: 443, protocol: TCP}

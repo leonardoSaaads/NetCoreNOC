@@ -450,3 +450,23 @@ _._both_or_neither  # pydantic `model_validator` (netcorenoc/api/models/settings
 # The leader's next tick picks up a Kubernetes step's result by itself; the tests wait for the
 # step instead of ticking twice (ADR #558).
 _.settle  # unused method (netcorenoc/engine/model/search_job.py)
+# ADRs #570-#574: single sign-on and SCIM 2.0 — routes registered by decorator, and the step-up
+# model's validator.
+begin_sign_in  # unused function (netcorenoc/api/access/sso.py) — a route
+callback  # unused function (netcorenoc/api/access/sso.py) — a route
+begin_confirmation  # unused function (netcorenoc/api/access/sso.py) — a route
+flow_outcome  # unused function (netcorenoc/api/access/sso.py) — a route
+provider_logout  # unused function (netcorenoc/api/access/sso.py) — a route
+set_sign_in_way  # unused function (netcorenoc/api/access/sign_in_way.py) — a route
+get_sso  # unused function (netcorenoc/api/settings/sso.py) — a route
+test_sso  # unused function (netcorenoc/api/settings/sso.py) — a route
+set_sso  # unused function (netcorenoc/api/settings/sso.py) — a route
+new_scim_token  # unused function (netcorenoc/api/settings/sso.py) — a route
+drop_scim_token  # unused function (netcorenoc/api/settings/sso.py) — a route
+read_user  # unused function (netcorenoc/api/access/scim.py) — a route
+replace_user  # unused function (netcorenoc/api/access/scim.py) — a route
+change_user  # unused function (netcorenoc/api/access/scim.py) — a route
+read_group  # unused function (netcorenoc/api/access/scim.py) — a route
+replace_group  # unused function (netcorenoc/api/access/scim.py) — a route
+change_group  # unused function (netcorenoc/api/access/scim.py) — a route
+_._one_way  # pydantic `model_validator` (netcorenoc/api/models/noc.py)

@@ -2,9 +2,8 @@
  *
  * Laid out as the "danger zone" large consoles keep at the foot of a record — one row per act, what
  * it does in a sentence, the button at the row's end. The two acts that cannot be taken back ask
- * twice: first the question in plain words ("Remove the broker X?"), then the person's username,
- * password and authenticator code (`stepup.js`), which the server checks before it acts and
- * records in the audit log either way. Only an admin with every broker reaches this (a limited
+ * twice: first the question in plain words ("Remove the broker X?"), then the person confirms who they
+ * are (`stepup.js`), which the server checks before it acts and records in the audit log either way. Only an admin with every broker reaches this (a limited
  * admin has no `brokers.write`, ADR #508).
  *
  * Removing is offered only while the broker holds nothing; otherwise the row says what it holds and
@@ -84,14 +83,14 @@ export class BrokerAdmin extends Component {
       ${row("switch", b.enabled ? "Switch off" : "Switch on", b.enabled ? OFF[b.intake] : "It takes its traps again.",
         { onClick: onSwitch })}
       ${b.intake === "proxy" ? row("token", "Issue a new token",
-        `The current token${b.proxy_token_hint ? ` (…${b.proxy_token_hint})` : ""} stops at once; you confirm with your password and authenticator code.`,
+        `The current token${b.proxy_token_hint ? ` (…${b.proxy_token_hint})` : ""} stops at once; you confirm it is you first.`,
         { button: "New token…" }) : null}
       ${asking === "token" ? this.question(b, "token") : null}
       ${confirming === "token" ? this.stepUp(b, "token") : null}
       <div class="brk-danger">
         ${row("remove", "Remove this broker", held
           ? `It holds ${held}: switch it off instead, so its history stays readable.`
-          : "Only while it holds nothing. You confirm with your password and authenticator code.",
+          : "Only while it holds nothing. You confirm it is you first.",
           { danger: true, disabled: Boolean(held), button: "Remove…" })}
         ${asking === "remove" ? this.question(b, "remove") : null}
         ${confirming === "remove" ? this.stepUp(b, "remove") : null}

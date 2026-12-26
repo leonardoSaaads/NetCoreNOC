@@ -39,6 +39,7 @@ from netcorenoc.api.core.governance_cache import GovernancePolicies
 from netcorenoc.api.core.perimeter import Perimeter, RateLimiter
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 from netcorenoc.engine.dataset import capture
 
 if TYPE_CHECKING:
@@ -72,7 +73,7 @@ class AppContext:
     governance: GovernancePolicies
     # `create_app` parameters the handlers close over.
     preview_limiter: RateLimiter
-    throttle: auth.LoginThrottle
+    throttle: LoginThrottle
     extra_stats: Callable[[], dict[str, Any]] | None
     runtime: RuntimeConfig | None
     tls_enabled: bool
@@ -82,7 +83,7 @@ class AppContext:
     pods: Pods
     #: ADR #482: wrong authenticator codes, counted apart from passwords — a right password does
     #: not reset it, so knowing the password buys no extra guesses at the code.
-    code_throttle: auth.LoginThrottle = field(default_factory=auth.LoginThrottle)
+    code_throttle: LoginThrottle = field(default_factory=LoginThrottle)
 
     async def label_context(
         self,

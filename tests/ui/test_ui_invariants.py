@@ -178,6 +178,8 @@ async def test_every_view_a_role_reaches_requests_only_routes_that_role_may_call
                 method, path = entry.split(" ", 1)
                 if method != "GET":
                     continue
+                if ("GET", path) in rbac.PUBLIC_ROUTES:
+                    continue  # ADR #570: what the sign-in screen may offer, asked again signed in
                 capability = _capability_for(path)
                 assert capability is not None, f"{view_id} requested undeclared route {path}"
                 assert capability in held, (

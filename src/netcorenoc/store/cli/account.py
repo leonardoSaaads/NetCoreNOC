@@ -37,9 +37,17 @@ async def _reset_password(settings: Settings, username: str) -> int:
             if user is None:
                 print(f"no account named {username!r}", file=sys.stderr)
                 return 1
+            if await store.sso_person(int(user["id"])) is not None:
+                print(
+                    f"{username} signs in through the identity provider and has no password here; "
+                    "an admin gives the account one under People & access",
+                    file=sys.stderr,
+                )
+                return 1
             password = secrets.token_urlsafe(BOOTSTRAP_PASSWORD_CHARS)[:BOOTSTRAP_PASSWORD_CHARS]
             now = time.time()
             uid = int(user["id"])
+            emergency_only = (await store.sso_config()).emergency_only
             # Must be changed at the next sign-in, and no reset link left to race it (ADR #453).
             await store.replace_password(uid, hash_password(password), now)
             revoked = await store.revoke_user_sessions(uid)
@@ -60,6 +68,8 @@ async def _reset_password(settings: Settings, username: str) -> int:
         await store.close()
     print(f"new one-time password for {username}: {password}")
     print("Sign in with it and choose a new password; it is shown once and not stored.")
+    if emergency_only and not user["is_owner"]:
+        print("Note: only the super admin may sign in with a password on this appliance now.")
     if user.get("disabled"):
         print("Note: this account is DISABLED; an admin must enable it before it can sign in.")
     return 0

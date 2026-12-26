@@ -521,6 +521,8 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         if routed.propose is not None:
             await self.store.set_proposal(sid, routed.propose, routed.confidence)
         executed = [m for m in routed.merges if m != sid and m in self.members]
+        if executed:
+            await self.upkeep.settle(self.store)  # a merge moves links and closes what it absorbs
         for other_sid in executed:
             await self.store.merge_situations(sid, other_sid, entry.ts)
             for member in self.members.pop(other_sid, []):
@@ -537,20 +539,16 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         # was scored against in a situation it did NOT merge with explains nothing about it. A
         # proposal's links to its target's members are kept: they are why it proposes (ADR #428).
         explains = (sid, routed.propose)
-        await self.store.add_links(
-            [
-                link.row(sid, entry.alarm_id, entry.ts)
-                for link in outcome.links
-                if self.sit_of.get(link.other.alarm_id) in explains
-            ]
-        )
+        links = [
+            link.row(sid, entry.alarm_id, entry.ts)
+            for link in outcome.links
+            if self.sit_of.get(link.other.alarm_id) in explains
+        ]
         executed_placement = Placement(sid, tuple(executed), placement.support)
         lane.correlator.commit(sid, replace(outcome, placement=executed_placement), self.sit_of)
-        await self.store.touch_situation(sid, entry.ts)
         members = self.members[sid]
         root = lane.precedence.pick_root(members, self.upkeep.earliest(sid, members))
-        if root is not None:
-            await self.store.set_root(sid, root)
+        self.upkeep.placed(sid, entry.ts, root, links)  # written once a batch (ADR #578)
         return len(executed)
 
     async def apply_feedback(

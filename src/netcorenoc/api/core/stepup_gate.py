@@ -37,16 +37,22 @@ async def confirm(
     """The step-up, or a 403 after its refusal is in the audit log under ``action``."""
     if given is None:
         raise HTTPException(status_code=400, detail=STEP_UP_REQUIRED)
-    outcome = await stepup.confirm(
-        ctx.store,
-        ctx.throttle,
-        principal,
-        username=given.username,
-        password=given.password,
-        code=given.otp,
-        source_ip=_client_ip(request),
-        now=time.time(),
-    )
+    if given.sso is not None:
+        session = auth.hash_token(request.cookies.get(auth.COOKIE_NAME, ""))
+        outcome = await stepup.confirm_at_provider(
+            ctx.store, principal, given.sso, session, time.time()
+        )
+    else:
+        outcome = await stepup.confirm(
+            ctx.store,
+            ctx.throttle,
+            principal,
+            username=given.username,
+            password=given.password,
+            code=given.otp,
+            source_ip=_client_ip(request),
+            now=time.time(),
+        )
     if not outcome.ok:
         async with ctx.write_txn():
             await ctx.perimeter.audit_row(

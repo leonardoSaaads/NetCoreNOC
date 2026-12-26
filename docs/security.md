@@ -237,6 +237,23 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   open at the time, since each had been opened by a password alone.
 * Service tokens are per-identity and revocable. The value is shown once and stored hashed.
 
+### Single sign-on and provisioning (ADRs #570-#574)
+
+* **One provider, OpenID Connect, code flow with PKCE.** `state`, `nonce`, the issuer (RFC 9207) and the
+  signature are checked; the algorithms accepted are asymmetric ones, chosen here and not by the token. The
+  redirect address is the configured one, never the request's `Host`.
+* **What the database holds cannot finish a sign-in**: digests of the state and of a cookie the provider's
+  redirect alone reads. The client secret is sealed; the provisioning token is a SHA-256.
+* **The provider says who is in a group; only an admin here says what a group gives.** No rule, no access.
+  A provider that is taken over can move people between the listed groups — an admin group among them, if
+  you list one. Ask for a second factor there, and list as few as you can.
+* **Never tied by name** to an account with a password, and those accounts do not exist for SCIM.
+* **A second factor is proved or trusted, by choice**; a confirmation is a fresh sign-in there, for this
+  session, used once, within two minutes.
+* **The super admin's password always works** and is never used quietly. It is the one account an outage or a
+  compromise of the provider does not decide.
+* The requests to the provider follow no redirect, verify its certificate, and are bounded in size and time.
+
 ## NOC cases: who reads, who works, what a customer is shown (ADRs #459-#461)
 
 * **Reading a case is reading its situation**: `cases.read` (viewer) and the same scope predicate,

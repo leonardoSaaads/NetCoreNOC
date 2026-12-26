@@ -27,7 +27,7 @@ export function onSessionChange(listener) {
   return () => listeners.delete(listener);
 }
 
-/** `{ user, role, capabilities: Set, scope, mustChangePassword }`, or null when signed out. */
+/** `{ user, role, capabilities: Set, scope, mustChangePassword, sso }`, or null when signed out. */
 export function session() { return current; }
 
 export function setSession(me) {
@@ -45,6 +45,9 @@ export function setSession(me) {
     mustChangePassword: !!me.must_change_password,
     // ADR #482: the person's authenticator — enrolled, since when, recovery codes left.
     twoFactor: me.two_factor || null,
+    // ADR #570: the identity provider's name when this account signs in through it: no password
+    // and no authenticator of its own here.
+    sso: me.sso || null,
   };
   if (me && me.password_policy) setPasswordPolicy(me.password_policy);
   for (const listener of listeners) listener(current);

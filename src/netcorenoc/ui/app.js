@@ -22,6 +22,7 @@ import { html, render } from "./app/core/dom.js";
 import { get, post, setUnauthenticatedHandler } from "./app/core/api.js";
 import { setSession, session } from "./app/core/session.js";
 import { Login } from "./app/signin/login.js";
+import { backWhereItWas, signedOutHere } from "./app/signin/sso.js";
 import { Shell } from "./app/shell/shell.js";
 import * as store from "./app/core/store.js";
 import { apply as applyTheme } from "./app/core/theme.js";
@@ -49,12 +50,13 @@ function draw() {
   render(html`<${Shell} onSignOut=${signOut} />`, root());
 }
 
-function signedIn(me) {
+async function signedIn(me) {
   setSession(me);
   if (session().mustChangePassword) { draw(); return; }
+  backWhereItWas();
   draw();
   startStream();
-  poll();
+  await poll();
 }
 
 async function signOut() {
@@ -62,6 +64,7 @@ async function signOut() {
   stopStream();
   store.reset();
   setSession(null);
+  signedOutHere();
   // A signed-out browser must not sit on a deep link it can no longer resolve.
   globalThis.location.hash = "";
   draw();
@@ -145,11 +148,7 @@ export async function boot() {
     draw();
     return;
   }
-  setSession(me);
-  draw();
-  if (session().mustChangePassword) return;
-  startStream();
-  await poll();
+  await signedIn(me);
 }
 
 /** Exported for the harness, which awaits it rather than racing the module's own boot. */

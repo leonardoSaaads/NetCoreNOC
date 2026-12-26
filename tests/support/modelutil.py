@@ -60,6 +60,7 @@ async def ingest(engine: Engine, store: Store, traps: list[TrapEvent]) -> None:
     async with store.lock:
         for one in traps:
             await engine._process(one)
+        await engine.upkeep.flush(store)
         await store.commit()
 
 

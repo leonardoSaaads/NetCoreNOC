@@ -60,7 +60,7 @@ export function notices(stats) {
   }
   // ADR #551: whoever manages people, with no recovery address, has no one to send them a link.
   const me = session();
-  if (me && can("users.manage") && !me.email) {
+  if (me && can("users.manage") && !me.email && !me.sso) {
     out.push({ urgent: false, href: "#/account",
       text: "Your account has no recovery email: if you lose your password, no reset link can reach you. Add yours under Your account." });
   }

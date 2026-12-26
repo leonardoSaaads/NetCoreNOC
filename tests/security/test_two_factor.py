@@ -13,6 +13,7 @@ import time
 import pytest
 
 from netcorenoc.crosscutting.identity import auth, qrcode, totp, twostep
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 from netcorenoc.store import Store
 
 import authutil
@@ -255,7 +256,7 @@ async def test_a_challenge_expires(store: Store) -> None:
         await store.commit()
         late = await twostep.finish(
             store,
-            auth.LoginThrottle(),
+            LoginThrottle(),
             challenge=begun.challenge,
             code=authutil.OTP,
             source_ip="10.0.0.1",

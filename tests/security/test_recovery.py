@@ -61,7 +61,7 @@ async def test_recovery_is_offered_only_once_it_can_work(store: Store) -> None:
     _engine, _queue, app = await authutil.make_env(store)
     anon = authutil.new_client(app)
     try:
-        assert (await anon.get("/api/login/options")).json() == {"recovery": False}
+        assert (await anon.get("/api/login/options")).json() == {"recovery": False, "sso": None}
         refused = await anon.post("/api/password-reset", json={"login": "edt"})
         assert refused.status_code == 202  # the same answer: nothing is revealed either way
     finally:
@@ -74,7 +74,7 @@ async def test_a_link_arrives_sets_a_password_once_and_ends_every_session(store:
         editor = await authutil.client_as(app, "editor")
         anon = authutil.new_client(app)
         try:
-            assert (await anon.get("/api/login/options")).json() == {"recovery": True}
+            assert (await anon.get("/api/login/options")).json() == {"recovery": True, "sso": None}
             # The Host header is the attacker's to choose; the link must not follow it.
             asked = await anon.post(
                 "/api/password-reset", json={"login": "edt"}, headers={"Host": "evil.example"}

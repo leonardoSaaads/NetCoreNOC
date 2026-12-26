@@ -1,4 +1,6 @@
-"""Authentication: scrypt passwords, login throttling, sessions, service tokens, bootstrap.
+"""Authentication: scrypt passwords, sessions, service tokens, the login flow.
+
+The lockout after repeated failures is `throttle.py`.
 
 All persistence goes through :class:`~netcorenoc.store.Store`; this module owns the crypto
 and the policy. HTTP concerns (cookies, audit rows, responses) live in ``api.py``. The
@@ -17,6 +19,7 @@ import secrets
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 from netcorenoc.crosscutting.sealing import vault
 
 if TYPE_CHECKING:
@@ -45,10 +48,6 @@ IDLE_TIMEOUT_S = 30 * 60
 TOUCH_EVERY_S = 30.0
 ABSOLUTE_TIMEOUT_S = 12 * 60 * 60
 
-# Login throttle: after this many consecutive failures, exponential lockout to a cap.
-LOCKOUT_THRESHOLD = 5
-LOCKOUT_BASE_S = 1.0
-LOCKOUT_MAX_S = 15 * 60.0
 
 _DUMMY_SALT = b"\x00" * 16
 
@@ -64,6 +63,9 @@ _DUMMY_SALT = b"\x00" * 16
 SCHEME = "scrypt-p2"
 KEYED_SCHEME = "scrypt-p1"
 LEGACY_SCHEME = "scrypt"
+#: In place of a hash: the account signs in through the identity provider (ADR #570). No password
+#: verifies against it, whatever scheme a later release adds.
+NO_PASSWORD = "!"  # nosec B105 - the absence of one
 
 
 def _inputs(password: str, scheme: str, kid: str) -> list[bytes]:
@@ -122,7 +124,7 @@ def verify_password(password: str, stored: str) -> bool:
 def needs_rehash(stored: str) -> bool:
     """True for a hash not made with the key in use: unkeyed (ADR #453), or keyed under no named
     key or a previous one (ADR #544)."""
-    return not stored.startswith(f"{SCHEME}${vault.current().kid.hex()}$")
+    return stored != NO_PASSWORD and not stored.startswith(f"{SCHEME}${vault.current().kid.hex()}$")
 
 
 def dummy_verify(password: str) -> bool:
@@ -162,80 +164,6 @@ def password_policy() -> dict[str, object]:
     a rule the appliance does not enforce, which is the same defect in the other direction.
     """
     return {"min": MIN_PASSWORD, "max": MAX_PASSWORD, "rule": "length"}
-
-
-# -- login throttle (in-memory, single process; DECISIONS v0.2 #15) ------------------
-
-
-#: How many usernames / addresses the throttle remembers before it starts forgetting the least
-#: dangerous ones. Memory is bounded; **a lockout is never what gets forgotten first** (v0.28.0).
-THROTTLE_KEYS = 4096
-
-
-@dataclass
-class _Attempts:
-    fails: int = 0
-    locked_until: float = 0.0
-
-
-class LoginThrottle:
-    """Per-username and per-source-IP exponential lockout after repeated failures."""
-
-    def __init__(self) -> None:
-        self._by_user: dict[str, _Attempts] = {}
-        self._by_ip: dict[str, _Attempts] = {}
-
-    @staticmethod
-    def _delay(fails: int) -> float:
-        if fails < LOCKOUT_THRESHOLD:
-            return 0.0
-        return float(min(LOCKOUT_BASE_S * (2 ** (fails - LOCKOUT_THRESHOLD)), LOCKOUT_MAX_S))
-
-    def locked_for(self, username: str, source_ip: str, now: float) -> float:
-        """Seconds of lockout remaining (0 if the caller may attempt a login)."""
-        remaining = 0.0
-        for state in (self._by_user.get(username), self._by_ip.get(source_ip)):
-            if state is not None:
-                remaining = max(remaining, state.locked_until - now)
-        return max(0.0, remaining)
-
-    def record_failure(self, username: str, source_ip: str, now: float) -> None:
-        for table, key in ((self._by_user, username), (self._by_ip, source_ip)):
-            state = table.setdefault(key, _Attempts())
-            state.fails += 1
-            delay = self._delay(state.fails)
-            if delay > 0.0:
-                state.locked_until = now + delay
-        self._bound(now)
-
-    def record_success(self, username: str, source_ip: str) -> None:
-        self._by_user.pop(username, None)
-        self._by_ip.pop(source_ip, None)
-
-    def _bound(self, now: float) -> None:
-        """Bound memory against username/address churn **without resetting a lockout**.
-
-        Until v0.28.0 this cleared the whole table past 4 096 keys. Failed logins under 4 097
-        throwaway usernames — trivially sourced from rotating IPv6 addresses, each under its own
-        per-address limit — therefore wiped the backoff on `admin` too, and the guessing resumed
-        at full speed. Now the entries that impose nothing go first (below the threshold, or
-        with their lock long expired), and only then the locks that end soonest; the 15-minute
-        lock on an attacked account outlives a flood of fresh one-second ones.
-        """
-        for table in (self._by_user, self._by_ip):
-            if len(table) <= THROTTLE_KEYS:
-                continue
-            stale = now - LOCKOUT_MAX_S
-            for key in [
-                k
-                for k, st in table.items()
-                if st.fails < LOCKOUT_THRESHOLD or st.locked_until < stale
-            ]:
-                del table[key]
-            if len(table) > THROTTLE_KEYS:
-                keep = sorted(table.items(), key=lambda kv: kv[1].locked_until)[-THROTTLE_KEYS:]
-                table.clear()
-                table.update(keep)
 
 
 # -- identity ------------------------------------------------------------------------
@@ -304,8 +232,11 @@ def temporary_password() -> str:
     return secrets.token_urlsafe(15)
 
 
-async def open_session(store: Store, user_id: int, source_ip: str | None, now: float) -> str:
-    """Mint a fresh session (new id every login — fixation defence) and persist its hash."""
+async def open_session(
+    store: Store, user_id: int, source_ip: str | None, now: float, *, sso_sid: str | None = None
+) -> str:
+    """Mint a fresh session (new id every login — fixation defence) and persist its hash.
+    ``sso_sid`` is the identity provider's session behind it, when there is one (ADR #570)."""
     token = new_session_token()
     await store.create_session(
         session_hash=hash_token(token),
@@ -315,6 +246,7 @@ async def open_session(store: Store, user_id: int, source_ip: str | None, now: f
         idle_expiry=now + IDLE_TIMEOUT_S,
         absolute_expiry=now + ABSOLUTE_TIMEOUT_S,
         source_ip=source_ip,
+        sso_sid=sso_sid,
     )
     return token
 
@@ -360,9 +292,13 @@ async def resolve_bearer(
 # -- the login flow ------------------------------------------------------------------
 
 
+#: ADR #574: a right password, on an appliance whose people sign in through the provider.
+NOT_HERE = "passwords are for emergencies here: sign in through your organization instead"
+
+
 @dataclass(frozen=True)
 class LoginOutcome:
-    status: str  # "second_factor" | "fail" | "locked" | "must_change" | "policy"
+    status: str  # "second_factor" | "fail" | "locked" | "must_change" | "policy" | "not_here"
     principal: Principal | None = None
     session_token: str | None = None
     message: str | None = None
@@ -377,17 +313,20 @@ async def perform_login(
     new_password: str | None,
     source_ip: str,
     now: float,
+    emergency_only: bool = False,
 ) -> LoginOutcome:
     """Check the password (and make the forced change). A right one opens **no session**: the
-    second factor does (ADR #482). Auditing is the caller's job.
+    second factor does (ADR #482). Auditing is the caller's job. With ``emergency_only`` a right
+    password is refused to everyone but the super admin (ADR #574) — after it is checked, so the
+    answer says nothing about an account to someone who does not hold its password.
 
     Timing and the failure message are identical for "no such user" and "wrong password".
     """
     if throttle.locked_for(username, source_ip, now) > 0:
         return LoginOutcome("locked", message="too many attempts; try again later")
     user = await store.get_user_by_name(username)
-    if user is None or user["disabled"]:
-        dummy_verify(password)
+    if user is None or user["disabled"] or user["password_hash"] == NO_PASSWORD:
+        dummy_verify(password)  # an account of the provider's costs what no account does
         throttle.record_failure(username, source_ip, now)
         return LoginOutcome("fail", message="invalid username or password")
     if not verify_password(password, user["password_hash"]):
@@ -395,6 +334,8 @@ async def perform_login(
         return LoginOutcome("fail", message="invalid username or password")
 
     throttle.record_success(username, source_ip)
+    if emergency_only and not user["is_owner"]:
+        return LoginOutcome("not_here", message=NOT_HERE)
     user_id = int(user["id"])
     if not user["must_change_password"] and needs_rehash(user["password_hash"]):
         await store.rehash_password(user_id, hash_password(password))  # keyed from now on

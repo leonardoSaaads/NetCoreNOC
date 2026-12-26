@@ -113,6 +113,72 @@ def test_a_database_url_with_its_password_is_refused(tmp_path: Path) -> None:
     assert done.returncode != 0 and "holds a password" in done.stderr
 
 
+SUPABASE = "postgresql://postgres.ref@aws-0-x.pooler.supabase.com:5432/postgres"
+
+
+def test_kubernetes_with_a_managed_database_runs_as_a_role_of_its_own(tmp_path: Path) -> None:
+    """ADR #576: this never installed — the chart stopped at a CA nobody was asked for, and the
+    appliance would have run as the owner. CI's chart job renders what is written here."""
+    asked = ("--mode", "k3s", "--db", "managed", "--db-url", SUPABASE, "--db-password-file", "@",
+             "--hostname", "noc.lan")  # fmt: skip
+    out = _dry(tmp_path, *asked)
+    app = SUPABASE.replace("postgres.ref@", "netcorenoc_app.ref@")
+    assert f'    url: "{app}?sslmode=require"' in out, "never in clear text"
+    assert f'    ownerUrl: "{SUPABASE}?sslmode=require"' in out
+    assert "passwordSecret: {name: netcorenoc-db-runtime, key: password}" in out
+    assert "ownerPasswordSecret: {name: netcorenoc-db, key: password}" in out
+    assert "caSecret" not in out and "the database's identity is not checked" in out
+    ca = tmp_path / "ca.pem"
+    ca.write_text("-----BEGIN CERTIFICATE-----\n")
+    out = _dry(tmp_path, *asked, "--db-ca-file", str(ca))
+    verified = "sslmode=verify-full&sslrootcert=/run/netcorenoc-db/ca.crt"
+    assert out.count(verified) == 2 and "caSecret: {name: netcorenoc-db-ca, key: ca.crt}" in out
+    assert "secret generic netcorenoc-db-ca" in out and "identity is not checked" not in out
+    # An owner that is not `postgres` keeps the project the pooler reads after the dot.
+    out = _dry(tmp_path, *[a.replace("postgres.ref", "noc_owner.ref") for a in asked])
+    assert f'    url: "{app}?sslmode=require"' in out
+
+
+@pytest.mark.parametrize(
+    ("asked", "user", "ca", "expected"),
+    [
+        ("postgres://u@h/d", "", "", "postgres://u@h/d?sslmode=require"),
+        ("postgresql://u@h/d?sslmode=disable&a=1", "", "", "postgresql://u@h/d?sslmode=disable&a=1"),
+        ("postgresql://u@h:5/d?a=1&sslmode=require&b=2", "app", "/ca",
+         "postgresql://app@h:5/d?a=1&b=2&sslmode=verify-full&sslrootcert=/ca"),
+    ],
+)  # fmt: skip
+def test_the_database_url_always_asks_for_tls(
+    asked: str, user: str, ca: str, expected: str
+) -> None:
+    out = _lib(f"CFG=([db_url]='{asked}'); db::url '{user}' '{ca}'").stdout
+    assert out.strip().splitlines()[-1] == expected
+
+
+@pytest.mark.parametrize(
+    ("flags", "refusal"),
+    [
+        (("--db-url", SUPABASE.replace("5432", "6543")), "transaction pooler"),
+        (("--db-url", "postgresql://db.example/noc"), "names no user"),
+        (("--db-url", SUPABASE.replace("postgres.ref", "netcorenoc_app.ref")), "is the owner's"),
+        (("--db-url", SUPABASE, "--db-ca-file", "/nowhere"), "not a readable file"),
+        (("--db-url", SUPABASE, "--db-ca-file", str(INSTALLER)), "not a PEM certificate"),
+    ],
+)
+def test_a_managed_database_that_could_not_work_is_refused(
+    tmp_path: Path, flags: tuple[str, ...], refusal: str
+) -> None:
+    secret = tmp_path / "secret"
+    secret.write_text(SECRET)
+    done = subprocess.run(
+        ["bash", str(INSTALLER), "--dry-run", "--yes", "--mode", "k3s", "--db", "managed",
+         "--state-dir", str(tmp_path / "state"), "--hostname", "noc.lan",
+         "--db-password-file", str(secret), *flags],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert done.returncode != 0 and refusal in done.stderr, done.stderr
+
+
 def test_kubernetes_with_r2_backups_and_cloudflare_dns(tmp_path: Path) -> None:
     out = _dry(
         tmp_path, "--mode", "kubernetes", "--backup", "s3", "--s3-bucket", "noc-backups",
@@ -215,11 +281,15 @@ def test_a_rerun_keeps_the_secrets_it_finds_and_asks_for_none_again() -> None:
 
 
 def _cluster(
-    tmp_path: Path, nodes: list[str], pods: list[str] | None = None, excluded: str = ""
+    tmp_path: Path,
+    nodes: list[str],
+    pods: list[str] | None = None,
+    excluded: str = "",
+    coredns: int = 2,
 ) -> Path:
     """A kubectl that answers only k8s::_shape's queries: the nodes (name|cpu|memory|
-    unschedulable|taint effects|Ready), the pods (node|namespace|phase|cpu,memory;…) and the nodes
-    labelled exclude-from-external-load-balancers (name|taint effects)."""
+    unschedulable|taint effects|Ready), the pods (node|namespace|phase|cpu,memory;…), the nodes
+    labelled exclude-from-external-load-balancers (name|taint effects) and CoreDNS's replicas."""
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     (tmp_path / "nodes").write_text("".join(f"{n}\n" for n in nodes))
@@ -230,6 +300,7 @@ def _cluster(
         "#!/bin/sh\n"
         f'case "$*" in *exclude-from-external*) cat {tmp_path / "excluded"} ;;'
         f' "get nodes"*) cat {tmp_path / "nodes"} ;; "get pods -A"*) cat {tmp_path / "pods"} ;;'
+        f" *'deployment coredns'*) echo {coredns} ;;"
         " *) exit 1 ;; esac\n"
     )
     kubectl.chmod(0o755)
@@ -285,6 +356,18 @@ def test_two_kubernetes_nodes_get_two_of_each_and_a_database_that_keeps_writing(
     # The drill: with the leader on that node no trap arrived (MetalLB honours the label).
     assert "cp: takes workloads but is excluded from load balancers" in out
     assert "kubectl label node cp node.kubernetes.io/exclude-from-external-load-balancers-" in out
+
+
+def test_one_coredns_on_a_cluster_of_two_nodes_is_said(tmp_path: Path) -> None:
+    """ADR #577: with the only CoreDNS on the lost node, no pod finds the database by its name."""
+    nodes = ["a|8|16Gi|||True", "b|8|16Gi|||True"]
+    scale = "kubectl -n kube-system scale deployment/coredns --replicas=2"
+    for coredns, there in ((1, nodes), (2, nodes), (1, nodes[:1])):
+        root = tmp_path / f"{coredns}-{len(there)}"
+        root.mkdir()
+        out = _dry(root, "--mode", "kubernetes", "--hostname", "noc.lan", "--backup", "local",
+                   path=_cluster(root, there, coredns=coredns))  # fmt: skip
+        assert (scale in out) == (coredns == 1 and len(there) == 2), out
 
 
 def test_three_workers_keep_the_chart_s_shape_and_a_tainted_control_plane_is_no_node(

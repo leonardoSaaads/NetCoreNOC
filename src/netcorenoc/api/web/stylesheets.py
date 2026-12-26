@@ -28,6 +28,7 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/admin/people.css",
     "styles/broker/learning.css",
     "styles/admin/settings.css",
+    "styles/admin/sso.css",
     "styles/noc/plane.css",
     "styles/noc/secrets.css",
     "styles/noc/cases.css",

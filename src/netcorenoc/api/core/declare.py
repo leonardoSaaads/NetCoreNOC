@@ -20,8 +20,8 @@ Two exemptions, both by explicit consultation rather than by omission:
 * **`UNAUTHENTICATED_PATHS`** — ``/healthz``, ``/readyz``, ``/``, the static assets and the OpenAPI
   schema. They resolve no identity and require no capability, so they are not in the authorization
   map by construction and there is nothing for them to declare.
-* **`rbac.PUBLIC_ROUTES`** — currently ``POST /api/login`` alone. Exempt from both tables, as it
-  has been since v0.2.0.
+* **`rbac.PUBLIC_ROUTES`** — signing in, and the doors a token of their own opens. Exempt from both
+  tables, as `POST /api/login` has been since v0.2.0.
 
 **v0.7.4 — F40 and F41 close two holes in this gate.** Neither was exploited, and both were latent
 holes in a guard whose entire value is completeness. `MODULE-ARCHITECTURE.md` §10.1 specifies both
@@ -151,7 +151,7 @@ def assert_every_route_is_declared(app: FastAPI) -> None:
     """**The completeness half of the gate (F40).** Every route on the built app, re-checked.
 
     :class:`DeclaredRoutes` refuses at the point of registration, which gives the better error but
-    only covers the paths it wraps — three verbs, decorator form. This inspects the *result*, so it
+    only covers the paths it wraps — a few verbs, decorator form. This inspects the *result*, so it
     is complete by construction: any registration path, including ones nobody has written yet,
     ends with a route on ``app.routes``, and every one of them is put back through
     :func:`require_declaration`. That is the difference between completeness and enumeration —
@@ -224,7 +224,7 @@ def assert_every_route_is_declared(app: FastAPI) -> None:
         # verb to pass to `require_declaration`, so there is no way to check it — and the project's
         # posture on the uncheckable is to refuse, never to skip (DECISIONS #98, #106).
         #
-        # `DeclaredRoutes` cannot produce this — its three verbs are literals — and FastAPI's own
+        # `DeclaredRoutes` cannot produce this — its verbs are literals — and FastAPI's own
         # non-decorator registration helper asserts a non-empty method list, so it cannot either.
         # The two reachable paths are appending a `Route` directly to `router.routes` and clearing
         # `methods` after registration. Latent, like F40/F41/F42.
@@ -249,7 +249,8 @@ def assert_every_route_is_declared(app: FastAPI) -> None:
 
 
 class DeclaredRoutes:
-    """`app.get`/`app.post`/`app.delete`, gated. **The** registration path for the API.
+    """`app.get`/`app.post`/`app.delete`, gated — and `put`/`patch`, which SCIM's protocol speaks
+    (ADR #572). **The** registration path for the API.
 
     Route modules hold one of these as ``route`` and register through it, so a reader sees the
     declaration requirement at the point of registration rather than three files away. A test
@@ -268,6 +269,14 @@ class DeclaredRoutes:
     def post(self, path: str, **kwargs: Any) -> Callable[[DecoratedCallable], DecoratedCallable]:
         require_declaration("POST", path)
         return self._app.post(path, **documented("POST", path, kwargs))
+
+    def put(self, path: str, **kwargs: Any) -> Callable[[DecoratedCallable], DecoratedCallable]:
+        require_declaration("PUT", path)
+        return self._app.put(path, **documented("PUT", path, kwargs))
+
+    def patch(self, path: str, **kwargs: Any) -> Callable[[DecoratedCallable], DecoratedCallable]:
+        require_declaration("PATCH", path)
+        return self._app.patch(path, **documented("PATCH", path, kwargs))
 
     def delete(self, path: str, **kwargs: Any) -> Callable[[DecoratedCallable], DecoratedCallable]:
         require_declaration("DELETE", path)

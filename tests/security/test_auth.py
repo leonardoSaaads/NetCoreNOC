@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from netcorenoc.crosscutting.identity import administration, auth
+from netcorenoc.crosscutting.identity import administration, auth, throttle
 from netcorenoc.crosscutting.sealing import vault
 from netcorenoc.store import Store
 
@@ -51,7 +51,7 @@ async def test_an_unkeyed_hash_still_signs_in_and_is_rewritten_keyed(store: Stor
     async with store.lock:
         outcome = await auth.perform_login(
             store,
-            auth.LoginThrottle(),
+            throttle.LoginThrottle(),
             username="old",
             password=authutil.PW,
             new_password=None,
@@ -93,7 +93,7 @@ def test_production_scrypt_parameters() -> None:
 
 
 def test_throttle_locks_after_five_failures_with_backoff() -> None:
-    t = auth.LoginThrottle()
+    t = throttle.LoginThrottle()
     now = 1000.0
     for _ in range(4):
         t.record_failure("bob", "10.0.0.1", now)
@@ -108,14 +108,14 @@ def test_throttle_locks_after_five_failures_with_backoff() -> None:
 
 
 def test_throttle_caps_at_fifteen_minutes() -> None:
-    t = auth.LoginThrottle()
+    t = throttle.LoginThrottle()
     for _ in range(40):
         t.record_failure("bob", "10.0.0.1", 0.0)
-    assert t.locked_for("bob", "10.0.0.1", 0.0) == auth.LOCKOUT_MAX_S == 900.0
+    assert t.locked_for("bob", "10.0.0.1", 0.0) == throttle.LOCKOUT_MAX_S == 900.0
 
 
 def test_throttle_resets_on_success() -> None:
-    t = auth.LoginThrottle()
+    t = throttle.LoginThrottle()
     for _ in range(6):
         t.record_failure("bob", "10.0.0.1", 0.0)
     assert t.locked_for("bob", "10.0.0.1", 0.0) > 0
@@ -124,7 +124,7 @@ def test_throttle_resets_on_success() -> None:
 
 
 def test_throttle_is_per_ip_too() -> None:
-    t = auth.LoginThrottle()
+    t = throttle.LoginThrottle()
     for _ in range(6):
         t.record_failure("alice", "10.0.0.9", 0.0)  # same IP, one username
     # A different username from the same IP is still throttled by the IP counter.
@@ -134,16 +134,16 @@ def test_throttle_is_per_ip_too() -> None:
 def test_a_username_flood_does_not_reset_a_lockout() -> None:
     """v0.28.0. Past 4 096 usernames the throttle cleared its whole table, so a flood of
     throwaway names from rotating addresses wiped the backoff on the account under attack."""
-    t = auth.LoginThrottle()
+    t = throttle.LoginThrottle()
     for _ in range(40):
         t.record_failure("admin", "10.0.0.1", 0.0)
     assert t.locked_for("admin", "10.0.0.2", 1.0) > 800.0
-    for i in range(auth.THROTTLE_KEYS + 10):
+    for i in range(throttle.THROTTLE_KEYS + 10):
         ip = f"2001:db8::{i:x}"
-        for _ in range(auth.LOCKOUT_THRESHOLD):
+        for _ in range(throttle.LOCKOUT_THRESHOLD):
             t.record_failure(f"junk{i}", ip, 1.0)
     assert t.locked_for("admin", "10.0.0.3", 2.0) > 800.0, "the flood reset the lockout"
-    assert len(t._by_user) <= auth.THROTTLE_KEYS and len(t._by_ip) <= auth.THROTTLE_KEYS
+    assert len(t._by_user) <= throttle.THROTTLE_KEYS and len(t._by_ip) <= throttle.THROTTLE_KEYS
 
 
 def test_the_rate_limiter_keeps_the_busy_client_when_many_others_appear() -> None:

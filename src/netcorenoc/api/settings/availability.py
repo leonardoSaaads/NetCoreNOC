@@ -117,8 +117,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         role = database.get("server")
         if pods.kube is not None:
             cnpg = (database.get("cluster") or {}).get("cluster")
-            replicas = (role or {}).get("replicas") or []
-            return await topology.cluster_view(pods.kube, takeover.INSTANCE, cnpg, replicas)
+            failover = database.get("failover") or {}
+            return await topology.cluster_view(pods.kube, takeover.INSTANCE, cnpg, failover, role)
         return topology.container_view(
             me=takeover.INSTANCE,
             instances=cluster["instances"],
@@ -129,8 +129,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         )
 
     def _fixed(snapshot: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        backups = bool(((snapshot.get("database") or {}).get("cluster") or {}).get("backup"))
-        return availfix.attach(rows, _where(), backups or pods.kube is None)
+        cnpg = (snapshot.get("database") or {}).get("cluster") or {}
+        if pods.kube is None:
+            return availfix.attach(rows, _where(), True)
+        if not cnpg:  # the database is outside the cluster: its provider backs it up
+            pod = f"-n {pods.kube.namespace} {takeover.INSTANCE}"
+            return availfix.attach(rows, availfix.MANAGED, False, pod)
+        return availfix.attach(rows, _where(), bool(cnpg.get("backup")))
 
     @route.get("/api/availability", dependencies=guarded)
     async def get_availability() -> dict[str, Any]:

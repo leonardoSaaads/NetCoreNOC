@@ -90,11 +90,13 @@ def test_every_preload_is_a_served_module_and_named_once() -> None:
 
 def test_the_graph_is_the_whole_served_module_set() -> None:
     """The preload list plus `app.js` is every module the appliance serves: the walk misses none
-    (`test_supply_chain` already holds the served set to the set on disk)."""
+    (`test_supply_chain` already holds the served set to the set on disk).
+
+    `sso-done.js` is not one of them: it is the one line of another page (ADR #573)."""
     from netcorenoc.api.web.static import STATIC_ASSETS
 
     served = {name for name, kind in STATIC_ASSETS.items() if kind == "application/javascript"}
-    assert {"app.js", *_graph_breadth_first()} == served
+    assert {"app.js", *_graph_breadth_first()} == served - {"sso-done.js"}
 
 
 def test_the_preload_links_sit_in_the_head_after_the_stylesheets() -> None:

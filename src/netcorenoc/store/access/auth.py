@@ -114,10 +114,11 @@ class AuthMixin(StoreBase):
         idle_expiry: float,
         absolute_expiry: float,
         source_ip: str | None,
+        sso_sid: str | None = None,
     ) -> None:
         await self.conn.execute(
             "INSERT INTO session (session_hash, user_id, created_at, last_seen_at, idle_expiry, "
-            "absolute_expiry, source_ip) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "absolute_expiry, source_ip, sso_sid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 session_hash,
                 user_id,
@@ -126,6 +127,7 @@ class AuthMixin(StoreBase):
                 idle_expiry,
                 absolute_expiry,
                 source_ip,
+                sso_sid,
             ),
         )
 

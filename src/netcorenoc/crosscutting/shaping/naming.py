@@ -17,7 +17,7 @@ grade is opt-in, attributed, and judged by the operators' renames.
 ## Why membership, and only membership
 
 The name is a function of the member count and the **distinct device addresses** of the members.
-Not the root alarm: `set_root` runs on every activation and the root moves, so a name that named
+Not the root alarm: it is picked again on every activation and moves, so a name that named
 the root would either go stale or cost a rewrite per trap. Membership is the coarser input and it
 is the one that changes rarely, which is what lets the stored column be refreshed exactly where
 `situation_alarm` changes and therefore never be stale.

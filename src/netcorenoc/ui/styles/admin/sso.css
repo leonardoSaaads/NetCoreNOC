@@ -1,0 +1,38 @@
+/* ---------- single sign-on: Settings → Single sign-on, and an account it signs in (ADR #570) ---------- */
+
+/* A form nobody here may change, or whose answers are kept somewhere else: the same form, inert. */
+.as-is { min-width: 0; margin: 0; padding: 0; border: 0; }
+.sso { max-width: 60rem; margin-top: var(--space-3); }
+.sso-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: center; font-size: var(--fs-sm); }
+.sso-copy > .muted { grid-column: 1 / -1; font-size: var(--fs-xs); }
+.sso-copy + .sso-copy { margin-top: var(--space-2); }
+.sso-copy code { overflow-wrap: anywhere; }
+.sso-guide { margin-top: var(--space-3); }
+.sso-guide > summary .icon-svg { transition: transform 120ms ease; }
+.sso-guide[open] > summary .icon-svg { transform: rotate(90deg); }
+.sso-guide .mw-how { margin: var(--space-1) 0; }
+.sso-fold { padding: 0 var(--space-4) var(--space-3); }
+.sso-ways { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.sso-ways > * { margin: 0; }
+
+.sso-rules { list-style: none; margin: 0; padding: 0; }
+.sso-rule { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
+.sso-rule-line { display: grid; grid-template-columns: minmax(10rem, 1fr) auto minmax(9rem, 14rem) auto; gap: var(--space-3); align-items: center; }
+.sso-rule-line .seg { margin-bottom: 0; }
+.sso-rule-line .linkish { text-align: left; }
+.sso-rule-reach { padding: var(--space-3) 0; }
+.sso-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.sso-add .chip-new { min-height: 0; background: none; cursor: pointer; }
+
+.sso-report { list-style: none; display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-sunken); }
+.sso-report li { display: flex; gap: var(--space-2); align-items: flex-start; }
+.sso-report .icon-svg { flex: none; margin-top: 3px; color: var(--quiet); }
+.sso-report .is-off .icon-svg { color: var(--warn); }
+.sso-report small { display: block; color: var(--fg-muted); }
+
+.badge-sso { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
+.badge-sso .icon-svg { width: 12px; height: 12px; }
+
+@media (max-width: 720px) {
+  .sso-rule-line { grid-template-columns: minmax(0, 1fr) auto; }
+}

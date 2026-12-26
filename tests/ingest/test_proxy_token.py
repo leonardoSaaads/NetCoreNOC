@@ -89,6 +89,35 @@ def test_a_proxy_without_its_token_keeps_the_traps_and_connects_when_it_comes(
     assert TOKEN not in caplog.text and NEXT not in caplog.text
 
 
+def test_a_new_reason_is_logged_at_once_and_an_old_one_is_not_repeated(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever corrects one thing and meets the next must read it in the log: a token file others
+    can read was refused in silence, because the first reason had already been said enough."""
+    monkeypatch.setattr(forwarder, "BACKOFF_S", (0.01, 0.01))
+    monkeypatch.setattr(forwarder, "SAID_EVERY", 10**9)
+    caplog.set_level(logging.WARNING, "netcorenoc.proxy")
+    conf = config.ProxyConfig(server="http://127.0.0.1:8080", token=TOKEN, spool_dir=tmp_path)
+    failures = 0
+
+    def post(body: bytes) -> tuple[int, dict[str, object]]:
+        nonlocal failures
+        failures += 1
+        raise ConnectionError("no token yet" if failures % 20 else "others can read the token")
+
+    proxy = forwarder.Forwarder(conf, post)
+    sender = threading.Thread(target=proxy.forward, daemon=True)
+    sender.start()
+    try:
+        assert _until(lambda: failures > 60)
+    finally:
+        proxy.stop.set()
+        sender.join(timeout=5)
+        proxy.close()
+    assert caplog.text.count("others can read the token") == 1
+    assert caplog.text.count("no token yet") == 2  # one for each step of the back-off, then quiet
+
+
 def test_the_proxy_says_it_is_alive_as_soon_as_it_starts(tmp_path: Path) -> None:
     conf = config.ProxyConfig(
         server="http://127.0.0.1:8080", token=TOKEN, spool_dir=tmp_path / "spool"

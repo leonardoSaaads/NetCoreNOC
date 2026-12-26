@@ -74,6 +74,8 @@ CLIENT_GETS: list[tuple[str, str]] = [
     # screen anybody is testing.
     ("correlation.read", "/api/correlation"),
     ("rbac.read", "/api/rbac"),
+    # ADR #570: public — People & access asks which provider there is, when the people are listed.
+    ("users.manage", "/api/login/options"),
     ("scope.read", "/api/scope"),
     ("quarantine.read", "/api/quarantine?limit=100"),
     ("quarantine.read", "/api/quarantine/summary?hours=24"),  # ADR #516: the grouped view

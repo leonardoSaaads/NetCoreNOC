@@ -845,12 +845,15 @@ def test_the_ui_tree_is_exactly_what_is_declared() -> None:
     # disappearance of a directory the appliance serves a route from.
     # v0.30.0 adds `login-bg.svg`, the sign-in artwork, served from this origin for the same reason
     # (ADR #446).
+    # ADR #573 adds `sso-done.html` and `sso-done.js`: where a confirmation's window ends.
     assert top_level == {
         "index.html",
         "app.js",
         "styles",
         "favicon.svg",
         "login-bg.svg",
+        "sso-done.html",
+        "sso-done.js",
         "app",
         "vendor",
         ".well-known",

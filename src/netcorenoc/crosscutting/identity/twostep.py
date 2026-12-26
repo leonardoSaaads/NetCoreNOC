@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.identity import auth, qrcode, totp
+from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -141,7 +142,7 @@ async def _accepts(store: Store, row: dict[str, Any], code: str, now: float) -> 
 
 async def finish(
     store: Store,
-    throttle: auth.LoginThrottle,
+    throttle: LoginThrottle,
     *,
     challenge: str,
     code: str,

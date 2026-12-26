@@ -7,6 +7,11 @@
  * self-hosted, so `img-src 'self'` holds) is behind it. Each thing asked for is asked once — after
  * a right password the forced change shows who is signing in, not the two fields just typed.
  *
+ * ## Through the organization first (ADRs #570, #574)
+ *
+ * With single sign-on, the card is one button and, under it, a link to the password form — for the
+ * accounts that have one, or, when passwords are kept for emergencies, for the super admin alone.
+ *
  * ## Two steps (ADR #482)
  *
  * A right password opens no session: `POST /api/login` answers with a challenge and the card turns
@@ -33,29 +38,38 @@ import { PasswordInput, PasswordMeter, pairProblem } from "./password.js";
 import { CardHead, ForgotForm, ResetForm, resetToken } from "./recover.js";
 import { Icon } from "../widgets/icons.js";
 import { SecondStep } from "./twofactor.js";
+import { SsoButton, ssoRefusal } from "./sso.js";
 
 export class Login extends Component {
   constructor(props) {
     super(props);
     const token = props.mustChange ? null : resetToken();
+    const refused = props.mustChange ? "" : ssoRefusal();
     this.state = {
       username: "", password: "", newPassword: "", confirmPassword: "",
       // `known`: the username and password were just accepted, so the forced change asks neither.
-      mustChange: !!props.mustChange, known: false, error: "", notice: "", busy: false, email: "", askEmail: null,
+      mustChange: !!props.mustChange, known: false, error: refused, notice: "", busy: false, email: "", askEmail: null,
       mode: token ? "reset" : "signin", token, recovery: false, second: null,
+      // `asked`: the server said how people sign in here; until then the card is only its heading,
+      // so nobody starts typing in a form that is about to go.
+      asked: !!props.mustChange, sso: null, byPassword: false,
     };
     this.submit = this.submit.bind(this);
   }
 
   async componentDidMount() {
-    globalThis.document.getElementById("lu")?.focus?.();
-    // A boolean and nothing about any account; a failure simply leaves the link off.
-    try { this.setState({ recovery: !!(await get("/api/login/options")).recovery }); }
-    catch { /* recovery stays unoffered */ }
+    // Nothing about any account; a failure simply leaves the password form alone.
+    let options = {};
+    try { options = await get("/api/login/options"); } catch { /* neither is offered */ }
+    this.setState({ asked: true, recovery: !!options.recovery, sso: options.sso || null });
   }
 
   componentDidUpdate(_props, before) {
-    if (this.state.known && !before.known) globalThis.document.getElementById("lp2")?.focus?.();
+    const { known, asked, byPassword } = this.state;
+    if (known && !before.known) globalThis.document.getElementById("lp2")?.focus?.();
+    else if (asked !== before.asked || byPassword !== before.byPassword) {
+      globalThis.document.getElementById("lu")?.focus?.();
+    }
   }
 
   async submit(event) {
@@ -91,12 +105,15 @@ export class Login extends Component {
     if (error instanceof ApiError && error.status === 400 && this.state.mustChange) {
       return failureText(error, "That new password was not accepted.");
     }
+    // ADR #574: the password was right, and passwords are for emergencies here.
+    if (error instanceof ApiError && error.status === 403) return failureText(error);
     return error instanceof ApiError && error.status === 429
       ? "Too many attempts. Wait a moment and try again."
       : "Sign-in failed. Check your credentials.";
   }
 
-  back(notice = "") { this.setState({ mode: "signin", token: null, error: "", notice }); }
+  /** From recovery to the password form, which is what a reset password is for. */
+  back(notice = "") { this.setState({ mode: "signin", token: null, error: "", notice, byPassword: true }); }
 
   /** Back to the username and password: a new challenge, or another person, needs both again. */
   restart(notice = "") {
@@ -147,17 +164,47 @@ export class Login extends Component {
           onInput=${(e) => this.setState({ email: e.target.value })} /></div>` : null}`;
   }
 
+  /** Single sign-on's card: the one button, and the way to the password form. */
+  through() {
+    const { sso, error, notice } = this.state;
+    return html`<div class="login-card">
+      <${CardHead} title="Sign in" />
+      ${notice ? html`<p class="ok-note" role="status">${notice}</p>` : null}
+      <${SsoButton} name=${sso.name} onProblem=${(text) => this.setState({ error: text, notice: "" })} />
+      ${error ? html`<p class="err" id="loginErr" role="alert">${error}</p>` : null}
+      <p class="login-foot"><button type="button" class="linkish" id="byPassword"
+        onClick=${() => this.setState({ byPassword: true, error: "", notice: "" })}>
+        ${sso.passwords === "emergency" ? "Emergency access" : "Sign in with a password"}</button></p>
+    </div>`;
+  }
+
+  /** Under the password form: a forgotten password, and the way back to single sign-on. */
+  foot() {
+    const { recovery, sso } = this.state;
+    return html`<p class="login-foot">${recovery
+      ? html`<button type="button" class="linkish" id="forgotBtn"
+          onClick=${() => this.setState({ mode: "forgot", error: "", notice: "" })}>Forgot your password?</button>`
+      : sso ? null : html`<span class="muted">Forgot your password? Ask an admin.</span>`}
+      ${sso ? html`<button type="button" class="linkish" id="bySso"
+        onClick=${() => this.setState({ byPassword: false, password: "", error: "", notice: "" })}>
+        Sign in with ${sso.name}</button>` : null}</p>`;
+  }
+
   card() {
-    const { mode, token, mustChange, error, notice, busy, recovery, second } = this.state;
+    const { mode, token, mustChange, error, notice, busy, second, asked, sso, byPassword } = this.state;
     if (mode === "forgot") return html`<${ForgotForm} onBack=${(n) => this.back(n)} />`;
     if (mode === "reset") return html`<${ResetForm} token=${token} onBack=${(n) => this.back(n)} />`;
     if (second) {
       return html`<${SecondStep} step=${second} onSignedIn=${(me) => this.signedIn(me)}
         onRestart=${(n) => this.restart(n)} />`;
     }
+    if (!asked) return html`<div class="login-card" aria-busy="true"><${CardHead} title="Sign in" /></div>`;
+    if (sso && !byPassword && !mustChange) return this.through();
+    const emergency = sso && sso.passwords === "emergency";
     return html`<form class="login-card" onSubmit=${this.submit}>
-      <${CardHead} title=${mustChange ? "Choose your password" : "Sign in"}
-        hint=${mustChange ? "Yours from now on." : null} />
+      <${CardHead} title=${mustChange ? "Choose your password" : emergency ? "Emergency access" : "Sign in"}
+        hint=${mustChange ? "Yours from now on."
+          : emergency ? `The super admin's, for when ${sso.name} does not answer. Every admin is told.` : null} />
       ${notice ? html`<p class="ok-note" role="status">${notice}</p>` : null}
       <div class="login-fields">
         ${this.who()}
@@ -166,10 +213,7 @@ export class Login extends Component {
       ${error ? html`<p class="err" id="loginErr" role="alert">${error}</p>` : null}
       <button type="submit" id="loginBtn" class="primary" disabled=${busy}>
         ${busy ? "One moment…" : mustChange ? "Set password" : "Sign in"}</button>
-      ${mustChange ? null : html`<p class="login-foot">${recovery
-        ? html`<button type="button" class="linkish" id="forgotBtn"
-            onClick=${() => this.setState({ mode: "forgot", error: "", notice: "" })}>Forgot your password?</button>`
-        : html`<span class="muted">Forgot your password? Ask an admin.</span>`}</p>`}
+      ${mustChange ? null : this.foot()}
     </form>`;
   }
 

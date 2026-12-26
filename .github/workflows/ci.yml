@@ -30,6 +30,7 @@ permissions:
 # clusters from the newest binaries under /usr/lib/postgresql.
 #
 # A step that pipes into `tee` sets `pipefail`: GitHub's default shell does not.
+# What must not be there is `if …; then exit 1; fi`: a line starting with `!` never stops a step.
 
 jobs:
   # 1. Everything that reads files and nothing else. Fast, and first to tell you you typed a name
@@ -223,10 +224,11 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/styles/core/tokens.css
           # The schema version, as a literal: a release that adds a migration changes this line in
           # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
-          # the same pin). 61: the reply cursor of each customer's mailbox (ADR #549).
+          # the same pin, and `tests/repo/test_release.py` that every one of this file's is the
+          # newest migration). 63: single sign-on (ADR #570).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
-          test "$v" = 62 || { echo "::error::the appliance booted at schema $v, not 62"; exit 1; }
+          test "$v" = 63 || { echo "::error::the appliance booted at schema $v, not 63"; exit 1; }
           echo "schema version $v, all migrations applied"
           # The key was created owner-only beside the spool, and the runtime role owns no table.
           test "$(stat -c %a /tmp/ci-data/secret.key)" = 600
@@ -384,17 +386,17 @@ jobs:
       - name: The database is PostgreSQL, migrated, and not reachable from the host
         run: |
           docker compose exec -T netcorenoc python -m netcorenoc db status | tee status.txt
-          grep -q '^version *62 ' status.txt
+          grep -q '^version *63 ' status.txt
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
-          ! grep -E '^postgres .*->5432' ports.txt  # exposed on the network, published nowhere
-          docker compose logs db-migrate | grep -q 'at version 62: migrations applied'
+          if grep -E '^postgres .*->5432' ports.txt; then exit 1; fi  # exposed on the network, published nowhere
+          docker compose logs db-migrate | grep -q 'at version 63: migrations applied'
           # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
           docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
             | tee pg.txt
           grep -qx '70' pg.txt && grep -qx 'no-gosu' pg.txt && grep -q 'PostgreSQL) 18\.' pg.txt
           # ADR #455: the secrets key was created owner-only on its own volume, not beside secret.key.
           test "$(docker compose exec -T netcorenoc stat -c %a /var/lib/netcorenoc-vault/secrets.key)" = 600
-          ! docker compose exec -T netcorenoc test -e /home/netcorenoc/secrets.key
+          if docker compose exec -T netcorenoc test -e /home/netcorenoc/secrets.key; then exit 1; fi
       - name: Neither role is a superuser, and the appliance's owns nothing (ADR #453)
         run: |
           docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_password)" \
@@ -409,9 +411,9 @@ jobs:
             "SELECT count(*) FROM pg_tables WHERE tableowner = '"'"'netcorenoc_app'"'"'"' | tee owned.txt
           grep -qx '0' owned.txt
           # The appliance connects as the runtime role, which may not truncate the audit log.
-          ! docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_app_password)" \
+          if docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_app_password)" \
             psql -h 127.0.0.1 -U netcorenoc_app -d netcorenoc -v ON_ERROR_STOP=1 -c \
-            "TRUNCATE netcorenoc.audit_log"'
+            "TRUNCATE netcorenoc.audit_log"'; then exit 1; fi
       - name: The secret key exists, owner-only, in the appliance's volume
         run: |
           docker compose exec -T netcorenoc sh -c 'test "$(stat -c %a /home/netcorenoc/secret.key)" = 600'
@@ -420,10 +422,10 @@ jobs:
         run: |
           docker compose exec -T postgres sh -c 'test -s /run/netcorenoc-secrets/db_password'
           docker compose exec -T postgres sh -c 'test -s /run/netcorenoc-secrets/db_admin_password'
-          ! docker compose exec -T netcorenoc test -r /run/netcorenoc-secrets/db_admin_password
-          ! docker compose exec -T netcorenoc test -r /run/netcorenoc-secrets/db_password  # the owner's
-          ! docker compose exec -T netcorenoc env | grep -i -E 'password=.+'
-          ! docker compose exec -T postgres env | grep -E '^POSTGRES_PASSWORD='
+          if docker compose exec -T netcorenoc test -r /run/netcorenoc-secrets/db_admin_password; then exit 1; fi
+          if docker compose exec -T netcorenoc test -r /run/netcorenoc-secrets/db_password; then exit 1; fi  # the owner's
+          if docker compose exec -T netcorenoc env | grep -i -E 'password=.+'; then exit 1; fi
+          if docker compose exec -T postgres env | grep -E '^POSTGRES_PASSWORD='; then exit 1; fi
       - name: The backup service streams WAL and its first backup is verified (ADR #540)
         run: |
           for i in $(seq 1 60); do
@@ -501,21 +503,54 @@ jobs:
             --set database.external.ownerPasswordSecret.name=o \
             --set database.external.caSecret.name=ca > external.yaml
           grep -q '^kind: Cluster$' cnpg.yaml
-          grep -q '^    recovery:$' restore.yaml && ! grep -q '^    initdb:$' restore.yaml
-          ! grep -q '^kind: Cluster$' external.yaml
+          grep -q '^    recovery:$' restore.yaml
+          if grep -q '^    initdb:$' restore.yaml; then exit 1; fi
+          if grep -q '^kind: Cluster$' external.yaml; then exit 1; fi
+          # ADR #576: its CA is optional, the Job is given the runtime role's password, and with egress
+          # restricted the pods reach its port.
+          helm template t "$C" --set keys.existingSecret=k --set database.mode=external \
+            --set database.external.url='postgresql://netcorenoc_app@a.example:6432\,b.example/noc?sslmode=require' \
+            --set database.external.passwordSecret.name=p \
+            --set database.external.ownerUrl='postgresql://netcorenoc@a.example:6432\,b.example/noc?sslmode=require' \
+            --set database.external.ownerPasswordSecret.name=o \
+            --set networkPolicy.egress.restrict=true > no-ca.yaml
+          grep -q 'name: db-ca' external.yaml
+          if grep -q 'name: db-ca' no-ca.yaml; then exit 1; fi
+          [ "$(grep -c 'mountPath: /run/netcorenoc-db-runtime' no-ca.yaml)" = 1 ]
+          [ "$(grep -c '{port: 6432, protocol: TCP}' no-ca.yaml)" = 2 ]
+          # ADR #576: and so do the values the installer writes, for each answer about the database.
+          printf 'x' > pw && openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=ca \
+            -keyout /dev/null -out ca.pem 2> /dev/null
+          URL=postgresql://postgres.ref@aws-0-x.pooler.supabase.com:5432/postgres
+          MANAGED=(--db managed --db-url "$URL" --db-password-file pw)
+          installed() {  # NAME FLAGS… — the installer's values, rendered
+            deploy/install/netcorenoc-install --dry-run --yes --hostname noc.example "${@:2}" > "$1.log" 2>&1
+            awk '/^\+ write .*values.yaml/ {on=1; next} on && !/^    \| / {exit} on {print substr($0, 7)}' \
+              "$1.log" > "$1-values.yaml"
+            grep -q '^database:$' "$1-values.yaml" && helm template t "$C" -f "$1-values.yaml" > "$1.yaml"
+          }
+          installed k3s-bundled --mode k3s
+          installed k3s-managed --mode k3s "${MANAGED[@]}"
+          installed cluster-managed --mode kubernetes "${MANAGED[@]}" --db-ca-file ca.pem
+          grep -q 'value: "postgresql://netcorenoc_app.ref@' k3s-managed.yaml
+          grep -q 'name: db-ca' cluster-managed.yaml
+          if grep -q 'name: db-ca' k3s-managed.yaml; then exit 1; fi
           # No Secret carries a value the chart made up (ADR #542: never generated by the chart).
-          ! grep -q '^kind: Secret$' lab.yaml cnpg.yaml restore.yaml external.yaml
+          if grep -q '^kind: Secret$' lab.yaml cnpg.yaml restore.yaml external.yaml; then exit 1; fi
           # ADR #550: a local Ollama outside the cluster is the Service `ollama`, let out.
           helm template t "$C" -f deploy/helm/lab/values-kind.yaml --set ollama.address=192.0.2.10 \
             --set networkPolicy.egress.restrict=true > ollama.yaml
           grep -q '^  name: ollama$' ollama.yaml && grep -q 'addresses: \["192.0.2.10"\]' ollama.yaml
-          grep -q 'cidr: 192.0.2.10/32' ollama.yaml && ! grep -q '^  name: ollama$' lab.yaml
+          grep -q 'cidr: 192.0.2.10/32' ollama.yaml
+          if grep -q '^  name: ollama$' lab.yaml; then exit 1; fi
           # ADR #553: one instance (k3s) waits for no replica; one Envoy proxy, sized, and no PDB.
           helm template t "$C" "${SECRETS[@]}" --set database.cnpg.instances=1 \
             --set gateway.envoy.proxyReplicas=1 \
             --set-json 'gateway.envoy.proxyResources={"requests":{"cpu":"100m","memory":"128Mi"}}' > one.yaml
-          grep -q '^    synchronous:$' cnpg.yaml && ! grep -q '^    synchronous:$' one.yaml
-          grep -q '^      envoyPDB:$' cnpg.yaml && ! grep -q '^      envoyPDB:$' one.yaml
+          grep -q '^    synchronous:$' cnpg.yaml
+          if grep -q '^    synchronous:$' one.yaml; then exit 1; fi
+          grep -q '^      envoyPDB:$' cnpg.yaml
+          if grep -q '^      envoyPDB:$' one.yaml; then exit 1; fi
           grep -A4 '^        container:$' one.yaml | grep -q 'cpu: 100m'
           # ADR #556: the console's picture reads the nodes (a read-only ClusterRole), lists the
           # release's pods and takes a backup now; rbac.nodes=false leaves the nodes unread.
@@ -523,7 +558,7 @@ jobs:
           grep -A12 '^kind: ClusterRole$' cnpg.yaml | grep -q 'verbs: \[get, list\]'
           grep -q 'resources: \[backups\]' cnpg.yaml
           helm template t "$C" "${SECRETS[@]}" --set rbac.nodes=false > nonodes.yaml
-          ! grep -q '^kind: ClusterRole' nonodes.yaml
+          if grep -q '^kind: ClusterRole' nonodes.yaml; then exit 1; fi
       - name: The guards refuse
         run: |
           C=deploy/helm/netcorenoc

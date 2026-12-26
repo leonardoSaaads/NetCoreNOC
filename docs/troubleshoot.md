@@ -168,7 +168,29 @@ That is the first of two steps (ADR #482): the answer carries a `challenge`, and
 The console checks `Origin` against `Host`. A reverse proxy that rewrites `Host` or drops `Origin`
 makes a correct password look rejected. Make the proxy preserve both.
 
+### Single sign-on refuses someone
+
+The reason is in **Audit log** (`login.fail`, its details) and in the appliance's log
+(`single sign-on refused`). [`sso.md`](sso.md) has the steps each one goes back to.
+
+| The log says | What to do |
+|---|---|
+| `no group gives a role: the sign-in carries no 'groups' claim` | The provider sends no groups: add its groups claim or mapper, or correct the claim's name under Details |
+| `no group gives a role: the sign-in carries N, and none is in the rules` | Add one of their groups under *What each group gives*. Entra ID sends object IDs, not names |
+| `… whose members the provider provisions here, and this person is not among them` | The group is provisioned over SCIM: assign the person there |
+| `the sign-in does not say a second factor was used` | They used none, or the provider does not say. In Keycloak check the AMR mapper and the reference's **Max Age**: with none, the first sign-in passes and the next ones do not |
+| `… is an account with a password here` | Move it: People & access → the person → Security |
+| `the provider calls itself …: write the issuer exactly so` | Copy that text into Issuer, final `/` included |
+| `…'s certificate is not trusted here` | Paste your certificate authority under Details |
+| `the provider refused the code: unauthorized_client` or `invalid_client` | The client secret is wrong or expired |
+
+**Nobody can sign in, the provider is down**: *Emergency access*, or *Sign in with a password*, on the
+sign-in screen, as the super admin.
+
 ### A password is refused
+
+Where passwords are for emergencies only, one that is right is refused with that sentence: sign in through
+your organization.
 
 The only rule is length: 12 to 128 characters.
 
@@ -292,7 +314,9 @@ signal that teaches the appliance.
 Classification is behind the trap rate; the backlog waits **in the spool on disk** and nothing is
 lost while it has room (`NETCORENOC_SPOOL_MAX_MB`). The Overview's **Trap pipeline** shows the
 oldest wait and how many traps passed the KPI. Give the container more CPU; `make storm` measures
-what a host sustains. If the spool fills or the disk refuses writes, new traps are counted as
+what a host sustains. With a database across a network it is the distance rather than the CPU: a new
+alarm takes about nine round trips ([figures](configure.md#a-managed-postgresql-supabase-and-others)).
+If the spool fills or the disk refuses writes, new traps are counted as
 dropped, a warning names the cause and `/readyz` turns not-ready.
 
 ### "trap record(s) could not be classified and were set aside"
@@ -430,6 +454,13 @@ The message carries the driver's reason after the URL, with the password shown a
 | `SSL`, `certificate` | `sslmode` in the URL: `require` to encrypt, `verify-full` with `sslrootcert` to verify the server ([`configure.md`](configure.md#database)) |
 
 `PostgreSQL 16 is too old: NetCoreNOC needs 17 or newer (18 is tested)` means what it says: upgrade the server.
+
+### "the DNS does not answer for …: using the address it last gave"
+
+The appliance goes on with the database's last known address (ADR #577) and says when the DNS is back.
+Look at the DNS meanwhile: a pod that starts now knows no address. On k3s it is usually the one CoreDNS,
+gone with its node: `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide`, and
+[two of them](install.md#two-nodes).
 
 ### "another NetCoreNOC is already using schema … of this database"
 

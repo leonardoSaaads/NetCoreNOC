@@ -37,7 +37,8 @@
   OpenAI-compatible model, a local Ollama or Claude) take the case, read the customer's devices with
   read-only commands (SSH, SNMP, secure Telnet) and email the customer update; the customer's reply
   comes back to the case. Agents lease short-lived tokens and never see a password.
-* **Secure by default**: two-factor sign-in (an authenticator app) for every person, credentials
+* **Secure by default**: two-factor sign-in for every person, or your company's own accounts
+  ([single sign-on and provisioning](docs/sso.md)), credentials
   sealed twice, a hash-chained audit log you can search by period, person and section.
 * **Kubernetes by default**: a leader and a standby that takes over in seconds, PostgreSQL in three
   zones with continuous backups, two ways in (inside and outside the network it watches). One host

@@ -1,4 +1,4 @@
-"""The two writes the engine's batch makes per activation, in the shape a batch can afford.
+"""The writes the engine's batch makes for its activations, in the shape a batch can afford.
 
 ADR #448. `situations.py` is at the module guard, and these are not new decisions: they are
 `add_alarm_to_situation` and `add_link` with the per-call cost taken out.
@@ -7,9 +7,10 @@ ADR #448. `situations.py` is at the module guard, and these are not new decision
   refresh. The caller owns the refresh: the engine records the situation and refreshes each one
   once, before the batch commits (`engine/operate/upkeep.py`). Every other writer of membership
   keeps `add_alarm_to_situation`, which refreshes in the same statement group (DECISIONS #257).
-* :meth:`BatchWriteMixin.add_links` is `add_link` for every kept link of one activation, as one
-  `executemany` — one hand-off to the connection's thread instead of up to
-  `correlate.MAX_LINKS_PER_ALARM`. Same rows, same order, so the same ids.
+* :meth:`BatchWriteMixin.add_links` is `add_link` for every kept link of the batch, as one
+  `executemany`. Same rows, same order, so the same ids.
+* :meth:`BatchWriteMixin.touch_situations` is the time and the root alarm of every situation of
+  the batch (ADR #578).
 
 **No method here takes ``store.lock``** — the caller holds it
 (`tests/store/test_store_concurrency.py`).
@@ -57,5 +58,13 @@ class BatchWriteMixin(StoreBase):
         await self.conn.executemany(
             "INSERT INTO link (situation_id, alarm_a, alarm_b, score, term_t, term_a, term_e, "
             "created_at, terms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+
+    async def touch_situations(self, rows: Sequence[tuple[float, int | None, int]]) -> None:
+        """``(updated_at, root alarm, situation)`` of each; no root leaves the one it has."""
+        await self.conn.executemany(
+            "UPDATE situation SET updated_at=?, root_alarm_id=COALESCE(?, root_alarm_id) "
+            "WHERE id=?",
             rows,
         )

@@ -1,4 +1,4 @@
-"""What a batch owes the situations it touched: the derived name, and the root's sample.
+"""What a batch owes the situations it touched: their name, time, root and links, written once.
 
 ADR #448. Both are **projections of membership**, and until this module both were recomputed on
 every activation that changed one:
@@ -16,13 +16,19 @@ membership every reader can see, exactly as before. "Never stale" (DECISIONS #25
 only boundary anyone can observe; every other writer of membership (operator moves, merges,
 splits) still refreshes in the same statement group.
 
+**Time, root and links go the same way** (ADR #578). Each was a statement of its own per activation,
+and a statement is a trip to the database: beside it nothing, and 5 ms on a managed one across the
+network. :meth:`placed` keeps the last time and root of each situation and every link in its order;
+:meth:`settle` writes them in two statements. The one thing on the batch path that reads or moves
+what they write is a merge, so the engine settles before one.
+
 **The root's sample is kept incrementally** (:meth:`earliest`), and it is *exactly*
 ``sorted(members, key=first_seen)[:ROOT_SAMPLE]``: an appended member goes in after every member
 with an equal ``first_seen`` (``bisect_right``), which is where a stable sort puts it. Any change
 that is not an append — a list replaced by a split, a member moved out — is detected and the sample
 is rebuilt from scratch, so the cache can only ever be exact or absent.
 
-No lock, no I/O but :meth:`flush`'s, which runs inside the caller's transaction.
+No lock, no I/O but :meth:`flush`'s and :meth:`settle`'s, inside the caller's transaction.
 """
 
 from __future__ import annotations
@@ -33,6 +39,7 @@ from dataclasses import dataclass, field
 
 from netcorenoc.engine.correlate.rootcause import ROOT_SAMPLE, Member
 from netcorenoc.store import Store
+from netcorenoc.store.situations.batch_writes import LinkRow
 
 __all__ = ["SituationUpkeep"]
 
@@ -54,21 +61,40 @@ class SituationUpkeep:
     """The batch's per-situation debts and the root samples. One per engine."""
 
     _renamed: set[int] = field(default_factory=set)
+    _placed: dict[int, tuple[float, int | None]] = field(default_factory=dict)
+    _links: list[LinkRow] = field(default_factory=list)
     _samples: dict[int, _Sample] = field(default_factory=dict)
 
     def renamed(self, situation_id: int) -> None:
         """``situation_id`` gained a member in this batch; its name is refreshed before commit."""
         self._renamed.add(situation_id)
 
+    def placed(self, situation_id: int, ts: float, root: int | None, links: list[LinkRow]) -> None:
+        """An alarm landed in ``situation_id`` at ``ts``. No ``root`` leaves the one it has."""
+        if root is None:
+            root = self._placed.get(situation_id, (ts, None))[1]
+        self._placed[situation_id] = (ts, root)
+        self._links += links
+
+    async def settle(self, store: Store) -> None:
+        """Write what :meth:`placed` kept."""
+        await store.add_links(self._links)
+        await store.touch_situations([(ts, root, sid) for sid, (ts, root) in self._placed.items()])
+        self._placed.clear()
+        self._links.clear()
+
     async def flush(self, store: Store) -> None:
-        """Refresh every name the batch moved. In the caller's transaction, before its commit."""
+        """Everything the batch owes, in the caller's transaction, before its commit."""
+        await self.settle(store)
         for situation_id in sorted(self._renamed):
             await store.refresh_derived_name(situation_id)
         self._renamed.clear()
 
     def discard(self) -> None:
-        """The batch rolled back: the names it would have refreshed were never changed."""
+        """The batch rolled back, and what it owed with it."""
         self._renamed.clear()
+        self._placed.clear()
+        self._links.clear()
 
     def earliest(self, situation_id: int, members: list[Member]) -> list[Member]:
         """``sorted(members, key=first_seen)[:ROOT_SAMPLE]``, without sorting ``members``."""

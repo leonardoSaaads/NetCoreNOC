@@ -29,6 +29,8 @@ from netcorenoc.store.access.governance import GovernanceMixin
 from netcorenoc.store.access.people import PeopleMixin
 from netcorenoc.store.access.recovery import RecoveryMixin
 from netcorenoc.store.access.second_factor import SecondFactorMixin
+from netcorenoc.store.access.sso import SsoMixin
+from netcorenoc.store.access.sso_groups import SsoGroupMixin
 from netcorenoc.store.core.base import StoreBase
 from netcorenoc.store.core.db import OPEN_ERRORS, STORAGE_ERRORS, Database, OutOfRangeError
 from netcorenoc.store.core.keyring import KeyringMixin
@@ -161,6 +163,8 @@ class Store(
     RecoveryMixin,
     # ADR #482: each person's authenticator, recovery codes and the sign-in's second step.
     SecondFactorMixin,
+    SsoMixin,
+    SsoGroupMixin,
     AuthMixin,
     ScoringConfigMixin,
     IngestGapMixin,
