@@ -9,6 +9,12 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-26 — "your accounts, your database"
+
+**People sign in with the organization's own accounts, and the appliance runs on a managed PostgreSQL under
+Kubernetes.** Each item in full in [`docs/changelog/0.32.md`](docs/changelog/0.32.md); one URL that is now
+refused is in [`MIGRATION.md`](MIGRATION.md).
+
 ### Added
 
 - **Single sign-on** with OpenID Connect ([`docs/sso.md`](docs/sso.md)): Keycloak, Microsoft Entra ID, Okta,
