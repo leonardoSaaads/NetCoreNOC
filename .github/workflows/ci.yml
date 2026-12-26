@@ -223,10 +223,11 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/styles/core/tokens.css
           # The schema version, as a literal: a release that adds a migration changes this line in
           # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
-          # the same pin). 61: the reply cursor of each customer's mailbox (ADR #549).
+          # the same pin, and `tests/repo/test_release.py` that every one of this file's is the
+          # newest migration). 63: single sign-on (ADR #570).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
-          test "$v" = 62 || { echo "::error::the appliance booted at schema $v, not 62"; exit 1; }
+          test "$v" = 63 || { echo "::error::the appliance booted at schema $v, not 63"; exit 1; }
           echo "schema version $v, all migrations applied"
           # The key was created owner-only beside the spool, and the runtime role owns no table.
           test "$(stat -c %a /tmp/ci-data/secret.key)" = 600
@@ -384,10 +385,10 @@ jobs:
       - name: The database is PostgreSQL, migrated, and not reachable from the host
         run: |
           docker compose exec -T netcorenoc python -m netcorenoc db status | tee status.txt
-          grep -q '^version *62 ' status.txt
+          grep -q '^version *63 ' status.txt
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
           ! grep -E '^postgres .*->5432' ports.txt  # exposed on the network, published nowhere
-          docker compose logs db-migrate | grep -q 'at version 62: migrations applied'
+          docker compose logs db-migrate | grep -q 'at version 63: migrations applied'
           # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
           docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
             | tee pg.txt

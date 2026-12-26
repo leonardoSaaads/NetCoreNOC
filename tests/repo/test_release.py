@@ -181,6 +181,16 @@ def test_main_requires_every_job_of_ci_by_its_name() -> None:
     assert ruleset["enforcement"] == "active" and ruleset["bypass_actors"] == []
 
 
+def test_ci_expects_the_schema_of_the_newest_migration() -> None:
+    """CI names the version as a literal, on purpose; a migration added without it must fail here
+    and not twenty minutes later there, as 0063 did."""
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    named = re.findall(r'"\$v" = (\d+)|\^version \*(\d+)|at version (\d+):', text)
+    folder = ROOT / "src" / "netcorenoc" / "migrations"
+    newest = max(int(path.name[:4]) for path in folder.glob("[0-9]*.sql"))
+    assert [int(next(filter(None, found))) for found in named] == [newest] * 3
+
+
 def test_a_release_tag_is_never_moved() -> None:
     ruleset = json.loads((RULESETS / "release-tags.json").read_text(encoding="utf-8"))
     assert ruleset["target"] == "tag"
