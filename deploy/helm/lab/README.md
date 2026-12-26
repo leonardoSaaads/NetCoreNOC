@@ -145,7 +145,7 @@ agent on Gemini 3.5 Flash-Lite through the lab's egress proxy. Then each failure
 | database primary deleted | the console open on that case | each poll answered 503 for the seconds of the switch (a 500 and a traceback before ADR #543) |
 | both key files rotated (runbook §7) | the appliance running, the agent's Gemini key sealed | `admin rekey` re-sealed 5 values; the audit chain verified; sign-in, the agent and the console worked before and after the old line was removed. The keys Secret is immutable: External Secrets wrote the new one once it was deleted |
 | a worker node powered off (`docker kill`), then the `out-of-service` taint | the standby and a database replica on it | both pods deleted 10 s after the taint, `Pending` (local volumes) until the node came back; both ready 20 s after |
-| each zone drained, its node restarted, uncordoned, in turn (a node upgrade) | 5 traps a second for 25 min, through the proxy | the zones took 42 s, 150 s and 47 s; the leader moved twice, the primary once. The primary's zone hung until uncordoned by hand: see below. 7 498 of 7 500 traps counted: the proxy delivered all 7 500 and the leader's spool held every one from the 344th on, so two consecutive traps were lost inside the appliance in the first minute, while the first zone drained. Ruled out since: neither pod's spool held a record past its cursor (nothing was handed over), no dead letter, no rollback left unretried. Not explained (the old pods' logs went with them; the host's disk was also nearly full); open |
+| each zone drained, its node restarted, uncordoned, in turn (a node upgrade) | 5 traps a second for 25 min, through the proxy | the zones took 42 s, 150 s and 47 s; the leader moved twice, the primary once. The primary's zone hung until uncordoned by hand: see below. 7 498 of 7 500 traps counted: the proxy delivered all 7 500 and the leader's spool held every one from the 344th on, so two consecutive traps were lost inside the appliance in the first minute, while the first zone drained. Ruled out since: neither pod's spool held a record past its cursor (nothing was handed over), no dead letter, no rollback left unretried. Not explained then (the old pods' logs went with them; the host's disk was also nearly full); a stop that lost traps was fixed since (ADR #563), and the drill repeated below lost none |
 | soak: an hour, the leader deleted every 10 minutes (5 hand-overs), the database primary deleted once at 35 min | 5 traps a second through the proxy, 18 000 in all | **18 000 of 18 000 counted**; the leader's memory 276–302 MiB with no growth, the standby's about 100 MiB; each spool pruned after its hand-over; during the switch the ingest answered 503 and the proxy sent again. Pod logs kept across restarts (`kubectl logs -f` per pod, reattached) |
 | the chart pushed to a registry and installed by digest | — | `helm upgrade` from `oci://…@sha256:…` rendered what the local chart renders; a wrong digest was refused |
 
@@ -179,6 +179,21 @@ A 15-minute run, 5 traps a second through the broker proxy, while the servers we
 | the database primary's server killed | 28 s away (CloudNativePG promoted a replica) | none lost |
 | **all three servers killed for 61 s** (a site's power) | 109 s in all: back about 50 s after they started | none lost: the proxy held 283 traps and sent them when the appliance answered |
 | the run | — | **4 500 sent, 4 500 counted** (225 for each of 20 `ifIndex`), 0 dropped |
+
+**The zones again, after ADR #563.** Three k3s servers, one per zone; every trap its own `ifIndex`, so
+what is missing is known by number, not by a count; through the broker proxy, with no policies and a
+NodePort in place of the Gateway. CoreDNS ran one pod per zone: with k3s's single one, the zone that
+held it also took the database's name away.
+
+| Failure | Traps | Console away |
+|---|---|---|
+| each zone drained, its server restarted, uncordoned, in turn; each back in 33 to 39 s | 1 262 of 1 262 at 10 a second | 4 s, 10 s and 10 s |
+| the same at 40 a second | 5 105 of 5 105 | 21 s and 10 s; none in the zone with neither the leader nor the primary |
+| the leader's zone killed, then the primary's | 2 081 of 2 081 | 26 s, then 92 s |
+| the zone with **both the leader and the primary** killed, and kept away until the console answered | 1 268 of 1 268 | 81 s: Kubernetes takes about 50 s to call the node lost, then CloudNativePG promotes |
+
+The proxy held what the appliance could not take, and sent it when it answered. Straight UDP has no
+such buffer: with no leader there is nobody to receive it.
 
 The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then cleared with
 `status` `ACTIVE`/`RESOLVED`) left its 17 alarms active before ADR #546; they clear now, on a

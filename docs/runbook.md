@@ -327,8 +327,9 @@ Source: [Kubernetes, node shutdowns](https://kubernetes.io/docs/concepts/cluster
 `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`, upgrade it, `kubectl uncordon
 <node>`, and the next zone only once every pod is ready again. The PodDisruptionBudgets keep one
 appliance pod and the database's quorum; a drain of the primary's node waits for CloudNativePG's
-switchover. In the lab, each of three zones drained under 5 traps a second: the appliance led
-throughout (one hand-over per zone that held the leader), the primary moved once.
+switchover. In the lab, three zones drained and restarted in turn under 40 traps a second, through the
+broker proxy: none of 5 105 traps lost, the console away 10 to 21 s in each zone that held the leader or
+the primary ([measured](../deploy/helm/lab/README.md#k3s-three-servers-on-k3d-adr-546-547)).
 
 **Keep the object store off the nodes you drain with the database**, or outside the cluster. A
 switchover waits for the old primary's last WAL to reach the archive; in the lab the store's only
