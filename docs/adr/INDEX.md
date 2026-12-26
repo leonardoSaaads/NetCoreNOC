@@ -4,6 +4,14 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.32.0
+
+- [570](0570-people-sign-in-through-one-openid-connect-provider.md) People sign in through one OpenID Connect provider
+- [571](0571-groups-at-the-provider-give-the-role-and-the-reach.md) Groups at the provider give the role and the reach
+- [572](0572-the-provider-provisions-people-over-scim.md) The provider provisions people and groups over SCIM 2.0
+- [573](0573-an-account-of-the-providers-confirms-there.md) An account of the provider's confirms at the provider
+- [574](0574-the-super-admin-keeps-a-password-for-emergencies.md) The super admin keeps a password, for emergencies
+
 ## v0.31.0
 
 - [447](0447-every-trap-is-classified-within-the-deadline-of-its-own.md) Every trap is classified within the deadline of its own arrival, or counted

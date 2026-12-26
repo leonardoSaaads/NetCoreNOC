@@ -9,6 +9,23 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Single sign-on** with OpenID Connect ([`docs/sso.md`](docs/sso.md)): Keycloak, Microsoft Entra ID, Okta,
+  or SAML through Keycloak (#570). **Groups there give the role and the reach here**, by rules an admin
+  writes (#571); a connection is switched on only after a sign-in tested it.
+- **Provisioning** (SCIM 2.0): the provider creates people, moves them between groups and switches them off;
+  whoever leaves is signed out at once (#572).
+- What asks who is there again — a credential, a deletion, agents — is confirmed **at the provider** by the
+  people it signs in (#573).
+- **Emergency access**: the super admin always keeps a password, optionally the only one, and its use is told
+  to every admin (#574).
+
+### Changed
+
+- The schema gains `0063_single_sign_on.sql`. Accounts, passwords and two-factor stay as they are until
+  single sign-on is switched on.
+
 ### Fixed
 
 - `install.sh`, with the GitHub CLI signed in on a network that blocks Sigstore, said the download was

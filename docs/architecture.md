@@ -55,7 +55,7 @@ module's layer is where it was saved (#207).
 | **engine** | `engine/` — seven subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
 | **data** | `store/` — nine domains, below — with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
 | **ingest** | `ingest/` — `wire/`, `vocabulary/`, `pipeline/` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in |
-| **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/` | Identity, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
+| **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/`, `sso/` | Identity, single sign-on and provisioning, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
 
 The package **root** holds four modules and no others: `__init__.py`, and the entry surface
 `__main__.py`, `main.py` and `runner.py`. `python -m netcorenoc.main` is a public interface (the
@@ -133,6 +133,7 @@ imports none of them (#454).
 | `mailing/` | outgoing and incoming email, and its authentication |
 | `sealing/` | encryption at rest and the vault's keys |
 | `process/` | settings, runtime configuration, logging, posture, the supervisor, the cluster's API |
+| `sso/` | the identity provider: OpenID Connect, what its groups give, SCIM's shapes |
 
 ### The console inside `ui/app/` (#559)
 

@@ -168,7 +168,29 @@ That is the first of two steps (ADR #482): the answer carries a `challenge`, and
 The console checks `Origin` against `Host`. A reverse proxy that rewrites `Host` or drops `Origin`
 makes a correct password look rejected. Make the proxy preserve both.
 
+### Single sign-on refuses someone
+
+The reason is in **Audit log** (`login.fail`, its details) and in the appliance's log
+(`single sign-on refused`). [`sso.md`](sso.md) has the steps each one goes back to.
+
+| The log says | What to do |
+|---|---|
+| `no group gives a role: the sign-in carries no 'groups' claim` | The provider sends no groups: add its groups claim or mapper, or correct the claim's name under Details |
+| `no group gives a role: the sign-in carries N, and none is in the rules` | Add one of their groups under *What each group gives*. Entra ID sends object IDs, not names |
+| `… whose members the provider provisions here, and this person is not among them` | The group is provisioned over SCIM: assign the person there |
+| `the sign-in does not say a second factor was used` | They used none, or the provider does not say. In Keycloak check the AMR mapper and the reference's **Max Age**: with none, the first sign-in passes and the next ones do not |
+| `… is an account with a password here` | Move it: People & access → the person → Security |
+| `the provider calls itself …: write the issuer exactly so` | Copy that text into Issuer, final `/` included |
+| `…'s certificate is not trusted here` | Paste your certificate authority under Details |
+| `the provider refused the code: unauthorized_client` or `invalid_client` | The client secret is wrong or expired |
+
+**Nobody can sign in, the provider is down**: *Emergency access*, or *Sign in with a password*, on the
+sign-in screen, as the super admin.
+
 ### A password is refused
+
+Where passwords are for emergencies only, one that is right is refused with that sentence: sign in through
+your organization.
 
 The only rule is length: 12 to 128 characters.
 

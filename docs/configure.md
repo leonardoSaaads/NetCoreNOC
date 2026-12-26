@@ -295,6 +295,12 @@ above. Every minute the new messages are read by UID — opened or not — and o
 (`[NetCoreNOC #N]` in the subject, or answering one of its messages) from an address a customer of
 that case registered are taken; the rest of the mailbox is never read whole, recorded or changed.
 
+## Single sign-on
+
+**Settings → Single sign-on**: the identity provider people sign in through, what each of its groups gives,
+who may still use a password, and provisioning. Nothing of it is an environment variable: the client
+secret is sealed in the database, like the mail server's. [`sso.md`](sso.md) has every step.
+
 ## Retention: three tiers, and lowering one deletes rows
 
 The feedback dataset has its own retention, separate from `NETCORENOC_RETENTION_DAYS`:
