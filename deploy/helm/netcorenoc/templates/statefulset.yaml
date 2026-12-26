@@ -159,8 +159,7 @@ spec:
             - {name: tmp, mountPath: /tmp}
             - {name: key, mountPath: /run/netcorenoc-key, readOnly: true}
             - {name: vault, mountPath: /run/netcorenoc-vault, readOnly: true}
-            - {name: db-ca, mountPath: /run/netcorenoc-db, readOnly: true}
-            - {name: db-password, mountPath: /run/netcorenoc-db-password, readOnly: true}
+            {{- include "netcorenoc.dbMounts" (dict "root" . "owner" false) | nindent 12 }}
             {{- if .Values.backendTLS.enabled }}
             - {name: tls, mountPath: /run/netcorenoc-tls, readOnly: true}
             {{- end }}

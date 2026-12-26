@@ -113,6 +113,72 @@ def test_a_database_url_with_its_password_is_refused(tmp_path: Path) -> None:
     assert done.returncode != 0 and "holds a password" in done.stderr
 
 
+SUPABASE = "postgresql://postgres.ref@aws-0-x.pooler.supabase.com:5432/postgres"
+
+
+def test_kubernetes_with_a_managed_database_runs_as_a_role_of_its_own(tmp_path: Path) -> None:
+    """ADR #576: this never installed — the chart stopped at a CA nobody was asked for, and the
+    appliance would have run as the owner. CI's chart job renders what is written here."""
+    asked = ("--mode", "k3s", "--db", "managed", "--db-url", SUPABASE, "--db-password-file", "@",
+             "--hostname", "noc.lan")  # fmt: skip
+    out = _dry(tmp_path, *asked)
+    app = SUPABASE.replace("postgres.ref@", "netcorenoc_app.ref@")
+    assert f'    url: "{app}?sslmode=require"' in out, "never in clear text"
+    assert f'    ownerUrl: "{SUPABASE}?sslmode=require"' in out
+    assert "passwordSecret: {name: netcorenoc-db-runtime, key: password}" in out
+    assert "ownerPasswordSecret: {name: netcorenoc-db, key: password}" in out
+    assert "caSecret" not in out and "the database's identity is not checked" in out
+    ca = tmp_path / "ca.pem"
+    ca.write_text("-----BEGIN CERTIFICATE-----\n")
+    out = _dry(tmp_path, *asked, "--db-ca-file", str(ca))
+    verified = "sslmode=verify-full&sslrootcert=/run/netcorenoc-db/ca.crt"
+    assert out.count(verified) == 2 and "caSecret: {name: netcorenoc-db-ca, key: ca.crt}" in out
+    assert "secret generic netcorenoc-db-ca" in out and "identity is not checked" not in out
+    # An owner that is not `postgres` keeps the project the pooler reads after the dot.
+    out = _dry(tmp_path, *[a.replace("postgres.ref", "noc_owner.ref") for a in asked])
+    assert f'    url: "{app}?sslmode=require"' in out
+
+
+@pytest.mark.parametrize(
+    ("asked", "user", "ca", "expected"),
+    [
+        ("postgres://u@h/d", "", "", "postgres://u@h/d?sslmode=require"),
+        ("postgresql://u@h/d?sslmode=disable&a=1", "", "", "postgresql://u@h/d?sslmode=disable&a=1"),
+        ("postgresql://u@h:5/d?a=1&sslmode=require&b=2", "app", "/ca",
+         "postgresql://app@h:5/d?a=1&b=2&sslmode=verify-full&sslrootcert=/ca"),
+    ],
+)  # fmt: skip
+def test_the_database_url_always_asks_for_tls(
+    asked: str, user: str, ca: str, expected: str
+) -> None:
+    out = _lib(f"CFG=([db_url]='{asked}'); db::url '{user}' '{ca}'").stdout
+    assert out.strip().splitlines()[-1] == expected
+
+
+@pytest.mark.parametrize(
+    ("flags", "refusal"),
+    [
+        (("--db-url", SUPABASE.replace("5432", "6543")), "transaction pooler"),
+        (("--db-url", "postgresql://db.example/noc"), "names no user"),
+        (("--db-url", SUPABASE.replace("postgres.ref", "netcorenoc_app.ref")), "is the owner's"),
+        (("--db-url", SUPABASE, "--db-ca-file", "/nowhere"), "not a readable file"),
+        (("--db-url", SUPABASE, "--db-ca-file", str(INSTALLER)), "not a PEM certificate"),
+    ],
+)
+def test_a_managed_database_that_could_not_work_is_refused(
+    tmp_path: Path, flags: tuple[str, ...], refusal: str
+) -> None:
+    secret = tmp_path / "secret"
+    secret.write_text(SECRET)
+    done = subprocess.run(
+        ["bash", str(INSTALLER), "--dry-run", "--yes", "--mode", "k3s", "--db", "managed",
+         "--state-dir", str(tmp_path / "state"), "--hostname", "noc.lan",
+         "--db-password-file", str(secret), *flags],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )  # fmt: skip
+    assert done.returncode != 0 and refusal in done.stderr, done.stderr
+
+
 def test_kubernetes_with_r2_backups_and_cloudflare_dns(tmp_path: Path) -> None:
     out = _dry(
         tmp_path, "--mode", "kubernetes", "--backup", "s3", "--s3-bucket", "noc-backups",

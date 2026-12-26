@@ -194,6 +194,12 @@ YAML
   esac
 }
 
+# The managed database's CA: given now, or kept in its Secret by an earlier run.
+k8s::_database_ca() {
+  [ -n "${CFG[db_ca_file]:-}" ] || { [ "${DRY_RUN:-0}" != 1 ] &&
+    kubectl -n "${CFG[namespace]}" get secret netcorenoc-db-ca >/dev/null 2>&1; }
+}
+
 k8s::_values() {
   local public=0
   case ${CFG[exposure]} in letsencrypt | cloudflare) public=1 ;; esac
@@ -201,9 +207,14 @@ k8s::_values() {
   k8s::_image_values "${CFG[image]}"
   printf 'keys: {existingSecret: netcorenoc-keys}\n'
   if [ "${CFG[db]}" = managed ]; then
+    # Two roles (ADR #576): the owner given here migrates, and makes the one the appliance runs as.
+    local ca="" user
+    user=$(db::runtime_user)
+    k8s::_database_ca && ca=/run/netcorenoc-db/ca.crt
     printf 'database:\n  mode: external\n  external:\n'
-    printf '    url: "%s"\n    passwordSecret: {name: netcorenoc-db, key: password}\n' "${CFG[db_url]}"
-    printf '    ownerUrl: "%s"\n    ownerPasswordSecret: {name: netcorenoc-db, key: password}\n' "${CFG[db_url]}"
+    printf '    url: "%s"\n    passwordSecret: {name: netcorenoc-db-runtime, key: password}\n' "$(db::url "$user" "$ca")"
+    printf '    ownerUrl: "%s"\n    ownerPasswordSecret: {name: netcorenoc-db, key: password}\n' "$(db::url "" "$ca")"
+    [ -z "$ca" ] || printf '    caSecret: {name: netcorenoc-db-ca, key: ca.crt}\n'
   else
     printf 'database:\n  cnpg:\n'
     case ${CFG[nodes]:-} in
@@ -405,11 +416,19 @@ k8s::_secrets() {
   fi
   # A rerun (`netcorenoc reconfigure`, `nodes add`) keeps the Secrets it finds and asks for none of
   # them again: a secret is given again only to change it (ADR #557).
-  if [ "${CFG[db]}" = managed ] && k8s::_fresh netcorenoc-db db_password_file; then
-    db::password "$work/db"
-    sys::run kubectl -n "$ns" create secret generic netcorenoc-db --from-file=password="$work/db"
-  elif [ "${CFG[db]}" = managed ]; then
-    :
+  if [ "${CFG[db]}" = managed ]; then
+    if k8s::_fresh netcorenoc-db db_password_file; then
+      db::password "$work/db"
+      sys::run kubectl -n "$ns" create secret generic netcorenoc-db --from-file=password="$work/db"
+    fi
+    if [ "${DRY_RUN:-0}" = 1 ] || ! kubectl -n "$ns" get secret netcorenoc-db-runtime >/dev/null 2>&1; then
+      (umask 077 && sys::random 24 32 >"$work/runtime")
+      sys::run kubectl -n "$ns" create secret generic netcorenoc-db-runtime --from-file=password="$work/runtime"
+    fi
+    if [ -n "${CFG[db_ca_file]:-}" ] && k8s::_fresh netcorenoc-db-ca db_ca_file; then
+      sys::run kubectl -n "$ns" create secret generic netcorenoc-db-ca --from-file=ca.crt="${CFG[db_ca_file]}"
+    fi
+    k8s::_database_ca || ui::warn "the database's identity is not checked: give its CA certificate with --db-ca-file"
   elif [ "${DRY_RUN:-0}" = 1 ] || ! kubectl -n "$ns" get secret netcorenoc-db-app-role >/dev/null 2>&1; then
     (umask 077 && sys::random 24 32 >"$work/app")
     sys::run kubectl -n "$ns" create secret generic netcorenoc-db-app-role --type=kubernetes.io/basic-auth \

@@ -100,8 +100,8 @@ def _cluster() -> FakeApi:
 
 async def test_the_cluster_its_nodes_and_the_pods_on_each(tmp_path: Path) -> None:
     api = _cluster()
-    replicas = [{"name": "noc-db-2", "sync_state": "quorum"}]
-    view = await topology.cluster_view(kube(api, tmp_path / "sa"), "noc-0", "noc-db", replicas)
+    role = {"replicas": [{"name": "noc-db-2", "sync_state": "quorum"}]}
+    view = await topology.cluster_view(kube(api, tmp_path / "sa"), "noc-0", "noc-db", {}, role)
     assert view["platform"] == "kubernetes" and view["distribution"] == "k3s"
     assert view["version"] == "v1.35.0+k3s1", "the oldest kubelet is what the cluster relies on"
     assert view["error"] is None and view["namespace"] == "noc"
@@ -139,12 +139,27 @@ async def test_the_cluster_its_nodes_and_the_pods_on_each(tmp_path: Path) -> Non
     ]
 
 
+async def test_a_managed_database_is_drawn_outside_the_cluster(tmp_path: Path) -> None:
+    """ADR #576: `database.mode: external` left the map without the server everything waits on."""
+    api = FakeApi(_appliance("noc-0", "leader", "deb"))
+    api.nodes = [_node("deb", "Debian GNU/Linux 13 (trixie)")]
+    failover = {"server": "aws-0-us-east-1.pooler.supabase.com:5432"}
+    client = kube(api, tmp_path / "sa")
+    for role, ready in (({"standby": False, "version": "17.12"}, True), (None, False)):
+        view = await topology.cluster_view(client, "noc-0", None, failover, role)
+        server = next(p for p in view["pods"] if p["kind"] == "database")
+        assert server["name"] == "aws-0-us-east-1.pooler.supabase.com" and server["external"]
+        assert server["node"] is None and server["ready"] is ready
+        writes = [{"from": "noc-0", "to": server["name"], "kind": "writes"}]
+        assert view["links"] == (writes if ready else []) and view["error"] is None
+
+
 async def test_without_leave_to_read_nodes_they_are_named_from_the_pods_and_unknown(
     tmp_path: Path,
 ) -> None:
     api = _cluster()
     api.forbidden.add("nodes")
-    view = await topology.cluster_view(kube(api, tmp_path / "sa"), "noc-0", "noc-db", [])
+    view = await topology.cluster_view(kube(api, tmp_path / "sa"), "noc-0", "noc-db", {}, None)
     assert [(n["name"], n["ready"]) for n in view["nodes"]] == [
         ("deb", None),
         ("rhel", None),
@@ -248,6 +263,15 @@ def test_each_check_that_is_not_ok_carries_the_one_fix_that_puts_it_right() -> N
     assert k8s["drill"]["copy"] == "sudo netcorenoc restore-drill"
     assert k8s["failover"] == {"label": "Add a node", "copy": "sudo netcorenoc nodes add"}
     assert fixes("kubernetes", True)["backup"] == {"label": "Back up now", "act": "backup"}
+    pod = "-n noc noc-0"
+    attached = availfix.attach(rows, availfix.MANAGED, False, pod)
+    managed: dict[str, Any] = {c["key"]: c.get("fix") for c in attached}
+    assert managed["disk"] == k8s["disk"] and managed["probe"] == k8s["probe"]
+    for key, kind in (("backup", "backup"), ("drill", "restore-drill")):
+        command = managed[key]["copy"]
+        assert command.startswith("kubectl exec -n noc noc-0 -c netcorenoc -- ")
+        assert command.endswith(f"availability record --tool provider {kind}")
+    assert managed["archive"] is managed["failover"] is None, "the provider's, not the installer's"
     host = fixes("host", True)
     assert host["backup"]["copy"].startswith("sudo systemctl start")
     assert host["archive"] is None

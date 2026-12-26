@@ -62,6 +62,8 @@ spec:
               cnpg.io/cluster: {{ include "netcorenoc.cluster" . }}
       ports:
         - {port: 5432, protocol: TCP}
+    {{- else }}
+    {{- include "netcorenoc.dbEgress" . | nindent 4 }}
     {{- end }}
     {{- with .Values.networkPolicy.egress.extra }}
     {{- toYaml . | nindent 4 }}

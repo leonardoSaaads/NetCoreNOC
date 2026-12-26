@@ -4,7 +4,8 @@ One picture for each way the appliance is deployed, built only from what it can 
 
 * **Kubernetes** (k3s or any other distribution) — the cluster, its nodes, and on each node the
   release's pods with their containers: the appliance's StatefulSet (``leader``/``standby``, its
-  own role label) and the CloudNativePG cluster's instances (``primary``/``replica``). The pods are
+  own role label) and the CloudNativePG cluster's instances (``primary``/``replica``), or, with
+  ``database.mode: external``, the server it writes to, on no node (ADR #576). The pods are
   listed by label in the release's namespace; the nodes come from a read-only ``ClusterRole``
   (``rbac.nodes`` in the chart). Without it the nodes are named from the pods and their health is
   unknown — said so, never drawn as healthy.
@@ -168,9 +169,14 @@ def _links(pods: list[dict[str, Any]], replicas: list[dict[str, Any]]) -> list[d
 
 
 async def cluster_view(
-    kube: Kube, me: str, database: str | None, replicas: list[dict[str, Any]]
+    kube: Kube,
+    me: str,
+    database: str | None,
+    failover: dict[str, Any],
+    role: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """The cluster, its nodes and the release's pods on each; ``error`` names what was refused."""
+    """The cluster, its nodes and the release's pods on each; ``error`` names what was refused.
+    With no CloudNativePG ``database``, the server is outside: a pod's shape, on no node."""
     errors: list[str] = []
     pods: list[dict[str, Any]] = []
     try:
@@ -180,6 +186,8 @@ async def cluster_view(
         if database:
             labels = {"cnpg.io/cluster": database, **DATABASE_POD}
             pods += [_pod(d, "database") for d in await kube.labelled_pods(labels)]
+        else:
+            pods.append({**_server(failover, role), "external": True, "node": None})
     except KubeError as exc:
         errors.append(f"pods: {str(exc)[:200]}")
     try:
@@ -198,7 +206,7 @@ async def cluster_view(
         "me": me,
         "nodes": sorted(nodes, key=lambda n: n["name"]),
         "pods": sorted(pods, key=lambda p: (p["node"] or "", p["kind"], p["name"])),
-        "links": _links(pods, replicas),
+        "links": _links(pods, (role or {}).get("replicas") or []),
         "error": "; ".join(errors) or None,
     }
 
@@ -207,6 +215,23 @@ def _on_this_host(server: str) -> bool:
     """Whether the database's address only says "here": none, a socket's directory, a loopback."""
     host = server.rsplit(":", 1)[0].strip("[]") if server.count(":") == 1 else server.strip("[]")
     return not host or host.startswith("/") or host in ("localhost", "127.0.0.1", "::1")
+
+
+def _server(failover: dict[str, Any], role: dict[str, Any] | None) -> dict[str, Any]:
+    """The database server the appliance writes to, by the address it was given."""
+    server = str(failover.get("server") or next(iter(failover.get("hosts") or []), "") or "")
+    if server.endswith(":5432"):  # PostgreSQL's own port says nothing: the host, by its name
+        server = server[: -len(":5432")].strip("[]")
+    return {
+        # A socket's directory or a loopback address says nothing to a reader: it is the server on
+        # this host, by name.
+        "name": "postgres" if _on_this_host(server) else server,
+        "kind": "database",
+        "role": None if role is None else ("standby" if role.get("standby") else "primary"),
+        # "18.7 (Debian 18.7-1.pgdg13+5)" → "18.7": the packaging is not the server's version.
+        "version": None if role is None else str(role.get("version") or "").split(" ", 1)[0],
+        "ready": role is not None and not role.get("standby"),
+    }
 
 
 def container_view(
@@ -241,19 +266,7 @@ def container_view(
                     "ready": float(other.get("seen_s") or 1e9) < 30,
                 }
             )
-    server = str(failover.get("server") or next(iter(failover.get("hosts") or []), "") or "")
-    if server.endswith(":5432"):  # PostgreSQL's own port says nothing: the host, by its name
-        server = server[: -len(":5432")].strip("[]")
-    database = {
-        # A socket's directory or a loopback address says nothing to a reader: it is the server on
-        # this host, by name.
-        "name": "postgres" if _on_this_host(server) else server,
-        "kind": "database",
-        "role": None if role is None else ("standby" if role.get("standby") else "primary"),
-        # "18.7 (Debian 18.7-1.pgdg13+5)" → "18.7": the packaging is not the server's version.
-        "version": None if role is None else str(role.get("version") or "").split(" ", 1)[0],
-        "ready": role is not None and not role.get("standby"),
-    }
+    database = _server(failover, role)
     items.append(database)
     links = [{"from": me, "to": database["name"], "kind": "writes"}]
     for replica in (role or {}).get("replicas") or []:

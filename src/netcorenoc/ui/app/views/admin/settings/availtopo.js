@@ -4,7 +4,7 @@
  *
  *   * **Kubernetes** (k3s or any other) — the cluster, a box per node, and in each node the
  *     release's pods, each with its containers: the appliance's (leader, standby) and the
- *     database's (primary, replica);
+ *     database's (primary, replica) — or, beside the cluster, the managed database it writes to;
  *   * **Docker Compose, or a host** — the containers in a row, as data flows through them.
  *
  * Above it, what feeds it: the brokers' traps and an outside monitor. Lines are the relations the
@@ -77,12 +77,13 @@ function Pod({ pod, selected, onPick }) {
 
 function Cluster({ t, selected, onPick }) {
   const byNode = (name) => t.pods.filter((p) => p.node === name);
-  const loose = t.pods.filter((p) => !p.node);
+  const loose = t.pods.filter((p) => !p.node && !p.external);
+  const outside = t.pods.filter((p) => p.external);
   const kind = t.distribution === "k3s" ? "k3s" : "Kubernetes";
   // "control plane" only tells nodes apart where some are not: k3s's servers all are (ADR #557).
   const plane = (n) => (n.roles || []).includes("control-plane");
   const mixed = t.nodes.some(plane) && !t.nodes.every(plane);
-  return html`<div class="topo-frame">
+  return html`<div class=${cx("topo-site", outside.length && "topo-site-out")}><div class="topo-frame">
     <${Box} id="cluster" tone=${t.error ? "unknown" : "ok"} icon="network"
       title=${`Cluster · ${kind}`} sub=${[t.version, `${t.nodes.length} node${t.nodes.length === 1 ? "" : "s"}`,
         t.namespace].filter(Boolean).join(" · ")} selected=${selected} onPick=${onPick}
@@ -98,7 +99,11 @@ function Cluster({ t, selected, onPick }) {
     ${loose.length ? html`<div class="topo-node topo-unknown"><p class="topo-empty">Not placed yet</p>
       <div class="topo-pods">${loose.map((p) => html`<${Pod} key=${p.name} pod=${p} selected=${selected}
         onPick=${onPick} />`)}</div></div>` : null}
-    </div>
+    </div></div>
+    ${outside.length ? html`<div class="topo-node topo-outside"><p class="topo-empty">Outside the cluster</p>
+      ${outside.map((p) => html`<${Box} key=${p.name} id=${`pod:${p.name}`} tone=${podTone(p)} icon="database"
+        title=${p.name} badge=${ROLE[p.role] || p.role} sub=${p.version && `v${p.version}`} selected=${selected}
+        onPick=${onPick} className="topo-out-box" />`)}</div>` : null}
   </div>`;
 }
 
@@ -144,7 +149,7 @@ const LANE = 12; // between two lanes (the stylesheet keeps --lanes of them free
  * A line leaves its box by the side facing the other, runs in the gap beside its column to a lane
  * of its own, along it, and up the gap beside the other column into its side. From an input it
  * drops to a lane above the columns. Two lines in one gap keep apart. Between two columns side by
- * side with room for its label (Compose's), a line crosses the gap straight. */
+ * side (none `between` them) with room for its label (Compose's), a line crosses the gap straight. */
 export function routes(lines, below, above) {
   const used = new Map();
   const gap = (col, side) => {
@@ -164,7 +169,7 @@ export function routes(lines, below, above) {
         y: lane - 3, anchor: gx < x1 ? "end" : "start" };
     }
     const room = cb.left - ca.right;
-    if (room >= 6 * l.label.length + 2 * GAP && a.right <= cb.left) {
+    if (!l.between && room >= 6 * l.label.length + 2 * GAP && a.right <= cb.left) {
       const mid = (ca.right + cb.left) / 2; const ay = a.top + a.height / 2;
       return { d: `M${a.right} ${ay} H${mid} V${by} H${b.left}`, x: mid, y: Math.min(ay, by) - 4 };
     }
@@ -216,7 +221,8 @@ export class Topology extends Component {
     const lines = lineList(this.props.topology, this.props.inputs).map((l) => {
       const a = here(el(l.from)?.getBoundingClientRect()); const b = here(el(l.to)?.getBoundingClientRect());
       const ca = col(el(l.from)); const cb = col(el(l.to));
-      return a && b && a.width && b.width && cb && (ca || l.input) ? { ...l, a, b, ca, cb } : null;
+      const between = ca && cb && cols.some((c) => c.left >= ca.right && c.right <= cb.left);
+      return a && b && a.width && b.width && cb && (ca || l.input) ? { ...l, a, b, ca, cb, between } : null;
     }).filter(Boolean);
     const below = Math.max(0, ...cols.map((c) => c.bottom));
     const above = Math.max(0, ...ins.map((c) => c.bottom));

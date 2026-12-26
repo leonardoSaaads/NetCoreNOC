@@ -19,7 +19,7 @@ const cores = (m) => (m == null ? "—" : `${(m / 1000).toFixed(m % 1000 ? 1 : 0
 const when = (t) => (t ? html`<span title=${timeTitle(t)}>${relative(t)}</span>` : "—");
 
 function Facts({ rows }) {
-  return html`<dl class="topo-facts">${rows.filter((r) => r && r[1] != null && r[1] !== "")
+  return html`<dl class="topo-facts">${rows.filter((r) => r && r[1] != null && r[1] !== "" && r[1] !== false)
     .map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 }
 
@@ -123,7 +123,7 @@ export function Detail({ id, data, writable, onSaved }) {
   return html`<${Head} icon=${kind === "database" ? "database" : kind === "backup" ? "download" : "box"}
       title=${item.name} tone=${tone} words=${item.role} />
     <${Facts} rows=${[["Node", pod && pod.node], ["Since", item.since && when(item.since)],
-      ["Version", item.version], ["Size", pod && pod.cpu_m != null && `${cores(pod.cpu_m)} · ${mib(pod.memory_mib)}`],
+      ["Version", kind === "database" ? null : item.version], ["Size", pod && pod.cpu_m != null && `${cores(pod.cpu_m)} · ${mib(pod.memory_mib)}`],
       ["Containers", pod && (pod.containers || []).map((c) => `${c.name}${c.restarts ? ` (${c.restarts} restarts)` : ""}`).join(", ")]]} />
     ${kind === "database" && (!pod || item.role === "primary") ? html`<${Database} database=${data.database || {}} />` : null}
     ${kind === "backup" ? html`<${Facts} rows=${[["Streaming", item.state || "unknown"],

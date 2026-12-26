@@ -14,7 +14,9 @@ one of four kinds the console knows how to run:
   socket and no cluster-admin token;
 * ``monitor`` — the address an uptime monitor should call, copied with one click.
 
-A check that is OK, or that cannot be put right from here, carries none.
+A check that is OK, or that cannot be put right from here, carries none. Neither do a **managed**
+database's recovery to a moment and its failover, which are its provider's (ADR #576): the installer
+has no command for them. What the provider did is recorded, so the screen stops asking.
 """
 
 from __future__ import annotations
@@ -26,9 +28,25 @@ __all__ = ["attach"]
 SYSTEM = "#/settings?tab=system&section="
 #: The installer, again, with the settings it kept: backups to S3-compatible storage.
 OFF_CLUSTER = "sudo netcorenoc reconfigure --backup s3"
+#: Kubernetes with the database outside it (``database.mode: external``).
+MANAGED = "managed"
+#: Records, in the leader's pod, what ran at the provider (the kind follows).
+RECORD = "kubectl exec {} -c netcorenoc -- python -m netcorenoc availability record --tool provider"
 
 
-def _fix(check: dict[str, Any], where: str, backups: bool) -> dict[str, Any] | None:
+def _provider(key: str, state: str, pod: str) -> dict[str, Any] | None:
+    """The fix of a check on a managed database: to record what its provider did."""
+    if state != "warn" or key not in ("backup", "drill"):
+        return None
+    if key == "backup":
+        return {"label": "Record the provider's backup", "copy": f"{RECORD.format(pod)} backup"}
+    return {
+        "label": "Record a restore you rehearsed",
+        "copy": f"{RECORD.format(pod)} restore-drill",
+    }
+
+
+def _fix(check: dict[str, Any], where: str, backups: bool, pod: str) -> dict[str, Any] | None:
     key, state = check["key"], check["state"]
     if state == "ok" or state == "unknown":
         return None
@@ -42,6 +60,8 @@ def _fix(check: dict[str, Any], where: str, backups: bool) -> dict[str, Any] | N
         return {"label": "Open the broker", "go": f"#/brokers/{key.split(':', 1)[1]}/availability"}
     if key == "sources" and state == "warn":
         return {"label": "Review the trap sources", "go": SYSTEM + "general"}
+    if where == MANAGED:
+        return _provider(key, state, pod)
     if key == "backup" and state == "warn":
         if where == "kubernetes" and not backups:
             return {"label": "Send backups off the cluster", "copy": OFF_CLUSTER}
@@ -64,11 +84,14 @@ def _fix(check: dict[str, Any], where: str, backups: bool) -> dict[str, Any] | N
     return None
 
 
-def attach(checks: list[dict[str, Any]], where: str, backups: bool) -> list[dict[str, Any]]:
+def attach(
+    checks: list[dict[str, Any]], where: str, backups: bool, pod: str = ""
+) -> list[dict[str, Any]]:
     """``checks`` with a ``fix`` on each one that has one: ``where`` is `topology.platform`'s
-    word (or ``kubernetes``), ``backups`` whether a backup service is configured at all."""
+    word (``kubernetes``, or :data:`MANAGED` with the ``pod`` a command runs in, as ``kubectl
+    exec`` takes it), ``backups`` whether a backup service is configured at all."""
     out = []
     for check in checks:
-        fix = _fix(check, where, backups)
+        fix = _fix(check, where, backups, pod)
         out.append({**check, "fix": fix} if fix else check)
     return out

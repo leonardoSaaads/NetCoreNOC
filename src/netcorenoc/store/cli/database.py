@@ -23,6 +23,7 @@ from netcorenoc.crosscutting.process.settings import (
 )
 from netcorenoc.crosscutting.sealing import vault
 from netcorenoc.store import OPEN_ERRORS, Store, StoreRefusedError
+from netcorenoc.store.core import runtime_role
 
 __all__ = [
     "_backup",
@@ -37,7 +38,11 @@ __all__ = [
 #: What opening the store can raise that an operator fixes by pointing at the right database: a
 #: refused or unreachable server, a role or password it does not accept, a database or schema that
 #: is not there.
-_OPEN_ERRORS: tuple[type[BaseException], ...] = (StoreRefusedError, *OPEN_ERRORS)
+_OPEN_ERRORS: tuple[type[BaseException], ...] = (
+    StoreRefusedError,
+    runtime_role.RuntimeRoleError,
+    *OPEN_ERRORS,
+)
 
 
 def _settings() -> Settings:
@@ -197,9 +202,18 @@ async def _db_status(settings: Settings) -> int:
 
 async def _db_migrate(settings: Settings) -> int:
     """Create the schema when it is missing and apply every pending migration. Idempotent, and safe
-    beside a running appliance: each migration runs under its own advisory lock."""
+    beside a running appliance: each migration runs under its own advisory lock. On a managed
+    database it first makes the runtime role, when it is given that role's URL (ADR #576)."""
     store = _store(settings, create=True, grant=True)
     try:
+        if settings.db_runtime_url:
+            await runtime_role.ensure(
+                settings.database_owner_url or settings.database_url,
+                settings.db_runtime_url,
+                settings.db_runtime_role,
+                connect_timeout_s=settings.db_connect_timeout_s,
+                tcp_user_timeout_s=settings.db_tcp_user_timeout_s,
+            )
         await store.open()
     except _OPEN_ERRORS as exc:
         await store.close()

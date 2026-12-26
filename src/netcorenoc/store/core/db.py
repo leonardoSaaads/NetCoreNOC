@@ -33,7 +33,7 @@ from typing import Any
 import asyncpg
 
 from netcorenoc.crosscutting.process.finish import to_the_end
-from netcorenoc.store.core import failover, handback
+from netcorenoc.store.core import failover, handback, session
 from netcorenoc.store.core.codecs import setup as _setup
 from netcorenoc.store.core.errors import OPEN_ERRORS, STORAGE_ERRORS, OutOfRangeError
 from netcorenoc.store.core.sql import arguments, rowcount, translate
@@ -243,20 +243,23 @@ class Database:
             dsn, connect_timeout_s=connect_timeout_s, tcp_user_timeout_s=tcp_user_timeout_s
         )
 
-    def _settings(self, *, reader: bool) -> dict[str, str]:
-        name = "netcorenoc-reader" if reader else "netcorenoc"
-        settings = {"application_name": name, "search_path": self.schema, "timezone": "UTC"}
-        if reader:  # a console read that runs away is cancelled, never left holding a snapshot
-            settings["statement_timeout"] = str(int(self.read_timeout_s * 1000))
-            settings["idle_in_transaction_session_timeout"] = str(int(self.read_timeout_s * 2000))
-            # The pool's only writes are a session's or a token's last use (`side_write`). A crash
-            # that loses one shortens an idle session and never lengthens it, so those commits do
-            # not wait for the WAL flush: one fsync less on every API request.
-            settings["synchronous_commit"] = "off"
-        elif self.fence_s:  # ADR #542: a hung leader's session ends, and its lock with it
-            ms = str(int(self.fence_s * 1000))
-            settings["idle_session_timeout"] = settings["idle_in_transaction_session_timeout"] = ms
-        return settings
+    async def _prepare(self, raw: asyncpg.Connection, *, reader: bool = False) -> None:
+        """The store's session settings, on a new connection (ADR #575)."""
+        fence = self.fence_s
+        await session.prepare(
+            raw,
+            session.settings(
+                self.schema, reader=reader, read_timeout_s=self.read_timeout_s, fence_s=fence
+            ),
+        )
+
+    async def _reader_opened(self, raw: asyncpg.Connection) -> None:
+        await _setup(raw)
+        await self._prepare(raw, reader=True)
+
+    async def _reader_back(self, raw: asyncpg.Connection) -> None:
+        if await handback.release(raw):  # reset: its settings went with its transaction
+            await self._prepare(raw, reader=True)
 
     async def connect(self, dsn: str | None = None) -> asyncpg.Connection:
         """A new connection with the store's codecs and search path: the writer, or the schema
@@ -264,9 +267,10 @@ class Database:
         raw = await self.follow.writer(
             dsn,
             statement_cache_size=self.statement_cache_size,
-            server_settings=self._settings(reader=False),
+            server_settings={"application_name": session.name(reader=False)},
         )
         await _setup(raw)
+        await self._prepare(raw)
         if dsn is None:  # what the writer commits with: the reader pool turns it off for itself
             self.writer_commit = str(await raw.fetchval("SHOW synchronous_commit"))
         return raw
@@ -283,9 +287,9 @@ class Database:
             min_size=1,
             max_size=max(1, self.readers),
             statement_cache_size=self.statement_cache_size,
-            server_settings=self._settings(reader=True),
-            init=_setup,
-            reset=handback.release,
+            server_settings={"application_name": session.name(reader=True)},
+            init=self._reader_opened,
+            reset=self._reader_back,
         )
 
     def in_flight(self) -> tuple[asyncpg.Connection | None, int]:

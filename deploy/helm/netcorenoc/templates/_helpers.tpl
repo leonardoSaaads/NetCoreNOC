@@ -82,23 +82,65 @@ netcorenoc-role: leader
   value: {{ ternary (required "database.external.ownerUrl" .Values.database.external.ownerUrl) (required "database.external.url" .Values.database.external.url) $owner | quote }}
 - name: NETCORENOC_DATABASE_PASSWORD_FILE
   value: /run/netcorenoc-db-password/{{ ternary .Values.database.external.ownerPasswordSecret.key .Values.database.external.passwordSecret.key $owner }}
+{{- if $owner }}
+# ADR #576: a managed database comes with its owner alone; the Job makes the runtime role.
+- name: NETCORENOC_DB_RUNTIME_URL
+  value: {{ required "database.external.url" .Values.database.external.url | quote }}
+- name: NETCORENOC_DB_RUNTIME_PASSWORD_FILE
+  value: /run/netcorenoc-db-runtime/{{ .Values.database.external.passwordSecret.key }}
+{{- end }}
 {{- end }}
 {{- end -}}
+{{- end -}}
+
+{{/* The server's CA, when the chart or the values name one, and the passwords: where they are read. */}}
+{{- define "netcorenoc.dbMounts" -}}
+{{- $external := eq .root.Values.database.mode "external" -}}
+{{- if or (not $external) .root.Values.database.external.caSecret.name }}
+- {name: db-ca, mountPath: /run/netcorenoc-db, readOnly: true}
+{{- end }}
+- {name: db-password, mountPath: /run/netcorenoc-db-password, readOnly: true}
+{{- if and $external .owner }}
+- {name: db-runtime, mountPath: /run/netcorenoc-db-runtime, readOnly: true}
+{{- end }}
+{{- end -}}
+
+{{/* An external database's ports, from its URL (5432 where it names none), for the NetworkPolicies:
+its hosts are names, which a policy cannot hold. */}}
+{{- define "netcorenoc.dbEgress" -}}
+{{- $hosts := regexReplaceAll "^[a-z]+://([^@/]*@)?([^/?]*).*$" .Values.database.external.url "${2}" -}}
+{{- $ports := list -}}
+{{- range splitList "," $hosts -}}
+{{- $ports = append $ports (regexFind ":[0-9]+$" . | trimPrefix ":" | default "5432") -}}
+{{- end -}}
+- ports:  # the database, outside the cluster: its hosts are names, so by its ports alone
+    {{- range uniq $ports }}
+    - {port: {{ . }}, protocol: TCP}
+    {{- end }}
 {{- end -}}
 
 {{/* The volumes holding the database's CA and the password: projected, read-only, group-readable. */}}
 {{- define "netcorenoc.dbVolumes" -}}
 {{- $owner := .owner -}}
 {{- with .root -}}
+{{- if eq .Values.database.mode "cnpg" }}
 - name: db-ca
   secret:
     defaultMode: 0440
-{{- if eq .Values.database.mode "cnpg" }}
     secretName: {{ include "netcorenoc.cluster" . }}-ca
     items: [{key: ca.crt, path: ca.crt}]
-{{- else }}
-    secretName: {{ required "database.external.caSecret.name" .Values.database.external.caSecret.name }}
+{{- else if .Values.database.external.caSecret.name }}
+- name: db-ca
+  secret:
+    defaultMode: 0440
+    secretName: {{ .Values.database.external.caSecret.name }}
     items: [{key: {{ .Values.database.external.caSecret.key }}, path: ca.crt}]
+{{- end }}
+{{- if and $owner (eq .Values.database.mode "external") }}
+- name: db-runtime
+  secret:
+    defaultMode: 0440
+    secretName: {{ required "database.external.passwordSecret.name" .Values.database.external.passwordSecret.name }}
 {{- end }}
 - name: db-password
   secret:

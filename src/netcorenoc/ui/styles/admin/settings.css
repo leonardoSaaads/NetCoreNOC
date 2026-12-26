@@ -381,6 +381,12 @@
 .topo-frame { display: grid; gap: var(--space-3); padding: var(--space-4); border: 2px solid var(--accent); border-radius: 14px; }
 .topo-nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3) 1.5rem; padding-bottom: calc(var(--space-2) + var(--lanes, 0) * 12px); }
 .topo-node { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-2); border: 2px solid var(--line-strong); border-radius: 12px; background: var(--bg-raised); }
+/* A managed database stands beside the cluster, not in it (ADR #576). */
+.topo-site-out { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem); align-items: center; gap: 1.5rem; }
+.topo-node.topo-outside { border-style: dashed; }
+.topo-box.topo-out-box { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 2px; border-width: 1.5px; }
+.topo-out-box .topo-name { white-space: normal; overflow-wrap: anywhere; }
+.topo-out-box .topo-badge { grid-column: 3; justify-self: start; }
 .topo-node.topo-warn { border-color: var(--warn); }
 .topo-node.topo-unknown { border-style: dashed; }
 .topo-pods { display: grid; gap: var(--space-2); }
@@ -424,4 +430,5 @@
 }
 @media (max-width: 860px) {
   .topo-lines { display: none; }
+  .topo-site-out { grid-template-columns: minmax(0, 1fr); }
 }

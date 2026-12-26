@@ -245,6 +245,15 @@ async def test_availability_draws_the_cluster_and_a_fix_is_one_click(store: Stor
     sent = {"method": "POST", "path": "/api/availability/act", "body": {"act": "backup"}}
     assert sent in clicked["sent"]
     assert "Backup netcorenoc-db-now-x started." in clicked["dump"]
+    # A managed database (ADR #576) stands beside the cluster, never among the pods not placed.
+    server = {"name": "db.example.net", "kind": "database", "role": "primary", "node": None,
+              "external": True, "version": "17.12", "ready": True}  # fmt: skip
+    topo = snapshot["topology"]
+    topo["pods"] = [p for p in topo["pods"] if p["kind"] == "appliance"] + [server]
+    topo["links"] = [{"from": "netcorenoc-0", "to": "db.example.net", "kind": "writes"}]
+    dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
+    assert "Outside the cluster" in dump and "Not placed yet" not in dump
+    assert 'aria-label="db.example.net, Primary: healthy"' in dump and "v17.12" in dump
 
 
 @dom_test

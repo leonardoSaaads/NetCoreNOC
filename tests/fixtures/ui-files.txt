@@ -52,10 +52,10 @@ a094dfcc91fd7f9f8b41dff43c3f96616da21c64bd9f047d9a50171bcdfcd951    4492 app/vie
 e297544ae32aa9bce7a76621b669d99a86e0f282ef0d302bc21a20e434990688   12152 app/views/admin/settings/autonomy.js
 3f04ed37b0d5bac386bd118437087fed72a05d7e7f58a17ceccf6ece20247921    5973 app/views/admin/settings/availability.js
 e8b52e84025910d37cb1e0a8c9f5e495f7dd64176bcf0bc613b241e91a181f81    7571 app/views/admin/settings/availcluster.js
-a3894336721b976d77251f8d5f256737aa0e6dd98ac6293902dea81b9ab919e5    8792 app/views/admin/settings/availdetail.js
+e97f7c8e182e9f0f070c9219860812d3056e85d3baceeb18811c8bdf72e4666c    8839 app/views/admin/settings/availdetail.js
 ecf6b67711e9ffb71c54dad205d558c41bb4bafbefa22a69a0a225002824b7c7    4225 app/views/admin/settings/availfixes.js
 591e42f65aeef137eedc37ef529f63a079964c5dc78d7dd875ec19dd1cfa5a72   10205 app/views/admin/settings/availrecords.js
-762839c257c51c2db2a938cf1996af7fc591f3eaee74702e26ab823b67c9ceb1   13265 app/views/admin/settings/availtopo.js
+e4d4bd41b39302db23fcf32cc0f589aadbc84ef51d07f130515c6292baf32eb1   14009 app/views/admin/settings/availtopo.js
 fa5991f692bb968e333746b9c544773940801de929f09418306a73912b84f405    9332 app/views/admin/settings/email.js
 4062b7750e0f1d5428513d35c142e27d70ce30692b0fb713ed979bdd7840b426    7221 app/views/admin/settings/facts.js
 4532dc4dd6957c646c972f5b5fc68751b20884af314aeb679020f7845443e457    7165 app/views/admin/settings/retention.js
@@ -200,7 +200,7 @@ ae4e0f4ef723d3bb5bdc0ab7c17b323e708d6a698fe898545f77c08c354f13ed     919 sso-don
 7dcecbbea69143c8b1d534b20fb848d582dd73c6e21702c68bc2631f631cb5b1     205 sso-done.js
 12f67e7c62ce398fdcf5b0721fd8aa5eee999d5bfac740ccb3d8beb624f6f5a3    5339 styles/admin/audit.css
 bbc26020d5d100c8f0cf046840c5bd2885a8915c2e1248bac139572855b17b24   17701 styles/admin/people.css
-ea7ef640e09451e92b6f5c7b9b02e7e49ae5c1aa6a01ff61ed050ac8e11b5b86   34622 styles/admin/settings.css
+960f0bfecd840a4aa043c47db5ff389bbb4afd762c21f80558c8d10615464051   35183 styles/admin/settings.css
 9d3e5cc64a48b34d96582067029423f5c6cabca6c487839212109d184d27f99e    2396 styles/admin/sso.css
 2898100d4dddcb8ade45345172e04ecc67ee3a3e222dee8b9c204ab33b7118e7    9637 styles/broker/brokers.css
 a3dbc9550bb88aac32c4722224f078f04d357af18b11fda989d1d1239d1f3764    6296 styles/broker/catalogue.css

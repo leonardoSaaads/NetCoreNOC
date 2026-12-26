@@ -31,7 +31,7 @@ compose::_override() {
     printf '      - ./tls/tls.key:/run/tls/tls.key:ro\n'
   fi
   if [ "${CFG[db]}" = managed ]; then
-    printf '    secrets: [db_password]\n'
+    printf '    secrets: [db_password%s]\n' "${CFG[db_ca_file]:+, db_ca}"
   fi
   settings::compose
   sizing::compose_limits
@@ -73,6 +73,7 @@ YAML
   if [ "${CFG[db]}" = managed ] || [ "${CFG[backup]}" = s3 ]; then
     printf 'secrets:\n'
     [ "${CFG[db]}" = managed ] && printf '  db_password: {file: ./secrets/db_password.txt}\n'
+    [ -n "${CFG[db_ca_file]:-}" ] && printf '  db_ca: {file: ./secrets/db_ca.crt}\n'
     if [ "${CFG[backup]}" = s3 ]; then
       printf '  s3_access_key_id: {file: ./secrets/s3_access_key_id}\n'
       printf '  s3_secret_access_key: {file: ./secrets/s3_secret_access_key}\n'
@@ -92,7 +93,7 @@ compose::_env() {
     printf 'NETCORENOC_TLS_CERT=/run/tls/tls.crt\nNETCORENOC_TLS_KEY=/run/tls/tls.key\n'
   fi
   if [ "${CFG[db]}" = managed ]; then
-    printf 'NETCORENOC_DATABASE_URL=%s\n' "${CFG[db_url]}"
+    printf 'NETCORENOC_DATABASE_URL=%s\n' "$(db::url "" "${CFG[db_ca_file]:+/run/secrets/db_ca}")"
     printf 'NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password\n'
   fi
 }
@@ -144,6 +145,9 @@ compose::apply() {
   if [ "${CFG[db]}" = managed ]; then
     db::password "$dir/secrets/db_password.txt"
     sys::run chown 10001 "$dir/secrets/db_password.txt"
+    if [ -n "${CFG[db_ca_file]:-}" ]; then
+      sys::run install -m 0644 "${CFG[db_ca_file]}" "$dir/secrets/db_ca.crt"
+    fi
   fi
   if [ "${CFG[backup]}" = s3 ]; then backup::keys "$dir/secrets"; fi
   if [ "${CFG[exposure]}" = tunnel ]; then

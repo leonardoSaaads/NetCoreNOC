@@ -20,6 +20,9 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
   people it signs in (#573).
 - **Emergency access**: the super admin always keeps a password, optionally the only one, and its use is told
   to every admin (#574).
+- **A managed database on k3s and Kubernetes**, Supabase's among them: the installer's `--db managed` with
+  `--db-ca-file` to verify who answers, the appliance's own role made by the migration, its password never
+  sent (#576), and the server drawn beside the cluster on **Settings → System → Availability**.
 
 ### Changed
 
@@ -28,6 +31,15 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ### Fixed
 
+- **Behind a connection pooler, a leader frozen with its node kept its lock and the standby never took over**:
+  the pooler dropped the time limit that ends a silent session, without a word. Now 58 to 61 s, as without
+  one; PgBouncer, which refused the connection, works in session mode too (#575).
+- A pooler with no connection to give, or whose database restarts, is waited for. It was logged as a crash,
+  and a standby stopped.
+- A transaction pooler (Supabase's port 6543) is refused at start, by the appliance and the installer: every
+  appliance behind it would hold the lock that keeps one per schema.
+- `--db managed` on k3s or Kubernetes never installed: the chart asked for a certificate the installer had not
+  asked about. The network policies now let the appliance reach a database outside the cluster.
 - `install.sh`, with the GitHub CLI signed in on a network that blocks Sigstore, said the download was
   not signed. It still refuses it, and now says that the check may not have been possible, and
   [what to do](docs/troubleshoot.md#the-downloads-signature-is-not-confirmed) (#569).

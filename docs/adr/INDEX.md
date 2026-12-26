@@ -11,6 +11,8 @@ rules are in [`README.md`](README.md).
 - [572](0572-the-provider-provisions-people-over-scim.md) The provider provisions people and groups over SCIM 2.0
 - [573](0573-an-account-of-the-providers-confirms-there.md) An account of the provider's confirms at the provider
 - [574](0574-the-super-admin-keeps-a-password-for-emergencies.md) The super admin keeps a password, for emergencies
+- [575](0575-what-a-session-needs-is-set-on-it.md) What a database session needs is set on it, not asked for as it opens
+- [576](0576-the-migration-makes-the-runtime-role.md) On a managed database, the migration makes the role the appliance runs as
 
 ## v0.31.0
 
