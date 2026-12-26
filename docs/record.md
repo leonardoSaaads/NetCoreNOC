@@ -179,8 +179,8 @@ is no gate document for the fifth or the sixth: v0.15.0 deleted the directory, s
 
 The temporal claim — that each plan was written before the results it governs — never rested on the
 gate document. It rests on the ratifying commit, which changed nothing else and is permanent.
-`v0.14.0-gate0` and `v0.16.0-gate0` each carry their plan's hash in the tag's own annotation,
-independently of any file.
+The tags `v0.14.0-gate0` and `v0.16.0-gate0`, named above, were made on a maintainer's machine and never
+pushed: no tag is on the remote before `v0.31.0` (F74), and nothing rests on them.
 
 ## The simulated network's seed
 

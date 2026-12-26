@@ -27,7 +27,8 @@ main() {
     { echo "an image was built here: a release must build none" >&2; exit 1; }
   [ "$(docker exec netcorenoc python -c 'import netcorenoc; print(netcorenoc.__version__)')" = "$version" ] ||
     { echo "the appliance is not $version" >&2; exit 1; }
-  curl -fsS --cacert "$dir/tls/tls.crt" --resolve noc.test:8080:127.0.0.1 https://noc.test:8080/healthz
+  # The installer keeps tls/ to root.
+  "${as_root[@]}" curl -fsS --noproxy '*' --cacert "$dir/tls/tls.crt" --resolve noc.test:8080:127.0.0.1 https://noc.test:8080/healthz
   echo
   docker exec netcorenoc python -m netcorenoc audit verify
   echo "== $version installed from its published images"

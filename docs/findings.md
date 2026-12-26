@@ -132,19 +132,6 @@ Run every command below from the repository root with the virtualenv active.
   the pinned counter forty extra times per call is still refused on speed, so the two tests above
   are not green because the check became unreachable.
 
-## F74 — no release tag reachable from this repository except v0.12.0
-
-- **What**: `docs/record.md` resolves every deleted document through commit `3ecf237` and cites tag
-  `v0.14.0-gate0` as carrying a pre-registration hash *"in the tag's own annotation, independently
-  of any file"*. No such tag exists locally or on the remote.
-- **Reproduce**: `git tag -l` and `git ls-remote --tags origin`.
-- **Measured**: local tags: **none**. Remote: `v0.12.0` only. Every cited **commit** resolves —
-  `3ecf237`, `553b827`, `6b1c73a`, `78faace`, `4aed642` are all present in a full 207-commit
-  history — so the reading rule itself is sound and only the tag claim is not.
-- **Disposition**: open, not fixable from a build environment: a tag has to be pushed by the
-  maintainer. The commands are in `HANDOFF.md`. Recorded here so the claim in `record.md` is not
-  read as verified.
-
 ## F93 — which members a scoped labeller could not see is a count, so the judge picks the pair set
 
 - **What**: `AssertingBag.hidden` needs alarm **ids**; the corpus stores only two counts —

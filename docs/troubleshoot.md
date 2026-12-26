@@ -16,6 +16,14 @@ what to do, read from the failed step's output, and the log's path
 installed host, `sudo netcorenoc doctor` runs the host's checks and reads the containers' or the
 pods' reports the same way ([first-steps.md](first-steps.md#when-something-is-wrong)).
 
+### A release's images cannot be pulled from ghcr.io
+
+A release's images come from `ghcr.io`, whose layers are on `pkg-containers.githubusercontent.com`:
+the host, and with Kubernetes every node, must reach both over HTTPS. Behind a proxy, Docker needs it
+too: `Environment=HTTPS_PROXY=…` in a drop-in of `docker.service` (`systemctl edit docker`), then
+`systemctl restart docker`. A cluster that reaches only your own registry: copy the images there
+([`install.md`](install.md#kubernetes)). Or build them on the server: `--build`.
+
 ### Behind a proxy, the image's build cannot download
 
 The build runs in its own container, which does not see the host's `HTTPS_PROXY`. Give the proxy

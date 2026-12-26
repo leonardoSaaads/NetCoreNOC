@@ -18,11 +18,11 @@ main() {
   work=$(mktemp -d)
   version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/src/netcorenoc/__init__.py")
   python3 "$root/tools/release_check.py" --tag "v$version"
-  docker rm -f netcorenoc-rehearsal >/dev/null 2>&1 || true
-  docker run -d --name netcorenoc-rehearsal -p "127.0.0.1:$PORT:5000" "$REGISTRY_IMAGE" >/dev/null
+  docker start netcorenoc-rehearsal >/dev/null 2>&1 ||
+    docker run -d --name netcorenoc-rehearsal -p "127.0.0.1:$PORT:5000" "$REGISTRY_IMAGE" >/dev/null
 
-  image=$("$root/tools/release_image.sh" netcorenoc "$registry" "$version")
   postgres=$("$root/tools/release_image.sh" netcorenoc-postgres "$registry" "$version")
+  image=$("$root/tools/release_image.sh" netcorenoc "$registry" "$version")
   image=$("$root/tools/release_index.sh" netcorenoc "$registry" "$version" "$work/dist" "$image")
   postgres=$("$root/tools/release_index.sh" netcorenoc-postgres "$registry" "$version" "$work/dist" "$postgres")
   python3 "$root/tools/release_build.py" --out "$work/dist" \
@@ -31,7 +31,7 @@ main() {
   helm push --plain-http "$work/dist/netcorenoc-$version.tgz" "oci://$registry/charts"
   helm template netcorenoc "$work/dist/netcorenoc-$version.tgz" --kube-version 1.37.0 \
     --set keys.existingSecret=k --set gateway.internal.hostname=noc.test \
-    --set database.cnpg.appRole.passwordSecret=p | grep -F "image: $registry/netcorenoc@$image"
+    --set database.cnpg.appRole.passwordSecret=p --set database.cnpg.backup.enabled=false | grep -F "image: $registry/netcorenoc@$image"
 
   (cd "$work/dist" && sha256sum --check --strict SHA256SUMS)
   mkdir "$work/release"

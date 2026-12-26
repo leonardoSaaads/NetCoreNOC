@@ -73,17 +73,19 @@ Any of them can use a managed PostgreSQL (**Supabase**, RDS, Cloud SQL, Neon) an
 S3-compatible storage (**AWS S3**, Cloudflare R2, Backblaze B2, MinIO). Read the script before
 running it (`curl -fsSLO …/install.sh && less install.sh && sh install.sh`); `--dry-run` prints every
 command and file without touching the host; every question has a flag, so it also runs unattended
-(`… | sh -s -- --mode compose --yes`). It installs a release checked against its published
-`SHA256SUMS`, or the exact commit a branch points to: [`deploy/install`](deploy/install/README.md).
+(`… | sh -s -- --mode compose --yes`). It installs the latest release — **signed**, checked against
+its `SHA256SUMS`, its images pulled by digest, nothing compiled on your server — or the exact commit a
+branch points to: [`deploy/install`](deploy/install/README.md),
+[verifying a release](docs/install.md#verifying-a-release).
 
 **By hand** — the same, step by step: [`docs/install.md`](docs/install.md). Kubernetes:
 
 ```sh
-git clone https://github.com/leonardoSaaads/NetCoreNOC.git && cd NetCoreNOC
-helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.31.0 \
+  -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
-Docker Compose: `docker compose up -d --build` (a managed PostgreSQL, TLS, a port above 1023,
+Docker Compose, from a clone: `docker compose up -d --build` (a managed PostgreSQL, TLS, a port above 1023,
 brokers on their own ports: a few commented lines in `docker-compose.yml`, each tagged with the
 situation it is for). No cluster yet? [`deploy/helm/lab`](deploy/helm/lab/README.md) builds one on
 a laptop (kind or k3d, three zones, every dependency) and runs the failover drills.

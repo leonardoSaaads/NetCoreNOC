@@ -15,11 +15,12 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 | `lib/sys.sh` | The host (Linux, amd64/arm64, root, cgroup v2, systemd) and the only two ways it is changed — `sys::run` and `sys::write` — which `--dry-run` turns into printing; `sys::stopped`, the error trap's report: the step's file and line, the command, its exit status (ADR #553) |
 | `lib/host.sh` | ADR #552: the distribution (`/etc/os-release`), root once through `sudo`, `doas` or `run0` right after the mode, and the checks the mode needs — each lack with the command for this distribution, or NixOS's configuration; ports read from `/proc/net`, the firewall, SELinux, a local Ollama. `--check` runs them alone |
 | `lib/versions.sh` | Every version installed, pinned: the ones the lab and CI were tested with |
+| `lib/release.sh` | ADR #569: a release's own images, by digest, from `deploy/images.env` in its archive: pulled, not built; `--build` builds them here all the same |
 | `lib/database.sh` | Its own PostgreSQL, or a managed one (Supabase, RDS, Cloud SQL, Neon): its URL without the password, and the password in a file |
 | `lib/backup.sh` | Backups on this host, or to S3-compatible storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO) |
 | `lib/exposure.sh` | How people reach the console: Compose — a certificate made here, your own, or a Cloudflare Tunnel; Kubernetes — the cluster's own CA, Let's Encrypt over HTTP-01, or Let's Encrypt through Cloudflare DNS |
 | `lib/compose.sh` | Docker Compose: writes `.env` and `docker-compose.override.yml` beside the unchanged `docker-compose.yml`, the secrets in `secrets/` (0700), then `docker compose up` |
-| `lib/k3s.sh` | k3s (one node): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in; Helm checked against its SHA-256; the node waited for until it registers, then until Ready; the image built here and handed to k3s |
+| `lib/k3s.sh` | k3s (one node): Traefik and k3s's Gateway API CRDs off, Envoy Gateway in; Helm checked against its SHA-256; the node waited for until it registers, then until Ready; the release's image, or one built here from the source and handed to k3s |
 | `lib/kubernetes.sh` | A cluster: Envoy Gateway, cert-manager, CloudNativePG (and its Barman Cloud plugin for S3), a GatewayClass and the certificate issuer, the namespace (Pod Security `restricted`) and its Secrets — made here, never by the chart — then the chart. ADR #553: on k3s, sized to what a small node allocates; a release an earlier attempt left settled first; what did not come up shown |
 | `lib/proxy.sh` | A broker proxy: the appliance's own `/proxy/install.sh`, which checks the proxy against the SHA-256 the appliance publishes |
 | `lib/diagnose.sh` | ADR #554: the probable cause of a failure and what to do, read from the failed step's output — specific causes first, then the appliance's own last error, then symptoms |
@@ -44,7 +45,7 @@ sudo deploy/install/netcorenoc-install --yes --mode compose --db managed \
 deploy/install/netcorenoc-install --yes --mode kubernetes --backup s3 --s3-bucket noc-backups \
   --s3-endpoint https://<account>.r2.cloudflarestorage.com --s3-key-id-file key-id --s3-secret-file key \
   --exposure cloudflare --hostname noc.example.com --email ops@example.com \
-  --allowed 203.0.113.0/24 --cf-api-token-file cf.token --image registry.example.com/noc/netcorenoc:0.30.0
+  --allowed 203.0.113.0/24 --cf-api-token-file cf.token --image registry.example.com/noc/netcorenoc:0.31.0
 ```
 
 `--dry-run` prints every command and every file (a secret file's name, never its content).

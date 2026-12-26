@@ -116,18 +116,19 @@ builds a new data directory from the newest full base backup before the target, 
 after it (`pg_combinebackup`) and the WAL the receiver kept. It never writes over a database:
 
 ```sh
+postgres=$(docker inspect --format '{{.Config.Image}}' netcorenoc-postgres)   # the image in use
 # 1. A new, empty volume, and the restore into it (the target is UTC; omit --time for the latest)
 docker volume create netcorenoc-restored
 docker run --rm -v netcorenoc-restored:/r alpine sh -c 'mkdir -p /r/18 && chown -R 70:70 /r'
 docker run --rm -u 70 --entrypoint sh \
   -v netcorenoc-backup:/backup:ro -v netcorenoc-restored:/var/lib/postgresql \
   -v "$PWD/deploy/backup/netcorenoc-restore.sh:/restore.sh:ro" \
-  netcorenoc-postgres:18.7 /restore.sh /var/lib/postgresql/18/docker \
+  "$postgres" /restore.sh /var/lib/postgresql/18/docker \
   --from /backup --time '2026-12-10 11:07:56+00' --verify
 
 # 2. Start PostgreSQL on it: it replays WAL to the target, then opens on a new timeline
 docker run -d --name netcorenoc-restored -u 70 -v netcorenoc-restored:/var/lib/postgresql \
-  --tmpfs /var/run/postgresql:uid=70,gid=70 netcorenoc-postgres:18.7 postgres -D /var/lib/postgresql/18/docker
+  --tmpfs /var/run/postgresql:uid=70,gid=70 "$postgres" postgres -D /var/lib/postgresql/18/docker
 docker logs netcorenoc-restored 2>&1 | grep -E 'recovery stopping|archive recovery complete'
 ```
 
@@ -191,7 +192,8 @@ its **Availability** screen shows the proxy's last batch, what it holds and what
 * **The appliance on Kubernetes**: an on-demand `Backup` (§8), then `helm upgrade` with your
   values; the migration Job runs first, then the standby is replaced and the leader hands over
   ([`install.md`](install.md#upgrading)).
-* **The appliance with Compose**: a dump, then `git pull && docker compose up -d --build`.
+* **The appliance with Compose**: a dump, then the installer again (from a clone: `git pull &&
+  docker compose up -d --build`).
   Migrations run once, by `db-migrate`; [`MIGRATION.md`](../MIGRATION.md) says what each version
   needs.
 * **PostgreSQL, a minor version** (18.7 → 18.8): rebuild the image with the new tag and recreate
@@ -354,7 +356,8 @@ a full bucket — and at `kubectl -n noc get objectstore -o yaml` (`status`).
 folder that holds another cluster's WAL (*Expected empty archive*) — and back up at once:
 
 ```sh
-helm upgrade netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml \
+helm upgrade netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version <yours> \
+  -n noc -f values.yaml \
   --set database.cnpg.backup.serverName=netcorenoc-db-2
 kubectl -n noc create -f - <<'YAML'
 apiVersion: postgresql.cnpg.io/v1
@@ -412,7 +415,8 @@ from the archive (`database.cnpg.restore`). Write down the folder it restores fr
 
 ```sh
 helm uninstall netcorenoc -n noc        # the cluster and its volumes go; the bucket and your Secrets stay
-helm install netcorenoc deploy/helm/netcorenoc -n noc -f values.yaml --wait --timeout 20m \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version <yours> \
+  -n noc -f values.yaml --wait --timeout 20m \
   --set database.cnpg.restore.enabled=true \
   --set database.cnpg.restore.serverName=netcorenoc-db \
   --set database.cnpg.restore.targetTime='2026-12-13 11:32:10+00' \

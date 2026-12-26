@@ -277,7 +277,8 @@ version beside this release's — `version 45 (this release: 45)` — and the sc
 lower first number is migrations not yet applied (start the appliance, or run `db migrate`); a
 higher one is a database a newer release migrated, which the console also warns about.
 
-**Upgrade:** take a backup, then `git pull && docker compose up -d --build`. The database is
+**Upgrade:** take a backup, then run the installer again (from a clone: `git pull && docker compose
+up -d --build`). The database is
 upgraded automatically at start and cannot be downgraded — the backup is your way back. From
 v0.30.0 or earlier, the SQLite file is imported once, before the first start: see
 [`MIGRATION.md`](../MIGRATION.md), which also lists what each version changed.

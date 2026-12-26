@@ -1584,7 +1584,7 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     assert pins.is_source(ordinary), "an ordinary module must be included"
     built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
     assert not pins.is_source(built), "build output is not src"
-    assert __version__ == "0.30.0", "the version this release carries"
+    assert __version__ == "0.31.0", "the version this release carries"
 
 
 def test_no_runtime_path_is_derived_by_counting_parents() -> None:

@@ -378,7 +378,7 @@ jobs:
         # until the image is rebuilt or its base is bumped — which is the action it calls for.
         run: |
           for image in netcorenoc:local netcorenoc-postgres:18.7; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
               image --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
           done
       - name: The database is PostgreSQL, migrated, and not reachable from the host

@@ -98,9 +98,9 @@ curl -fsSL https://raw.githubusercontent.com/leonardoSaaads/NetCoreNOC/main/inst
 
 A joining server asks nothing else: it opens its firewall (firewalld or ufw) to the others, joins,
 and waits to be Ready. Back on the first server, `nodes add` sees three servers and spreads
-NetCoreNOC over them: two appliances and three database instances, one per server. The image is
-built once and shared by k3s's own registry mirror; `netcorenoc-mirror-check` on every server
-restarts k3s if that mirror stays down after a power loss (the pods keep running). `sudo netcorenoc
+NetCoreNOC over them: two appliances and three database instances, one per server. A release's image
+is pulled by each; one built from the source is shared by k3s's own registry mirror;
+`netcorenoc-mirror-check` on every server restarts k3s if that mirror stays down after a power loss (the pods keep running). `sudo netcorenoc
 nodes` lists the servers on any of them. Point devices and the console at all three addresses (one
 DNS name with three A records), and send traps through a [broker proxy](runbook.md#5-a-proxy-in-front-of-every-broker),
 which keeps them while a server is lost.
@@ -142,9 +142,10 @@ bash deploy/install/netcorenoc-install --check --mode compose
 Read it before running it (`curl -fsSLO …/install.sh && less install.sh && sh install.sh`).
 `--dry-run` prints every command and file and changes nothing; every question has a flag, so it
 runs unattended (`… | sh -s -- --mode compose --yes`); secrets are typed or read from files, never
-from a flag. It installs the latest release, checked against the release's `SHA256SUMS`, or the
-exact commit a branch points to. Each module and each choice:
-[`deploy/install`](../deploy/install/README.md).
+from a flag. It installs the latest release, checked against the release's `SHA256SUMS`, and pulls
+the images that release published, by digest (ADR #569): nothing is compiled on your server. A commit
+that is not a release (`NETCORENOC_VERSION=main`), or `--build`, builds them from the source. Each
+module and each choice: [`deploy/install`](../deploy/install/README.md).
 
 ## Sizing
 
@@ -223,28 +224,36 @@ hostname, certificate and allowed networks (`allowedCIDRs`, required on the exte
    sealed values cannot be read.
 2. Point `database.cnpg.backup` at the bucket (`destinationPath`, `endpointURL`, credentials, and
    `endpointCA` for a private CA).
-3. Set the image (by digest), `gateway.internal.hostname`, `gateway.external.hostname` and their
+3. Set `gateway.internal.hostname`, `gateway.external.hostname` and their
    networks, `traps.service.loadBalancerSourceRanges`, and `appliance.trustedProxies` (the
    Gateway's proxies' network).
-4. `helm install netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m`.
+4. Install the published chart, below. It holds its release's image, by digest.
    The migration Job runs as the schema's owner; the notes say where the bootstrap administrator's
    one-time password is printed, once.
 
-**From a registry, by digest.** Helm 4 keeps charts in any OCI registry (Harbor, zot, GHCR, ECR,
-Artifact Registry, ACR). Package the chart once, push it to your organization's registry, and
-install it by the digest `helm push` prints, so what runs is exactly what was reviewed — a tag can
-be moved, a digest cannot:
-
 ```sh
-helm package deploy/helm/netcorenoc                     # netcorenoc-<version>.tgz
-helm push netcorenoc-<version>.tgz oci://registry.example/charts
-helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest> \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.31.0 \
   -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
-`helm upgrade` takes the same reference. The lab installed and upgraded from a local registry this
-way; a wrong digest is refused before anything is applied. Each release's GitHub page carries the
-packaged chart.
+**By digest, or from your own registry.** A tag can be moved, a digest cannot: `helm pull` prints the
+chart's, and `oci://…/charts/netcorenoc@sha256:<digest>` installs exactly the one you reviewed
+([how to check who built it](#verifying-a-release)). Where the cluster reaches only your
+organization's registry (Harbor, zot, ECR, Artifact Registry, ACR), copy both there and say where
+the image is; its digest is the same everywhere:
+
+```sh
+helm pull oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.31.0     # netcorenoc-0.31.0.tgz
+helm push netcorenoc-0.31.0.tgz oci://registry.example/charts
+docker buildx imagetools create --tag registry.example/noc/netcorenoc:0.31.0 \
+  ghcr.io/leonardosaaads/netcorenoc:0.31.0                                    # every processor's
+helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest> \
+  -n noc -f your-values.yaml --set image.repository=registry.example/noc/netcorenoc --wait --timeout 20m
+```
+
+`helm upgrade` takes the same references. The lab installed and upgraded from a local registry this
+way; a wrong digest is refused before anything is applied. From the source, the chart is
+`deploy/helm/netcorenoc` and the image its release's tag.
 
 **Port 80 answers a redirect, nothing else.** Each way in has an HTTPS listener and, with
 `httpRedirect` (on by default for the internal one), a listener on port 80 whose only route sends
@@ -348,6 +357,16 @@ replicas); [Talos, workloads on the control plane](https://docs.siderolabs.com/t
 
 ## Docker Compose
 
+From a release's source archive (`netcorenoc-<version>-src.tar.gz`, on its
+[GitHub page](https://github.com/leonardoSaaads/NetCoreNOC/releases)), which names the images it
+published, by digest:
+
+```sh
+docker compose --env-file deploy/images.env up -d --no-build     # and --env-file .env, once you have one
+```
+
+From a clone, the images are built from it:
+
 ```sh
 docker compose up --build
 ```
@@ -418,7 +437,6 @@ equivalents are `--cpus 1.0 --memory 512m`.
 The image holds the appliance only. Give it a PostgreSQL and the password in a file:
 
 ```sh
-docker build -t netcorenoc .
 docker run -d --name netcorenoc \
   --read-only --cap-drop ALL --cap-add CAP_NET_BIND_SERVICE \
   --security-opt no-new-privileges --tmpfs /tmp \
@@ -428,7 +446,7 @@ docker run -d --name netcorenoc \
   -e NETCORENOC_DATABASE_URL=postgresql://netcorenoc@db.example:5432/netcorenoc \
   -e NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password \
   -v /etc/netcorenoc/db_password:/run/secrets/db_password:ro \
-  netcorenoc
+  ghcr.io/leonardosaaads/netcorenoc:0.31.0     # or yours: docker build -t netcorenoc .
 docker logs netcorenoc     # the one-time bootstrap admin password is here
 ```
 
@@ -544,7 +562,8 @@ downgrade path, so the backup is the rollback.
 ([`runbook.md`](runbook.md#kubernetes-the-backup-archive)), then:
 
 ```sh
-helm upgrade netcorenoc deploy/helm/netcorenoc -n noc -f your-values.yaml --wait --timeout 20m
+helm upgrade netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version <new> \
+  -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
 The migration Job runs first, as the schema's owner; then the standby is replaced, and the leader
@@ -557,8 +576,10 @@ With Compose
 ```sh
 docker compose exec -T postgres sh -c 'PGPASSWORD="$(cat /run/netcorenoc-secrets/db_password)" \
   exec pg_dump --format=custom --schema=netcorenoc -U netcorenoc netcorenoc' > before-upgrade.dump
-git pull && docker compose up -d --build
 ```
+
+then run [the installer](#the-installer-one-command-adr-547) again: it keeps your settings, pulls the
+new release's images and removes the old ones. From a clone: `git pull && docker compose up -d --build`.
 
 Elsewhere, `python -m netcorenoc backup <file>` does the same with the PostgreSQL client tools
 (`pg_dump`, `pg_restore`) on the host. `pg_dump` reads one consistent snapshot while the appliance
@@ -566,7 +587,7 @@ runs; a copy of PostgreSQL's data directory taken while the server runs is not a
 
 **A new major version of PostgreSQL** (the Compose file moved from 17 to 18 in #532) cannot read
 the old one's data directory: dump on the old, restore on the new.
-[`MIGRATION.md`](../MIGRATION.md#unreleased--postgresql-18-and-python-314-532) has the commands. If
+[`MIGRATION.md`](../MIGRATION.md#v0310--postgresql-18-and-python-314-532) has the commands. If
 the step is skipped, PostgreSQL refuses to start and says why; it never starts empty over your data.
 
 **Upgrading from v0.30.0 or earlier**, which kept everything in a SQLite file: the importer was
@@ -574,6 +595,28 @@ removed in December 2026; run it from the commit that still has it ([`record.md`
 
 [`MIGRATION.md`](../MIGRATION.md) records what each version changed and the two or three upgrades
 that need you to know something.
+
+## Verifying a release
+
+Every image, the chart and every file of a release is signed by the workflow that built it (ADR
+#569), with a certificate that names this repository, that workflow and the commit. With the
+[GitHub CLI](https://cli.github.com/), signed in to any account:
+
+```sh
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc:0.31.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc-postgres:0.31.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/charts/netcorenoc:0.31.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify netcorenoc-0.31.0-src.tar.gz --repo leonardoSaaads/NetCoreNOC   # any file of it
+```
+
+It prints the workflow and the commit; anything built or changed elsewhere fails. Add
+`--signer-workflow leonardoSaaads/NetCoreNOC/.github/workflows/release.yml` in a pipeline of yours.
+Where `gh` is signed in, `install.sh` checks its download so by itself.
+
+**What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.31.0-amd64.spdx.json` and its like for arm64 and
+for PostgreSQL's image are files of the release, for your scanner; the same is in the registry, with
+BuildKit's own provenance: `docker buildx imagetools inspect ghcr.io/leonardosaaads/netcorenoc:0.31.0
+--format '{{json .SBOM}}'`. Which releases get security fixes: [`SECURITY.md`](../SECURITY.md).
 
 ## Verifying what you installed
 

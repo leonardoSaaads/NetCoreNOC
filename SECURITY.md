@@ -24,6 +24,17 @@ Please include, as far as you can:
 - steps to reproduce, a proof of concept, or a failing test;
 - any suggested remediation.
 
+## Supported versions
+
+| Version | Security fixes |
+|---|---|
+| the latest release | yes |
+| the one before it | for 90 days after the next one is out |
+| older, or a commit that is not a release | upgrade first: [`MIGRATION.md`](MIGRATION.md) |
+
+A fix is a release like any other, signed, with its images, chart and SBOMs
+([how to verify it](docs/install.md#verifying-a-release)).
+
 ## Our commitment (response times)
 
 - **Acknowledgement within 3 business days** of your report.
@@ -40,20 +51,33 @@ Please include, as far as you can:
 - We will credit you in the advisory and release notes unless you prefer to remain anonymous.
 - If an issue is being actively exploited, we may accelerate the timeline.
 
+**What a confirmed report goes through**, so you know where yours is:
+
+1. A private advisory on GitHub, you in it, with a severity (CVSS 4.0) and a CVE requested there.
+2. The fix and a test that fails without it, on the advisory's private branch.
+3. A patch release. The advisory is published with it: what is affected, how to tell, the fixed
+   version, a workaround where one exists, your credit. `CHANGELOG.md` names it under *Security*.
+4. Operators hear of it from the advisory and the release: on the repository, *Watch → Custom →
+   Releases and Security alerts*.
+
 ## Scope
 
 **In scope** — the NetCoreNOC codebase in this repository, including:
 
-- the trap receiver and packet parsing (`src/netcorenoc/receiver.py`);
+- the trap receiver and packet parsing (`src/netcorenoc/ingest/`), and the broker proxy
+  (`src/netcorenoc/proxy/`);
 - the HTTP API, authentication, sessions, RBAC, and response shaping (`src/netcorenoc/api/` —
   **start at `api/core/perimeter.py`, which is the whole security boundary in one file** — plus
-  `auth.py`, `rbac.py`, `shaping.py`);
-- the audit log and its integrity guarantees (`src/netcorenoc/audit.py`);
+  `crosscutting/`: sessions, roles, sealing);
+- the audit log and its integrity guarantees (`src/netcorenoc/crosscutting/auditing/`);
+- the NOC's credential vault and what an AI agent may do with it (`src/netcorenoc/api/noc/`,
+  `src/netcorenoc/api/agents/`);
 - the PostgreSQL storage layer and its migrations (`src/netcorenoc/store/`,
   `migrations/`), including how the database password reaches the process;
 - the static UI and its CSP/security-header posture (`src/netcorenoc/ui/`);
-- the shipped container image and the committed deployment artifacts
-  (`Dockerfile`, `docker-compose.yml`, `deploy/`).
+- the published images, chart and archives, how they are built and signed
+  (`.github/workflows/release.yml`), the installer and the deployment files (`install.sh`,
+  `Dockerfile`, `docker-compose.yml`, `deploy/`).
 
 **Out of scope**:
 
@@ -93,10 +117,9 @@ We gratefully credit reporters in advisories and release notes.
 
 ## Where the security work is documented
 
-- Threat model (STRIDE, per version): [`docs/security.md`](docs/security.md)
-- Security reviews (finding → fix → test, standards mapping):
-  [`docs/security.md`](docs/security.md) — `SECURITY-REVIEW-0.2.md`, `SECURITY-REVIEW-0.4.md`,
-  `SECURITY-REVIEW-0.5.md`.
+- What is protected, how, and what is not: [`docs/security.md`](docs/security.md)
+- Open defects, each with its reproduction: [`docs/findings.md`](docs/findings.md)
+- Why each measure is as it is: the decisions, [`docs/adr/`](docs/adr/INDEX.md)
 - Machine-readable contact (RFC 9116): served by the running app at `/.well-known/security.txt`;
   the committed source is
   [`src/netcorenoc/ui/.well-known/security.txt`](src/netcorenoc/ui/.well-known/security.txt).
