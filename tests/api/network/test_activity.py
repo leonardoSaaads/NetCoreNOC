@@ -188,7 +188,7 @@ async def test_a_list_row_names_its_root_port_and_a_viewer_reads_no_address_in_i
             sid = await store.create_situation(now, None)
             alarm = await store.ingest(util.event(device="10.9.9.1", instance=instance, ts=now))
             await store.add_alarm_to_situation(sid, alarm.alarm_id)
-            await store.set_root(sid, alarm.alarm_id)
+            await store.touch_situations([(now, alarm.alarm_id, sid)])
             sids[instance] = sid
         await store.commit()
     editor = await authutil.client_as(app, "editor")

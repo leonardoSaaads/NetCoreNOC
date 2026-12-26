@@ -13,6 +13,8 @@ rules are in [`README.md`](README.md).
 - [574](0574-the-super-admin-keeps-a-password-for-emergencies.md) The super admin keeps a password, for emergencies
 - [575](0575-what-a-session-needs-is-set-on-it.md) What a database session needs is set on it, not asked for as it opens
 - [576](0576-the-migration-makes-the-runtime-role.md) On a managed database, the migration makes the role the appliance runs as
+- [577](0577-an-appliance-that-knew-the-database-s-address-keeps-it.md) An appliance that knew the database's address keeps it when the DNS stops answering
+- [578](0578-what-a-batch-can-write-once-it-writes-once.md) What a batch can write once, it writes once: a distant database is paid by the trip
 
 ## v0.31.0
 

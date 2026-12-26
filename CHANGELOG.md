@@ -26,6 +26,9 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ### Changed
 
+- **A storm is stored about a quarter faster**, and three trips to the database fewer for each new alarm
+  (#578). [How far the database may be](docs/configure.md#a-managed-postgresql-supabase-and-others) is
+  documented, with figures.
 - The schema gains `0063_single_sign_on.sql`. Accounts, passwords and two-factor stay as they are until
   single sign-on is switched on.
 
@@ -34,6 +37,9 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 - **Behind a connection pooler, a leader frozen with its node kept its lock and the standby never took over**:
   the pooler dropped the time limit that ends a silent session, without a word. Now 58 to 61 s, as without
   one; PgBouncer, which refused the connection, works in session mode too (#575).
+- **With the cluster's only DNS on the node that was lost, no appliance led until it came back**: the standby
+  held the lock and could not find the database. It keeps the address it knew (#577), and the installer
+  offers a second CoreDNS where a cluster of two nodes or more runs one.
 - A pooler with no connection to give, or whose database restarts, is waited for. It was logged as a crash,
   and a standby stopped.
 - A transaction pooler (Supabase's port 6543) is refused at start, by the appliance and the installer: every

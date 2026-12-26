@@ -314,7 +314,9 @@ signal that teaches the appliance.
 Classification is behind the trap rate; the backlog waits **in the spool on disk** and nothing is
 lost while it has room (`NETCORENOC_SPOOL_MAX_MB`). The Overview's **Trap pipeline** shows the
 oldest wait and how many traps passed the KPI. Give the container more CPU; `make storm` measures
-what a host sustains. If the spool fills or the disk refuses writes, new traps are counted as
+what a host sustains. With a database across a network it is the distance rather than the CPU: a new
+alarm takes about nine round trips ([figures](configure.md#a-managed-postgresql-supabase-and-others)).
+If the spool fills or the disk refuses writes, new traps are counted as
 dropped, a warning names the cause and `/readyz` turns not-ready.
 
 ### "trap record(s) could not be classified and were set aside"
@@ -452,6 +454,13 @@ The message carries the driver's reason after the URL, with the password shown a
 | `SSL`, `certificate` | `sslmode` in the URL: `require` to encrypt, `verify-full` with `sslrootcert` to verify the server ([`configure.md`](configure.md#database)) |
 
 `PostgreSQL 16 is too old: NetCoreNOC needs 17 or newer (18 is tested)` means what it says: upgrade the server.
+
+### "the DNS does not answer for …: using the address it last gave"
+
+The appliance goes on with the database's last known address (ADR #577) and says when the DNS is back.
+Look at the DNS meanwhile: a pod that starts now knows no address. On k3s it is usually the one CoreDNS,
+gone with its node: `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide`, and
+[two of them](install.md#two-nodes).
 
 ### "another NetCoreNOC is already using schema … of this database"
 

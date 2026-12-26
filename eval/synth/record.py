@@ -260,6 +260,7 @@ async def _record(stream: Stream) -> StreamLog:
             for event in stream.events:
                 ts = EPOCH + event.arrival
                 while ts >= next_maint:
+                    await engine.upkeep.flush(store)
                     await store.commit()
                     store.lock.release()
                     try:
@@ -273,6 +274,7 @@ async def _record(stream: Stream) -> StreamLog:
                 log.traps += 1
                 current["truth"] = event.as_json()["truth"]
                 await engine._process(item)
+            await engine.upkeep.flush(store)
             await store.commit()
         log.flap_suppressed = len(engine.flapping)
         return log

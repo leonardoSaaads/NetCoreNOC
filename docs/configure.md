@@ -149,7 +149,7 @@ GRANT CONNECT ON DATABASE netcorenoc TO netcorenoc_app;
 ```
 
 `\password` sends a verifier. `CREATE ROLE … PASSWORD '…'` sends the password itself, and a server
-that logs DDL — Supabase does — keeps it in its logs.
+that logs DDL keeps it in its logs, unless it masks it as Supabase does.
 
 Then either run the migrations as the owner before each upgrade —
 `NETCORENOC_DATABASE_URL=<owner URL> NETCORENOC_DB_RUNTIME_ROLE=netcorenoc_app python -m netcorenoc
@@ -237,6 +237,18 @@ with `pool_mode = transaction`). Without Docker, set `NETCORENOC_DATABASE_URL` a
   on the smallest sizes — and refuses the next with `EMAXCONNSESSION`: a rolling upgrade of two pods
   passes through 10, so keep `NETCORENOC_DB_READERS` at 6 or less there, or enlarge the pool
   (Database → Settings → Connection pooling).
+* **Distance.** Storing a new alarm takes about nine trips to the database, one after the other, so the
+  round trip sets how fast a storm is stored (ADR #578; every trap a new alarm, the worst case, on one
+  machine; in the first row its CPU is the limit):
+
+  | Round trip | New alarms a second |
+  |---|---|
+  | 0.1 ms, the same host | 148 |
+  | 3 ms, another zone or a pooler in the region | 29 |
+  | 7 ms, a nearby region | 11 |
+
+  Run the appliance in the database's region. What a storm brings above that rate waits in the spool,
+  on disk, and is stored after; for storms every day, keep the database beside the appliance.
 * **The session's settings are set, not asked for** (ADR #575). A pooler answers the start-up packet
   itself: Supabase's drops the time limits a client asks for there, and PgBouncer refuses the
   connection. The appliance sets them once it is connected, so the reader's 30 s limit and the

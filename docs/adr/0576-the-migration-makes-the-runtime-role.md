@@ -10,7 +10,8 @@ Release: v0.32.0
   role's URL and password (`NETCORENOC_DB_RUNTIME_URL`), then grants as before. The installer makes the
   password and derives the URL (`postgres.<project>` becomes `netcorenoc_app.<project>`); the chart passes it.
 - **The password is never sent**: the server gets a SCRAM verifier computed here, as `psql`'s `\password`
-  does. Supabase logs DDL, and `CREATE ROLE … PASSWORD '…'` would leave the password in those logs.
+  does. A server that logs DDL would keep `CREATE ROLE … PASSWORD '…'` as it was typed. Supabase logs DDL and
+  masks it (`'{REDACTED}'`, seen in a project's logs); PostgreSQL by itself does not.
 - **A role that signs in is left alone**: an upgrade changes nothing. One whose password is refused gets the
   one given; a pooler with no connection left says nothing about the password, and changes nothing.
 - **TLS is always asked for**: `--db-ca-file` verifies who answers. Without it the URL says

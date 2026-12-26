@@ -200,6 +200,36 @@ The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then clea
 broker by range (Docker Compose) and through the proxy on k3d.
 
 
+### k3s and Supabase (ADR #575 to #578)
+
+Two nodes of k3s on k3d, the installer's `--mode kubernetes --db managed`, numbered traps through a broker
+proxy, the console in a browser. First beside Supabase's own PostgreSQL and Supavisor in containers, then
+twice from a GitHub runner to a real free project in us-east-1 (PostgreSQL 17.12, the session pooler,
+`verify-full` with Supabase's certificate).
+
+| On the real project | First run | Second run, after #577 and #578 |
+|---|---|---|
+| a round trip, median | 4.7 ms | 8.4 ms |
+| the install, to two ready pods | 34 s | 40 s |
+| signed in with an authenticator; the first alarm on the screen | 2.4 s | 3.0 s |
+| leader pod deleted | 13 s away | 18 and 19 s away, with a storm's backlog in hand |
+| every session of the appliance ended at once | none away | none away |
+| **the leader's node frozen, the cluster's only CoreDNS on it** | **nothing led until it came back** (287 s) | a new leader **65 s** after, the console 69 s away |
+| traps | 1 022 of 6 318 stored when the run ended, the rest still in the proxy | **2 712 of 2 712** |
+| 600 new alarms at once | — | stored at about 9 a second: the round trip is the limit |
+
+| Seen | Now |
+|---|---|
+| the pooler dropped the time limits asked for at the start of a session, so a frozen leader kept its lock for good | set on the session: a new leader after 58 and 61 s (#575) |
+| on the transaction pooler (6543) six clients of six held the lock | refused before anything is installed or written |
+| the installer had never installed with a managed database | the runtime role, its password and the certificate are made and passed (#576) |
+| one CoreDNS, gone with its node | the database's last address is kept (#577); the installer offers a second CoreDNS |
+| 11.75 trips to the database for a new alarm | 8.78 (#578), and [the figures by distance](../../../docs/configure.md#a-managed-postgresql-supabase-and-others) |
+
+What the project itself showed: the Data API's roles (`anon`, `authenticated`, `service_role`) read none of
+the tables; Supabase's advisors have no exposure to report, and warn of five functions without a fixed
+`search_path`, all of which run with the caller's rights and are called by the appliance with its own.
+
 ### Two nodes on kubeadm: Ubuntu Server 24.04 and Debian 13 (ADR #555)
 
 The owner's critical case on real Kubernetes rather than k3s: kubeadm 1.37.0, the Ubuntu node the

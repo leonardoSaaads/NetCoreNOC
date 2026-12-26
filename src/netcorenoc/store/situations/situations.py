@@ -326,11 +326,6 @@ class SituationMixin(SituationEventMixin):
         members, active = int(row[0]), int(row[1])
         return "self_cleared" if members and not active else "idle"
 
-    async def set_root(self, situation_id: int, alarm_id: int) -> None:
-        await self.conn.execute(
-            "UPDATE situation SET root_alarm_id=? WHERE id=?", (alarm_id, situation_id)
-        )
-
     async def open_situation_members(self) -> list[dict[str, Any]]:
         """Members of all **live** situations, for rebuilding engine state at startup.
 

@@ -9,8 +9,8 @@ ADR #448. `situations.py` is at the module guard, and these are not new decision
   keeps `add_alarm_to_situation`, which refreshes in the same statement group (DECISIONS #257).
 * :meth:`BatchWriteMixin.add_links` is `add_link` for every kept link of the batch, as one
   `executemany`. Same rows, same order, so the same ids.
-* :meth:`BatchWriteMixin.touch_situations` is `touch_situation` and `set_root` for every situation
-  of the batch (ADR #578).
+* :meth:`BatchWriteMixin.touch_situations` is the time and the root alarm of every situation of
+  the batch (ADR #578).
 
 **No method here takes ``store.lock``** — the caller holds it
 (`tests/store/test_store_concurrency.py`).

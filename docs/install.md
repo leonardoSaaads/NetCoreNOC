@@ -318,6 +318,14 @@ kubectl label nodes <control-plane> node.kubernetes.io/exclude-from-external-loa
 With the label left on, MetalLB never announces the trap address from that node, and **while the
 leader runs there no trap arrives**; the installer names such a node and offers to remove the label.
 
+**The cluster's DNS on both nodes.** kubeadm and the clouds run two CoreDNS; k3s, k3d and minikube run
+one, and with its node goes every name in the cluster. The appliance keeps the address of a database it
+already knew (ADR #577), but a pod that starts meanwhile finds nothing. The installer sees it and asks:
+
+```sh
+kubectl -n kube-system scale deployment/coredns --replicas=2
+```
+
 Measured on Ubuntu Server 24.04 (control plane) and Debian 13 (worker), kubeadm 1.37.0, Calico,
 MetalLB 0.15.3, CloudNativePG 1.31.0 and Envoy Gateway 1.9.0, with 10 numbered traps a second
 straight at the trap address and a server powered off holding the leader, the database's primary
