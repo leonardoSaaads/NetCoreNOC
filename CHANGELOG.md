@@ -31,6 +31,9 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 - `install.sh`, with the GitHub CLI signed in on a network that blocks Sigstore, said the download was
   not signed. It still refuses it, and now says that the check may not have been possible, and
   [what to do](docs/troubleshoot.md#the-downloads-signature-is-not-confirmed) (#569).
+- The broker proxy logs a new reason for not reaching the server as soon as it meets it. It used to stay
+  quiet when the first one had already been said a few times: a corrected token in a file others can read
+  was refused with nothing in the log.
 
 ## [0.31.0] - 2026-12-26 — "no trap lost, every trap timed"
 

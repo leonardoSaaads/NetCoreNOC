@@ -299,7 +299,7 @@ class Forwarder:
 
     def forward(self) -> None:
         """Send until stopped; after a failure, wait longer each time, up to ten seconds."""
-        step = 0
+        step, told = 0, set[str]()  # the failures, and the reasons said, since it last answered
         # The first thing it says is that it is alive: the broker's page shows it at once.
         quiet_since = time.monotonic() - HEARTBEAT_S
         greeted = False
@@ -320,7 +320,8 @@ class Forwarder:
                 self.last_error, self.last_error_at = str(exc), time.time()
                 wait = BACKOFF_S[min(step, len(BACKOFF_S) - 1)]
                 step += 1
-                said = step <= len(BACKOFF_S) or step % SAID_EVERY == 0
+                said = str(exc) not in told or step <= len(BACKOFF_S) or step % SAID_EVERY == 0
+                told.add(str(exc))
                 log.log(
                     logging.WARNING if said else logging.DEBUG,
                     "cannot reach the server: %s; %d trap(s) wait on disk; trying again in %.0f s",
@@ -335,7 +336,7 @@ class Forwarder:
             elif not greeted:
                 log.info("connected: %s accepted this proxy's token", self.server)
             greeted = True
-            step = 0
+            step, told = 0, set()
             if sent < BATCH_RECORDS:
                 self.stop.wait(PACE_S if sent else 0.5)
         self.write_status()
