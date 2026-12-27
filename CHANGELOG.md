@@ -7,7 +7,10 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
-## [Unreleased]
+## [0.33.0] - 2026-12-27 — "each customer, its own way"
+
+**Each customer connects the tools it works with, and nothing of one is reached by another.** Each item in full in
+[`docs/changelog/0.33.md`](docs/changelog/0.33.md); what an upgrade changes is in [`MIGRATION.md`](MIGRATION.md).
 
 ### Added
 

@@ -19,6 +19,20 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## v0.33.0 — plugins, tickets, whose a case is, the service level (#579-#587)
+
+**Migrations 0064, 0065 and 0066 apply at boot** (new tables, and one column of `noc_case`). No plugin does
+anything until an admin of its customer trusts it, and no customer has a service level until somebody turns it on.
+What changes by itself:
+
+* **A case is the customer's whose equipment is in it** (ADR #586), no longer the customer of the broker that heard
+  it. Where one broker hears equipment of several customers, open cases move to the right queue and to the agents
+  hired for that customer: see that each element has its customer, on its page. In `GET /api/noc/cases`,
+  `customer` is null when two have equipment in it.
+* **A customer's Email is now under Communications**, with the same settings.
+* **Webhooks and the identity provider never reach a link-local or cloud metadata address** (ADR #581), whatever a
+  name resolves to. One that did now fails, and says so.
+
 ## v0.32.0 — single sign-on, a managed database on Kubernetes (#570-#578)
 
 **Migration 0063 applies at boot** (four tables and one column of `session`). Nothing else changes until an
