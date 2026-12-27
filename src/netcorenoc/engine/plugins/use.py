@@ -20,10 +20,11 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.executor import Outcome
-from netcorenoc.engine.plugins import live, trust, values
+from netcorenoc.engine.plugins import live, tickets, trust, values
 from netcorenoc.engine.plugins.call import CallError
 from netcorenoc.engine.plugins.live import NotTrustedError
 from netcorenoc.engine.plugins.manifest import parse
+from netcorenoc.engine.plugins.model import Manifest
 from netcorenoc.engine.plugins.outbox import console_address
 
 if TYPE_CHECKING:
@@ -62,6 +63,14 @@ def _fields(data: Any) -> tuple[tuple[str, str], ...]:
     return tuple(list(found.items())[:40])
 
 
+def _has_ticket(manifest: Manifest, action: str, kept: Mapping[str, str]) -> str:
+    """What the case's ticket is, when ``action`` would open or link another."""
+    act = manifest.actions.get(action)
+    if manifest.ticket is None or act is None or manifest.ticket.saved not in act.save:
+        return ""
+    return kept.get(manifest.ticket.saved, "")
+
+
 def _refused(action: str, why: str) -> Outcome:
     return Outcome(False, action, "", why, 0.0)
 
@@ -90,6 +99,8 @@ async def use(
     pid = int(row["id"])
     if action not in row["released"]:
         return _refused(action, f"{row['name']} was not released to do {action}"), pid
+    if has := _has_ticket(parse(str(row["document"])), action, kept):
+        return _refused(action, f"the case has its ticket there already: {has}"), pid
     more: dict[str, Any] = {f"kept.{k}": v for k, v in kept.items()}
     if case is not None:
         more |= values.of_case(case, row, base)
@@ -108,7 +119,7 @@ async def use(
         return Outcome(False, action, "", f"no answer in {USE_S:g} s", took()), pid
     if saved and sid is not None:
         async with store.lock:
-            await store.plugin_remember(pid, sid, saved, time.time())
+            await tickets.remember(store, plugin, pid, sid, saved, more, time.time())
             await store.commit()
     return Outcome(True, action, taken.text, "done", took(), values=_fields(taken.data)), pid
 

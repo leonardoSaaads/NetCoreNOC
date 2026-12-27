@@ -1,0 +1,233 @@
+# ServiceNow: a case and its incident, each up to date with the other, by the Table API.
+# https://www.servicenow.com/docs/r/api-reference/rest-apis/c_TableAPI.html
+plugin: 1
+id: servicenow
+name: ServiceNow
+version: "1.0"
+about: An incident for each case. What is written on one, and how it is going, is on the other.
+for: [communications, routines]
+
+fields:
+  instance:
+    label: Instance
+    type: host
+    placeholder: your-company.service-now.com
+  login:
+    label: Signs in with
+    type: one
+    choices: {oauth: OAuth, basic: A user's password}
+    default: oauth
+    help: The user behind either reads and writes incidents, and reads sys_journal_field.
+  client:
+    label: Client ID
+    if: {login: oauth}
+  secret:
+    label: Client secret
+    secret: true
+    if: {login: oauth}
+    help: Of an OAuth API endpoint with the client credentials grant.
+  user:
+    label: User
+    placeholder: netcorenoc.integration
+    if: {login: basic}
+  password:
+    label: Password
+    secret: true
+    if: {login: basic}
+  group:
+    label: Assignment group
+    required: false
+  caller:
+    label: Caller
+    required: false
+    placeholder: NetCore NOC
+    help: The person's name, as ServiceNow shows it.
+  each:
+    label: Open an incident for each case
+    type: switch
+    default: true
+    help: Off, somebody opens it from the case, or links one there is.
+  priorities:
+    label: Cases
+    type: many
+    choices: {critical: Critical, major: Major, minor: Minor}
+    default: [critical, major]
+    if: {each: true}
+  finish:
+    label: Resolve the incident when the case is resolved
+    type: switch
+    default: true
+    help: Only an incident opened here; one that was linked is resolved by its people.
+  code:
+    label: Resolution code
+    default: Solution provided
+    if: {finish: true}
+
+cases: {case.priority: {in: priorities}}
+
+words:
+  impact: {of: case.priority, is: {critical: "1", major: "2", minor: "3"}}
+
+texts:
+  sign: "NetCoreNOC · "       # how each comment written here begins: it is not read back
+  about: |-
+    Case #{case.id} · {case.priority} · {case.customer}
+    {case.description|long}
+    {case.url}
+
+requests:
+  headers: {Accept: application/json, "Authorization?": "Bearer {signin.token}"}
+  basic: {user: "{user}", password: "{password}"}
+
+answers:
+  error: [error.message, error.detail, error_description, error]
+
+signin:
+  if: {login: oauth}
+  request:
+    url: https://{instance}/oauth_token.do
+    form: {grant_type: client_credentials, client_id: "{client}", client_secret: "{secret}"}
+  token: access_token
+  lasts: expires_in
+
+actions:
+  # ServiceNow answers every incident to a query it does not understand, so the one with this case's
+  # own correlation ID is looked for in the answer too.
+  ours:
+    label: Find the incident opened before
+    changes: false
+    request:
+      url: https://{instance}/api/now/table/incident
+      query:
+        sysparm_query: "correlation_id={case.key}"
+        sysparm_fields: sys_id,number,correlation_id
+        sysparm_limit: "1"
+    save:
+      incident: "result[correlation_id={case.key}].sys_id"
+      number: "result[correlation_id={case.key}].number"
+      opened: "result[correlation_id={case.key}].sys_id"
+
+  open:
+    label: Open the case's incident
+    about: Opens an incident for the case in the customer's ServiceNow. What is written on either is
+      on both.
+    offer: true
+    request:
+      url: https://{instance}/api/now/table/incident
+      query: {sysparm_fields: "sys_id,number"}
+      json:
+        short_description: "#{case.id} {case.title|short|line}"
+        description: "{texts.about}"
+        impact: "{words.impact}"
+        urgency: "{words.impact}"
+        correlation_id: "{case.key}"
+        correlation_display: NetCoreNOC
+        assignment_group?: "{group}"
+        caller_id?: "{caller}"
+    save: {incident: result.sys_id, number: result.number, opened: result.sys_id}
+    answer: result.number
+
+  find:
+    label: Find an incident
+    changes: false
+    inputs: {number: "The incident's number, as in INC0012345"}
+    request:
+      url: https://{instance}/api/now/table/incident
+      query: {sysparm_query: "number={number}", sysparm_fields: "sys_id,number", sysparm_limit: "1"}
+    save: {incident: "result[number={number}].sys_id", number: "result[number={number}].number"}
+
+  comment:
+    label: Comment on the case's incident
+    about: Adds a comment its caller sees to the incident this case has in the customer's ServiceNow.
+    inputs: {text: The comment}
+    offer: true
+    request:
+      method: PATCH
+      url: https://{instance}/api/now/table/incident/{kept.incident}
+      query: {sysparm_fields: number}
+      json: {comments: "{texts.sign}{text}"}
+
+  status:
+    label: Read an incident's state
+    about: The state of an incident in the customer's ServiceNow, by its number.
+    inputs: {number: "The incident's number, as in INC0012345"}
+    changes: false
+    offer: true
+    request:
+      url: https://{instance}/api/now/table/incident
+      query:
+        sysparm_query: "number={number}"
+        sysparm_fields: number,state
+        sysparm_display_value: "true"
+        sysparm_limit: "1"
+    answer: "result[number={number}].state"
+
+  finish:
+    label: Resolve the incident
+    request:
+      method: PATCH
+      url: https://{instance}/api/now/table/incident/{kept.incident}
+      query: {sysparm_fields: number}
+      json: {state: "6", close_code: "{code}", close_notes: "{event.line}\n{case.solution|long}"}
+
+  look:
+    label: Read an incident
+    changes: false
+    request:
+      url: https://{instance}/api/now/table/incident
+      query: {sysparm_fields: number, sysparm_limit: "1"}
+    answer: result.0.number
+
+on:
+  case.message:
+    - if: {kept.incident: true}
+      do: comment
+      with: {text: "{message.author}: {message.text|long}"}
+  case.resolved:
+    - if: {kept.incident: true}
+      do: comment
+      with: {text: "{event.line}\n{case.solution|long}"}
+    - {if: {kept.opened: true, finish: true}, do: finish}
+  case.*:
+    - {if: {kept.incident: true}, do: comment, with: {text: "{event.line}"}}
+    - {if: {kept.incident: false, each: true}, do: ours}
+    - {if: {kept.incident: false, each: true}, do: open}
+  ticket.asked:
+    - {if: {kept.incident: false}, do: ours}
+    - {if: {kept.incident: false}, do: open}
+
+ticket:
+  is: incident
+  name: "{kept.number}"
+  url: https://{instance}/nav_to.do?uri=incident.do%3Fsys_id%3D{kept.incident}
+  link: {do: find, with: {number: "{ticket|last|upper}"}}
+  request:
+    url: https://{instance}/api/now/table/incident
+    query:
+      sysparm_query: "sys_idIN{tickets|csv}"
+      sysparm_fields: sys_id,state,sys_mod_count
+      sysparm_display_value: all
+      sysparm_limit: "100"
+  items: result
+  id: sys_id.value
+  status: state.display_value
+  over: {state.value: ["6", "7", "8"]}       # Resolved, Closed, Canceled
+  changed: sys_mod_count.value
+  notes:
+    request:
+      url: https://{instance}/api/now/table/sys_journal_field
+      query:
+        sysparm_query: "element_id={ticket}^element=comments^ORDERBYDESCsys_created_on"
+        sysparm_fields: sys_id,element,element_id,value,sys_created_by,sys_created_on
+        sysparm_limit: "50"
+    items: result
+    id: sys_id
+    text: value
+    author: sys_created_by
+    at: sys_created_on
+    mine: "{texts.sign}"
+    only: {element: comments, element_id: "{ticket}"}
+
+test: {do: look}
+
+pace: 0.5

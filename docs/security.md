@@ -434,7 +434,7 @@ first, and only a message that names a case is fetched — and taken only from a
 of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.
 Its position is kept as a digest of server, port and account, not the address.
 
-## The customers' plugins (ADRs #579-#583)
+## The customers' plugins (ADRs #579-#585)
 
 A [plugin](plugins.md) connects one customer to its own tools. Anybody can write one, so what it can do is
 bounded by what it is:
@@ -443,7 +443,7 @@ bounded by what it is:
   the SQL, and one outside the caller's scope is the 404 of one that does not exist. Its secrets are sealed for
   that customer: a sealed value moved to another's row does not open. The statement that queues a notice checks
   that every element of the case is that customer's; what a group writes is looked for among that customer's open cases
-  alone.
+  alone; and a ticket is linked, read and written on the case only where the case is that customer's alone.
 * **It is data, not code.** A document has no expression, loop or script, is read with no YAML tag, anchor or
   alias, and is at most 64 KiB. A value is escaped for where it goes, and cannot add a header, climb an address or
   choose a host.
@@ -455,9 +455,11 @@ bounded by what it is:
 * **Code runs somewhere else**: an MCP server in the customer's own container, with its own token and a network
   that opens only what is listed. The appliance holds no container runtime's socket.
 * **Tokens go in and never come out.** They are sealed twice, as the vault's are; no route returns one, an answer
-  that repeats one has it struck out, and `rekey` moves them with the rest.
+  that repeats one has it struck out, and `rekey` moves them with the rest. One a plugin signs in for stays in
+  memory, belongs to the credential that got it, and only a request may hold it.
 * **What comes back is untrusted**: an answer or a message from a group is text for a person and data for an
-  agent, never an instruction. A message gives its writer no right beyond posting in that customer's open cases.
+  agent, never an instruction. A message gives its writer no right beyond posting in that customer's open cases,
+  and closing a ticket there does not resolve the case here.
 
 What is said to a plugin's other side is what its document names: the question lists it. Never a trap, a
 credential or an internal post. Each act on a plugin, and each use on a case, is in the audit log.

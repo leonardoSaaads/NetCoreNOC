@@ -1,0 +1,241 @@
+# Any system with TM Forum's Trouble Ticket Management API, TMF621, version 5: a carrier's, or the
+# customer's own. https://www.tmforum.org/open-digital-architecture/open-apis/
+plugin: 1
+id: tmf621
+name: TMF621
+version: "1.0"
+about: A trouble ticket for each case, in any system that speaks TM Forum's TMF621.
+for: [communications, routines]
+
+fields:
+  api:
+    label: API's address
+    type: url
+    placeholder: https://api.example.com/tmf-api/troubleTicket/v5
+  login:
+    label: Signs in with
+    type: one
+    choices: {oauth: OAuth, basic: A user's password}
+    default: oauth
+  sign:
+    label: Token's address
+    type: url
+    placeholder: https://login.example.com/oauth2/token
+    if: {login: oauth}
+  client:
+    label: Client ID
+    if: {login: oauth}
+  secret:
+    label: Client secret
+    secret: true
+    if: {login: oauth}
+  scope:
+    label: Scope
+    required: false
+    if: {login: oauth}
+  user:
+    label: User
+    if: {login: basic}
+  password:
+    label: Password
+    secret: true
+    if: {login: basic}
+  type:
+    label: Ticket type
+    default: incident
+  add:
+    label: Adds a note by
+    type: one
+    choices: {patch: JSON Patch, merge: Merge Patch}
+    default: patch
+    help: Merge Patch only where the system keeps the notes there were, as ServiceNow does.
+  search:
+    label: Look for the case's ticket before opening one
+    type: switch
+    default: true
+    help: Off when the system cannot search by externalIdentifier.
+  each:
+    label: Open a ticket for each case
+    type: switch
+    default: true
+    help: Off, somebody opens it from the case, or links one there is.
+  priorities:
+    label: Cases
+    type: many
+    choices: {critical: Critical, major: Major, minor: Minor}
+    default: [critical, major]
+    if: {each: true}
+  finish:
+    label: Resolve the ticket when the case is resolved
+    type: switch
+    default: true
+    help: Only a ticket opened here; one that was linked is resolved by its people.
+
+cases: {case.priority: {in: priorities}}
+
+words:
+  severity: {of: case.priority, is: {critical: Critical, major: Major, minor: Minor}}
+
+texts:
+  sign: "NetCoreNOC · "       # how each note written here begins: it is not read back
+  about: |-
+    Case #{case.id} · {case.priority} · {case.customer}
+    {case.description|long}
+    {case.url}
+
+requests:
+  headers: {"Authorization?": "Bearer {signin.token}"}
+  basic: {user: "{user}", password: "{password}"}
+
+answers:
+  error: [message, reason, error.message, error_description, error]
+
+signin:
+  if: {login: oauth}
+  request:
+    url: "{sign}"
+    form:
+      grant_type: client_credentials
+      client_id: "{client}"
+      client_secret: "{secret}"
+      scope?: "{scope}"
+  token: access_token
+  lasts: expires_in
+
+actions:
+  # A ticket opened when the answer was lost is found, and not opened twice. A system that ignores
+  # what it is asked with answers any ticket: this case's own is looked for in the answer too.
+  ours:
+    label: Find the ticket opened before
+    changes: false
+    request:
+      url: "{api}/troubleTicket"
+      query: {externalIdentifier.id: "{case.key}", limit: "10"}
+    save:
+      ticket: "[externalIdentifier.0.id={case.key}].id"
+      opened: "[externalIdentifier.0.id={case.key}].id"
+
+  open:
+    label: Open the case's ticket
+    about: Opens a trouble ticket for the case in the customer's system. What is written on either is
+      on both.
+    offer: true
+    request:
+      url: "{api}/troubleTicket"
+      json:
+        "@type": TroubleTicket
+        name: "#{case.id} {case.title|short|line}"
+        description: "{texts.about}"
+        severity: "{words.severity}"
+        ticketType: "{type}"
+        externalIdentifier:
+          - "@type": ExternalIdentifier
+            owner: NetCoreNOC
+            externalIdentifierType: case
+            id: "{case.key}"
+        note:
+          - {"@type": Note, author: NetCoreNOC, text: "{texts.sign}Case #{case.id} is open."}
+    save: {ticket: id, opened: id}
+    answer: id
+
+  find:
+    label: Find a ticket
+    changes: false
+    inputs: {id: The ticket's ID}
+    request:
+      url: "{api}/troubleTicket/{id}"
+    save: {ticket: id}
+
+  note:
+    label: Add a note
+    inputs: {text: The note}
+    request:
+      method: PATCH
+      url: "{api}/troubleTicket/{kept.ticket}"
+      headers: {Content-Type: application/json-patch+json}
+      json:
+        - op: add
+          path: /note/-
+          value: {"@type": Note, author: NetCoreNOC, text: "{texts.sign}{text}"}
+
+  merge:
+    label: Add a note by Merge Patch
+    inputs: {text: The note}
+    request:
+      method: PATCH
+      url: "{api}/troubleTicket/{kept.ticket}"
+      headers: {Content-Type: application/merge-patch+json}
+      json:
+        "@type": TroubleTicket
+        note: [{"@type": Note, author: NetCoreNOC, text: "{texts.sign}{text}"}]
+
+  status:
+    label: Read a ticket's status
+    about: The status of a trouble ticket in the customer's system, by its ID.
+    inputs: {id: The ticket's ID}
+    changes: false
+    offer: true
+    request:
+      url: "{api}/troubleTicket/{id}"
+    answer: status
+
+  finish:
+    label: Resolve the ticket
+    request:
+      method: PATCH
+      url: "{api}/troubleTicket/{kept.ticket}"
+      headers: {Content-Type: application/merge-patch+json}
+      json: {"@type": TroubleTicket, status: resolved, statusChangeReason: "{event.line}"}
+
+  read:
+    label: Read a ticket
+    changes: false
+    request:
+      url: "{api}/troubleTicket"
+      query: {limit: "1", fields: "id,status"}
+    answer: 0.id
+
+on:
+  case.message:
+    - if: {kept.ticket: true, add: patch}
+      do: note
+      with: {text: "{message.author}: {message.text|long}"}
+    - if: {kept.ticket: true, add: merge}
+      do: merge
+      with: {text: "{message.author}: {message.text|long}"}
+  case.resolved:
+    - if: {kept.ticket: true, add: patch}
+      do: note
+      with: {text: "{event.line}\n{case.solution|long}"}
+    - if: {kept.ticket: true, add: merge}
+      do: merge
+      with: {text: "{event.line}\n{case.solution|long}"}
+    - {if: {kept.opened: true, finish: true}, do: finish}
+  case.*:
+    - {if: {kept.ticket: true, add: patch}, do: note, with: {text: "{event.line}"}}
+    - {if: {kept.ticket: true, add: merge}, do: merge, with: {text: "{event.line}"}}
+    - {if: {kept.ticket: false, each: true, search: true}, do: ours}
+    - {if: {kept.ticket: false, each: true}, do: open}
+  ticket.asked:
+    - {if: {kept.ticket: false, search: true}, do: ours}
+    - {if: {kept.ticket: false}, do: open}
+
+ticket:
+  is: ticket
+  link: {do: find, with: {id: "{ticket|last}"}}
+  request:
+    url: "{api}/troubleTicket/{ticket}"
+  id: id
+  status: status
+  over: {status: [resolved, closed, cancelled, rejected]}
+  notes:
+    items: note
+    id: id
+    text: text
+    author: author
+    at: date
+    mine: "{texts.sign}"
+
+test: {do: read}
+
+pace: 0.5

@@ -1,4 +1,4 @@
-"""A customer's plugins (ADRs #579-#583): the capability each route requires and its scope posture.
+"""A customer's plugins (ADRs #579-#584): the capability each route requires and its scope posture.
 
 Beside `noc_map.py`, which is at the 400-line guard; `route_map.py` folds both into the one
 authorization map. **Every route names the customer**, and a customer outside the caller's scope is
@@ -34,6 +34,7 @@ PLUGIN_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # What a case's own customer has released to whoever works it: an agent, or a person.
     ("GET", "/api/noc/cases/{sid}/plugins"): "cases.work",
     ("POST", "/api/noc/cases/{sid}/plugins"): "cases.work",
+    ("POST", "/api/noc/cases/{sid}/tickets"): "cases.work",
 }
 
 PLUGIN_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {

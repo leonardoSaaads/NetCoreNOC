@@ -94,5 +94,6 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         "noc.plugin.try",
         "noc.plugin.again",
         "noc.plugin.use",
+        "noc.plugin.ticket",
     }
 )

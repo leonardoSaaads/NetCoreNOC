@@ -282,6 +282,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/agentadmin.js",
         "/app/views/noc/cases/casemilestones.js",
         "/app/views/noc/cases/caseassign.js",
+        "/app/views/noc/cases/casetickets.js",  # ADR #584
         # ADR #470: the NOC's overview, the caller's NOC grants, the AI providers' marks.
         "/app/views/noc/overview/nocoverview.js",
         "/app/widgets/brands.js",

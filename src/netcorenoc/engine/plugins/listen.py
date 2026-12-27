@@ -27,7 +27,7 @@ from netcorenoc.engine.plugins.live import Live, Said
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["hear_once"]
+__all__ = ["author_ref", "hear_once", "post"]
 
 log = logging.getLogger(__name__)
 
@@ -35,14 +35,27 @@ log = logging.getLogger(__name__)
 MAX_POST = 7800
 
 
-def _author(plugin: Live, said: Said) -> dict[str, Any]:
-    who = said.author or "Someone"
-    return {
-        "ref": f"plugin:{plugin.ref}:{said.id}"[:200],
-        "name": f"{who} · {plugin.name}"[:120],
+def author_ref(plugin: Live, said: Said) -> str:
+    """Who a message's post is by: the plugin it came through, and its name there. The plugin is
+    not told of it again (`fanout.py`), and what was read once is known by it."""
+    return f"plugin:{plugin.ref}:{said.id}"[:200]
+
+
+async def post(
+    store: Store, plugin: Live, said: Said, text: str, case: Mapping[str, Any], now: float
+) -> None:
+    """The customer's own words, on the case and to everyone on it."""
+    author = {
+        "ref": author_ref(plugin, said),
+        "name": f"{said.author or 'Someone'} · {plugin.name}"[:120],
         "kind": "customer",
         "role": None,
     }
+    body = text[:MAX_POST] + ("\n[…]" if len(text) > MAX_POST else "")
+    await store.noc_post(
+        int(case["situation_id"]), author, visibility="all", kind="post", body=body, now=now
+    )
+    await customer_wrote(store, case, "customer_post", now)
 
 
 async def _take(store: Store, row: Mapping[str, Any], plugin: Live, said: Said, now: float) -> None:
@@ -64,16 +77,7 @@ async def _take(store: Store, row: Mapping[str, Any], plugin: Live, said: Said, 
         case = await store.noc_case(heard.case)
         if case is None or case["status"] in cases.FROZEN:
             return
-        cut = "\n[…]" if len(heard.text) > MAX_POST else ""
-        await store.noc_post(
-            heard.case,
-            _author(plugin, said),
-            visibility="all",
-            kind="post",
-            body=heard.text[:MAX_POST] + cut,
-            now=now,
-        )
-        await customer_wrote(store, case, "customer_post", now)
+        await post(store, plugin, said, heard.text, case, now)
     if plugin.manifest.rules(event):
         owed = Owed(pid, heard.case, f"said:{said.id}", (event,), facts)
         await store.outbox_add([owed], now)

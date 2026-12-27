@@ -1514,6 +1514,8 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
         ("POST", "/api/noc/cases/{sid}/escalate"): "async def escalate_case(",
         # ADR #583: a plugin of the case's own customer, used on it.
         ("POST", "/api/noc/cases/{sid}/plugins"): "async def use_plugin(",
+        # ADR #584: the case's ticket in its customer's own desk.
+        ("POST", "/api/noc/cases/{sid}/tickets"): "async def case_ticket(",
     }
     unprotected: list[str] = []
     for (method, path), capability in sorted(rbac.ROUTE_PERMISSIONS.items()):

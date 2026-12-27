@@ -101,22 +101,6 @@ async def test_a_case_is_one_pagerduty_incident_acknowledged_and_resolved(estate
     assert all(name.startswith("events.eu.pagerduty.com/") for name, _ in estate.chat.calls)
 
 
-async def test_a_case_is_one_jira_issue_and_what_follows_its_comments(estate: Estate) -> None:
-    await estate.add("jira")
-    sid = await estate.case(title="Fibre cut")
-    await estate.tell()
-    await estate.take(sid)
-    await estate.tell()
-    await estate.says(sid, "A crew is on its way")
-    await estate.resolve(sid)
-    await estate.tell()
-    [issue] = estate.chat.issues.values()
-    assert issue["summary"] == f"#{sid} Fibre cut"
-    [taken, said, over] = issue["comments"]
-    assert (taken, said) == ("Taken by Ana Souza", "NOC engineer: A crew is on its way")
-    assert "cleared" in over, "in the order things happened"
-
-
 async def test_a_webhook_is_signed_as_standard_webhooks_and_keeps_its_id(estate: Estate) -> None:
     here = await estate.add("webhook")
     sid = await estate.case()

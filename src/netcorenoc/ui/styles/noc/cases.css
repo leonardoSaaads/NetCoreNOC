@@ -272,3 +272,15 @@
 }
 .frozen-banner b { color: var(--fg); }
 .frozen-banner .icon, .feed-frozen .icon { flex: none; margin-top: 2px; }
+
+/* ADR #584: the case's ticket in its customer's own desk, one line for each. */
+.tickets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.tickets li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.tk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
+.tk-head .icon-svg { width: 12px; height: 12px; }
+/* A link's room to be pressed is beside its text, not before it: the name stands over the line below. */
+.tk-head .tap { margin: -4px; }
+.tk-sub { font-size: var(--fs-sm); }
+.tk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tk-link { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.tk-link input { width: 100%; }

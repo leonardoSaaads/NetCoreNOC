@@ -28,10 +28,13 @@ __all__ = [
     "Input",
     "Manifest",
     "Mcp",
+    "Notes",
     "Reading",
     "Request",
     "Rule",
+    "SignIn",
     "Text",
+    "Ticket",
     "Word",
 ]
 
@@ -62,6 +65,7 @@ EVENTS: dict[str, str] = {
     "message.posted": "What somebody wrote outside is in its case",
     "message.asked": "Somebody named a case and wrote nothing more",
     "message.unmatched": "Somebody named no open case, or more than one",
+    "ticket.asked": "Somebody asked for a ticket on the case",
 }
 
 CASE_VALUES: dict[str, str] = {
@@ -153,6 +157,7 @@ class Request:
 
     method: str
     url: str
+    query: Mapping[str, str] = field(default_factory=dict)
     headers: Mapping[str, str] = field(default_factory=dict)
     json: Any = None
     form: Mapping[str, str] | None = None
@@ -239,6 +244,51 @@ class Chooser:
 
 
 @dataclass(frozen=True)
+class Notes:
+    """How what people write on a ticket is read back."""
+
+    items: tuple[str, ...]
+    text: tuple[str, ...]
+    mine: str  # how a note this plugin wrote begins: it is not read back
+    request: Request | None = None  # None: they come with the ticket
+    id: tuple[str, ...] = ()
+    author: tuple[str, ...] = ()
+    at: tuple[str, ...] = ()
+    only: Condition = field(default_factory=dict)  # path → what it must be
+    reading: Reading = Reading()
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """A case's ticket on the other side: what names it, and how it is read again."""
+
+    saved: str  # the saved value that is its name there
+    name: str
+    request: Request
+    id: tuple[str, ...]
+    status: tuple[str, ...]
+    over: Condition  # path → what it is once the ticket is over there
+    url: str = ""
+    items: tuple[str, ...] = ()  # none: one request for each ticket
+    changed: tuple[str, ...] = ()  # none: whatever came with it
+    notes: Notes | None = None
+    link: Rule | None = None  # finds the ticket somebody typed
+    every: float = 30.0
+    reading: Reading = Reading()
+
+
+@dataclass(frozen=True)
+class SignIn:
+    """A token asked for with the plugin's own credentials, and kept until it ends."""
+
+    request: Request
+    token: tuple[str, ...]
+    lasts: tuple[str, ...] = ()
+    only_if: Condition = field(default_factory=dict)
+    reading: Reading = Reading()
+
+
+@dataclass(frozen=True)
 class Mcp:
     url: str
     headers: Mapping[str, str] = field(default_factory=dict)
@@ -260,6 +310,8 @@ class Manifest:
     on: Mapping[str, tuple[Rule, ...]]
     mcp: Mcp | None
     hear: Hear | None
+    ticket: Ticket | None
+    signin: SignIn | None
     find: Mapping[str, Chooser]
     test: Rule | None
     pace: float
@@ -270,7 +322,9 @@ class Manifest:
         """Every request the document can make."""
         out = [a.request for a in self.actions.values() if a.request is not None]
         out += [c.request for c in self.find.values()]
-        return out + ([self.hear.request] if self.hear is not None else [])
+        out += [part.request for part in (self.hear, self.ticket, self.signin) if part is not None]
+        notes = None if self.ticket is None else self.ticket.notes
+        return out + ([notes.request] if notes is not None and notes.request is not None else [])
 
     def rules(self, event: str) -> tuple[Rule, ...]:
         """What it does when ``event`` happens."""

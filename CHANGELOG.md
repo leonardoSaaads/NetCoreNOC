@@ -22,6 +22,10 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 - **Routines and agents use plugins**: a step *Use a plugin*, and `noc_list_plugins` and `noc_use_plugin` for the
   agents. A device NetCoreNOC does not speak to, as over MQTT, is an MCP server in the customer's own container:
   [`examples/plugins/mqtt`](examples/plugins/mqtt/README.md), and `plugins.servers` in the chart (#583).
+- **A case and its ticket, each up to date with the other**, in Jira, ServiceNow or a TMF621 system: a comment or a
+  status there is on the case within half a minute, and the case's own go there. Open one from the case, or link
+  one there is (#584).
+- **A plugin signs in for its token**, OAuth 2.0's client credentials first (#585).
 - **What a plugin is told waits until it is taken**: kept in the database and tried again, in order. One that does
   not answer holds back no other, and is a warning in the bell and on Availability (#580).
 

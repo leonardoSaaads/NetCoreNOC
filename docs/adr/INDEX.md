@@ -11,6 +11,8 @@ rules are in [`README.md`](README.md).
 - [581](0581-a-plugin-does-nothing-until-an-admin-of-its-customer-trusts-it.md) A plugin does nothing until an admin of its customer trusts exactly what it says
 - [582](0582-what-people-write-in-the-group-goes-into-the-case.md) What people write in the group goes into the case
 - [583](0583-what-netcorenoc-does-not-speak-is-an-mcp-server-of-the-customer-s-own.md) What NetCoreNOC does not speak is an MCP server of the customer's own
+- [584](0584-a-case-and-its-ticket-are-one-row-read-again.md) A case and its ticket are one row, read again
+- [585](0585-a-plugin-signs-in-for-its-token.md) A plugin signs in for its token
 
 ## v0.32.0
 

@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.cases import case_close
+from netcorenoc.api.cases import case_close, case_tickets
 from netcorenoc.api.cases.case_view import actor_of, case_view, fail, manages, reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -105,7 +105,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             cycles = await store.noc_case_cycles(sid)
             organizations = await store.noc_case_organizations(sid)
             everyone = {int(a["id"]): a for a in await store.noc_agents()}
-        reader = reader_of(request, principal)
+            reader = reader_of(request, principal)
+            desks = await case_tickets.desks(store, case, scope, reader.works)
         view = case_view(
             case,
             reader,
@@ -114,6 +115,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             organizations=organizations,
             whole=scope.unrestricted,
         )
+        view["desks"] = desks  # ADR #584: the case's tickets in its customer's own
         if shaping.sees_people(reader.role):  # ADR #519: whom a climb reaches, and who advises
             view["climbs_to"] = routing.climbs_to(everyone, case)
         return view

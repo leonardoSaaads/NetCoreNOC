@@ -20,6 +20,7 @@ import { PendForm, ResolveForm } from "./caseacts.js";
 import { CaseFeed } from "./casefeed.js";
 import { Milestones } from "./casemilestones.js";
 import { Assignment, MoveForm } from "./caseassign.js";
+import { CaseTickets } from "./casetickets.js";
 
 const PATH = [
   ["queue", "Pending assignment"], ["working", "Working"], ["pending", "Pending"],
@@ -184,6 +185,7 @@ export class CaseDetail extends Component {
     return html`<aside class="record-side">
       <${Milestones} c=${c} now=${now} />
       <${Assignment} c=${c} onMode=${(mode) => this.setState({ mode })} />
+      <${CaseTickets} c=${c} onChanged=${(desks) => this.setState({ c: { ...this.state.c, desks } })} />
       ${(c.organizations || []).some((o) => o.customer) ? html`<section class="panel-block" aria-label="Its customers">
         <h3>Its customers</h3>
         ${c.organizations.filter((o) => o.customer).map((o) => html`<p key=${o.id}><a class="tap"

@@ -1,7 +1,7 @@
-"""Telegram, Slack, PagerDuty, Jira and a webhook's receiver, on one local port.
+"""Telegram, Slack, PagerDuty, a webhook's receiver and the ticket desks, on one local port.
 
-Each keeps what a person would see there — the messages of a chat, an incident and its state, an
-issue and its comments — and answers as the real one does, refusals included.
+Each keeps what a person would see there — the messages of a chat, an incident and its state — and
+answers as the real one does, refusals included; the desks are `fakedesk.py`'s (``desks``).
 :meth:`FakeChat.next` scripts the answers to come: a limit, an outage, a revoked token.
 
 The shipped documents are used as they are, addresses included: :meth:`FakeChat.patch` puts itself
@@ -24,23 +24,23 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+import fakedesk
 from netcorenoc.crosscutting.net import outbound
 
 BOT_TOKEN = "123456789:" + "A" * 35
 SLACK_TOKEN = "xoxb-" + "1" * 24
 PAGER_KEY = "0123456789abcdef0123456789abcdef"
-JIRA_TOKEN = "jira-token-0123456789"
 HOOK_SECRET = "whsec_" + base64.b64encode(b"k" * 32).decode()
 HOOK = "https://hooks.example.com/s3cret-path"
 GROUP = -1001234567890
 
-Reply = tuple[int, dict[str, Any], dict[str, str]]
+Reply = fakedesk.Reply
 
 
 class FakeChat:
     def __init__(self) -> None:
         #: Every request: its host and path, and its body.
-        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.calls: list[tuple[str, Any]] = []
         #: The hosts asked for that were let be inside this network.
         self.let_inside: set[str] = set()
         #: Telegram: chat -> message id -> what it says now; and which made a reply to which.
@@ -54,18 +54,20 @@ class FakeChat:
         self.slack: dict[tuple[str, str], dict[str, Any]] = {}
         #: PagerDuty: dedup key -> the actions it received, in order.
         self.incidents: dict[str, list[dict[str, Any]]] = {}
-        #: Jira: key -> the issue's summary and its comments.
-        self.issues: dict[str, dict[str, Any]] = {}
+        self.desks = fakedesk.Desks()
         self.hooks: list[tuple[dict[str, str], dict[str, Any]]] = []
         self._answers: deque[Reply] = deque()
+        self._losing = -1
         self._ids = itertools.count(1)
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                status, body, headers = outer.answer(self.path, dict(self.headers), raw)
-                data = json.dumps(body).encode()
+                status, body, headers = outer.answer(
+                    self.command, self.path, dict(self.headers), raw
+                )
+                data = b"" if body is None else json.dumps(body).encode()
                 self.send_response(status)
                 for name, value in {"Content-Type": "application/json", **headers}.items():
                     self.send_header(name, value)
@@ -74,6 +76,9 @@ class FakeChat:
                 self.wfile.write(data)
 
             def do_GET(self) -> None:
+                self.do_POST()
+
+            def do_PATCH(self) -> None:
                 self.do_POST()
 
             def log_message(self, *_args: Any) -> None:
@@ -107,7 +112,11 @@ class FakeChat:
         """The next request, whoever it is for, is answered with this."""
         self._answers.append((status, body or {}, headers or {}))
 
-    def told(self, what: str) -> list[dict[str, Any]]:
+    def lose(self, after: int = 0) -> None:
+        """The answer of the next request but ``after`` is lost: what it asked for is done."""
+        self._losing = after + 1
+
+    def told(self, what: str) -> list[Any]:
         """The bodies of the calls whose name ends so, in order."""
         return [body for name, body in self.calls if name.endswith(what)]
 
@@ -130,9 +139,14 @@ class FakeChat:
 
     # -- the systems ---------------------------------------------------------------------------
 
-    def answer(self, path: str, headers: dict[str, str], raw: bytes) -> Reply:
+    def answer(self, method: str, path: str, headers: dict[str, str], raw: bytes) -> Reply:
+        said = self._answer(method, path, headers, raw)
+        self._losing = max(self._losing - 1, -1)
+        return (504, {}, {}) if self._losing == 0 else said
+
+    def _answer(self, method: str, path: str, headers: dict[str, str], raw: bytes) -> Reply:
         kind = headers.get("Content-Type", "")
-        body: dict[str, Any] = {}
+        body: Any = {}
         if kind.startswith("application/x-www-form-urlencoded"):
             body = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
         elif kind.startswith("multipart/form-data"):
@@ -150,8 +164,8 @@ class FakeChat:
             return self._slack(headers.get("Authorization", ""), rest.rsplit("/", 1)[1], body)
         if host.startswith("events."):
             return self._pagerduty(body)
-        if host.endswith(".atlassian.net"):
-            return self._jira(headers.get("Authorization", ""), rest, body)
+        if (said := self.desks.answer(method, host, rest, headers, body)) is not None:
+            return said
         self.hooks.append(({k.lower(): v for k, v in headers.items()}, body))
         return 200, {"path": rest, "Links": 4}, {}
 
@@ -221,27 +235,6 @@ class FakeChat:
             return 400, {"status": "invalid event", "errors": ["Invalid routing key"]}, {}
         self.incidents.setdefault(body["dedup_key"], []).append(body)
         return 202, {"status": "success", "dedup_key": body["dedup_key"]}, {}
-
-    def _jira(self, authorization: str, path: str, body: dict[str, Any]) -> Reply:
-        known = base64.b64encode(f"noc@acme.example:{JIRA_TOKEN}".encode()).decode()
-        if authorization != f"Basic {known}":
-            return 401, {"message": "Client must be authenticated to access this resource."}, {}
-        rest = path.removeprefix("rest/api/3/")
-        if rest == "myself":
-            return 200, {"displayName": "Acme NOC"}, {}
-        if rest == "issue":
-            key = f"NOC-{next(self._ids)}"
-            self.issues[key] = {"summary": body["fields"]["summary"], "comments": []}
-            return 201, {"id": "1", "key": key}, {}
-        key, _, what = rest.removeprefix("issue/").partition("/")
-        issue = self.issues.get(key.partition("?")[0])
-        if issue is None:
-            return 404, {"errorMessages": ["Issue does not exist"]}, {}
-        if what == "comment":
-            text = body["body"]["content"][0]["content"][0]["text"]
-            issue["comments"].append(text)
-            return 201, {"id": "1"}, {}
-        return 200, {"key": key, "fields": {"status": {"name": "In Progress"}}}, {}
 
 
 def _parts(raw: bytes, mark: str) -> dict[str, Any]:

@@ -110,6 +110,9 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   database keeps it as it was.
 * **Assignment**: the agent that holds it, at which tier, since when; *Assign…* routes it to an
   agent or to the NOC team, *Escalate…* sends it up the chain now with the reason in the feed.
+* **Tickets** (ADR #584), where the customer's desk is connected ([`plugins.md`](plugins.md)): the case's ticket
+  in Jira, ServiceNow or a TMF621 system, a link to it, how it is there and when it was read. Without one,
+  *Open a ticket* or *Link existing*.
 * **Feed**, **Customer update** and **In the queue** (each time it entered the queue, with its
   clocks) are the record's three tabs.
 

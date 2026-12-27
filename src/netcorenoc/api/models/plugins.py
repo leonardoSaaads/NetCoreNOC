@@ -1,5 +1,5 @@
-"""The request surface of a customer's plugins (ADRs #579, #581, #583). Every field is bounded here;
-what a document may say is `engine/plugins/manifest.py`'s, and what a setting may be
+"""The request surface of a customer's plugins (ADRs #579, #581, #583, #584). Every field is bounded
+here; what a document may say is `engine/plugins/manifest.py`'s, and what a setting may be
 `engine/plugins/settings.py`'s, both asked by the routes."""
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ __all__ = [
     "PluginSwitchIn",
     "PluginTrustIn",
     "PluginUseIn",
+    "TicketIn",
 ]
 
 Document = Annotated[str, Field(min_length=1, max_length=65_536)]
@@ -86,6 +87,21 @@ class PluginSwitchIn(_Strict):
 
 class PluginAgainIn(_Strict):
     delivery_id: int = Field(ge=1)
+
+
+class TicketIn(_Strict):
+    """A case's ticket in the desk ``use``: a new one, or ``ticket``, one there is, by its name or
+    the address that opens it."""
+
+    use: str = Field(max_length=40)
+    ticket: Annotated[str, Field(min_length=1, max_length=300)] | None = None
+
+    @field_validator("ticket")
+    @classmethod
+    def _typed(cls, ticket: str | None) -> str | None:
+        if ticket is not None and not (ticket := ticket.strip()):
+            raise ValueError("which ticket?")
+        return ticket
 
 
 class PluginUseIn(_Strict):
