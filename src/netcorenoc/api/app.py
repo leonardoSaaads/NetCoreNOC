@@ -255,6 +255,7 @@ def create_app(
     customers.customer_docs.register(app, ctx)
     customers.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
     customers.circuits.register(app, ctx)
+    customers.sla.register(app, ctx)  # ADR #587
     customers.customer_mail.register(app, ctx)  # ADR #481: each customer's email
     customers.customer_plugins.register(app, ctx)  # ADR #579: each customer's plugins
     customers.plugin_runs.register(app, ctx)  # ADR #581: read, trusted, tried

@@ -75,7 +75,7 @@ def test_a_critical_case_goes_to_the_entry_agent_when_only_tier_one_works() -> N
     picked = routing.pick_entry(paused, {}, priority="critical")
     assert picked is not None and picked["id"] == 1, "a paused Tier 2 is nobody"
     serves_other = {1: _agent(1, 1, entry=True), 7: _agent(7, 2, customers=[9])}
-    picked = routing.pick_entry(serves_other, {}, 1, 3, priority="critical")
+    picked = routing.pick_entry(serves_other, {}, 1, {"customers": [3]}, priority="critical")
     assert picked is not None and picked["id"] == 1, "a Tier 2 for another customer is nobody"
     assert routing.pick_entry({2: _agent(2, 1)}, {}, priority="critical") is None, "no entry"
 
@@ -199,18 +199,15 @@ async def test_a_case_that_turns_critical_stays_with_tier_one_when_nobody_works_
 
 
 async def test_the_climb_for_criticality_honours_the_customer(store: Store) -> None:
-    """The loop's own reading of a routed case carries its customer, so a Tier 2 hired for
+    """The loop's own reading of a routed case carries its customers, so a Tier 2 hired for
     another customer is not counted as someone who would take it."""
-    async with store.reading():
-        routed = await store.noc_cases_routed()
-    assert routed == [] or "customer_id" in routed[0]
     tier1 = await _hire(store, "Vega", 1, entry=True)
     sid = await _case(store, "minor")
     await agent_loop.tick(store)
     async with store.reading():
         routed = await store.noc_cases_routed()
     assert [(r["situation_id"], r["agent_id"]) for r in routed] == [(sid, tier1)]
-    assert "customer_id" in routed[0]
+    assert len(routed[0]["customers"]) == 1
 
 
 async def test_the_owner_is_the_agent_the_case_is_with(store: Store) -> None:

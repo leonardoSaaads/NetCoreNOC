@@ -216,6 +216,7 @@ export class Circuits extends Component {
           <button type="submit"><${Icon} name="search" /> Find</button>
         </form>
         ${this.may() && !mode ? html`<span class="record-actions">
+          <a class="linkish sla-link" href=${`#/customers/${c.id}/circuits/sla`}>Service level</a>
           <button type="button" class="primary" onClick=${() => this.setState({ mode: "import" })}><${Icon} name="sheet" /> Import a sheet</button>
           <button type="button" onClick=${() => this.setState({ mode: "add" })}>Add a circuit</button></span>` : null}
       </div>

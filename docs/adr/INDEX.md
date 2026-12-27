@@ -13,6 +13,8 @@ rules are in [`README.md`](README.md).
 - [583](0583-what-netcorenoc-does-not-speak-is-an-mcp-server-of-the-customer-s-own.md) What NetCoreNOC does not speak is an MCP server of the customer's own
 - [584](0584-a-case-and-its-ticket-are-one-row-read-again.md) A case and its ticket are one row, read again
 - [585](0585-a-plugin-signs-in-for-its-token.md) A plugin signs in for its token
+- [586](0586-a-case-is-its-equipments-customers.md) A case is the customer's whose equipment is in it
+- [587](0587-a-service-level-is-worked-out-from-outages.md) A service level is worked out from outages, and is optional
 
 ## v0.32.0
 

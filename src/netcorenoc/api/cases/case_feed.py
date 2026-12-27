@@ -55,14 +55,14 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     async def offered(case: dict[str, Any], principal: auth.Principal) -> list[dict[str, Any]]:
         """Who this caller may mention on this case (ADRs #518, #522): a person is offered when
-        they can open it — its customer is theirs."""
+        they can open it — a customer in it is theirs."""
         async with store.reading():
             found = await case_mentions.candidates(store, case, principal.role)
         people = [{"id": f["id"], "role": f["title"]} for f in found if f["kind"] == "user"]
         allowed = {
             int(p["id"])
             for p in await people_view.people_seeing(
-                store, governance, people, customer_id=case.get("customer_id")
+                store, governance, people, customers=case["customers"]
             )
         }
         return [f for f in found if f["kind"] != "user" or int(f["id"]) in allowed]

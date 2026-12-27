@@ -25,11 +25,19 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.cases import case_close, case_tickets
-from netcorenoc.api.cases.case_view import actor_of, case_view, fail, manages, reader_of
+from netcorenoc.api.cases.case_view import (
+    actor_of,
+    case_view,
+    catalogue,
+    fail,
+    manages,
+    reader_of,
+)
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
+from netcorenoc.api.customers.sla import case_circuits
 from netcorenoc.api.models.cases import CaseFieldsIn, ReleaseIn, ResolveIn, StatusIn
-from netcorenoc.api.noc.noc_gate import require_lead
+from netcorenoc.api.noc.noc_gate import is_agent, require_lead
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import case_ops, cases, feed, kpi, routing
@@ -46,25 +54,6 @@ VIEWS: dict[str, frozenset[str] | None] = {
     "resolved": frozenset({"resolved", "closed"}),
     "all": None,
 }
-
-
-def catalogue() -> dict[str, Any]:
-    """What an agent needs to fill a case in, from the module that enforces it."""
-    return {
-        "statuses": cases.STATUSES,
-        "pending": sorted(cases.PENDING),
-        "priorities": cases.PRIORITIES,
-        "causes": cases.CAUSES,
-        "visibilities": feed.VISIBILITIES,
-        "fields": {
-            name: {"label": label, "max": cap} for name, (label, cap) in cases.FIELD_LIMITS.items()
-        },
-        "targets": {
-            "take_s": kpi.TAKE_TARGET_S,
-            "document_s": kpi.DOCUMENT_TARGET_S,
-            "update_cadence_s": kpi.UPDATE_CADENCE_S,
-        },
-    }
 
 
 def current(case: dict[str, Any], version: int | None) -> None:
@@ -97,16 +86,25 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=404, detail=NO_SUCH)
         return case
 
+    async def customers_in(sid: int, scope: shaping.Scope) -> list[dict[str, Any]]:
+        """The customers with an element in the case that this reader may know of: beside another's,
+        neither's people learn whose it is, nor what is written for them (ADR #586)."""
+        found = await store.noc_case_organizations(sid)
+        return [o for o in found if scope.allows_org(int(o["id"]))]
+
     async def detail(
         sid: int, request: Request, principal: auth.Principal, scope: shaping.Scope
     ) -> dict[str, Any]:
-        case = await visible_case(sid, scope)
+        case, agent = await visible_case(sid, scope), await is_agent(ctx, principal)
         async with store.reading():
             cycles = await store.noc_case_cycles(sid)
-            organizations = await store.noc_case_organizations(sid)
+            organizations = await customers_in(sid, scope)
             everyone = {int(a["id"]): a for a in await store.noc_agents()}
             reader = reader_of(request, principal)
             desks = await case_tickets.desks(store, case, scope, reader.works)
+            sla = None
+            if reader.works and not agent:  # ADR #587: a contract is no agent's to read
+                sla = await case_circuits(store, sid, scope, reader.role)
         view = case_view(
             case,
             reader,
@@ -116,6 +114,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             whole=scope.unrestricted,
         )
         view["desks"] = desks  # ADR #584: the case's tickets in its customer's own
+        view["sla"] = sla  # ADR #587: the circuits it put down, where a customer's is kept
         if shaping.sees_people(reader.role):  # ADR #519: whom a climb reaches, and who advises
             view["climbs_to"] = routing.climbs_to(everyone, case)
         return view
@@ -310,7 +309,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             fields = {k: feed.unescape(v) if isinstance(v, str) else v for k, v in fields.items()}
         summaries = body.summaries or {}
         async with store.reading():
-            orgs = frozenset(int(o["id"]) for o in await store.noc_case_organizations(sid))
+            orgs = frozenset(int(o["id"]) for o in await customers_in(sid, scope))
         try:
             async with write_txn():
                 case = await fresh(sid)

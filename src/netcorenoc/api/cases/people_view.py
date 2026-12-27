@@ -13,7 +13,7 @@ already reads on every scoped request.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting import shaping
@@ -31,16 +31,16 @@ async def people_seeing(
     people: Sequence[Mapping[str, Any]],
     *,
     reader: shaping.Scope | None = None,
-    customer_id: int | None = None,
+    customers: Collection[int] | None = None,
 ) -> list[Mapping[str, Any]]:
     """The rows of ``people`` (``id`` and ``role``) this reader may be shown.
 
     ``reader`` — a scoped reader is shown the people whose NOC view shares a customer with theirs,
-    or sees every customer; an unrestricted reader (or None) every one. ``customer_id`` — only the
-    people who see that customer's records: mentioning someone who cannot open the case would tell
-    them of it. The caller holds no write: this reads.
+    or sees every customer; an unrestricted reader (or None) every one. ``customers`` — only the
+    people who see the records of one of them, as for a case with their elements in it: mentioning
+    someone who cannot open the case would tell them of it. The caller holds no write: this reads.
     """
-    if (reader is None or reader.unrestricted) and customer_id is None:
+    if (reader is None or reader.unrestricted) and customers is None:
         return list(people)
     async with store.reading():
         await governance.load()
@@ -56,7 +56,7 @@ async def people_seeing(
             out.append(person)
             continue
         theirs = shaping.visible_nes(role, ref, policy, nes).for_noc()
-        if customer_id is not None and not theirs.allows_org(customer_id):
+        if customers is not None and not any(theirs.allows_org(c) for c in customers):
             continue
         shares = reader is None or reader.unrestricted or theirs.unrestricted
         if not (shares or theirs.orgs & reader.orgs):  # type: ignore[union-attr]

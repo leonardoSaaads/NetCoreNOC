@@ -2,7 +2,7 @@
 
 Storage only; `engine/plugins/tickets.py` decides. **Every statement asks whose the case is**: a
 ticket is written, read and shown only while the case is the plugin's customer's alone, the same
-question the outbox asks (:data:`~netcorenoc.store.plugins.outbox.WHOSE`).
+question the outbox asks (:data:`~netcorenoc.store.noc.whose.WHOSE`).
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.plugins.outbox import WHOSE
+from netcorenoc.store.noc.whose import WHOSE
 
 
 class TicketMixin(StoreBase):

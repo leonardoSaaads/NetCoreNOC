@@ -103,15 +103,16 @@ class OrganizationMixin(StoreBase):
 
     async def end_customer(self, organization_id: int, now: float, actor: str) -> dict[str, int]:
         """Stop serving a customer (ADR #477): its book is deleted — instructions, the NOC's
-        memory, contacts, documents, circuits — its elements go back to the default organization,
-        and the row is marked ended, kept for the windows and case summaries that name it. One
-        transaction, the caller's. Returns what went, by kind."""
+        memory, contacts, documents, circuits, service level — its elements go back to the default
+        organization, and the row is marked ended, kept for the windows and case summaries that
+        name it. One transaction, the caller's. Returns what went, by kind."""
         gone: dict[str, int] = {}
         for kind, table in (
             ("contacts", "noc_contact"),
             ("documents", "noc_customer_doc"),
             ("circuits", "noc_circuit"),
             ("book", "noc_customer"),
+            ("service_level", "noc_sla"),
         ):
             cur = await self.conn.execute(
                 f"DELETE FROM {table} WHERE organization_id = ?",  # nosec B608 - fixed names

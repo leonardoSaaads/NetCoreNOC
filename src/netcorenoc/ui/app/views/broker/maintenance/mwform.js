@@ -34,7 +34,7 @@ import { TIMEZONE, plural } from "../../../core/format.js";
 import { can } from "../../../core/session.js";
 import { ReviewCard } from "./mwreview.js";
 import { RulesCard } from "./mwrules.js";
-import { cityOf } from "./mwtime.js";
+import { cityOf } from "../../../widgets/zones.js";
 import { WhenCard } from "./mwwhen.js";
 import { draftFrom, nextQuarter, normaliseHosts, plusHours, windowBody } from "./mwdraft.js";
 

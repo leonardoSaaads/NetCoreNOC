@@ -17,6 +17,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
+import { csv, save } from "../../../core/files.js";
 import { absolute, count, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { InfoTip } from "../../../widgets/info.js";
@@ -38,22 +39,10 @@ function sectionOf(action, sections) {
 
 function dayStart(text) { return text ? Date.parse(`${text}T00:00:00Z`) / 1000 : null; }
 
-function csv(rows) {
-  const cells = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-  const head = ["id", "time_utc", "actor", "role", "source_ip", "action", "object_type", "object_id", "outcome", "details"];
-  const lines = rows.map((r) => [r.id, new Date(r.ts * 1000).toISOString(), r.actor, r.role, r.source_ip,
-    r.action, r.object_type, r.object_id, r.outcome, r.details].map(cells).join(","));
-  return `${head.join(",")}\n${lines.join("\n")}\n`;
-}
+const COLUMNS = ["id", "time_utc", "actor", "role", "source_ip", "action", "object_type", "object_id", "outcome", "details"];
 
-function save(name, text, type) {
-  const url = globalThis.URL.createObjectURL(new globalThis.Blob([text], { type }));
-  const anchor = globalThis.document.createElement("a");
-  anchor.setAttribute("href", url);
-  anchor.setAttribute("download", name);
-  anchor.click();
-  globalThis.URL.revokeObjectURL(url);
-}
+const view = (rows) => csv(COLUMNS, rows.map((r) => [r.id, new Date(r.ts * 1000).toISOString(), r.actor,
+  r.role, r.source_ip, r.action, r.object_type, r.object_id, r.outcome, r.details]));
 
 function pretty(details) {
   try { return JSON.stringify(JSON.parse(details || "{}"), null, 2); } catch { return String(details || ""); }
@@ -128,7 +117,7 @@ export class Audit extends Component {
             ${absolute(facets.first)}</span>` : null}</div>
         <div class="audit-chain-acts">
           <button type="button" class="btn-ghost" disabled=${!rows || !rows.length}
-            onClick=${() => save("audit-view.csv", csv(rows), "text/csv")}><${Icon} name="download" /> Download view</button>
+            onClick=${() => save("audit-view.csv", view(rows))}><${Icon} name="download" /> Download view</button>
           ${can("audit.export") ? html`<button type="button" class="btn-ghost" onClick=${() => this.exportAll()}>
             <${Icon} name="download" /> Export all (NDJSON)</button>` : null}
         </div>

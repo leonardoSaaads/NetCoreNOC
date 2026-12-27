@@ -47,10 +47,12 @@ MODULE_ORDER: tuple[str, ...] = (
     "models/people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
     "models/sso.py",  # ADR #570: the identity provider's configuration and a sign-in's start
     "models/plugins.py",  # ADR #579: a customer's plugin, as its screen sends it
+    "models/sla.py",  # ADR #587: a customer's service level, and one circuit's outage
     "core/public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
     "core/reference.py",  # v0.30.0: one sentence per route, for the API reference
     "core/reference_sso.py",  # ADR #570: the same, for single sign-on and SCIM
     "core/reference_plugins.py",  # ADR #579: the same, for a customer's plugins
+    "core/reference_circuits.py",  # ADR #587: the same, for its circuits and service level
     "customers/plugin_view.py",  # ADR #579: a plugin as the console sees it
     "customers/plugin_desk.py",  # ADR #581: who may do what to one
     # v0.26.0: the shipped model as the console sees it, off `learning/decider.py`
@@ -183,6 +185,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "customers/customer_docs.py",
     "customers/agent_release.py",  # ADR #515
     "customers/circuits.py",
+    "customers/sla.py",  # ADR #587
     "customers/customer_mail.py",
     # ADRs #579-#583: each customer's plugins.
     "customers/customer_plugins.py",

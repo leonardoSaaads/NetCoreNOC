@@ -125,6 +125,69 @@ async def test_an_agent_serves_its_customers_and_reads_what_was_released(store: 
     assert bad.status_code == 400
 
 
+async def test_whose_a_case_is_is_whose_equipment_it_is_whatever_broker_heard_it(
+    store: Store,
+) -> None:
+    """ADR #586, seen in the browser: Claro's equipment heard by Vivo's broker made a case that said
+    Vivo, was kept from Claro's agent, and told a Claro reader the name of Vivo's broker. With one
+    element of each it is neither's, and only an agent serving both may work it."""
+    env = await _estate(store)
+    app, admin, orgs = env["app"], env["admin"], env["orgs"]
+    sid = (await _cases_by_customer(admin, store))["Vivo"]
+    cur = await store.conn.execute(
+        "SELECT DISTINCT a.ne_id FROM situation_alarm m JOIN alarm a ON a.id = m.alarm_id "
+        "WHERE m.situation_id = ? ORDER BY 1",
+        (sid,),
+    )
+    elements = [int(r[0]) for r in await cur.fetchall()]
+    await case_loop.tick(store)
+
+    async def belongs(ids: list[int], customer: int) -> None:
+        for ne in ids:
+            body = {"organization_id": customer}
+            moved = await admin.post(f"/api/entities/{ne}/organization", json=body)
+            assert moved.status_code == 200, moved.text
+
+    async def hire(name: str, customers: list[int]) -> int:
+        body = {"name": name, "role": "engineer", "adapter": "external", "customers": customers}
+        return int((await admin.post("/api/noc/agents", json=body)).json()["agent"]["id"])
+
+    async def given_to(agent: int) -> str:
+        body = {"agent_id": agent}
+        answer = await admin.post(f"/api/noc/cases/{sid}/assign", json=body)
+        return "taken" if answer.status_code == 200 else str(answer.json()["detail"])
+
+    claros, vivos = await hire("C1", [orgs["Claro"]]), await hire("V1", [orgs["Vivo"]])
+    both = await hire("B1", [orgs["Claro"], orgs["Vivo"]])
+    viewer = await _person(store, app, admin, "claro-reader", "viewer", [orgs["Claro"]])
+
+    await belongs(elements, orgs["Claro"])
+    case = (await admin.get(f"/api/noc/cases/{sid}")).json()
+    assert case["customer"]["name"] == "Claro" and case["broker"]["name"] == "Vivo SP"
+    seen = await viewer.get(f"/api/noc/cases/{sid}")
+    assert seen.status_code == 200 and "Vivo" not in seen.text
+    assert await given_to(vivos) == "V1 does not serve Claro's cases"
+    assert await given_to(claros) == "taken"
+
+    await belongs(elements[:1], orgs["Vivo"])
+    said = {"summaries": {str(orgs["Vivo"]): "For Vivo alone"}}
+    assert (await admin.post(f"/api/noc/cases/{sid}", json=said)).status_code == 200
+    case = (await admin.get(f"/api/noc/cases/{sid}")).json()
+    assert case["customer"] is None and case["customers"] == 2
+    assert "Vivo" not in (await viewer.get(f"/api/noc/cases/{sid}")).text
+    assert await given_to(claros) == "C1 does not serve every customer in this case"
+    assert await given_to(both) == "taken"
+
+    # Closed, it stays whose it was that day, whoever has the element later and once its alarms
+    # are pruned.
+    for status in ("resolved", "closed"):
+        async with store.lock:
+            await store.noc_case_move(sid, status, 1.0, "system")
+            await store.commit()
+    await belongs(elements, orgs["Vivo"])
+    assert (await admin.get(f"/api/noc/cases/{sid}")).json()["customers"] == 2
+
+
 async def test_waking_an_agent_on_a_case_respects_both_the_callers_and_the_agents_customers(
     store: Store,
 ) -> None:

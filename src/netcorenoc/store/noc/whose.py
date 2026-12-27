@@ -1,0 +1,24 @@
+"""Whose a case is, asked one way everywhere (ADR #586).
+
+A case is the customers' who own the elements in it, whatever broker heard them: an element is its
+broker's customer's until somebody says otherwise. The heading, the queue, the agents that may work
+it, who may be mentioned on it, its plugins and its tickets all read these two expressions, so none
+of them can answer for a different customer than another. Constants, no query of its own.
+"""
+
+from __future__ import annotations
+
+__all__ = ["CUSTOMERS", "WHOSE"]
+
+_OWNERS = (
+    "SELECT COALESCE(wn.organization_id, wb.organization_id) AS customer FROM situation_alarm wa "
+    "JOIN alarm al ON al.id = wa.alarm_id JOIN ne wn ON wn.id = al.ne_id "
+    "JOIN broker wb ON wb.id = wn.broker_id WHERE wa.situation_id = {case}"
+)
+#: Every customer with an element in the case ``{case}``: an array, by number.
+CUSTOMERS = f"ARRAY(SELECT DISTINCT w.customer FROM ({_OWNERS}) w ORDER BY 1)"  # nosec B608
+#: The one customer of the case ``{case}``; NULL when a second one has an element in it.
+WHOSE = (
+    "(SELECT CASE WHEN min(w.customer) = max(w.customer) THEN min(w.customer) END "  # nosec B608
+    f"FROM ({_OWNERS}) w)"
+)

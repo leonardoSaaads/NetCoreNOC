@@ -16,7 +16,9 @@ What a new install needs of its agents with nothing typed, each driven through t
 from __future__ import annotations
 
 import json
+import re
 import time
+from datetime import UTC, date, datetime
 from typing import Any
 
 from netcorenoc.api.agents import agent_tools, mcp, mcp_tools
@@ -113,6 +115,9 @@ async def test_access_granted_wakes_the_case_that_waited_for_it(store: Store) ->
         async with store.lock:
             # The wait has lasted an hour: the escalation time is long past.
             await store.conn.execute(
+                "UPDATE alarm SET first_seen = first_seen - interval '90 days'"
+            )
+            await store.conn.execute(
                 "UPDATE noc_case SET assigned_at = assigned_at - interval '1 hour', "
                 "paused_at = paused_at - interval '1 hour' WHERE situation_id = ?",
                 (sid,),
@@ -186,6 +191,9 @@ async def test_access_granted_wakes_the_case_that_waited_for_it(store: Store) ->
         assert f"{DEVICE} (Ciena)" in text, "the vendor, from its traps' enterprise arc"
         assert "a credential you may lease covers it" in text
         assert f"get_situation {sid}" in text
+        # The hour is this fault's: its alarm's row is as old as the first time it was ever raised.
+        [day] = re.findall(r"the first raised (\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d UTC", text)
+        assert abs((date.fromisoformat(day) - datetime.now(UTC).date()).days) <= 1
     finally:
         await agent.aclose()
         await admin.aclose()

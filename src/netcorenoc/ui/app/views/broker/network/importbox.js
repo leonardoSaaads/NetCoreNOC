@@ -20,6 +20,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { post, del } from "../../../core/api.js";
+import { save } from "../../../core/files.js";
 import { count, plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 
@@ -64,15 +65,6 @@ export function preview(text) {
   return { head, columns, rows: lines.slice(1, 1 + PREVIEW_ROWS).map(cells), total: lines.length - 1,
     delimiter: { ",": "commas", ";": "semicolons", "\t": "tabs" }[delimiter],
     hasOid: columns.includes("trap_oid") };
-}
-
-function save(name, text) {
-  const url = globalThis.URL.createObjectURL(new globalThis.Blob([text], { type: "text/csv" }));
-  const anchor = globalThis.document.createElement("a");
-  anchor.setAttribute("href", url);
-  anchor.setAttribute("download", name);
-  anchor.click();
-  globalThis.URL.revokeObjectURL(url);
 }
 
 export class ImportBox extends Component {

@@ -232,7 +232,7 @@ export class Cases extends Loader {
         <td><button type="button" class="linkish case-open" onClick=${() => this.open(c.id)}>
           <span class="mono">#${c.id}</span> ${c.title || c.situation.name || "Untitled"}</button></td>
         <td>${c.customer ? html`<a class="case-customer" href=${`#/customers/${c.customer.id}`}
-          title=${c.broker ? `Broker ${c.broker.name}` : ""}><${Icon} name="building" /> ${c.customer.name}</a>` : "—"}</td>
+          title=${c.broker ? `Broker ${c.broker.name}` : ""}><${Icon} name="building" /> ${c.customer.name}</a>` : html`<span class="muted">${c.customers ? `${c.customers} customers` : "—"}</span>`}</td>
         <td><span class=${cx("case-status", `case-${c.super_state}`)}>${c.status_label}</span></td>
         <td><${Holder} c=${c} /></td>
         <td><${TakeCell} clock=${c.clocks && c.clocks.take} now=${now} /></td>

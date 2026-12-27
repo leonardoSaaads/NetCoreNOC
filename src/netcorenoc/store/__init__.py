@@ -83,6 +83,7 @@ from netcorenoc.store.noc.customers import NocCustomerMixin
 from netcorenoc.store.noc.feed import NocFeedMixin
 from netcorenoc.store.noc.hearing import NocHearingMixin
 from netcorenoc.store.noc.mail import NocMailMixin
+from netcorenoc.store.noc.outages import OutageMixin
 from netcorenoc.store.noc.overview import NocOverviewMixin
 from netcorenoc.store.noc.playbooks import NocPlaybookMixin
 from netcorenoc.store.noc.priority import NocPriorityMixin
@@ -141,6 +142,7 @@ class Store(
     NocRoutingMixin,
     NocCustomerMixin,
     NocCircuitMixin,
+    OutageMixin,  # ADR #587
     # ADR #481: each customer's mailbox and the messages sent to it or read from it.
     NocMailMixin,
     # ADR #579: each customer's plugins, and the outbox that tells them. `PluginMixin` first: the

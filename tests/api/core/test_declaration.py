@@ -803,7 +803,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
     # more of the routines' (the step that uses one, the tree), a stylesheet.
     # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
-    assert len(served) == 544, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #587: 544 -> 557 — a customer's service level: five /api pairs, five UI modules, a
+    # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
+    assert len(served) == 557, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -816,7 +818,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
-    assert len(api_pairs) == 281, (
+    # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
+    assert len(api_pairs) == 286, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1072,7 +1075,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
     # more of the routines' (the step that uses one, the tree), a stylesheet.
     # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
-    assert len(served) == 544, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #587: 544 -> 557 — a customer's service level: five /api pairs, five UI modules, a
+    # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
+    assert len(served) == 557, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1085,7 +1090,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
-    assert len(api_pairs) == 281, (
+    # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
+    assert len(api_pairs) == 286, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1229,6 +1235,7 @@ _CONCRETE = {
     "{contact_id}": "1",
     "{doc_id}": "1",
     "{circuit_id}": "1",
+    "{outage_id}": "1",  # ADR #587
     "{plugin_id}": "1",  # ADR #579
 }
 
@@ -1296,6 +1303,10 @@ async def _out_of_scope_customer(store: Store, ne_id: int) -> dict[str, int]:
         circuit_id = await store.noc_put_circuit(
             org, circuit, circuits.search_text(circuit), "manual", BASE, "test"
         )
+        down = {"began_at": BASE, "ended_at": None, "follows": False, "counts": True, "less_s": 0.0}
+        outage = await store.noc_add_outage(
+            org, circuit_id, None, {**down, "reason": "", "note": ""}, BASE, "test"
+        )
         plugin = await store.plugin_add(
             org,
             {
@@ -1312,12 +1323,13 @@ async def _out_of_scope_customer(store: Store, ne_id: int) -> dict[str, int]:
             "test",
         )
         await store.commit()
-    assert plugin is not None
+    assert plugin is not None and outage is not None
     return {
         "customer": org,
         "contact": contact,
         "doc": doc,
         "circuit": circuit_id,
+        "outage": outage,
         "plugin": plugin,
     }
 
@@ -1490,7 +1502,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADRs #579-#583: 97 -> 110. A customer's plugins, eleven, and their use on a case, two: each
     # names a customer or a case, and one the caller cannot see is a 404 (targeted).
     # ADR #584: 110 -> 111. A case's ticket names its case (targeted).
-    assert len(SCOPED) == 111, SCOPED
+    # ADR #587: 111 -> 116. A customer's service level and its outages name a customer (targeted).
+    assert len(SCOPED) == 116, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1554,6 +1567,9 @@ _BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/api/noc/customers/{customer_id}/circuits"): {"designation": "guard"},
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): {"designation": "guard"},
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"): {"notes": "guard"},
+    ("POST", "/api/noc/customers/{customer_id}/sla"): {"enabled": True},
+    ("POST", "/api/noc/customers/{customer_id}/outages"): {"circuit_id": 1},
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}"): {"version": 1},
     # ADRs #579-#583: a customer's plugins, and their use on a case.
     ("POST", _PLUGINS): {"place": "access", "shipped": "rest-api"},
     ("POST", f"{_PLUGINS}/check"): {"document": "plugin: 1"},
@@ -1824,6 +1840,7 @@ async def test_scoped_routes_404_an_out_of_scope_target(
         .replace("{contact_id}", str(book["contact"]))
         .replace("{doc_id}", str(book["doc"]))
         .replace("{circuit_id}", str(book["circuit"]))
+        .replace("{outage_id}", str(book["outage"]))
         .replace("{plugin_id}", str(book["plugin"]))
         .replace("{broker_id}", str(out_of_scope_ne["broker"]))
     )

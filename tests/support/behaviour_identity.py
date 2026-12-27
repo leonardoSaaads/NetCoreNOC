@@ -318,6 +318,9 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # `tests/api/customers/test_noc_customers.py` and `tests/api/core/test_declaration.py`.
     ("GET", "/api/noc/circuits"): ("limit", "q"),
     ("GET", "/api/noc/customers/{customer_id}/circuits"): ("limit", "offset", "q", "status"),
+    # ADR #587: a customer's month and whether to name every circuit, driven in
+    # `tests/api/customers/test_sla.py`.
+    ("GET", "/api/noc/customers/{customer_id}/sla"): ("every", "month"),
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}"): ("limit", "offset"),
     ("POST", "/api/noc/customers/{customer_id}/docs"): ("category", "name", "title"),
     # ADR #492: a customer's routines and those that apply to a case, recorded unfiltered; both

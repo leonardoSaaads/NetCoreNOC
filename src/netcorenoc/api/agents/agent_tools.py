@@ -24,7 +24,7 @@ from __future__ import annotations
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from netcorenoc.api.agents import asgi_call, mcp, mcp_tools
@@ -238,7 +238,9 @@ def _device_line(device: Mapping[str, Any]) -> str:
     )
     since = device.get("since")
     raised = (
-        f", the first raised {since:%Y-%m-%d %H:%M:%S} UTC" if isinstance(since, datetime) else ""
+        f", the first raised {datetime.fromtimestamp(since, UTC):%Y-%m-%d %H:%M:%S} UTC"
+        if since is not None
+        else ""
     )
     return (
         f"{device['address']} ({vendor}) — {device['alarms']} alarm(s), {device['active']} "

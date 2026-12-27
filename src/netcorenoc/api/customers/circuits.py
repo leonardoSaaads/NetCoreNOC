@@ -387,11 +387,17 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         request: Request,
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
-        """Remove one circuit from the customer's list."""
+        """Remove one circuit from the customer's list. One with outages on record is kept, for the
+        reports that count them: write the day it ceased instead (ADR #587)."""
         await visible_customer(ctx, principal, customer_id)
         (await editor_of(ctx, request, principal)).require_book()
         async with write_txn():
             current = await own_circuit(customer_id, circuit_id)
+            if await store.noc_circuit_has_outages(circuit_id):
+                raise HTTPException(
+                    status_code=409,
+                    detail="it has outages in the service level: write the day it ceased instead",
+                )
             await store.noc_delete_circuit(circuit_id)
             await audited(
                 request,

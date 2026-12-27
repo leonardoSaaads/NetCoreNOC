@@ -123,6 +123,12 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/delete"): "cases.work",
+    # ADR #587: a contract and what is owed under it is for whoever works cases, never an agent.
+    ("GET", "/api/noc/customers/{customer_id}/sla"): "cases.work",
+    ("POST", "/api/noc/customers/{customer_id}/sla"): "cases.work",
+    ("POST", "/api/noc/customers/{customer_id}/outages"): "cases.work",
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}"): "cases.work",
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}/delete"): "cases.work",
     # ADR #481: a customer's email — read by whoever reads cases, kept by who works them; which
     # credential sends and reads is a custodian's choice, checked in the handler.
     ("GET", "/api/noc/customers/{customer_id}/mail"): "cases.read",
@@ -272,6 +278,11 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/delete"): "scoped",
+    ("GET", "/api/noc/customers/{customer_id}/sla"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/sla"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/outages"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}/delete"): "scoped",
     # The MCP door: each tool behind it is a route answered under the caller's own scope.
     ("POST", "/api/mcp"): "unscoped",
 }

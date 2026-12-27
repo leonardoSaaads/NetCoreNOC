@@ -42,14 +42,14 @@ def line(row: Mapping[str, Any], role: str | None) -> str:
 async def candidates(
     store: Store, case: Mapping[str, Any], role: str | None
 ) -> list[dict[str, Any]]:
-    """Who the composer offers after ``@``: the agents that serve this case's customer, then —
+    """Who the composer offers after ``@``: the agents that serve its customers, then —
     for a reader who may be shown people — every enabled person."""
     named = shaping.sees_people(role)
     owner = case.get("agent_id")
     serving = [
         a
         for a in await store.noc_agents()
-        if a["status"] in agents.WORKING and routing.serves(a, case.get("customer_id"))
+        if a["status"] in agents.WORKING and routing.serves(a, case)
     ]
     # The agent working the case first: a viewer, shown every agent as "NOC agent", picks it with
     # the first match — the lab's customer reached the advisor instead (ADR #518).
@@ -122,8 +122,8 @@ async def deliver(
             )
         elif agent["status"] not in agents.WORKING:
             out["not_woken"].append({"id": ident, "why": f"{label} is {agent['status']}"})
-        elif not routing.serves(agent, case.get("customer_id")):
-            out["not_woken"].append({"id": ident, "why": f"{label} does not serve this customer"})
+        elif not routing.serves(agent, case):
+            out["not_woken"].append({"id": ident, "why": routing.not_served(agent, case)})
         elif agent["adapter"] == "external":
             out["not_woken"].append({"id": ident, "why": f"{label} comes over MCP on its own"})
         elif agent.get("token_id") is not None and actor.ref == f"token:{agent['token_id']}":

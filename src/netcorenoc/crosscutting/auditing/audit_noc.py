@@ -78,6 +78,12 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         "noc.circuit.update",
         "noc.circuit.notes",
         "noc.circuit.delete",
+        # ADR #587: what a customer's contract asks, and who recorded, corrected or removed the
+        # outage of a circuit: when, and how much of it counts. Never the note.
+        "noc.sla.update",
+        "noc.outage.create",
+        "noc.outage.update",
+        "noc.outage.delete",
         "noc.circuit.import",
         # ADR #477: an admin stopped serving a customer — its book deleted, its elements back in
         # the default organization; the row names what went, by kind, and who confirmed it.

@@ -311,7 +311,7 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
       return Object.hasOwn(dialogs, "prompt") ? dialogs.prompt : value;
     },
     Blob: function Blob(parts) { this.parts = parts; },
-    URL: { createObjectURL: () => "blob:harness", revokeObjectURL: () => {} },
+    URL: { createObjectURL: (blob) => { env.files.push(blob.parts.join("")); return "blob:harness"; }, revokeObjectURL: () => {} },
     // A real browser global the router uses to read a fragment's query string. Node's own
     // implementation, passed through rather than re-modelled: this is a pure parser with no I/O
     // and no clock, so substituting it would add a way for the harness to disagree with a browser
@@ -337,6 +337,7 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
   const env = {
     context, sandbox, document, network, eventSources, dialogCalls, d3Calls, timers,
     cookies: cookieJar, location, windows, DomEvent, Document,
+    files: [],  // what the page handed over as a file, each its text
     /** Move the pinned clock forward by a stated number of milliseconds. */
     advanceClock(ms) { return sandbox.__advanceClock(ms); },
     /** Fire a window-level event the way the browser does (the router listens for `hashchange`). */

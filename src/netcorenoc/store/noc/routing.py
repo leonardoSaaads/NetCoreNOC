@@ -10,6 +10,7 @@ from typing import Any
 
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import CUSTOMERS
 
 #: Statuses in which a case is still the agents' to conclude: not waiting on someone outside the
 #: NOC, not confirming a resolution, not over.
@@ -62,8 +63,8 @@ class NocRoutingMixin(StoreBase):
         """Cases with an agent that are still the agents' to conclude (`_ACTIVE`)."""
         cur = await self.conn.execute(
             "SELECT c.situation_id, c.agent_id, c.assigned_at, c.priority, c.status, c.tier, "
-            "c.owner_ref, b.organization_id AS customer_id FROM noc_case c "
-            "JOIN situation s ON s.id = c.situation_id LEFT JOIN broker b ON b.id = s.broker_id "
+            f"c.owner_ref, {CUSTOMERS.format(case='c.situation_id')} AS customers "
+            "FROM noc_case c "
             f"WHERE c.agent_id IS NOT NULL AND c.status IN {_ACTIVE} "  # nosec B608
             "ORDER BY c.assigned_at, c.situation_id LIMIT ?",
             (limit,),
@@ -84,14 +85,17 @@ class NocRoutingMixin(StoreBase):
     async def noc_case_devices(self, situation_id: int) -> list[dict[str, Any]]:
         """The elements a case's alarms came from — address, vendor, alarms and how many are
         active, and when the first was raised: what an agent woken about it is told first (ADR
-        #478) — the time, since the lab's agent wrote its own guess in a ticket to the carrier."""
+        #478) — the time, since the lab's agent wrote its own guess in a ticket to the carrier.
+        An alarm that comes back is the same row, first seen the first time ever: raised, here,
+        is never before the situation."""
         cur = await self.conn.execute(
             "SELECT host(n.ip) AS address, n.vendor, COUNT(*) AS alarms, "
             "COUNT(*) FILTER (WHERE a.status = 'active') AS active, "
-            "min(a.first_seen) AS since, "
+            "GREATEST(min(a.first_seen), min(s.created_at)) AS since, "
             "array_agg(DISTINCT c.oid) AS oids "
             "FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
             "JOIN alarm_class c ON c.id = a.class_id "
+            "JOIN situation s ON s.id = sa.situation_id "
             "JOIN ne n ON n.id = a.ne_id WHERE sa.situation_id = ? "
             "GROUP BY n.ip, n.vendor ORDER BY n.ip LIMIT 20",
             (situation_id,),

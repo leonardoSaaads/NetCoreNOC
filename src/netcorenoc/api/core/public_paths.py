@@ -68,6 +68,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/agents.css",
         "/styles/noc/customers.css",
         "/styles/noc/plugins.css",
+        "/styles/noc/sla.css",
         "/styles/core/marks.css",
         "/styles/broker/first-run.css",
         "/styles/broker/learning-screens.css",
@@ -326,6 +327,14 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/customers/custdocs.js",
         "/app/views/noc/customers/circuits.js",
         "/app/views/noc/customers/circuitedit.js",
+        # ADR #587: a customer's service level, a case's circuits, and what they share.
+        "/app/views/noc/customers/sla.js",
+        "/app/views/noc/customers/slaform.js",
+        "/app/views/noc/customers/slareport.js",
+        "/app/views/noc/customers/outageform.js",
+        "/app/views/noc/cases/casecircuits.js",
+        "/app/widgets/zones.js",
+        "/app/core/files.js",
         # ADR #494: the brokers, and the work area's heading.
         "/app/core/brokers.js",
         "/app/shell/heading.js",
