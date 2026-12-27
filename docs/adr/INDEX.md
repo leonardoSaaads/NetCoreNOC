@@ -4,6 +4,15 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.34.0
+
+- [588](0588-a-merge-is-one-window-that-draws-its-result.md) A merge is one window that draws its result
+- [589](0589-the-bell-is-headlines-that-go-away.md) The bell is headlines that go away
+- [590](0590-config-is-a-part-of-its-own.md) Config is a part of its own
+- [591](0591-a-screen-uses-its-width-and-says-things-once.md) A screen uses its width and says things once
+- [592](0592-a-line-in-the-picture-can-be-followed.md) A line in the picture can be followed
+- [593](0593-devices-are-told-the-port-that-listens.md) Devices are told the port that listens
+
 ## v0.33.0
 
 - [579](0579-a-plugin-is-a-document-one-customer-keeps.md) A plugin is a document one customer keeps

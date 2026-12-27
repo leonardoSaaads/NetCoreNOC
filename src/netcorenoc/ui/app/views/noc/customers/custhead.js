@@ -1,27 +1,24 @@
-/* A customer's head: its name (renamed in place), the brokers that point to it, and the three
- * parts of its book the NOC operates by — Access, Communications and Routines — drawn larger than
- * the rest (ADR #507). Each holds the plugins added there too (ADR #579).
+/* A customer's head and the way around its page (ADRs #507, #591).
  *
- * The owner's words: Access is where the logins to the customer's hosts are kept, Communications
- * is how every case talks to the customer, and Routines are the heart of the NOC — the troubleshooting
- * trees agents run and improve. So they are not three more tabs in a row: each is a card with what
- * it is for and what it holds now, and choosing one opens it below like any other tab.
+ * One line says who it is — its name, renamed in place, and the brokers that point to it — and one
+ * row of tiles is both the summary and the navigation: each part of its book with its mark, its name
+ * and what it holds now. The first group is what the agents read (Instructions, Work Contact,
+ * documents, circuits); the second is what the NOC operates by — **Access**, the logins to its hosts,
+ * **Communications**, how a case talks to it, and **Routines**, the troubleshooting trees — drawn in
+ * colour, since those three are the heart of the work. What is not set up says so on its tile.
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
 import { can } from "../../../core/session.js";
-import { plural } from "../../../core/format.js";
+import { count, plural } from "../../../core/format.js";
+import { BOOK } from "../overview/nocui.js";
 
-/** The three parts the NOC operates by: id, title, icon, what it is for. */
-export const KEY_PARTS = [
-  ["access", "Access", "vault", "The logins to its hosts — SSH, SNMP, Telnet, SFTP, APIs — sealed in the vault."],
-  ["communications", "Communications", "chat", "Its email, and the chats and tools its cases are told in."],
-  ["routines", "Routines", "playbook", "Troubleshooting trees agents run in one call and improve, case after case."],
-];
+/** The three parts the NOC operates by; each also holds the plugins added there (ADR #579). */
+export const KEY_PARTS = ["access", "communications", "routines"];
 
-/** Which brokers point to this customer, linked; read once per customer page. */
+/** Which brokers point to this customer, as chips; read once per customer page. */
 export class CustomerBrokers extends Component {
   constructor(props) {
     super(props);
@@ -35,16 +32,14 @@ export class CustomerBrokers extends Component {
     } catch { this.setState({ brokers: [] }); }
   }
 
-  render({ c }, { brokers }) {
+  render(_props, { brokers }) {
     if (brokers === null) return null;
-    return html`<p class="cust-brokers">
-      <${Icon} name="network" />
-      ${brokers.length
-        ? html`<span>${plural(brokers.length, "broker")} ${brokers.length === 1 ? "points" : "point"} here:</span>
-          ${brokers.map((b) => html`<a key=${b.id} class="chip-static" href=${`#/brokers/${b.id}`}>${b.name}</a>`)}`
-        : html`<span class="muted">No broker points to ${c.name} yet — choose it as the customer on a
-            broker's page.</span>`}
-    </p>`;
+    if (!brokers.length) {
+      return html`<a class="chip-static cust-chip cust-chip-todo" href="#/brokers"
+        title="Its traps arrive once a broker points to it: open the broker and choose this customer"><${Icon} name="network" /> No broker yet</a>`;
+    }
+    return html`${brokers.map((b) => html`<a key=${b.id} class="chip-static cust-chip" href=${`#/brokers/${b.id}`}
+      title=${`${b.name}: a broker that points here`}><${Icon} name="network" /> ${b.name}</a>`)}`;
   }
 }
 
@@ -87,20 +82,30 @@ export class CustomerName extends Component {
   }
 }
 
-/** The three operated parts as cards that open their tab: what each is for, what it holds now. */
-export function KeyParts({ c, shown, go }) {
-  const said = {
-    access: c.access_count == null ? "Open to see its credentials" : plural(c.access_count, "credential"),
-    communications: c.mail_ready ? `Sending as ${c.mail_sender}` : "Email not set up yet",
-    routines: c.routine_count == null ? "Open to see its routines" : plural(c.routine_count, "routine"),
+/** What each part holds now: its words, and whether something is still to be done there. */
+function held(c) {
+  const contacts = c.workbook.reduce((n, p) => n + p.contacts.length, 0);
+  return {
+    instructions: c.instructions ? ["Written"] : ["Not written", true],
+    contacts: contacts ? [plural(contacts, "contact")] : ["None yet", true],
+    docs: [c.docs.length ? plural(c.docs.length, "file") : "None yet"],
+    circuits: [c.circuits ? count(c.circuits) : "None yet"],
+    access: [c.access_count == null ? "Vault" : c.access_count ? plural(c.access_count, "credential") : "None yet"],
+    communications: c.mail_ready ? ["Email on"] : ["Email not set up", true],
+    routines: [c.routine_count == null ? "Leads only" : c.routine_count ? count(c.routine_count) : "None yet"],
   };
-  return html`<nav class="cust-keys" aria-label="What the NOC operates by">
-    ${KEY_PARTS.map(([id, title, icon, what]) => html`<button type="button" key=${id}
-      class=${cx("cust-key", `cust-key-${id}`, shown === id && "on")} aria-pressed=${shown === id}
-      onClick=${() => go(id)}>
-      <span class="cust-key-icon"><${Icon} name=${icon} /></span>
-      <span class="cust-key-text"><b>${title}</b><span>${what}</span>
-        <em class=${cx(id === "communications" && !c.mail_ready && "cust-key-todo")}>${said[id]}</em></span>
-    </button>`)}
-  </nav>`;
+}
+
+/** The parts of the customer's page, as tiles: the summary and the way around it. */
+export function BookNav({ c, shown, go }) {
+  const says = held(c);
+  const tile = ([id, label, icon]) => html`<button type="button" role="tab" key=${id} aria-selected=${shown === id}
+      class=${cx("cust-tile", `cust-tile-${id}`, shown === id && "on")} onClick=${() => go(id)}>
+    <span class="cust-tile-mark"><${Icon} name=${icon} /></span>
+    <span class="cust-tile-text"><b>${label}</b><small class=${cx(says[id][1] && "is-todo")}>${says[id][0]}</small></span>
+  </button>`;
+  return html`<div class="cust-nav" role="tablist" aria-label=${`${c.name}'s page`}>
+    <div class="cust-tiles" role="presentation">${BOOK.filter(([id]) => !KEY_PARTS.includes(id)).map(tile)}</div>
+    <div class="cust-tiles cust-tiles-key" role="presentation">${BOOK.filter(([id]) => KEY_PARTS.includes(id)).map(tile)}</div>
+  </div>`;
 }

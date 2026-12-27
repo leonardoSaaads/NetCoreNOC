@@ -28,11 +28,10 @@ import { plural } from "../../../core/format.js";
  */
 export function BulkClear({ active, marked, confirming, sending, onAsk, onGo }) {
   const n = marked > 0 ? marked : active;
-  const what = marked > 0 ? `${plural(n, "marked alarm")}` : `all ${plural(n, "active alarm")}`;
   if (confirming) {
     return html`<div class="bulkclear bulkclear-confirm" role="group"
          aria-label="Confirm the hand-clear">
-      <span class="bulkclear-ask">Hand-clear ${what}? This cannot be undone.</span>
+      <span class="bulkclear-ask">Clear ${plural(n, "alarm")}? It cannot be undone.</span>
       <button type="button" class="warn" disabled=${sending} onClick=${onGo}>
         Yes, clear ${n}
       </button>
@@ -43,17 +42,11 @@ export function BulkClear({ active, marked, confirming, sending, onAsk, onGo }) 
     <button type="button" disabled=${sending} title=${BULK_CLEAR_TITLE}
             onClick=${() => onAsk(true)}>
       <${Icon} name="cross" />${" "}
-      ${marked > 0 ? `Clear ${plural(n, "marked alarm")}` : `Clear all ${n} active`}
+      ${marked > 0 ? `Clear ${n} selected` : active === 1 ? "Clear the alarm" : `Clear all ${n}`}
     </button>
-    ${/* The sentence *"or tick members to clear only those"* used to sit here. It explained a
-          control that explains itself: the boxes are on screen, and the moment one is ticked
-          this button's own label becomes `Clear 2 marked alarms`. A caption describing what the
-          next click will say is the text this console is being asked to stop producing. */ null}
   </div>`;
 }
 
 const BULK_CLEAR_TITLE =
-  "Hand-clears zombie alarms — ones whose device never sent the clear. It records a lifecycle " +
-  "fact per alarm and asserts NOTHING about whether they belong together, so it does not touch " +
-  "the correlator's training data. If it clears the last active member, the situation resolves " +
-  "as manual_clear, which an audit can tell apart from a network that fixed itself.";
+  "For alarms whose device never sent the clear. It says nothing about whether they belong " +
+  "together, and the last one cleared resolves the situation.";

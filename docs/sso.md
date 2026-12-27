@@ -1,7 +1,7 @@
 # Single sign-on
 
 People sign in with your organization's accounts, and their groups there decide what they may do
-here. Everything is on **Settings → Single sign-on**. The decisions behind it are [#570](adr/0570-people-sign-in-through-one-openid-connect-provider.md)
+here. Everything is on **Config → Single sign-on**. The decisions behind it are [#570](adr/0570-people-sign-in-through-one-openid-connect-provider.md)
 to [#574](adr/0574-the-super-admin-keeps-a-password-for-emergencies.md).
 
 One provider, over **OpenID Connect**: Keycloak, Microsoft Entra ID, Okta or any other that speaks it.
@@ -127,7 +127,7 @@ one:
   an email to every admin.
 
 Keep that password and a set of recovery codes where two people can reach them, and use them once every
-few months: a way in nobody has tried may not be one. **Settings → System → Availability**, and the bell, say if
+few months: a way in nobody has tried may not be one. **Config → Availability**, and the bell, say if
 the super admin could not get in today. With both lost, `python -m netcorenoc admin reset-password` on the server gives a
 new password ([how](troubleshoot.md#i-forgot-my-password)).
 

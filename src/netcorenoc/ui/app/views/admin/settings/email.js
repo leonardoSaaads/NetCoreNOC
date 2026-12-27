@@ -1,4 +1,4 @@
-/* Settings → Email: the mailbox the appliance sends recovery links from (v0.30.0, ADR #445).
+/* Config → Email: the mailbox the appliance sends recovery links from (v0.30.0, ADR #445).
  *
  * ADR #549: it also carries a customer's update when the customer has no mailbox of its own, so
  * the same account's IMAP server may be named — the wizard's Replies box — and the replies to
@@ -128,8 +128,6 @@ export class EmailPanel extends Component {
     const writable = can("config.write");
     const { extra } = this.state;
     return html`<div class="settingsview email">
-      <p class="muted email-lead">The mailbox password-reset links — and the updates of customers without a mailbox of
-        their own — are sent from. Pick the provider, sign in, send a test, save.</p>
       ${changing && writable ? html`<${MailWizard} providers=${data.providers} withImap=${true} readsLabel=${READS}
           initial=${this.state.reads ? { ...data, reads: true, imap_host: data.imap_host || IMAP[data.provider] || "" } : data}
           startStep=${this.state.reads ? 1 : 0}

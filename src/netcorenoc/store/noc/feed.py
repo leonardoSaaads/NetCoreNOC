@@ -11,6 +11,9 @@ from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
 
+#: The bell shows a mention this long (ADR #589); its case keeps it for good.
+NOTIFICATION_KEPT_S = 14 * 24 * 3600.0
+
 
 class NocFeedMixin(StoreBase):
     async def noc_post(
@@ -96,17 +99,22 @@ class NocFeedMixin(StoreBase):
         assert row is not None
         return int(row[0])
 
-    async def noc_notifications(self, user_id: int, limit: int = 30) -> list[dict[str, Any]]:
-        """A person's notifications, unread first, then the newest — each with its post's
-        visibility, author and readers, so the route shows only what the person may still read."""
+    async def noc_notifications(
+        self, user_id: int, now: float, limit: int = 30
+    ) -> list[dict[str, Any]]:
+        """What still asks for a person, newest first: unread, on a case not closed, no older than
+        ``NOTIFICATION_KEPT_S`` — each with its post's visibility, author and readers, so the route
+        shows only what the person may still read."""
         cur = await self.conn.execute(
             "SELECT n.id, n.kind, n.situation_id, n.post_id, n.actor, n.text, n.created_at, "
-            "n.read_at, p.visibility, p.author_ref, "
+            "p.visibility, p.author_ref, "
             "COALESCE((SELECT array_agg(r.user_id) FROM noc_case_post_reader r "
             "WHERE r.post_id = n.post_id), '{}') AS readers "
-            "FROM noc_notification n LEFT JOIN noc_case_post p ON p.id = n.post_id "
-            "WHERE n.user_id = ? ORDER BY n.read_at IS NOT NULL, n.id DESC LIMIT ?",
-            (user_id, limit),
+            "FROM noc_notification n JOIN noc_case c ON c.situation_id = n.situation_id "
+            "LEFT JOIN noc_case_post p ON p.id = n.post_id "
+            "WHERE n.user_id = ? AND n.read_at IS NULL AND n.created_at > ? "
+            "AND c.status <> 'closed' ORDER BY n.id DESC LIMIT ?",
+            (user_id, now - NOTIFICATION_KEPT_S, limit),
         )
         return [{**dict(r), "readers": list(r["readers"])} for r in await cur.fetchall()]
 

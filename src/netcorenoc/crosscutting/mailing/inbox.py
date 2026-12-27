@@ -19,7 +19,7 @@ What a read does, and why each limit is there:
   flag, no move — so the people who read it see what they always saw.
 * **At most ``limit`` messages per read**, oldest first, and at most ``scan`` UIDs examined: a
   mailbox with a backlog is drained a little each pass rather than in one long hold.
-* **Only the messages ``wanted``**, when asked: the appliance's own mailbox (Settings → Email) is
+* **Only the messages ``wanted``**, when asked: the appliance's own mailbox (Config → Email) is
   often a person's, so only its headers are read first, and a message that names no case is never
   fetched whole.
 * **At most :data:`MAX_BYTES` of each message**, fetched with ``BODY.PEEK[]``. A reply's text is

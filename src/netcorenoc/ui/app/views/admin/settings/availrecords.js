@@ -1,4 +1,4 @@
-/* Settings → System → Availability: backups, restore drills and key checks, and the thresholds that
+/* Config → Availability: backups, restore drills and key checks, and the thresholds that
  * call one overdue (ADR #540).
  *
  * A backup the appliance never hears of cannot clear its warning. The backup service records each

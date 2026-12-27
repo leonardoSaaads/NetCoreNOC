@@ -1,6 +1,6 @@
 """Beside each check that is not OK, the one thing that puts it right (ADR #556).
 
-Settings → System → Availability is read by someone who may not know what a WAL receiver is. A
+Config → Availability is read by someone who may not know what a WAL receiver is. A
 check that says *Act now* therefore carries a **fix**: one button, labelled with what it does, and
 one of four kinds the console knows how to run:
 
@@ -25,7 +25,7 @@ from typing import Any
 
 __all__ = ["attach"]
 
-SYSTEM = "#/settings?tab=system&section="
+SYSTEM = "#/settings/"
 #: The installer, again, with the settings it kept: backups to S3-compatible storage.
 OFF_CLUSTER = "sudo netcorenoc reconfigure --backup s3"
 #: Kubernetes with the database outside it (``database.mode: external``).

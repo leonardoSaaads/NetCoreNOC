@@ -217,44 +217,47 @@
 .disclosure-close:hover, .disclosure-close:focus-visible {
   background: var(--bg-sunken); color: var(--fg); border-color: var(--line-strong);
 }
-/* `flex-wrap` is deliberately NOT here. With it, a notice whose text cannot fit beside the icon
-   wraps the whole text box onto its own line — which is fine — but it also lets the box shrink to
-   its longest unbreakable word first, which is how F111's 26 px panel turned into one character
-   per line. `min-width: 0` on the body is what actually lets a flex child narrower than its
-   content wrap normally, and it is the rule that must not be dropped. */
-.notice-list { list-style: none; margin: 0; padding: 0; }
-.notice-list li {
-  display: flex; align-items: flex-start; gap: var(--space-2);
-  padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm);
+/* ADR #589: the bell's lines. The whole line is the link, its × the only other control; a line's
+   text wraps inside `min-width: 0`, which is the rule that must not be dropped (F111). */
+.disclosure-dot {
+  position: absolute; top: 3px; right: 3px; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--warn); border: 1px solid var(--bg);
 }
-.notice-list li:last-child { border-bottom: 0; }
-.notice-list .icon-svg { flex: none; margin-top: 0.15em; color: var(--warn); }
-.notice-urgent .icon-svg { color: var(--alarm); }
-.notice-body { flex: 1 1 auto; min-width: 0; }
-.notice-text { margin: 0; overflow-wrap: anywhere; line-height: 1.45; }
-.notice-link { display: inline-block; white-space: nowrap; }
-/* v0.22.0 (item 1): the snooze. Security warnings say so in words; a snoozed one is dimmed and
-   listed under the live ones, and the bell keeps a muted count of them. */
-.notice-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
-.notice-snooze { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
-.notice-kind {
-  font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;
-  color: var(--alarm);
+.notice-all { margin-left: auto; }
+.notes { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: 0; }
+.note { display: flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-1); }
+.note:hover, .note:focus-within { background: var(--bg-sunken); }
+.note-main {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2); color: var(--fg); text-decoration: none; border-radius: var(--radius-1);
 }
-.notice-snoozed .notice-text { color: var(--fg-muted); }
-.notice-quiet { margin-top: var(--space-2); }
-/* The bell's count when every warning is snoozed: still a number, visibly quieter. */
-.notice-muted-count { opacity: 0.6; }
+.note-mark {
+  flex: none; display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem;
+  border-radius: 50%; background: var(--bg-sunken); color: var(--warn);
+}
+.note-you .note-mark { background: var(--accent-soft); color: var(--accent); }
+.note-alarm .note-mark { color: var(--alarm); }
+.note-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; line-height: 1.35; font-size: var(--fs-sm); }
+.note-text b { font-weight: 600; overflow-wrap: anywhere; }
+.note-text small {
+  color: var(--fg-muted); font-size: var(--fs-xs); overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.note-x {
+  flex: none; display: inline-grid; place-items: center; width: var(--tap); height: var(--tap);
+  border: 0; border-radius: var(--radius-1); background: none; color: var(--fg-muted); cursor: pointer;
+}
+.note-x:hover, .note-x:focus-visible { background: var(--bg-raised); color: var(--fg); }
+.notes-none {
+  margin: 0; padding: var(--space-4) 0; display: flex; align-items: center; justify-content: center;
+  gap: var(--space-2); color: var(--fg-muted);
+}
+.notes-none .icon-svg { color: var(--quiet); }
+.notes-hidden { margin-top: var(--space-2); }
+.notes-quiet .note-main { opacity: 0.7; }
 .health-state {
   font-size: var(--fs-lg); font-weight: 600; margin: 0 0 var(--space-3);
 }
 .health-ok { color: var(--quiet); }
 .health-behind { color: var(--warn); }
 .health-dropping { color: var(--alarm); }
-
-/* ADR #518: the bell's mentions, above the warnings. */
-.mention-inbox { margin-bottom: var(--space-3); }
-.mention-inbox-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-1); }
-.mention-inbox .notice-list > li { display: flex; justify-content: space-between; gap: var(--space-2); align-items: baseline; }
-.mention-unread .mention-link { font-weight: 600; }
-.mention-unread::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--accent); align-self: center; }

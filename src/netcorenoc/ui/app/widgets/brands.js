@@ -67,7 +67,7 @@ const BRANDS = {
   },
 };
 
-/* ADR #493: the email providers of Settings → Email. Gmail, iCloud, Zoho and Mailgun are Simple
+/* ADR #493: the email providers of Config → Email. Gmail, iCloud, Zoho and Mailgun are Simple
  * Icons 16.36.0 (CC0 1.0), in the colour Simple Icons records for each. Microsoft 365, Yahoo,
  * SendGrid and Amazon SES publish no mark under a licence this project can ship, so each is a
  * monogram on its company's colour (`text`) — recognisable, and no copy of anyone's logo. */

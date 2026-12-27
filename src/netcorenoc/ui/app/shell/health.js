@@ -1,9 +1,7 @@
 /* The health control: CPU, memory and storage, each with a two-hour sparkline.
  *
- * Split out of `notices.js` in v0.16.5 because that file reached **19 005 bytes** and the module
- * graph's ceiling is 17 579 — one third of the v0.12.0 `app.js` this console replaced. The seam is
- * the one the guard would have chosen anyway: `notices.js` owns the disclosure mechanism and the
- * warning list, and this owns what the appliance says about itself.
+ * `disclosure.js` is the panel it opens in, `notices.js` the bell beside it; this is what the
+ * appliance says about itself.
  *
  * Everything here reads `stats.resources`, which `engine/operate/resources.py` fills from three
  * stdlib reads. **No metric is ever invented**: one the host will not give up renders as `—` and
@@ -13,7 +11,31 @@
 import { html, cx } from "../core/dom.js";
 import { count, plural, score } from "../core/format.js";
 import { runs as splitRuns } from "../charts/chartdata.js";
-import { Disclosure, healthState } from "./notices.js";
+import { Disclosure } from "./disclosure.js";
+
+/**
+ * One word for the whole appliance, **derived from the numbers beside it and never from a fourth**.
+ *
+ * Three states and each is a different action: `dropping` means traps are being lost now;
+ * `behind` means classification has not caught up but nothing is lost; `keeping up` means neither.
+ * A fourth state for "the host is loaded" would need a measurement this appliance does not take,
+ * which is exactly the number decision 2 refuses to invent.
+ *
+ * **Behind is the KPI's word** (ADR #451): the oldest trap waiting is past the target. A backlog
+ * of a batch in flight is the pipeline working, and with the spool (#450) it is never zero for
+ * long under load; `queue_depth` decides only for a payload with no `classification` block.
+ */
+function healthState(stats) {
+  const gaps = (stats?.open_ingest_gaps ?? []).length;
+  const dropped = stats?.receiver?.dropped ?? 0;
+  if (gaps > 0 || dropped > 0) return { key: "dropping", word: "dropping traps", tone: "alarm" };
+  const clock = stats?.classification;
+  const behind = clock
+    ? (clock.oldest_wait_s ?? 0) > (clock.target_s ?? Infinity)
+    : (stats?.queue_depth ?? 0) > 0;
+  if (behind) return { key: "behind", word: "behind", tone: "warn" };
+  return { key: "ok", word: "keeping up", tone: "quiet" };
+}
 
 /**
  * A sparkline: one `<polyline>` per run, drawn from the series `/api/stats` already carries.

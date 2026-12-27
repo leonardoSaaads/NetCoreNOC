@@ -4,25 +4,24 @@ One static web UI, loaded directly by the browser: **no build step, no npm, no l
 bundle.** The files a browser fetches are the files on disk. That is a test
 (`tests/ui/test_build_step.py`), not an intention.
 
-The console has two **planes**, switched from the middle of the top bar (ADR #454):
+The console has three **planes**, switched from the middle of the top bar (ADRs #454, #590):
 
 * **Broker** (phase 1) — receiving traps, correlating them into situations, training the models
   that do it, and the inventory.
 * **NOC** (phase 2) — working the situations that reach the operations centre, with people and AI
   agents: **Cases**, **KPIs** and **Routines**, the **Customers** (each with its book, its
-  equipment's credentials and its email), the **Agents** (and the AI providers they run on), and
-  **Vault access**, who holds the credentials used to reach
-  equipment.
+  equipment's credentials, its email and its plugins) and the **Agents**.
+* **Config** — what is set, for both: who gets in, the appliance, each broker's own settings, the AI
+  providers and the records of what was done.
 
 The sidebar shows the plane you are in; a link into a screen opens its plane, and the switch
-returns to the last screen you had open there. A principal who can reach no NOC screen sees no
-switch; a viewer reaches Cases (the customer's side of a case) and nothing of the vault. The plane
-changes what is offered, never what is allowed.
+returns to the last screen you had open there. A plane with nothing for you is not drawn: a viewer
+sees no Config, and reaches Cases (the customer's side of a case) in the NOC. The plane changes what
+is offered, never what is allowed. **A view you cannot use is not rendered**, rather than drawn with
+its controls disabled.
 
-The Broker's views come in three groups — *Operations*, *Brokers* and *Administer* — plus the
-Overview and your account. **A view you
-cannot use is not rendered** — a viewer sees no `Administer` group at all, rather than a group of
-disabled controls.
+The Broker's views come in two groups — *Operations* and *Brokers* — plus the Overview. Your account
+is in the menu at the right of the top bar.
 
 ## Operations — what is broken now
 
@@ -51,7 +50,7 @@ each showing **that network alone**:
 | **Timeline** | Raises and clears over the window you pick, per element, with repeats of one trap folded into one row. Narrow by organization, element, trap (a name, or an OID meaning its branch) and kind; every filter is in the address and shown as a removable chip. From a situation card, the timeline opens as that situation's **sequence of events** |
 | **Entities** | The estate as an inventory: counts that filter, search and sort, one row per element with its severity mix, situations, components and last trap. Open one for its last day and busiest components — and, for whoever may, to **name it** and **put it in its customer** (ADR #476); the identification evidence is behind a disclosure |
 | **Maintenance** | That broker's planned work — the same board, its numbers alone — and *Schedule maintenance* for it |
-| **Learning** | Four tabs: **To judge**, **Models** (who decides in this broker; an admin may pin one model here only — model A in one network, model B in another), **Judge** (the league ranked on this broker's own labels) and **Site training** (adapting the shipped model to this broker's labels) |
+| **Learning** | One row of tabs: **To judge**, **Corpus** (admins), **Models** (who decides in this broker; an admin may pin one model here only — model A in one network, model B in another), **Judge** (the league ranked on this broker's own labels) and **Site training** (adapting the shipped model to this broker's labels) |
 
 The old addresses (`#/graph`, `#/timeline`, `#/entities`, `#/learning`, `#/promotion`) still work:
 with more than one broker they open the screen inside the broker of what they name (an element, a
@@ -61,15 +60,22 @@ situation), else the last broker opened; with one network they show the screen a
 
 | View | The question it answers |
 |---|---|
-| **Learning** | ADR #484: one screen where Labelling and Corpus were. What waits for you is first (ADR #564); under it, a UML class diagram says how a judgement teaches the models — `Alarm` (2..*) into a `Situation`, a judgement yields `Label`s (`PositivePair` from confirm, `NegativePair` from split), labels kept in the `Corpus`, the `Model` reading it — with this appliance's numbers in its compartments; each class is a button. Tabs: **To judge** (proposals and groupings, one list, each with its action) and **Corpus** (admins: what capture holds, and the three retention tiers). `#/labelling` and `#/corpus` still open it |
+| **To judge** and **Corpus** | ADR #484: where Labelling and Corpus were. What waits for you is first (ADR #564); under it, a UML class diagram says how a judgement teaches the models — `Alarm` (2..*) into a `Situation`, a judgement yields `Label`s (`PositivePair` from confirm, `NegativePair` from split), labels kept in the `Corpus`, the `Model` reading it — with this appliance's numbers in its compartments; each class is a button. **To judge** (proposals and groupings, one list, each with its action) and **Corpus** (admins: what capture holds, and the three retention tiers). `#/labelling` and `#/corpus` still open it |
 | **Judge & promotion** | ADR #485: five tabs — **Overview** (who decides, the league table), **Charts** (every model on shared axes, or one model's ten, chosen from a row of pills; ROC on linear axes with its chance line from (0, 0) to (1, 1)), **Site labels**, **Live** and **Record** (the legacy challenger path); `?tab=` in the address, `?model=` opens Charts on that model. Since v0.29.0: **Who decides** (the champion, its score, and the two loops as five icons with a line each), **the league** table (six held-out suites plus the corpus), and **Learning and comparison** in three rows — *how good* (score, corpus, ROC on a log false-positive axis, precision–recall), *how honest* (calibration, residual) and *what it costs* (search history on a log loss axis, training time on a log axis, scoring cost per pair on a log axis). Before that, chart-first since v0.26.0: the shipped model on generated data (headline quantities beside the formula's, with intervals and n; precision–recall against its baseline; ROC; calibration; confusion; the search that chose it; one shape per feature), then this site's labels (sufficiency, the latest comparison, the latest search), then the live monitor. Every chart names its dataset and its n, and generated, site and live data never share an axis. The v0.11.0 record — seal, decisions, versions — is folded below, unchanged. |
 
-## Administer — the machine itself
+## Config — what is set, for the Broker and the NOC
+
+Its sidebar has five groups (ADR #590): **Access** (People & access, Vault access), **Appliance** (a line
+for each section of Settings), **Broker** (each broker's own), **NOC** (AI providers) and **Records**
+(Audit log, Quarantine). What belongs to one customer stays on that customer's page.
 
 | View | The question it answers |
 |---|---|
 | **People & access** | Who can sign in, what each person and program may do, and what they see — four tabs: **People** (accounts; one opens like Your account — a header with the photo, name, role and two-factor, then **Profile**, **Customers** (every customer, or only these — their brokers and their side of the NOC, ADR #499), **Access** (its capability grid) and **Security** (password, two-factor, delete), ADR #490), **Roles** (what every person of a role holds by default), **Service tokens** (credentials for programs, each with a purpose, shown once — with a three-step start and the **API reference**) and **Visibility** (which network elements viewers and editors see, with worked examples — `org:<id>` names every element a customer owns, `broker:<id>` every element of a broker) |
-| **Settings** | What is the appliance's alone (ADR #525): **System** (every parameter, in three classes, with its precedence and its impact; data retention; the guarantees; what needs a restart), **Single sign-on** (the identity provider, what each group gives, emergency access and provisioning, [`sso.md`](sso.md)) and **Email** (the SMTP server recovery links go through). Models, the judge, site training and autonomy are each broker's — **Brokers → a broker → Learning** — and what its devices may send is **Brokers → a broker → SNMP**. The old addresses (`?tab=correlation`, `autonomy`, `search`, `snmp`, `#/scorer`) open those screens |
+| **Vault access** | Who holds the vault — custodians, NOC leads (who read the KPIs and the playbooks) and the tokens that are agents (*Custodians & agents*, for admins) — and the device credentials **no customer owns yet** (*Not assigned*): each opened below, with its facts, **Check now**, **Reveal…**, **Change…** (where its customer is chosen), agent access, its leases and its own audit history (ADR #481). A customer's credentials are in its **Access** |
+| **The appliance's sections** | One address each (`#/settings/<section>`): **General** (who may send traps, how long history is kept, the target for classifying one), **Availability** (where it runs, drawn, and what to fix so it can be recovered), **Data retention**, **Single sign-on** (the identity provider, what each group gives, emergency access and provisioning, [`sso.md`](sso.md)), **Email** (the mailbox recovery links and case messages leave from), **Environment** (what is read at start-up) and **Guarantees** (what cannot be loosened). The addresses these had as tabs still open them |
+| **Brokers** | What is each broker's own — its SNMP, its availability, its models — a card a broker, each opening its screen there |
+| **AI providers** | The keys the NOC's agents think with; described [below](#noc--agents) |
 | **Quarantine** | Datagrams the parser refused. **Reading this list is audited** |
 | **Audit log** | ADR #486: every change, found by **period** (1 h to 30 days, or two dates), **person**, **section** (sign-in, people, situations, models, settings, NOC, audit — each with its count), **outcome** and a text; rows open in place (source address, details); *Load older* pages back; *Download view* saves the rows on screen as CSV; *Export all* the whole chain as NDJSON |
 
@@ -77,8 +83,8 @@ situation), else the last broker opened; with one network they show the screen a
 
 The NOC plane's sidebar reads like Paperclip's company (ADR #468): **Work** (Overview, Cases,
 KPIs, Routines), **Customers** (all of them, then each by name with its open cases and, under the
-one open, the six parts of its book — ADRs #473, #481), **Agents** (all of them, then each by name with
-its state and open cases) and **NOC** (Organization, Vault access).
+one open, the parts of its book — ADRs #473, #481), **Agents** (all of them, then each by name with
+its state and open cases) and **NOC** (Organization).
 
 | View | The question it answers |
 |---|---|
@@ -182,21 +188,20 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 
 A NOC serves several customers, each its own way (ADR #473). **Customers** lists them, a card each
 with its elements, open cases and what its book holds; an admin adds one there (a customer is an
-organization) and puts its elements in it from each element's page. A customer's page is its
-record — highlights (when its instructions and memory last changed and by whom, contacts,
-documents, circuits, open cases) — and its parts, which are also the lines under it in the
-sidebar. **Access**, **Communications** and **Routines** each have **Add plugin**
+organization) and puts its elements in it from each element's page. A customer's page is headed by
+its name and the brokers that point to it, and **one row of tiles** is both its summary and the way
+between its parts, which are also the lines under it in the sidebar (ADR #591): each tile says what
+the part holds, or that it is not set up. **Access**, **Communications** and **Routines** each have **Add plugin**
 (ADR #579, [`plugins.md`](plugins.md)): an editor drafts one, an admin of the customer trusts it:
 
 | Part | What it holds |
 |---|---|
 | **Instructions** | How the customer wants the NOC to act — how to name its cases, who to call first, what never to touch — written by people; beside it the **NOC memory**, what the NOC learned working its network, kept by agents one dated line at a time (and by people: *Add to the memory*, *Condense*). Its elements below, each opening on the Broker |
-| **Workbook** | Who to call, company by company — the customer, its fibre provider, a vendor — each company's people and desks in the order they are called (1st, 2nd…), with their phone (`tel:`), email (`mailto:`), hours and notes. A viewer sees that a contact exists, not its details |
+| **Work Contact** | Who to call, company by company — the customer, its fibre provider, a vendor — each company's people and desks in the order they are called (1st, 2nd…), with their phone (`tel:`), email (`mailto:`), hours and notes; each is whole however long, with a button that copies it. A viewer sees that a contact exists, not its details |
 | **Additional docs** | What the customer handed over for troubleshooting — topology, sites and shelves, equipment, procedures — as PDF, Word, Excel, PowerPoint, Visio, CSV/TSV, text or PNG/JPEG up to 12 MiB. *Read* shows the text the appliance read from it (what an agent reads); *Download* gives the file |
 | **Circuits** | Every circuit, searched by any word of its fields, attributes, path or notes — a port, an ODF position, a site, a provider's reference. One circuit draws its **path** from the A end to the Z end, site by site, each hop's segment and coordinates (shelf, slot, port, mode, ODF Tx/Rx); then the NOC's notes on it and everything else the customer's sheet said. *Import a sheet* takes the customer's own spreadsheet — pasted from Excel with its header rows of sites and segments, or an Excel/CSV/TSV document already in its Additional docs — shows what it found, and stores it only when asked; a circuit of the same name is replaced, its notes kept |
-
 | **Access** | The credentials that reach the customer's equipment — SSH (password or key), SNMP v1/v2c or v3, **Telnet over TLS** (or plain Telnet, for equipment with nothing else), an API, SFTP — and its mail server (SMTP, IMAP), each with its status light, what it grants and whether agents may use it (ADR #481). Stored here with the customer already chosen; opened one at a time behind a step-up, as in the vault. Only a custodian sees them |
-| **Communications** | How the customer is talked to. Its email (ADR #500): the SMTP credential this customer's emails leave through (or the appliance's server, Settings → Email), the sender they go out as, and the IMAP credential replies are read from, every minute. Recipients and copies are chosen on each email, on the case's feed. A reply lands on the case's feed as the customer's and puts a waiting case back in the queue; *Send a test message*; and the log of every message sent or read — *Sent*, *Not sent*, *On the case*, *No case*, *Refused* — with why. Choosing a credential is a custodian's act. And its chats and tools, as plugins: Telegram, Slack, Jira, PagerDuty, a webhook, or its own |
+| **Communications** | How the customer is talked to. Its email (ADR #500): the SMTP credential this customer's emails leave through (or the appliance's server, Config → Email), the sender they go out as, and the IMAP credential replies are read from, every minute. Recipients and copies are chosen on each email, on the case's feed. A reply lands on the case's feed as the customer's and puts a waiting case back in the queue; *Send a test message*; and the log of every message sent or read — *Sent*, *Not sent*, *On the case*, *No case*, *Refused* — with why. Choosing a credential is a custodian's act. And its chats and tools, as plugins: Telegram, Slack, Jira, PagerDuty, a webhook, or its own |
 | **Routines** | ADR #501: this customer's routines and the shared ones that also run on its cases, each with its tier, whether it is on, its checks, runs and last run. One opens below as its tree, its recent runs and **How it improved**: every version, newest first, with who wrote it, why (its note) and how its runs ended; an earlier one shows its steps, and *Start an edit from* it restores it as a new version. *New routine for …* opens the guided form with the customer chosen; an edit asks *What changed, and why*. A lead's list (ADR #470). Above it, the plugins a step may use (ADR #583) |
 
 A case is the customer's whose equipment it touches, whichever broker heard it (ADR #586); with equipment
@@ -223,7 +228,7 @@ as a CSV ([`operate.md`](operate.md)).
 
 * **Hiring** (an admin's): who it is (name, title, mark), its place (role, tier, manager — or the
   NOC team — and whether cases start with it), how it runs — **Claude** (the appliance runs it
-  through the Anthropic API, with an API key a custodian stored under Agents → AI providers), **Webhook**
+  through the Anthropic API, with an API key a custodian stored under Config → AI providers), **Webhook**
   (an agent elsewhere, woken by a signed POST) or **External** (it connects over MCP on its own) —
   what it is told, and when it wakes and its limits (heartbeat, escalation time, run time, monthly
   budget).
@@ -240,7 +245,7 @@ as a CSV ([`operate.md`](operate.md)).
 | **Organization** | Who reports to whom. A chart, the **NOC team** — the people — on top, then each agent as a card: its mark, name, role, tier, state and open cases. Choosing a card opens its place beside the chart: its manager, role, tier, whether cases start with it, and its instructions — which an admin changes there. An admin can also **drag an agent onto its new manager** (or the NOC team): a dialog proposes the tier one below that manager's and nothing moves until it is confirmed; a drop that would make a loop is not taken (ADR #477). A case climbs one tier each time it is not concluded in time or its agent escalates it — to its manager when the chart reaches the next tier, else to whoever works there — and the tiers are filters (ADR #523): a minor or major case starts at Tier 1, a critical one at Tier 2 (an entry agent first, else anyone there); a minor case stops at Tier 2, a major one at Tier 3, and Tier 4 works critical cases alone. Past its ceiling, or with nobody at the next tier, it comes to the NOC team. Tier 1 asks Tier 2 a question by mentioning it on the feed; the case stays Tier 1's |
 | **Vault access** | Who holds the vault — custodians, NOC leads (who read the KPIs and the playbooks) and the tokens that are agents (*Custodians & agents*, for admins) — and the device credentials **no customer owns yet** (*Not assigned*): each opened below, with its facts, **Check now**, **Reveal…**, **Change…** (where its customer is chosen), agent access, its leases and its own audit history (ADR #481). A customer's credentials are in its book; the AI providers' keys under Agents |
 
-The **AI providers** (ADRs #471, #481) are a tab of **Agents**: Anthropic, OpenAI, Google AI
+The **AI providers** (ADRs #471, #481) are a screen of **Config**: Anthropic, OpenAI, Google AI
 Studio, xAI, Meta, a local Ollama and Ollama Cloud, each a card with its mark, keep the keys the
 NOC's agents think with; a cloud key goes only to its own API, and a custodian lists the models it
 may use. **A local Ollama takes no key** (ADR #477): it is connected by where it runs, and opens on
@@ -304,7 +309,7 @@ them* reveals them. Only a right code opens the session, and a wrong one says ho
 left.
 
 The sign-in screen is the card and nothing else it does not need: username, password, and — once an
-admin has set up **Settings → Email** — **Forgot your password?**, which emails a single-use link to
+admin has set up **Config → Email** — **Forgot your password?**, which emails a single-use link to
 the account's recovery address. The link opens a new-password form with the same confirmation and
 length indicator as every other password form. Without email, the card says to ask an admin.
 
@@ -349,7 +354,7 @@ broker's again*; replay protection is the Default broker's, for every broker. On
 means one set of keys on the appliance. What each broker refused since start is counted by reason.
 A save applies at once.
 
-**Settings → Email**: pick the provider (Gmail, Microsoft 365, Yahoo, iCloud, Zoho, SendGrid,
+**Config → Email**: pick the provider (Gmail, Microsoft 365, Yahoo, iCloud, Zoho, SendGrid,
 Amazon SES, Mailgun) and enter the address and an app password, or choose **Custom SMTP server**
 for every field — host, port, security, sign-in, certificate verification, timeout. **Send test**
 reports what the server answered. The console address for links is filled from the address you
@@ -497,23 +502,26 @@ you only sometimes ask — *why did it group these* and *is the grouping shaped 
 |---|---|---|
 | **Confirm grouping** | these belong together | every pair in the situation, positive |
 | **Start working this** (an open situation) | the NOC works this one: its case opens in the queue (ADR #480) | nothing about the grouping |
-| **Move N elsewhere** → a situation | they do not belong here, and they belong there | a negative pair against the members they left, and a positive against the ones they joined |
-| **Move N elsewhere** → *A new situation* | these do not belong with the rest | a negative pair for each marked member against each unmarked one |
-| **Merge another situation in** | these are one incident | the cross pairs, from the two memberships as they were |
+| **Move N selected…** → a situation | they do not belong here, and they belong there | a negative pair against the members they left, and a positive against the ones they joined |
+| **Move N selected…** → *A new situation* | these do not belong with the rest | a negative pair for each marked member against each unmarked one |
+| **Merge…** | these are one incident | the cross pairs, from the two memberships as they were |
 | **Save** a name | nothing about the grouping | nothing |
 | **clear**, beside a member alarm | this ALARM is stale | nothing |
 
-**Merge and Move sit in the decision bar, beside Confirm** (ADR #489), where *Grouping is wrong*
-was. **Move N members elsewhere** appears once members are ticked. Either asks first **New or
-Open**, then lists the situations of that status **most likely related** — devices in common, the
-same customer, how close they started, each row saying why — with **Back** to the choice. For a
-move, *A new situation* is the third choice: these members on their own. The picked situation joins
-this one, except that a New situation merged with an Open one goes into the Open one. There is no
-situation id to type and none to remember.
+**Merge… sits in the decision bar, beside Confirm** (ADRs #489, #588), and reads **Move N selected…**
+once members are ticked. It opens one window: New and Open situations in one list, **the most likely
+related first** — devices in common, the same customer, how close they started, each row saying why.
+For a move, *A new situation* heads the list: these members on their own. Picking a row draws which
+situation joins which and how many alarms the result holds; nothing is sent until the button that
+says it is pressed. An Open situation always stays, and otherwise the picked one joins this one.
+There is no situation id to type and none to remember.
+
+**A long membership is drawn fifty rows at a time**, with *Show more* and *All* under it. The box in
+the header marks every member, drawn or not.
 
 **A move of several alarms is one gesture** (v0.29.0): one request, one history row, and one
 negative label — the moved set against the members it left; pairs inside the moved set are asserted
-neither way. **Ticking every member offers *Merge into another situation* instead**: moving them all
+neither way. **Ticking every member offers *Merge…* instead**: moving them all
 would leave an empty situation behind, so the server refuses that move and the console sends the
 merge, which leaves one situation. The history folds repeated identical gestures into one row
 (`move · 20 alarms`), and **Confirm stays offered after a move or a merge** — a restructure changes
@@ -527,10 +535,10 @@ The last two are the release's central distinction. A hand-clear is a fact about
 lifecycle, not about whether the grouping was right, so it carries **no confidence control** and
 reaches the correlator through nothing.
 
-**How sure are you?** The slider is on the card because a gesture is evidence, and evidence that
-cannot say how sure it was is evidence you cannot weigh later. It shows three things at once: the
-percentage you chose, the weight it produces (`0.6 + 0.4 x c`, so 80 % counts at 92 %), and, below
-50 %, a warning that the action will still happen and will teach nothing. Your confidence is stored
+**How sure are you?** — *Unsure*, *Likely* or *Certain* (ADR #588). A gesture is evidence, and evidence
+that cannot say how sure it was is evidence you cannot weigh later. The three carry 40, 80 and 100 %;
+the weight that produces is `0.6 + 0.4 x c`, so *Likely* counts at 92 %, and below 50 % the action
+still happens and teaches nothing. Your confidence is stored
 **per gesture and per operator**, exactly as you gave it — it is never folded into a weight at rest,
 so a later release can check whether your stated 0.8 corresponds to being right eight times in ten.
 
@@ -570,9 +578,8 @@ and not looser — the project floor is shown, and a looser value is refused wit
 console before it is sent and by the appliance if it is sent anyway. *Structural* is a fact with no
 control: `seal: 0 queries` has no edit box because it is a guarantee, not a preference.
 
-Since ADR #526 System reads as Paperclip's settings do: four sections on the left (**General**,
-**Data retention**, **Guarantees**, **Restart**, kept in the address as `&section=`), and each
-section a few cards of rows — the setting's name and one line of cost on the left, its control or
+Since ADRs #526 and #590 each section is a line in Config's sidebar with its own address, and reads as
+Paperclip's settings do: a few cards of rows — the setting's name and one line of cost on the left, its control or
 its value on the right. Each card carries its class as a tag (*Yours to set*, *Stricter only*,
 *Always true*, *Needs a restart*). A live value has a small badge saying where it comes from
 (*Default* — the environment — or *Saved here*); the three columns (environment default, database
@@ -624,10 +631,10 @@ an 844 px phone** were spent before the work area began. They are gone; it is 94
 
 What replaced them is two disclosures:
 
-* **the bell** — every operator warning, each on its own line, with a link to the setting that
-  resolves it where one exists. Three of the ten warnings this appliance can emit name a parameter;
-  the other seven render as text with no link, because a control that navigates somewhere unhelpful
-  is worse than none.
+* **the bell** (ADR #589) — who mentioned you, one line a case, and what the appliance wants dealt
+  with, one headline each. Pressing a line opens the case or the screen that fixes it, its **×** puts
+  it away, and *Clear all* does so for every line. The number counts what is new to you — mentions,
+  and traps being lost now; standing warnings are a dot.
 * **the health control** — one word summarising whether the appliance is keeping up, then CPU,
   memory and storage as three meters with a two-hour sparkline each, then the backlog, p95 latency
   and the derived trap rate on one secondary line. "Behind" means the oldest trap waiting to be
@@ -636,10 +643,11 @@ What replaced them is two disclosures:
   on hover as well as on click, because health is a glance; the bell keeps click only, because a
   warning is something you act on.
 
-**A warning can be snoozed, not deleted** (v0.22.0): for yourself, for 24 hours, 7 days, or until
-its text changes. A security-posture warning — traffic accepted from anywhere, a console in clear
-text — can only be snoozed for a time, and an admin can always see who snoozed one. The bell keeps
-a muted count of what is snoozed, and *Restore* brings it back.
+**A mention leaves** once its case is opened or closed, once put away, or after 14 days; the case keeps
+the conversation. **A warning is hidden, not deleted**: its × hides it from you for seven days, and it
+comes back if it is still true — a security one too, since a warning one press could silence for good
+is how appliances ship insecure. It leaves by itself once fixed. *N hidden*, at the foot, shows them
+again; an admin can always see who hid one.
 
 An **ingest gap** is still a banner above the work area as well as being in the bell: a panel an
 operator has to open is the wrong home for *"traps are being lost now"*.

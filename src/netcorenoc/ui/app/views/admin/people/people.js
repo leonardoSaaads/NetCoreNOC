@@ -199,7 +199,7 @@ export class PersonEditor extends Component {
             <input type="email" value=${email} maxlength="254" placeholder="name@example.com" disabled=${!!there}
               onInput=${(e) => this.setState({ email: e.currentTarget.value })} />
             <small class="muted">${there ? `As ${there} sends it.`
-              : "Where a password-reset link goes, once Settings → Email is set up."}</small></label>
+              : "Where a password-reset link goes, once Config → Email is set up."}</small></label>
           ${user ? null : html`
             <label class="pe-field"><span>Username</span>
               <input value=${username} required maxlength="64" autocapitalize="off" spellcheck=${false}

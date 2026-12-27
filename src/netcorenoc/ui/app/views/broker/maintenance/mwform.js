@@ -259,6 +259,7 @@ export class WindowForm extends Component {
         )
       : s.hosts;
     return html`<div>
+      <div class="mw-first">
       <label
         >Name
         <input
@@ -281,6 +282,7 @@ export class WindowForm extends Component {
           </label>`
         : null}
       ${this.brokerField()}
+      </div>
       <label
         >Hosts
         <input

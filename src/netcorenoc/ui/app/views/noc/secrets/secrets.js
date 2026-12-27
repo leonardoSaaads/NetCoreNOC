@@ -1,11 +1,11 @@
-/* NOC → Vault access: who holds the vault, and the credentials that belong to no customer yet
+/* Config → Vault access: who holds the vault, and the credentials that belong to no customer yet
  * (ADRs #454-#458, #481).
  *
  * The vault itself is unchanged — sealed twice, custodians, a step-up for every act, leases instead
  * of secrets — but its contents now live where they are used (ADR #481): each **customer's**
  * credentials in that customer's book (*Customers → a customer → Access*), so an agent working a
- * case goes straight to the customer's own; and the **AI providers'** keys under *Agents → AI
- * providers*, beside the agents that run on them. What stays here is the vault's own business:
+ * case goes straight to the customer's own; and the **AI providers'** keys on the screen of that
+ * name, beside this one in Config. What stays here is the vault's own business:
  *
  * * **Custodians & agents** — who holds the vault, who leads the NOC (its KPIs and playbooks),
  *   which tokens are agents (`noc/secrets/nocgrants.js`), where `secrets.grants` is held.
@@ -77,8 +77,7 @@ export class Secrets extends Loader {
     const waiting = waitingOf(data);
     const selected = this.selected();
     return html`<div class="secrets">
-      <p class="vault-moved"><a class="btn-ghost" href="#/customers"><${Icon} name="building" /> A customer's credentials</a>
-        <a class="btn-ghost" href="#/agents?tab=providers"><${Icon} name="sparkle" /> AI providers' keys</a></p>
+      <p class="vault-moved"><a class="btn-ghost" href="#/customers"><${Icon} name="building" /> A customer's credentials</a></p>
       <div class="tabs-line vault-tabs" role="tablist" aria-label="Vault access">
         ${TABS.filter(([, , , cap]) => !cap || can(cap)).map(([id, label, icon]) => html`<button type="button"
           role="tab" key=${id} aria-selected=${tab === id} class=${cx("tab-line", tab === id && "on")}

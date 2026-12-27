@@ -60,6 +60,7 @@ export class DatasetRetention extends Component {
       <p class="set-meta">Swept since the service started:${" "}
         ${swept.length ? swept.map(([k, v]) => `${count(v)} ${k}`).join(", ") : "nothing"}.</p>
 
+      <div class="set-cols">
       <${SetCard} id="set-tiers" title="How long the corpus lives" tag="mechanism"
         note="Labels are the hardest data to replace: six months not kept cannot be rebuilt.">
         <${SetRow} label="Sink" htmlFor="ret-sink_days" help="Unlabelled pairs waiting to be judged — by age and by count.">
@@ -102,6 +103,7 @@ export class DatasetRetention extends Component {
             ${Object.entries(result.deleted || {}).map(([k, v]) => `${count(v)} ${k}`).join(", ") || "nothing"}.</span>`}
           onDone=${onSaved} />
       <//>
+      </div>
     </div>`;
   }
 }

@@ -52,7 +52,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if (await store.sso_config()).emergency_only:
             raise HTTPException(
                 status_code=409,
-                detail="only the super admin may use a password now (Settings, Single sign-on)",
+                detail="only the super admin may use a password now (Config, Single sign-on)",
             )
         now = time.time()
         user = await store.get_user(uid)

@@ -51,7 +51,7 @@ async def _add(admin: Any, **body: Any) -> dict[str, Any]:
 
 
 async def test_an_admin_adds_a_broker_in_each_intake_and_conflicts_are_refused(
-    store: Store,
+    store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _engine, _queue, app, admin = await _env(store)
     north = await _add(admin, name="Claro Nordeste", udp_port=1162, networks=["10.1.0.0/16"])
@@ -84,6 +84,11 @@ async def test_an_admin_adds_a_broker_in_each_intake_and_conflicts_are_refused(
     )
     assert bad.status_code == 422
     assert bad.json()["detail"][0]["msg"].startswith("'10.0.0.0/33' is not a network")
+    # Where the devices send: the port that listens, and no Service outside Kubernetes (ADR #593).
+    listed = (await admin.get("/api/brokers")).json()
+    assert listed["trap_port"] == 162 and listed["trap_service"] is False
+    monkeypatch.setenv("NETCORENOC_KUBE_PODS", "noc-0,noc-1")
+    assert (await admin.get("/api/brokers")).json()["trap_service"] is True
     # A narrower range than another broker's is fine: the longest prefix wins.
     await _add(admin, name="Claro Recife", intake="cidr", networks=["10.1.2.0/24"])
 

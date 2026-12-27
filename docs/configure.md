@@ -7,7 +7,7 @@ Two mechanisms, and the difference matters:
 
 * **Environment variables** — read once at startup. Changing one needs a restart.
 * **Stored settings** — a few values an admin changes in the console at runtime, which then take
-  precedence over the environment. **Settings → System → Environment** shows every value the appliance runs
+  precedence over the environment. **Config → Environment** shows every value the appliance runs
   with — environment variables and stored settings alike — with where each came from (the default,
   the environment, or an admin), and the CPU and memory limits of its container with what it uses.
   *"Why is this value what it is?"* has an answer on screen.
@@ -31,17 +31,17 @@ The database's own variables — where it is, its password, the schema — are u
 | `NETCORENOC_RETENTION_DAYS` | `7` | Pruning horizon for cleared/closed **operational** history. It does **not** govern the feedback dataset — those have their own tiers below |
 | `NETCORENOC_AUDIT_RETENTION_DAYS` | `365` | Retention for the audit log. Pruning is admin-triggered only, never automatic |
 | `NETCORENOC_LOG_JSON` | *(off)* | Structured JSON logging. Anything other than empty, `0`, `false` or `False` enables it |
-| `NETCORENOC_SMTP_PASSWORD` | *(unset)* | The SMTP password for recovery email (v0.30.0). When set it is used and Settings → Email's password field is ignored, so the password never enters the database or its backups. The rest of the mail server is configured in the console |
+| `NETCORENOC_SMTP_PASSWORD` | *(unset)* | The SMTP password for recovery email (v0.30.0). When set it is used and Config → Email's password field is ignored, so the password never enters the database or its backups. The rest of the mail server is configured in the console |
 | `NETCORENOC_REARM_S` | `3600` | Seconds an active alarm may be silent before its next trap counts as a **new occurrence** (its clear was probably lost) and opens a new situation. `0` = a repeat always stays in its situation. [`operate.md`](operate.md#4-how-alarms-repeat-clear-and-come-back) |
-| `NETCORENOC_KPI_TARGET_S` | `60` | The classification KPI's **target**: seconds from each trap's own arrival to the commit that places it in a situation. A trap past it is counted as late on the Overview's trap pipeline. An admin's value saved on **Settings → System → General** overrides this one, without a restart (#451) |
+| `NETCORENOC_KPI_TARGET_S` | `60` | The classification KPI's **target**: seconds from each trap's own arrival to the commit that places it in a situation. A trap past it is counted as late on the Overview's trap pipeline. An admin's value saved on **Config → General** overrides this one, without a restart (#451) |
 | `NETCORENOC_KPI_LIMIT_S` | `120` | The KPI's **limit** (at or above the target): a trap past it is counted as a breach and raises a warning. Neither number ever discards a trap — a late trap is still classified (#451) |
 | `NETCORENOC_INGEST_PROCESSES` | `1` | `1` receives traps in a **process of their own** that spools each datagram raw, with decoding in another (#449, #450). `0` keeps the receiver in the main process **without the spool**: a trap that arrives while its queue is full is dropped. For development only. Give the container at least two CPUs with `1` |
 | `NETCORENOC_SPOOL_DIR` | *(`<data dir>/spool`)* | Where accepted traps wait, on disk, to be classified. Mode 0700; put it on a real volume, on the appliance's own host (#450) |
 | `NETCORENOC_SPOOL_MAX_MB` | `2048` | The spool's ceiling. About 200 bytes a trap, so the default holds about ten million waiting traps; past it new traps are counted as dropped and a warning says so. Classified traps are deleted from it as the database makes them durable (#450) |
 | `NETCORENOC_STANDBY` | `0` | `1`: a second appliance on the same schema **waits as a standby** instead of stopping, and takes over when the leader stops (ADR #542). While it waits it answers `/healthz` (200) and everything else 503, hands what its own spool still holds to the leader, and waits out a database that is not up yet or a schema not yet migrated. The Helm chart sets it |
 | `NETCORENOC_WATCHDOG_S` | `0` | A leader that has not reached the database for this many seconds **stops itself**, so its orchestrator restarts it as a standby and the other pod leads (ADR #542). The database also ends the leader's session when it stays silent that long (`idle_session_timeout`), so a frozen node lets the lock go. Longer than a database failover (the chart sets 60). `0` = never |
-| `NETCORENOC_KUBE_PODS` | *(unset)* | Under Kubernetes, the StatefulSet's pod names, comma-separated: the pods the leader labels (`netcorenoc-role=leader` on itself, `standby` on the others, so the Services reach the leader only) and resizes in place from **Settings → System → Availability** (ADR #542). Unset outside a cluster; the chart sets it to the names its Role grants |
-| `NETCORENOC_KUBE_DATABASE` | *(unset)* | Under Kubernetes, the CloudNativePG `Cluster` the appliance's database is (the chart sets it with `database.mode: cnpg`). **Settings → System → Availability** then reads it and its Barman Cloud `ObjectStore` from the API: the failover check reports the operator's instances and primary (its `-rw` Service follows a failover, so one host is enough), and the backup check counts the plugin's newest base backup (ADR #542). Read-only, by name, as the chart's Role grants |
+| `NETCORENOC_KUBE_PODS` | *(unset)* | Under Kubernetes, the StatefulSet's pod names, comma-separated: the pods the leader labels (`netcorenoc-role=leader` on itself, `standby` on the others, so the Services reach the leader only) and resizes in place from **Config → Availability** (ADR #542). Unset outside a cluster; the chart sets it to the names its Role grants |
+| `NETCORENOC_KUBE_DATABASE` | *(unset)* | Under Kubernetes, the CloudNativePG `Cluster` the appliance's database is (the chart sets it with `database.mode: cnpg`). **Config → Availability** then reads it and its Barman Cloud `ObjectStore` from the API: the failover check reports the operator's instances and primary (its `-rw` Service follows a failover, so one host is enough), and the backup check counts the plugin's newest base backup (ADR #542). Read-only, by name, as the chart's Role grants |
 | `NETCORENOC_SEARCH_JOB` | *(unset)* | Under Kubernetes, the file holding the site search's Job template (JSON; the chart mounts it from a ConfigMap with `search.job.enabled`). Set, the leader runs each site search as a Job with its own CPU and memory, on a node it is not on where there is one, instead of in its own pod: a fit never takes the trap receiver's CPU. Unset, or unusable (logged), the search runs in the appliance's process, as on Compose (ADR #558) |
 | `NETCORENOC_TRUSTED_PROXIES` | *(unset)* | Addresses or CIDRs of the reverse proxies in front of the console (a Gateway's Envoy pods): their `X-Forwarded-For` and `X-Forwarded-Proto` are believed, so a sign-in is throttled and audited by the client's address and the session cookie is `Secure` behind TLS (ADR #542). Unset: no forwarded header is believed |
 
@@ -119,7 +119,7 @@ past `NETCORENOC_DB_TCP_USER_TIMEOUT_S`, or **frozen**: a writer that has waited
 statement while another host answers as the primary is cut and follows it — the traps accepted
 meanwhile wait in the spool and are classified once it reconnects, each exactly once; the commits
 the old primary acknowledged but never shipped are replayed from the spool too. `/readyz` answers
-503 while the appliance is connected to a standby. Settings → System → Availability shows the
+503 while the appliance is connected to a standby. Config → Availability shows the
 hosts, the one written to, the standbys and every switch.
 
 An IPv6 literal in a list of hosts cannot be parsed in the URL's host part (`h1,[fd00::2]:5432`):
@@ -287,7 +287,7 @@ make it a preference, and the guarantee is the product.
 
 ## What the trap receiver accepts (v0.30.0)
 
-**Settings → SNMP**, live — no restart. The default needs nothing: SNMPv1 and v2c traps are
+**the broker → SNMP**, live — no restart. The default needs nothing: SNMPv1 and v2c traps are
 accepted whatever their community, and SNMPv3 traps from the users configured there.
 
 | Setting | Default | What it does, and what it costs |
@@ -304,7 +304,7 @@ work (ADR #462).
 
 The NOC's **AI agents** (ADRs #465-#467) need nothing to configure in the environment: an admin
 hires them in *NOC → Agents*. An agent the appliance runs itself (**Claude**) needs the optional
-`anthropic` package — `pip install "netcorenoc[agents]"`; the Docker image includes it — and an Anthropic API key stored under *Agents → AI providers*
+`anthropic` package — `pip install "netcorenoc[agents]"`; the Docker image includes it — and an Anthropic API key stored under *Config → AI providers*
 as an API token with agent access on. An agent run elsewhere connects to the **MCP endpoint**,
 `<console URL>/api/mcp` (Streamable HTTP), with its own key as a Bearer token; put TLS in front of
 the console (`NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, or a reverse proxy) before an agent
@@ -312,7 +312,7 @@ reaches it across a network.
 
 ## Outgoing email (v0.30.0)
 
-**Settings → Email** configures the SMTP server password-recovery links are sent through. Pick a
+**Config → Email** configures the SMTP server password-recovery links are sent through. Pick a
 provider and its server, port and security are filled in; **Custom SMTP server** exposes host,
 port, security (none, STARTTLS, TLS), sign-in, sender, certificate verification and a timeout.
 **Send test** delivers one message with the saved settings and shows what the server answered.
@@ -340,7 +340,7 @@ that case registered are taken; the rest of the mailbox is never read whole, rec
 
 ## Single sign-on
 
-**Settings → Single sign-on**: the identity provider people sign in through, what each of its groups gives,
+**Config → Single sign-on**: the identity provider people sign in through, what each of its groups gives,
 who may still use a password, and provisioning. Nothing of it is an environment variable: the client
 secret is sealed in the database, like the mail server's. [`sso.md`](sso.md) has every step.
 

@@ -70,7 +70,11 @@
 @media (max-width: 719px) {
   .shell { height: auto; overflow: visible; }
   .work { overflow: visible; padding: var(--space-3); }
-  .topbar { padding: var(--space-2) var(--space-3); }
+  /* Two rows and not three (ADR #591): the state and the account on one, the planes below. The zone
+     leaves the bar alone: every absolute time on a screen carries its own offset. */
+  .topbar { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
+  .topbar .tz, .topbar-sep { display: none; }
+  .topbar-who { margin-left: auto; }
   .fact { grid-template-columns: 1fr; }
   /* F80: `max-content` sizes a grid column to its longest row UNWRAPPED, so the account
      screen's capability list became one 2 443 px column with no scrollable ancestor —
@@ -80,6 +84,13 @@
   /* The frozen first column. `.table-scroll` already scrolled; what was missing is that the
      row lost its identity as soon as it did. */
   .table-scroll { overflow-x: auto; }
+  /* A grid's one column is as wide as its widest word, and a line of code or a table then widens the
+     page itself. Told it may be narrower, what is wide scrolls in its own box (ADR #591). */
+  .view, .access, .brk-learning, .promotionview, .league, .judge-block, .run-settings, .run-groups, .agent-form .form-section,
+  .apiref-start ol, .apiref-start li, .agents-providers, .set-rows { grid-template-columns: minmax(0, 1fr); }
+  .view, .view > * { min-width: 0; }
+  .cust-tiles-key .cust-tile { padding: var(--space-2) 6px; }
+  .cust-tiles-key .cust-tile-text b { font-size: var(--fs-xs); }
   table.data th:first-child, table.data td:first-child {
     position: sticky; left: 0; background: var(--bg); z-index: 1;
   }

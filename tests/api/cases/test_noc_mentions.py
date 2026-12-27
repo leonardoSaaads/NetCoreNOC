@@ -102,8 +102,8 @@ async def test_a_mention_wakes_the_agent_and_rings_the_persons_bell(store: Store
         bell = (await admin.get("/api/me/mentions")).json()
         assert bell["unread"] == 1
         (mention,) = bell["mentions"]
-        assert mention["situation_id"] == sid and not mention["read"]
-        assert "mentioned you on case" in mention["text"]
+        assert mention["situation_id"] == sid
+        assert mention["who"] and mention["title"]
         # The author's own name is not a mention of anyone.
         assert (await editor.get("/api/me/mentions")).json() == {"mentions": [], "unread": 0}
         read = await admin.post("/api/me/mentions/read", json={"ids": [mention["id"]]})
@@ -281,8 +281,8 @@ async def test_a_viewer_is_not_told_who_mentioned_it(store: Store) -> None:
         )
         assert sent.json()["mentioned"]["notified"] == [viewer_id]
         (mention,) = (await viewer.get("/api/me/mentions")).json()["mentions"]
-        assert mention["text"].startswith(f"The NOC mentioned you on case #{sid}")
-        assert authutil.ROLE_USER["admin"] not in mention["text"]
+        assert mention["who"] == "The NOC" and mention["situation_id"] == sid
+        assert authutil.ROLE_USER["admin"] not in str(mention)
     finally:
         await admin.aclose()
         await viewer.aclose()

@@ -56,6 +56,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/broker/catalogue.css",
         "/styles/broker/overview.css",
         "/styles/broker/entities.css",
+        "/styles/admin/availability.css",
         "/styles/admin/people.css",
         "/styles/broker/learning.css",
         "/styles/admin/settings.css",
@@ -88,6 +89,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/core/dom.js",
         "/app/core/format.js",
         "/app/core/markdown.js",
+        "/app/widgets/dialog.js",
         "/app/widgets/mailwizard.js",
         "/app/signin/mssignin.js",
         # v0.16.6: the chart vocabulary and the arithmetic behind it (DECISIONS #305, #307).
@@ -98,6 +100,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # fetched before any identity exists — the sign-in card imports them — so both are
         # unauthenticated by necessity as well as by claim.
         "/app/widgets/icons.js",
+        "/app/shell/disclosure.js",
         "/app/shell/logo.js",
         "/app/signin/login.js",
         "/app/core/parameters.js",
@@ -122,7 +125,11 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/maintenance/maintenance.js",
         "/app/views/broker/network/quarantine.js",
         "/app/views/broker/learning/scorer.js",
+        "/app/views/admin/settings/availroutes.js",
+        "/app/views/admin/settings/networks.js",
+        "/app/views/admin/settings/sections.js",
         "/app/views/admin/settings/settings.js",
+        "/app/views/broker/situations/mergebox.js",
         "/app/views/broker/situations/situations.js",
         "/app/views/broker/network/timeline.js",
         # v0.15.3: the four modules under `views/` that were never views (#239).
@@ -219,8 +226,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/learning/leaguecharts.js",
         "/app/views/broker/learning/leaguecompare.js",
         # v0.30.0 (ADRs #444-#446): recovery on the sign-in card — fetched before any identity
-        # exists — Settings → SNMP and Email, the API reference, the visibility examples, and the
-        # sign-in artwork.
+        # exists — a broker's SNMP, Config → Email, the API reference, the visibility examples, and
+        # the sign-in artwork.
         "/app/signin/recover.js",
         # ADR #482: the sign-in's second step — the QR code, the code field, recovery codes. The
         # sign-in card imports it, so it is fetched before any identity exists.
@@ -230,7 +237,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/settings/email.js",
         "/app/views/admin/settings/system.js",
         "/app/views/admin/settings/setrows.js",
-        # ADR #540: Settings → System → Availability, and each broker's Availability.
+        # ADR #540: Config → Availability, and each broker's Availability.
         "/app/views/admin/settings/availability.js",
         "/app/views/admin/settings/availrecords.js",
         "/app/views/admin/settings/availcluster.js",
@@ -311,6 +318,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/ollamamodels.js",
         "/app/views/noc/agents/ollamahelp.js",
         "/app/views/noc/agents/orgmove.js",
+        "/app/views/noc/agents/providers.js",
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/overview/firstrun.js",
         "/app/views/noc/routines/routineform.js",

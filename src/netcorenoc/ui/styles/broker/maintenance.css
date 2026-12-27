@@ -45,6 +45,7 @@
 .mwb-day-row { display: grid; grid-template-columns: repeat(7, 1fr); }
 .mwb-day { font-size: var(--fs-xs); color: var(--fg-dim); border-left: 1px solid var(--line); padding-left: 4px; }
 .mwb-gantt-label { display: grid; font-size: var(--fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mwb-gantt-label > * { overflow: hidden; text-overflow: ellipsis; }
 .mwb-gantt-label small { font-size: var(--fs-xs); }
 .mwb-track {
   position: relative; height: 18px; border-radius: var(--radius-1);
@@ -114,6 +115,7 @@
   display: block; margin-bottom: var(--space-4);
   color: var(--fg-muted); font-size: var(--fs-sm);
 }
+.mw-first { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0 var(--space-4); }
 /* v0.29.0: a field is white with a strong edge — the sunken grey it had read as disabled — and
    one rule covers a field inside its label and one beside it (`for=`). */
 .mw-card input[type="text"],
@@ -123,7 +125,7 @@
 .mw-card input[type="datetime-local"],
 .mw-card select,
 .mw-card textarea {
-  display: block; width: 100%; max-width: 380px;
+  display: block; width: 100%;
   min-height: var(--tap); padding: 0 var(--space-2);
   background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-1);
   color: var(--fg); font: inherit;
@@ -146,7 +148,7 @@
 .mw-whencard > .mw-allday { margin-bottom: 0; }
 .mw-when {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--space-4); max-width: 48rem;
+  gap: var(--space-4);
 }
 .mw-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .mw-card .mw-field > label, .mw-card .mw-zone > label, .mw-card .mw-patch > label { margin: 0; }

@@ -30,7 +30,7 @@ authentication and zero-config means accepting traps from equipment that was nev
 The defences there are shape-based — defensive parsing into quarantine, a bounded queue that counts
 overflow rather than awaiting, and a source-IP allowlist you should set. Since v0.30.0 you can also
 switch v1/v2c off and accept only **SNMPv3** traps from configured users, authenticated (HMAC) and
-optionally encrypted, with RFC 3414 replay protection (Settings → SNMP, decision #444). **The HTTP
+optionally encrypted, with RFC 3414 replay protection (the broker → SNMP, decision #444). **The HTTP
 side is the security perimeter** and is where the controls live.
 
 If you are auditing that perimeter, the file to read is `src/netcorenoc/api/core/perimeter.py` — all of
@@ -200,7 +200,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
 * A forgotten password is reset from the host (`python -m netcorenoc admin reset-password`), which
   needs the database's credentials — the same trust boundary as the first-run password. It is
   audited and ends every session of that account.
-* **Recovery by email** (v0.30.0, decision #445) is off until an admin configures **Settings →
+* **Recovery by email** (v0.30.0, decision #445) is off until an admin configures **Config →
   Email** and a person has a recovery address. The request answers the same sentence whatever it
   is given and sends from a background task, so it reveals neither an account nor an address by its
   answer or its timing. The link carries 256 random bits, stored only as SHA-256; it lives 30
@@ -428,7 +428,7 @@ authenticate them. The inbox is read over TLS only, at most 20 messages and 256 
 **opened read-only and never changed** — no flag, no move (ADR #549); messages are taken by UID after
 the last one examined, and a message read twice is posted once (its Message-ID).
 
-**Settings → Email's own inbox** (ADR #549), when an admin names its IMAP server, is often a
+**Config → Email's own inbox** (ADR #549), when an admin names its IMAP server, is often a
 person's mailbox: only the headers of a new message (subject, `In-Reply-To`, `References`) are read
 first, and only a message that names a case is fetched — and taken only from an address a customer
 of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.

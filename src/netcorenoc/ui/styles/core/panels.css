@@ -63,7 +63,7 @@ pre.refusal-reason {
 .artefact h4 { margin: 0 0 var(--space-1); }
 
 .stack { display: flex; flex-direction: column; gap: var(--space-1); max-width: 60ch; }
-.stack button { align-self: flex-start; margin-top: var(--space-2); }
+.stack > button { align-self: flex-start; margin-top: var(--space-2); }
 .row-form { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); }
 .grid-form .wide { grid-column: 1 / -1; }

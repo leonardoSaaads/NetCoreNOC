@@ -108,11 +108,16 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 # Counts over what they can see; the broker's own volume is not theirs (F32).
                 row = {**row, "elements": visible[int(row["id"])], "live": None, "last_trap": None}
             out.append({**_row(row, principal.role), "status": _status(row)})
+        settings = Settings.from_env()
         return {
             "brokers": shaping.shape(out, principal.role),
             "intakes": list(routing.INTAKES),
-            # The appliance's own trap port, which no broker may claim: the wizard skips it.
-            "trap_port": Settings.from_env().trap_port,
+            # The appliance's own trap port, which no broker may claim: the wizard skips it, and the
+            # first screen tells the devices to send there.
+            "trap_port": settings.trap_port,
+            # On Kubernetes traps enter by a Service with an address and a port of its own, and the
+            # console's address is not where to send them (ADR #593).
+            "trap_service": bool(settings.kube_pods),
         }
 
     async def _load(broker_id: int) -> dict[str, Any]:

@@ -41,7 +41,7 @@ proxy ───────▶ api/brokers/broker_ingest (HTTPS batches) ─▶ 
 
 In every shape the process reads its configuration from the environment at startup
 (`crosscutting/process/settings.py`); what an admin may change while it runs — the allowlist, retention,
-the classification KPI — lives in the database (`crosscutting/process/runtime.py`). Settings → System shows
+the classification KPI — lives in the database (`crosscutting/process/runtime.py`). Config → General shows
 both, where each value came from, and the container's CPU and memory limits.
 
 ## The five layers, and the one rule

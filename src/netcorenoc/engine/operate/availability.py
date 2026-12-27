@@ -6,7 +6,7 @@ and whether anyone **outside** is watching. Each check below is one question an 
 before an outage, answered from what the appliance can see, with one state:
 
 * ``ok`` — nothing to do; ``warn`` — act now, and the sentence says what (it is also a warning on
-  the banner, for an unrestricted reader, ADR #522); ``off`` — not set up, a gap Settings →
+  the banner, for an unrestricted reader, ADR #522); ``off`` — not set up, a gap Config →
   Availability names without a banner; ``unknown`` — the appliance could not tell (the database
   did not answer).
 

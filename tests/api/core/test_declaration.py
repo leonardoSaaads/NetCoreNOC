@@ -18,6 +18,7 @@ import asyncio
 import contextlib
 import inspect
 import json
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -805,7 +806,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
     # ADR #587: 544 -> 557 — a customer's service level: five /api pairs, five UI modules, a
     # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
-    assert len(served) == 557, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #588-#592: 557 -> 565 — the console's review: seven UI modules (`dialog`, `disclosure`,
+    # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
+    assert len(served) == 565, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1077,7 +1080,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
     # ADR #587: 544 -> 557 — a customer's service level: five /api pairs, five UI modules, a
     # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
-    assert len(served) == 557, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #588-#592: 557 -> 565 — the console's review: seven UI modules (`dialog`, `disclosure`,
+    # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
+    assert len(served) == 565, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -2040,7 +2045,8 @@ async def _open_every_situation(store: Store) -> None:
 
 async def _mention_on_every_case(store: Store) -> None:
     """ADR #518: the editor mentioned on every case's feed — the hidden one's included, which a
-    policy must take out of the list."""
+    policy must take out of the list. Now: the bell drops a mention after 14 days (ADR #589)."""
+    now = time.time()
     await _open_every_situation(store)
     async with store.lock:
         editor = await store.get_user_by_name(authutil.ROLE_USER["editor"])
@@ -2049,7 +2055,7 @@ async def _mention_on_every_case(store: Store) -> None:
         for case in await store.noc_cases(statuses=None):
             sid = int(case["situation_id"])
             post = await store.noc_post(
-                sid, author, visibility="all", kind="post", body="@[e](user:1)", now=BASE + 20
+                sid, author, visibility="all", kind="post", body="@[e](user:1)", now=now
             )
             await store.noc_notify(
                 int(editor["id"]),
@@ -2057,7 +2063,7 @@ async def _mention_on_every_case(store: Store) -> None:
                 post_id=post,
                 actor="guard",
                 text="x",
-                now=BASE + 20,
+                now=now,
             )
         await store.commit()
 

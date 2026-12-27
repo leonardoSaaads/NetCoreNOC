@@ -13,6 +13,7 @@ import { get, post } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
 import { age, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { NotOpened } from "../../../widgets/widgets.js";
 import { Avatar, PersonLink } from "../../../widgets/avatar.js";
 import { Clock, Priority, span } from "./caseclock.js";
 import { CaseForm } from "./caseform.js";
@@ -208,8 +209,7 @@ export class CaseDetail extends Component {
   }
 
   render({ catalogue, onBack }, { c, error, mode, note, now }) {
-    if (error) return html`<div><button type="button" class="linkish" onClick=${onBack}>← Cases</button>
-      <p class="err" role="alert">${error}</p></div>`;
+    if (error) return html`<${NotOpened} icon="cases" error=${error} list="All cases" onBack=${onBack} />`;
     if (!c) return html`<p class="muted">Opening the case…</p>`;
     const close = () => this.setState({ mode: null });
     return html`<article class="case-detail" aria-labelledby=${`case-${c.id}-heading`}>

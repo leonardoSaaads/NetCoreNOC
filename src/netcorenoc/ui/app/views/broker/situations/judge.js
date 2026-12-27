@@ -240,6 +240,18 @@ export class Detail extends Component {
         onAskClear=${(on) => this.setState({ confirmingClear: on })}
         onClearMany=${() => this.clearMany(markedActive > 0)} />` : null}
 
+      ${this.state.outcome ? html`<p class=${this.state.outcome.ok ? "ok-note" : "err"} role="status">
+        ${this.state.outcome.ok
+          ? this.state.outcome.kind === "clear_all"
+            // The server's count and not the client's, because they can differ honestly: a member
+            // that self-cleared between the render and the press was already inactive, and saying
+            // "12 cleared" when the appliance cleared 11 would make the console the less reliable
+            // of the two records.
+            ? `${plural(this.state.outcome.count, "alarm")} cleared.`
+            : OUTCOME_TEXT[this.state.outcome.kind]
+          : `Not recorded — ${failureText(this.state.outcome.error)}`}
+      </p>` : null}
+
       <${Members} alarms=${detail.alarms} editable=${editable}
                   marked=${this.state.marked}
                   onMark=${(id, on) => this.toggleMark(id, on)}
@@ -258,27 +270,13 @@ export class Detail extends Component {
           onDone=${() => this.props.onChanged()} />` : null}
 
       ${detail.events && detail.events.length ? html`<${History} events=${detail.events} />` : null}
-
-      ${this.state.outcome ? html`<p class=${this.state.outcome.ok ? "ok-note" : "err"} role="status">
-        ${this.state.outcome.ok
-          ? this.state.outcome.kind === "clear_all"
-            // The server's count and not the client's, because they can differ honestly: a member
-            // that self-cleared between the render and the press was already inactive, and saying
-            // "12 cleared" when the appliance cleared 11 would make the console the less reliable
-            // of the two records.
-            ? `${plural(this.state.outcome.count, "alarm")} hand-cleared.`
-            : OUTCOME_TEXT[this.state.outcome.kind]
-          : `Not recorded — ${failureText(this.state.outcome.error)}`}
-      </p>` : null}
     </div>`;
   }
 }
 
 const OUTCOME_TEXT = {
-  promote: "Its case is in the NOC queue. Nothing was recorded about whether the grouping is right.",
-  confirm: "Recorded: this grouping is correct. Every pair in it is now an asserted positive.",
-  split: "Recorded: this grouping is wrong. Only the members you marked are asserted negative.",
-  close: "Closed.",
-  clear: "Cleared. That alarm was stale; this says nothing about the grouping and the correlator " +
-         "learns nothing from it.",
+  promote: "Its case is in the NOC queue.",
+  confirm: "Confirmed. The models learn from it.",
+  split: "Recorded: the alarms you marked do not belong.",
+  clear: "Cleared.",
 };

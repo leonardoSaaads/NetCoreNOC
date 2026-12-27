@@ -56,6 +56,17 @@ export function brokerList() { return brokers; }
 let trapPort = 162;
 export function standardPort() { return trapPort; }
 
+/** Where devices send their traps (ADR #593): this console's address, at the appliance's own port or
+ * a broker's. On Kubernetes they enter by a Service with its own address, which only the cluster
+ * knows: `ask` is the command that prints it, and `host` stands for its answer. */
+let trapService = false;
+export function trapTarget(port = null) {
+  if (trapService) {
+    return { host: "<EXTERNAL-IP>", port: port || 162, ask: "kubectl get svc -A -l app.kubernetes.io/component=traps" };
+  }
+  return { host: globalThis.location?.hostname || "<appliance>", port: port || trapPort, ask: null };
+}
+
 export function brokerById(id) {
   return (brokers || []).find((b) => String(b.id) === String(id)) || null;
 }
@@ -90,6 +101,7 @@ export async function refreshBrokers() {
     const listed = await get("/api/brokers");
     brokers = listed.brokers;
     trapPort = listed.trap_port || trapPort;
+    trapService = Boolean(listed.trap_service);
     for (const listener of listeners) listener(brokers);
   } catch { /* the list stays as it was; the next read tries again */ }
 }

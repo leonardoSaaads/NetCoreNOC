@@ -27,7 +27,7 @@ export function ThroughBadge({ name }) {
 export function FollowsGroups({ name, groups }) {
   return html`<p class="note-line"><${Icon} name="info" /><span>
     <b>This follows their groups at ${name}${groups && groups.length ? `: ${groups.join(", ")}` : ""}.</b>${" "}
-    Change it there, or change what a group gives in <a href="#/settings?tab=sso">Settings → Single sign-on</a>.</span></p>`;
+    Change it there, or change what a group gives in <a href="#/settings/sso">Config → Single sign-on</a>.</span></p>`;
 }
 
 /** What the provider last said about them. */

@@ -117,8 +117,9 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .pe-field > span { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-xs); font-weight: 500; color: var(--fg-muted); }
 .pe-foot, .roles-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .pw-reset p { margin: 0 0 var(--space-2); }
-.capgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: var(--space-3); }
-.capgroup { border: 1px solid var(--line); border-radius: var(--radius-2); padding: var(--space-2) var(--space-3) var(--space-3); margin: 0; min-width: 0; }
+/* Groups of unequal length, one under another in as many columns as fit: no row is as tall as its longest. */
+.capgrid { columns: 17rem; column-gap: var(--space-3); }
+.capgroup { border: 1px solid var(--line); border-radius: var(--radius-2); padding: var(--space-2) var(--space-3) var(--space-3); margin: 0 0 var(--space-3); min-width: 0; break-inside: avoid; }
 .capgroup legend { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1); font-weight: 600; font-size: var(--fs-sm); }
 .capgroup-name { display: inline-flex; align-items: center; gap: var(--space-1); }
 .capgroup-n { font-family: var(--mono); font-size: var(--fs-xs); color: var(--fg-dim); font-weight: 400; }
@@ -135,7 +136,8 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 }
 .role-card span { font-size: var(--fs-sm); color: var(--fg-muted); }
 .role-card.on { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
-.role-card.static { cursor: default; text-transform: capitalize; }
+.role-card.static { cursor: default; }
+.role-card.static b { text-transform: capitalize; }
 .roles-foot { margin-top: var(--space-3); }
 .roles-history-toggle { margin-left: auto; }
 .roles-history { list-style: none; margin: var(--space-3) 0 0; padding: 0; border-top: 1px solid var(--line); }
@@ -163,9 +165,17 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
   .token-acts { grid-column: 1 / -1; }
 }
 .visibility .warnbox { display: flex; align-items: center; gap: var(--space-1); }
-.account-v2 { display: flex; flex-direction: column; gap: var(--space-4); max-width: 64rem; }
-/* ADR #482: Your account — a header with the photo, then tabs of cards. */
-.account-v3 { display: grid; gap: var(--space-4); max-width: 1100px; }
+/* ADR #482: Your account — who you are on the left, tabs of cards on the right (ADR #591); one above
+   the other where the screen is narrow. */
+.account-v3 { display: grid; gap: var(--space-4); align-items: start; }
+.acct-main { display: grid; gap: var(--space-4); min-width: 0; }
+@media (min-width: 1100px) {
+  .account-v3 { grid-template-columns: 19rem minmax(0, 1fr); }
+  .account-v3 > .acct-header { flex-direction: column; text-align: center; }
+  .account-v3 > .acct-header .photo-picker, .account-v3 > .acct-header .photo-actions { flex-direction: column; align-items: center; }
+  .account-v3 > .acct-header > .acct-who { flex: none; justify-items: center; }
+  .account-v3 > .acct-header .acct-meta { justify-content: center; }
+}
 .account-v3 .access-tabs { margin-bottom: 0; }
 .acct-header {
   display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: center;
@@ -182,8 +192,10 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .acct-card { display: grid; gap: var(--space-3); align-content: start; }
 .acct-card h3 { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
 .acct-card h3 .badge { margin-left: auto; }
+.acct-card .stack { max-width: none; }
 .acct-lead { margin: 0; font-size: var(--fs-sm); }
-.acct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--space-4); }
+.acct-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 720px) { .acct-fields { grid-template-columns: minmax(0, 1fr); } }
 .acct-fields .pe-field small { font-size: var(--fs-xs); }
 .acct-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .acct-actions .ok-note, .acct-actions .err { margin: 0 auto 0 0; }
@@ -198,7 +210,7 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .acct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: var(--space-4); align-items: start; }
 @media (max-width: 560px) { .acct-facts { grid-template-columns: 1fr; } }
 .acct-summary { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); }
-.acct-cats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.acct-cats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--space-2) var(--space-5); }
 .acct-cats li { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 3rem; gap: var(--space-2); align-items: center; font-size: var(--fs-sm); }
 .acct-bar { height: 8px; border-radius: 4px; background: var(--bg-sunken); overflow: hidden; }
 .acct-bar span { display: block; height: 100%; background: var(--accent); }
@@ -229,7 +241,7 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .owner-mark .icon-svg { width: 18px; height: 18px; }
 .plane-scope .seg { justify-self: start; }
 /* A colleague's profile, read-only (`#/people/<id>`), and the face or name that opens it. */
-.profile-view { display: grid; gap: var(--space-4); max-width: 760px; }
+.profile-view { display: grid; gap: var(--space-4); }
 .profile-summary { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .acct-brief { grid-column: 1 / -1; }
 .acct-brief textarea { resize: vertical; min-height: 5em; }

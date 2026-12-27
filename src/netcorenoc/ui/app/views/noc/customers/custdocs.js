@@ -13,6 +13,8 @@ import { can } from "../../../core/session.js";
 import { AgentRelease } from "../overview/nocui.js";
 import { relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { InfoTip } from "../../../widgets/info.js";
+import { Empty } from "../../../widgets/widgets.js";
 
 const CATEGORIES = [["topology", "Topology"], ["site", "Sites and shelves"], ["equipment", "Equipment"],
   ["procedure", "Procedures"], ["other", "Other"]];
@@ -138,9 +140,11 @@ export class CustomerDocs extends Component {
     const groups = CATEGORIES.map(([id, label]) => [label, c.docs.filter((d) => d.category === id)])
       .filter(([, docs]) => docs.length);
     return html`<div class="cust-docs">
-      <div class="part-bar">
-        <p class="hint">What ${c.name} handed over for troubleshooting: topology, shelves, distances, equipment.</p>
-        ${this.may() && !adding ? html`<button type="button" class="primary"
+      <div class="part-head">
+        <h3>Documents</h3>
+        <${InfoTip} label="What the documents are for">What ${c.name} handed over for troubleshooting: topology, shelves,
+          distances, equipment. An agent reads the text of those released to it.<//>
+        ${this.may() && !adding ? html`<button type="button" class="primary part-act"
           onClick=${() => this.setState({ adding: true })}><${Icon} name="upload" /> Add a document</button>` : null}
       </div>
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
@@ -148,9 +152,10 @@ export class CustomerDocs extends Component {
         onDone=${() => { this.setState({ adding: false }); onChanged(); }}
         onCancel=${() => this.setState({ adding: false })} />` : null}
       ${groups.length ? groups.map(([label, docs]) => html`<section class="panel-block doc-group" key=${label}>
-        <h3 class="book-sub">${label} <span class="muted">— ${docs.length}</span></h3>
+        <h3 class="book-sub">${label} <span class="tab-count">${docs.length}</span></h3>
         <ul class="doc-list">${docs.map((d) => this.item(d))}</ul>
-      </section>`) : html`<p class="book-empty">No documents yet.</p>`}
+      </section>`) : html`<${Empty} icon="doc" title="No documents yet"
+        will="A topology in PDF, a shelf layout in Excel, a photo of a rack." />`}
     </div>`;
   }
 }

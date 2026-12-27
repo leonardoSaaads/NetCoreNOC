@@ -7,6 +7,48 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
+## [Unreleased]
+
+**The console, screen by screen**: less text, one place for what is set, and nothing left half drawn. No migration, no
+setting renamed; every old address still opens its screen.
+
+### Added
+
+- **Config**, beside Broker and NOC in the top bar: people, vault access, the appliance's settings, each broker's own,
+  the AI providers, the audit log and quarantine. A viewer, who can change none of it, does not see it (#590).
+- **A × on every line of the bell**, and *Clear all*. A mention also leaves with its case, or after 14 days; a warning
+  is hidden for seven days and comes back if it is still true (#589).
+- **A contact's phone and e-mail are copied with a button**, and shown whole however long they are (#591).
+
+### Changed
+
+- **Merging or moving in a situation is one window**: the most likely situations first and why, then a drawing of what
+  joins what. How sure you are is *Unsure*, *Likely* or *Certain* (#588).
+- **The bell says a warning in a few words** and links to the screen that fixes it. Its number counts what is new to
+  you: mentions, and traps being lost now (#589).
+- **A customer's page**: one row of tiles, with what each part holds, in place of two rows of navigation and a
+  paragraph. Contacts, documents, credentials, plugins and routines are cards (#591).
+- **Forms and settings use the width of the window**: hiring an agent, a credential, a circuit, a maintenance window,
+  each section of the settings (#591).
+- **Where it runs** is drawn with lines that can be followed from box to box, one lane each (#592).
+- **Devices that share a container's gateway address** are drawn, with the way out beside it, in place of a paragraph.
+- **Learning** is one row of tabs, Corpus among them; the API reference is folded by group.
+
+### Fixed
+
+- *Clear all* no longer drops to a second line when the confidence reaches 100 %.
+- A situation with more than a thousand alarms drew them all, a page 56 000 px tall: fifty are drawn, and the rest on
+  request (#588).
+- Eight screens scrolled sideways on a phone.
+- A link to a case, customer, agent, circuit, broker or situation that is gone says so and leads to its list (#591).
+- **The first screen tells devices the port that really listens**, not always 162: the installer's `--trap-port`, a
+  broker's own, or, on Kubernetes, the command that prints the traps Service's address. So do the SNMPv3 commands (#593).
+- Availability no longer says that a broker is sending traps before its first one.
+- Closing a window or the bell with the keyboard gives the focus back to the button that opened it.
+- Twenty permissions were listed under *Other* by their identifier, on Roles and on Your account (#591).
+- A viewer opening a customer's Access was shown an error in red; it now says the role does not see credentials.
+- A warning with a time in it ("27 h ago") came back to the bell every hour after it was hidden (#589).
+
 ## [0.33.0] - 2026-12-27 — "each customer, its own way"
 
 **Each customer connects the tools it works with, and nothing of one is reached by another.** Each item in full in

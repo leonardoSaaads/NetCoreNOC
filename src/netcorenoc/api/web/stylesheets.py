@@ -25,6 +25,7 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/broker/catalogue.css",
     "styles/broker/overview.css",
     "styles/broker/entities.css",
+    "styles/admin/availability.css",
     "styles/admin/people.css",
     "styles/broker/learning.css",
     "styles/admin/settings.css",

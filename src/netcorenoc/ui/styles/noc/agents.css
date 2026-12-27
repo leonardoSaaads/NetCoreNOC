@@ -213,7 +213,11 @@ a.btn-link.primary, a.btn-link.primary:hover { background: var(--primary); borde
 .agent-config .panel-block { margin: 0; }
 
 /* ADR #564: the hire form — what must be answered, then one line per thing already answered. */
-.agent-form { display: grid; gap: var(--space-3); min-width: 0; max-width: 58rem; }
+.agent-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; container-type: inline-size; }
+/* Two columns where there is room: what must be answered, and beside it what already is (ADR #591). */
+.agent-form-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+@container (min-width: 58rem) { .agent-form-cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.agent-form-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; min-width: 0; }
 .ac-pick { display: grid; gap: var(--space-2); }
 .ac-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-1) var(--space-3); }
 .ac-list .check-row { display: flex; align-items: center; gap: var(--space-2); }
@@ -227,7 +231,7 @@ a.btn-link.primary, a.btn-link.primary:hover { background: var(--primary); borde
 /* The section's title sits INSIDE its card, aligned with the fields below it. A rendered <legend>
    straddles the fieldset's top border — the hiring form's titles read as floating above their
    cards; floated, it is laid out as the card's first row instead (a grid item, full width). */
-.form-section legend {
+.form-section legend:not(.visually-hidden) {
   float: left; width: 100%; margin: 0; padding: 0 0 var(--space-2); border-bottom: 1px solid var(--line);
   font-size: var(--fs-md); font-weight: 700; line-height: 1.3; color: var(--fg);
 }
@@ -287,7 +291,7 @@ button.org-card:hover:not(:disabled) { background: var(--bg-raised); border-colo
 .org-card-text { display: grid; gap: 1px; min-width: 0; }
 .org-card-text b, .org-card-text > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .org-card-text > .muted { font-size: var(--fs-xs); }
-.org-people .org-card-text > .muted { white-space: normal; }
+.org-card-text > .muted { white-space: normal; overflow-wrap: anywhere; }
 .org-card-facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center; margin-top: 2px; font-size: var(--fs-xs); }
 .org-card-facts .agent-state { font-size: var(--fs-xs); }
 /* Moving an agent by dragging it (ADR #477): where it may land is outlined, where it may not is

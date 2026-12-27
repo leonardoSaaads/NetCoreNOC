@@ -1,7 +1,7 @@
 /* Email, set up in three steps — provider, account, test and save (ADR #510).
  *
  * The owner's words: as Maintenance is, by steps, each validated before the next. Shared by
- * Settings → Email (the appliance's own mailbox) and a customer's Communications tab (the mailbox its cases
+ * Config → Email (the appliance's own mailbox) and a customer's Communications tab (the mailbox its cases
  * write from, `withImap`), which differ only in where the draft is tried and kept — `onTry` and
  * `onSave` — and in the customer's inbox for replies.
  *
@@ -20,7 +20,7 @@ import { failureText } from "../core/api.js";
 const STEPS = [["provider", "Provider"], ["account", "Account"], ["test", "Test and save"]];
 const SECURITY = [["starttls", "STARTTLS (587)"], ["tls", "SSL/TLS (465)"], ["none", "None (25)"]];
 const ADDRESS = /^[^@\s<>"',;:]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
-/** Where each provider's replies are read (IMAPS 993), for the customer's inbox and Settings →
+/** Where each provider's replies are read (IMAPS 993), for the customer's inbox and Config →
  * Email's (ADR #549). */
 export const IMAP = { gmail: "imap.gmail.com", outlook: "outlook.office365.com", microsoft: "outlook.office365.com",
   yahoo: "imap.mail.yahoo.com", icloud: "imap.mail.me.com", zoho: "imap.zoho.com" };

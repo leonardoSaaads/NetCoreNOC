@@ -11,6 +11,7 @@ import { html, Component } from "../../../core/dom.js";
 import { get, post } from "../../../core/api.js";
 import { Loader } from "../../../widgets/widgets.js";
 import { Icon } from "../../../widgets/icons.js";
+import { InfoTip } from "../../../widgets/info.js";
 import { can } from "../../../core/session.js";
 import { count, relative, timeTitle } from "../../../core/format.js";
 import { INTAKE, brokerIcon, partHref, partsFor, refreshBrokers } from "../../../core/brokers.js";
@@ -38,6 +39,7 @@ export class BrokerHome extends Loader {
   constructor(props) {
     super(props);
     this.what = "this broker";
+    this.missing = { icon: "network", list: "All brokers", onBack: () => props.navigate("#/brokers") };
     this.loadingLabel = "Reading the broker";
     this.state = { ...this.state, editing: false, busy: null, error: null, issued: null };
   }
@@ -101,10 +103,7 @@ export class BrokerHome extends Loader {
             ${(b.networks || []).length ? fact("network", "Ranges", html`<span class="mono">${b.networks.join(", ")}</span>`) : null}
           </dl>`}
         ${b.intake === "port" && !editing ? html`<${TrapAddress} port=${b.udp_port} />` : null}
-        ${b.source_rewritten ? html`<p class="warn-text brk-rewritten" role="status"><${Icon} name="warn" />
-          Traps arrive from <code class="mono">${b.source_rewritten}</code>, this container's gateway: Docker
-          gives that one address to every trap sent from the machine it runs on, so those devices are one
-          element here. Send them from another machine, or through a proxy.</p>` : null}
+        ${b.source_rewritten ? html`<${SharedAddress} address=${b.source_rewritten} customer=${b.organization_id} />` : null}
         ${error ? html`<p class="err" role="alert">${error.message || String(error)}</p>` : null}
       </section>
       ${b.intake === "proxy" ? html`<section class="panel-block px-panel" aria-labelledby="px-h">
@@ -123,6 +122,18 @@ export class BrokerHome extends Loader {
         onDone=${(act, out) => this.done(act, out)} />` : null}
     </div>`;
   }
+}
+
+/** Devices Docker shows under one address (ADR #531), as a picture of what happens and the way out. */
+function SharedAddress({ address, customer }) {
+  return html`<div class="brk-shared" role="status">
+    <span class="brk-shared-flow" aria-hidden="true"><${Icon} name="router" /><${Icon} name="router" /><${Icon} name="router" />
+      <i></i><code class="mono">${address}</code></span>
+    <span class="brk-shared-text"><b>Devices sharing one address</b>
+      <${InfoTip} label="Why">Docker replaces the source of every trap sent from its own machine by <span class="mono">${address}</span>,
+        so those devices are one element. Traps from other machines keep their address, and so do traps a proxy forwards.<//></span>
+    ${can("brokers.write") ? html`<a class="btn-link" href=${`#/brokers?add=proxy&customer=${customer}`}>Add a proxy</a>` : null}
+  </div>`;
 }
 
 /** One fact of a broker: its mark, its value, and what it is. */

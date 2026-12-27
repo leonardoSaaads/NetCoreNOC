@@ -97,7 +97,7 @@ the case, shows it with a link and how it is there.
 | Change one that is on | | when **Editors may change it** is on | ✓ | ✓ |
 | Let one reach an address inside this network | | | | ✓ |
 
-A **customer's admin** is an admin limited to that customer (**Settings → People & access**). They see none
+A **customer's admin** is an admin limited to that customer (**Config → People & access**). They see none
 of the others, plugins included.
 
 **A yes is to exactly what was read.** Change the document or a host it sends to, and it stops until an admin
@@ -184,7 +184,7 @@ request. That is why NetCoreNOC can run one somebody else wrote.
 | | |
 |---|---|
 | The case | `{case.id}` `{case.title}` `{case.priority}` `{case.status}` `{case.over}` `{case.owner}` `{case.customer}` `{case.opened}` `{case.description}` `{case.summary}` `{case.analysis}` `{case.next_step}` `{case.solution}` |
-| Reaching it | `{case.url}`, once **Settings → Email** has the console's address · `{case.command}`, what to type to write in it · `{case.key}`, the same for every notice about it |
+| Reaching it | `{case.url}`, once **Config → Email** has the console's address · `{case.command}`, what to type to write in it · `{case.key}`, the same for every notice about it |
 | What happened | `{event.name}` `{event.line}` `{event.key}` `{event.at}` |
 | What was written | `{message.text}` `{message.author}` `{message.name}` `{message.id}` |
 | More | `{cases.list}`, the customer's open cases · `{plugin.name}` |
@@ -315,7 +315,7 @@ one customer runs beside the appliance or beside another customer's:
 
 What it is owed waits, in order, and is tried again: after 5 seconds, then twice as long each time, up to 5
 minutes, or after what the other side asked. The customer's other plugins, and everybody else's, are not held back.
-After 3 minutes it is a warning in the bell and on **Settings → System → Availability**.
+After 3 minutes it is a warning in the bell and on **Config → Availability**.
 
 - A case that ended meanwhile is not told as new, and neither is "nobody took it" once somebody has.
 - What the other side will never accept, or did not take in a day, is **Not sent**: **Activity** says why, and

@@ -55,7 +55,7 @@
 .learn-empty p { margin: 2px 0 0; font-size: var(--fs-sm); }
 .learn-empty-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--quiet-bg); color: var(--quiet); }
 .learn-corpus { display: grid; gap: var(--space-4); }
-.learn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); }
+.learn-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
 .learn-tile { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raised); }
 .learn-tile b { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
 .learn-tile span { font-size: var(--fs-xs); color: var(--fg-muted); }

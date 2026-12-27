@@ -1,6 +1,6 @@
 /* A window at the identity provider, and the wait for how it ended (ADR #573).
  *
- * Used to confirm an act (`stepup.js`) and to test a configuration (Settings → Single sign-on).
+ * Used to confirm an act (`stepup.js`) and to test a configuration (Config → Single sign-on).
  * The window is opened **in the click**, blank, and led to the provider once the server gives its
  * address: a browser blocks one opened later. It holds no way back to this page (`opener` is cut
  * first), so what the provider serves cannot move the console somewhere else.

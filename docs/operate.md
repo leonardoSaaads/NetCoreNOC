@@ -83,7 +83,7 @@ Point each device's **SNMPv2c or v1 trap destination** at the appliance (UDP 162
 `NETCORENOC_TRAP_PORT`). Nothing is configured on this side: devices and trap types appear as their
 traps arrive. Set `NETCORENOC_ALLOWLIST` to your equipment's networks so nothing else is accepted.
 
-**SNMPv3** needs one thing on this side: the user, under **Settings → SNMP** (name, security level,
+**SNMPv3** needs one thing on this side: the user, under **the broker → SNMP** (name, security level,
 protocols, passphrases). The form prints the Cisco IOS lines and a Net-SNMP test command for it.
 One user serves every device configured with it; the appliance localizes the keys to each device's
 engine ID itself.
@@ -183,14 +183,14 @@ cleared — check for that situation before calling the job done. Details:
 ## 7. Which model decides
 
 Seven trained models compete; a judge re-ranks them every few minutes and the best one decides.
-**Settings → Correlation** shows which one is running. An admin can **pin** a model (a reason is
+**the broker → Learning → Models** shows which one is running. An admin can **pin** a model (a reason is
 required and audited) or fall back to the built-in formula. The startup log names the deciding model:
 
 ```
 grouping decided by random_forest:d2cdd3cd10c7; a repeat silent over 3600s is a new occurrence
 ```
 
-**Judge** shows how each model measures. **Settings → Autonomy** lets a model act without a person
+**Judge** shows how each model measures. **the broker → Learning → Autonomy** lets a model act without a person
 (start with *naming* or *severity*); it switches itself off when it disagrees with operators too
 often, and **Stop autonomy** in the top bar stops it at once.
 
@@ -198,7 +198,7 @@ often, and **Stop autonomy** in the top bar stops it at once.
 
 **Compose backs the database up for you** (ADR #540): the `backup` service streams WAL as it is
 written and takes a base backup and a dump each night, so a restore can stop at any moment, not
-only last night. **Settings → System → Availability** says whether the newest backup, the last
+only last night. **Config → Availability** says whether the newest backup, the last
 rehearsed restore, an outside monitor and the database's failover are where they should be, and
 the banner says when one is not. [`runbook.md`](runbook.md) is the procedure: watching from
 outside, point-in-time restore, the quarterly drill, the HA pair, upgrades and rotation. What
@@ -305,7 +305,7 @@ elements in it from each element's page; then fill its book: **Instructions**, *
   Telnet for equipment with nothing else) or an API, then **Let agents use it** (a custodian confirms
   with their password); and its mail server — an SMTP and an IMAP credential;
 * **Communications** — its email: the recipients of the customer update, the sender, which of its credentials
-  sends (or the appliance's server, Settings → Email) and which inbox is read for replies. And its own
+  sends (or the appliance's server, Config → Email) and which inbox is read for replies. And its own
   chats and tools, as plugins;
 * **Routines** — its troubleshooting, and the plugins that reach what SSH and SNMP do not.
 
@@ -335,7 +335,7 @@ Latency, loss and traffic are not measured: no trap carries them.
 
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 
-1. **Agents → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)
+1. **Config → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)
    or Claude. From the Compose container a local Ollama is `host.docker.internal`, port 11434;
    start Ollama with `OLLAMA_HOST=0.0.0.0` and let the bridge `netcorenoc0` through the host's
    firewall — Connect Ollama says which of the two is missing (ADR #550, docs/troubleshoot.md).
@@ -360,8 +360,8 @@ open each and choose its customer with **Change…**.
 | Serve HTTPS | `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, or a TLS reverse proxy — [`security.md`](security.md) |
 | One account per person | **People & access**: `viewer` (read), `editor` (work situations), `admin` (everything). A visibility scope narrows what someone sees, but it is **not tenant isolation** — [`security.md`](security.md) |
 | A second admin | so a forgotten password never locks the team out |
-| Password recovery by email | **Settings → Email** and a recovery address per person |
-| Accept only what you expect | **Settings → SNMP**: switch off unused versions, list communities, or require SNMPv3 users |
+| Password recovery by email | **Config → Email** and a recovery address per person |
+| Accept only what you expect | **the broker → SNMP**: switch off unused versions, list communities, or require SNMPv3 users |
 | Programs use service tokens | **People & access → Service tokens**; the value is shown once |
 | Back up the database and both key files | section 8 above |
 | Cannot use port 162 | `NETCORENOC_TRAP_PORT=1162` in `.env`, then `docker compose up -d` — [`install.md`](install.md) |

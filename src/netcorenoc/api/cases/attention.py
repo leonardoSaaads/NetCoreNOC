@@ -8,8 +8,9 @@
   operational one may be snoozed "until it changes". Only a warning currently emitted can be
   snoozed: a digest of text nobody is shown is refused rather than stored.
 * `GET /api/me/mentions`, `POST /api/me/mentions/read` — where someone mentioned you on a case's
-  feed (ADR #518), under the bell: unread first; only the cases you may open and the posts you may
-  read are listed, so a mention never shows a case past your scope.
+  feed (ADR #518), under the bell: what you have not read, on a case still being worked, from the
+  last fortnight (ADR #589). Only the cases you may open and the posts you may read are listed, so
+  a mention never shows a case past your scope. The case keeps every one of them.
 * `POST /api/alarms/{aid}/outlived/ack` — the marker on a fault that outlived a maintenance window
   has been seen (item 8, ADR #388). The alarm stays active and stays where it is.
 
@@ -24,7 +25,7 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from netcorenoc.api.cases import case_mentions
+from netcorenoc.api.cases import case_mentions, headlines
 from netcorenoc.api.cases.case_view import reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -33,6 +34,11 @@ from netcorenoc.crosscutting.identity import auth
 from netcorenoc.crosscutting.process import posture
 from netcorenoc.engine.noc import feed
 from netcorenoc.store.upkeep.attention import notice_digest
+
+#: ADR #551: whoever manages people, with no recovery address, has no one to send them a link.
+NO_RECOVERY = (
+    "Your account has no recovery email: if you lose your password, no reset link can reach you."
+)
 
 
 class MentionsReadIn(BaseModel):
@@ -56,32 +62,44 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     audit_scope_denial = ctx.perimeter.audit_scope_denial
     route = DeclaredRoutes(app)
 
-    def current() -> dict[str, str]:
-        return {notice_digest(text): text for text in all_warnings()}
+    async def current(principal: auth.Principal, everyone: bool) -> dict[str, str]:
+        """The warnings this caller is shown, by digest; in a reading block.
+
+        The appliance's own — its receiver, its host, its security posture — are about every
+        customer's traffic at once, so they are for whoever sees ``everyone`` (ADR #522). Their
+        account's is theirs: whoever manages people and has no address for a reset link."""
+        texts = list(all_warnings()) if everyone else []
+        if principal.user_id is not None:
+            uid = int(principal.user_id)
+            person = await store.person(uid)
+            manages = "users.manage" in rbac.resolve_capabilities(
+                principal.role, principal.ref, governance.capability
+            )
+            if manages and person and not person["email"] and not await store.sso_person(uid):
+                texts.append(NO_RECOVERY)
+        return {notice_digest(text): text for text in texts}
 
     @route.get("/api/notices")
     async def notices(principal: auth.Principal = Depends(security)) -> dict[str, Any]:
-        """The warnings as this user sees them: which are snoozed, which are security posture.
-
-        The appliance's own warnings — its receiver, its host, its security posture — are about
-        every customer's traffic at once: a person limited to some customers has none (ADR #522)."""
+        """The warnings as this user sees them: which are snoozed, which are security posture."""
         now = time.time()
-        if not (await scope_for(principal)).unrestricted:
-            return {"notices": [], "security_snoozes": None}
+        everyone = (await scope_for(principal)).unrestricted
         async with store.reading():
             mine = await store.snoozes_for(principal.user_id, now) if principal.user_id else {}
             await governance.load()
-            admin = "config.read" in rbac.resolve_capabilities(
+            shown = await current(principal, everyone)
+            admin = everyone and "config.read" in rbac.resolve_capabilities(
                 principal.role, principal.ref, governance.capability
             )
             others = await store.security_snoozes(now) if admin else None
         out = []
-        for digest, text in current().items():
+        for digest, text in shown.items():
             snooze = mine.get(digest)
             out.append(
                 {
                     "digest": digest,
                     "text": text,
+                    **headlines.headline(text)._asdict(),
                     "security": posture.is_security_posture(text),
                     "snoozed": (
                         {"mode": snooze["mode"], "until": snooze["until"]} if snooze else None
@@ -94,8 +112,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def snooze(
         body: SnoozeIn, request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """Snooze a warning this user is shown — none, for a person limited to some customers."""
-        text = current().get(body.digest) if (await scope_for(principal)).unrestricted else None
+        """Snooze a warning this user is shown."""
+        everyone = (await scope_for(principal)).unrestricted
+        async with store.reading():
+            await governance.load()
+            text = (await current(principal, everyone)).get(body.digest)
         if text is None:
             raise HTTPException(status_code=404, detail="no such warning is being shown")
         if principal.user_id is None:
@@ -142,13 +163,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def my_mentions(
         request: Request, principal: auth.Principal = Depends(security)
     ) -> dict[str, Any]:
-        """Where someone mentioned you on a case's feed, unread first (ADR #518)."""
+        """Where someone mentioned you on a case's feed, not yet looked at (ADRs #518, #589)."""
         if principal.user_id is None:
             return {"mentions": [], "unread": 0}
         scope = await scope_for(principal)
         reader = reader_of(request, principal)
         async with store.reading():
-            rows = await store.noc_notifications(principal.user_id)
+            rows = await store.noc_notifications(principal.user_id, time.time())
         out = []
         for row in rows:
             sid = row["situation_id"]
@@ -158,12 +179,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 continue
             out.append(
                 {k: row[k] for k in ("id", "situation_id", "post_id", "created_at")}
-                | {
-                    "text": case_mentions.line(row, principal.role),
-                    "read": row["read_at"] is not None,
-                }
+                | case_mentions.line(row, principal.role)
             )
-        return {"mentions": out, "unread": sum(1 for m in out if not m["read"])}
+        return {"mentions": out, "unread": len(out)}
 
     @route.post("/api/me/mentions/read")
     async def read_mentions(

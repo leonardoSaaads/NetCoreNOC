@@ -1,6 +1,6 @@
 """Availability: what would stop traps being classified, and whether this could be recovered.
 
-ADR #540, phase 1 of `docs/plans/high-availability.md`. Settings → System → Availability reads
+ADR #540, phase 1 of `docs/plans/high-availability.md`. Config → Availability reads
 `GET /api/availability`; each broker's page reads its own part. What an admin may do here:
 
 * **Thresholds** — the disk and spool percentages, the backup and restore-drill ages, the outside

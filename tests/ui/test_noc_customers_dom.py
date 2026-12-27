@@ -105,6 +105,35 @@ async def test_each_customer_is_in_the_sidebar_with_the_four_parts_of_its_book(
 
 
 @dom_test
+async def test_a_record_is_headed_by_itself_and_its_parts_are_one_row_of_tiles(
+    store: Store,
+) -> None:
+    """ADR #591: the page says *Akamai* once, not *Customers* above it; each part is a tile with
+    what it holds. The screen's own name is kept for a screen reader."""
+    tables, akamai, _circuit = await _tables(store)
+    dump = _render(tables["editor"], f"#/customers/{akamai}/contacts")["dump"]
+    assert "<div .work-heading.visually-hidden>" in dump
+    assert dump.count("role=tab>") == 7, "four parts of its book, and three it is reached by"
+    assert '"2 contacts"' in dump
+    assert (
+        ".visually-hidden>"
+        not in _render(tables["editor"], "#/customers")["dump"]
+        .split("work-heading", 1)[1]
+        .split("\n", 1)[0]
+    )
+
+
+@dom_test
+async def test_a_role_that_sees_no_credentials_is_told_so_and_nothing_is_asked(
+    store: Store,
+) -> None:
+    tables, akamai, _circuit = await _tables(store)
+    seen = _render(tables["viewer"], f"#/customers/{akamai}/access")
+    assert "Your role does not see credentials" in seen["dump"]
+    assert not [p for p in seen["requestPaths"] if "/api/noc/secrets" in p]
+
+
+@dom_test
 async def test_saving_the_instructions_sends_them_with_their_version(store: Store) -> None:
     tables, akamai, _circuit = await _tables(store)
     result = domdriver.run_scenario(

@@ -3,7 +3,7 @@
 `Settings` is read once at startup and never mutated. Each value is an environment variable with
 a sane default — no config file, no flags. What an admin may change while it runs (the allowlist,
 retention, the classification KPI) is kept in the database and held by `runtime.RuntimeConfig`;
-Settings → System shows both, and where each value came from.
+Config → General shows both, and where each value came from.
 """
 
 from __future__ import annotations
@@ -395,7 +395,7 @@ class Settings:
 
     def effective(self) -> list[dict[str, object]]:
         """Every variable this process reads: its value as it runs, and whether it came from the
-        environment or is the default. Settings → System shows these; secrets only as set or not."""
+        environment or is the default. Config → General shows these; secrets only as set or not."""
 
         def row(suffix: str, value: object) -> dict[str, object]:
             origin = "env" if ENV_PREFIX + suffix in os.environ else "default"

@@ -1,4 +1,4 @@
-/* NOC → Agents → AI providers → Ollama: what to change when no Ollama answered (ADR #550).
+/* Config → AI providers → Ollama: what to change when no Ollama answered (ADR #550).
  *
  * The appliance asked the host's own addresses (`host.docker.internal`, the default bridge's
  * gateway, the route's gateway) and says why none answered: the host **dropped** the connection

@@ -37,7 +37,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { SituationCard } from "./card.js";
-import { get } from "../../../core/api.js";
+import { get, failureText } from "../../../core/api.js";
 import { withBroker } from "../../../core/brokers.js";
 import { BrokerSelect } from "../brokers/brokerpick.js";
 import { Loading, Failed, routeKey } from "../../../widgets/widgets.js";
@@ -263,6 +263,8 @@ export class Situations extends Component {
       .filter((d) => d && !d.__error && d.id != null)
       .map((d) => ({ ...d, alarm_count: (d.alarms || []).length }));
     const rows = [...linked, ...listed];
+    const named = Number(this.props.params[0]);
+    const lost = store.heldDetail(named)?.__error;
 
     return html`<div class="situations">
       <div class="finder filters">
@@ -278,6 +280,8 @@ export class Situations extends Component {
           : live.stats ? plural(live.stats.active_alarms ?? 0, "active alarm") : null}</span>
       </div>
 
+      ${lost && !query ? html`<p class="warnbox" role="alert">${lost.status === 404
+        ? `Situation #${named} is not here: removed with old history, or not yours to see.` : failureText(lost)}</p>` : null}
       ${query ? html`<p class="hint search-note">${SEARCH_NOTE}</p>` : null}
       ${searchError ? html`<${Failed} error=${searchError} what="the search"
                                       retry=${() => this.refresh()} />` : null}

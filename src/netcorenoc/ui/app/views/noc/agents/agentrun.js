@@ -111,7 +111,7 @@ export class RunSettings extends Component {
           value=${shown.length ? "another provider, or a machine of its own" : "or run it on a machine of its own"}
           open=${!shown.length || !here}>
         <div class="run-pick">
-          ${rest.map((pv) => html`<a key=${pv.id} class="run-card" href=${`#/agents?tab=providers&connect=${pv.id}`}>
+          ${rest.map((pv) => html`<a key=${pv.id} class="run-card" href=${`#/providers?connect=${pv.id}`}>
             <${BrandMark} brand=${pv.id} size=${36} />
             <span><b>${pv.label}</b><span class="muted">Connect</span></span></a>`)}
           ${[["webhook", "Webhook", "Woken by a signed POST"],
@@ -195,7 +195,7 @@ export class RunSettings extends Component {
                 ${mine.map((k) => html`<option key=${k.id} value=${k.id}>${local ? `${k.name} — ${k.host}:${k.port}` : k.name}</option>`)}
               </select>`
             : html`<p class="warnbox" id=${`${p}-key`}>No ${provider.label} ${local ? "server" : "key"} agents may use.${" "}
-                <a href=${`#/agents?tab=providers&connect=${pid}`}>Connect one</a></p>`)}
+                <a href=${`#/providers?connect=${pid}`}>Connect one</a></p>`)}
         ${this.model(p, st, provider, state)}
       </div>
       ${details ? html`<div class="run-models"><${OllamaModels} answer=${details} provider=${provider}

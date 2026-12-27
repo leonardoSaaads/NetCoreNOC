@@ -8,16 +8,15 @@
  *   * **To judge** — the proposals waiting for an answer and the groupings waiting for a verdict,
  *     in one list, each with a button to the situation where the decision is made (the evidence
  *     lives on the situation card).
- *   * **Corpus** (admins: capture runs inside the engine, unscoped) — what capture holds, as tiles
- *     and bars, and the three retention tiers. Read-only; the tiers are edited in Settings.
+ *   * **Corpus** (admins: capture runs inside the engine, unscoped) — what capture holds, as tiles,
+ *     and the three retention tiers. Read-only; the tiers are edited in Settings.
  *
- * The tab is in the address (`?tab=`). `#/labelling` and `#/corpus` still open the right tab.
+ * Both are tabs of a broker's Learning (`brokerlearn.js`). `#/labelling` and `#/corpus` still open them.
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { Badge } from "../../../widgets/widgets.js";
-import { Bars } from "../../../charts/compare.js";
 import { corpusFact, count, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { can } from "../../../core/session.js";
@@ -60,7 +59,6 @@ function JudgeList({ pending, judgeable }) {
 function CorpusTab({ data }) {
   if (!data) return html`<p class="muted">Reading what capture is holding…</p>`;
   const entries = Object.entries(data.stats || {});
-  const rows = entries.filter(([k, v]) => !k.startsWith("sink_") && typeof v === "number");
   return html`<div class="learn-corpus">
     <div class="learn-tiles">
       ${entries.map(([key, value]) => {
@@ -68,9 +66,6 @@ function CorpusTab({ data }) {
         return html`<div key=${key} class="learn-tile" title=${fact.title || ""}><b>${fact.text}</b><span>${fact.label}</span></div>`;
       })}
     </div>
-    ${rows.some(([, v]) => v) ? html`<${Bars} title="Rows held" unit="rows"
-      rows=${rows.sort((a, b) => b[1] - a[1]).map(([key, value]) => ({ key, label: corpusFact(key, value).label, value }))}
-      source="aggregates only, never a row" />` : null}
     <div class="learn-tiers">
       ${[["sink", `${count(data.sink_days)} d / ${count(data.sink_rows)} rows`, "Raw capture buffer"],
          ["training", `${count(data.training_days)} d`, "How far back a model reads"],
@@ -79,7 +74,7 @@ function CorpusTab({ data }) {
           <span class="learn-tier-name">${tier}</span><b>${bound}</b><small class="muted">${what}</small></div>`)}
     </div>
     <p class="muted learn-foot">Capture is <b>${data.capture_enabled ? "on" : "off"}</b> · tiers are changed in${" "}
-      <a href="#/settings?tab=system">Settings → System</a>, which previews what a change deletes.</p>
+      <a href="#/settings/retention">Config → Data retention</a>, which previews what a change deletes.</p>
   </div>`;
 }
 
@@ -98,16 +93,8 @@ export class Learning extends Component {
 
   componentWillUnmount() { if (this.unsubscribe) this.unsubscribe(); }
 
-  tab() {
-    const asked = this.props.query && this.props.query.get("tab");
-    if (asked === "corpus" && can("config.read")) return "corpus";
-    if (this.props.preset === "corpus" && !asked && can("config.read")) return "corpus";
-    return "judge";
-  }
-
-  go(tab) {
-    const base = this.props.base || "#/learning";
-    if (this.props.navigate) this.props.navigate(`${base}${base.includes("?") ? "&" : "?"}tab=${tab}`);
+  go(view) {
+    if (this.props.navigate) this.props.navigate(`${this.props.base}?view=${view}`);
   }
 
   pick(id) {
@@ -117,7 +104,7 @@ export class Learning extends Component {
     if (target) this.go(target === "corpus" && !can("config.read") ? "judge" : target);
   }
 
-  render(_props, { live, corpus, picked }) {
+  render(props, { live, corpus, picked }) {
     const all = (live.situations || []).filter((s) => s.status !== "resolved");
     const pending = all.filter((s) => s.status === "pending");
     // ADR #491: only a New grouping waits for a verdict — an Open one is confirmed already.
@@ -131,17 +118,9 @@ export class Learning extends Component {
       judged: corpus ? stats.feedback_member ?? 0 : null,
       capture: corpus ? (corpus.capture_enabled ? "on" : "off") : null,
     };
-    const tab = this.tab();
+    const tab = props.corpus && can("config.read") ? "corpus" : "judge";
     const [about, where] = ABOUT[picked];
     return html`<div class="learning">
-      <div class="access-tabs" role="tablist" aria-label="Learning">
-        <button type="button" role="tab" aria-selected=${tab === "judge"} class=${cx("access-tab", tab === "judge" && "on")}
-          onClick=${() => this.go("judge")}><${Icon} name="labelling" /> To judge${" "}
-          <span class="tab-count">${pending.length + judgeable.length}</span></button>
-        ${can("config.read") ? html`<button type="button" role="tab" aria-selected=${tab === "corpus"}
-          class=${cx("access-tab", tab === "corpus" && "on")} onClick=${() => this.go("corpus")}>
-          <${Icon} name="corpus" /> Corpus</button>` : null}
-      </div>
       ${tab === "corpus" ? html`<${CorpusTab} data=${corpus} />` : html`<${JudgeList} pending=${pending} judgeable=${judgeable} />`}
       ${/* The work first, the picture of how it teaches after it (ADR #564). */ null}
       <section class="panel-block learn-diagram">
@@ -156,7 +135,3 @@ export class Learning extends Component {
     </div>`;
   }
 }
-
-/** `#/labelling` and `#/corpus`, kept for links and bookmarks: the same screen on its tab. */
-export function LabellingAlias(props) { return html`<${Learning} ...${props} preset="judge" />`; }
-export function CorpusAlias(props) { return html`<${Learning} ...${props} preset="corpus" />`; }

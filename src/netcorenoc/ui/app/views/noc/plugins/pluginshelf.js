@@ -1,7 +1,8 @@
-/* The plugins of one tab of a customer's page, and *Add plugin* (ADR #579).
+/* The plugins of one tab of a customer's page, and *Add plugin* (ADRs #579, #591).
  *
- * Access, Communications and Routines each keep what they always had and gain a shelf: the plugins
- * added there, how each is doing, and one button. The button offers what NetCoreNOC ships for that
+ * Access, Communications and Routines each keep what they always had and gain a shelf of cards: one
+ * for each plugin added there, how it is doing, and a last one to add another. A tab may put a card
+ * of its own first (`first`): the mailbox, on Communications, is one channel among the others. The button offers what NetCoreNOC ships for that
  * tab, a document of one's own to write, or a file somebody shared. Whatever is chosen is a draft:
  * it does nothing until an admin of this customer trusts it, on its own page.
  */
@@ -13,10 +14,11 @@ import { plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { Origin, PluginMark, PluginState, api, page, sentence } from "./pluginui.js";
 
+/** The shelf's name on each tab, and what the card that adds one says. */
 const FOR = {
-  access: "Reach what SSH and SNMP do not.",
-  communications: "Telegram, Slack, a webhook, or one of your own.",
-  routines: "New tools for routines and agents.",
+  access: ["Plugins", "What SSH and SNMP do not reach"],
+  communications: ["Channels", "Telegram, Slack, a webhook…"],
+  routines: ["Plugins", "New tools for routines and agents"],
 };
 const TAB = { access: "Access", communications: "Communications", routines: "Routines" };
 /** The document one's own begins as is for the tab it is written in. */
@@ -43,12 +45,11 @@ function Picker({ place, shelf, busy, onAdd, onFile, onCancel }) {
   </section>`;
 }
 
-function Row({ p, customer }) {
-  return html`<li><a class="plg-row" href=${page(customer, p.place, p.id)}>
+function Card({ p, customer }) {
+  return html`<li><a class=${cx("plg-card", p.state === "failing" && "is-failing")} href=${page(customer, p.place, p.id)}>
     <${PluginMark} plugin=${p.plugin} />
-    <span class="plg-row-text"><b>${p.name}</b><span class="muted">${p.about}</span></span>
-    <${Origin} official=${p.official} /><${PluginState} p=${p} /><${Icon} name="chevron" /></a>
-    ${p.state === "failing" ? html`<p class="plg-why"><${Icon} name="warn" /> ${sentence(p.error)}</p>` : null}</li>`;
+    <span class="plg-card-text"><b>${p.name}</b><span class="muted">${p.state === "failing" ? sentence(p.error) : p.about}</span></span>
+    <span class="plg-card-foot"><${PluginState} p=${p} /><${Origin} official=${p.official} /></span></a></li>`;
 }
 
 export class PluginShelf extends Component {
@@ -89,20 +90,24 @@ export class PluginShelf extends Component {
     await this.add({ document: await chosen.text() });
   }
 
-  render({ c, place }, { shelf, adding, busy, error }) {
-    if (!can("plugins.read") || (!shelf && !error)) return null;
+  render({ c, place, first }, { shelf, adding, busy, error }) {
+    const readable = can("plugins.read") && (shelf || error);
+    if (!readable && !first) return null;
     const here = shelf ? shelf.plugins.filter((p) => p.place === place) : [];
     const lent = shelf && place === "routines"
       ? shelf.plugins.filter((p) => p.place !== place && p.released && ["on", "failing"].includes(p.state)) : [];
+    const [title, hint] = FOR[place];
+    const may = shelf && can("plugins.write") && !adding;
     return html`<section class="plg-shelf" aria-labelledby=${`plg-${place}`}>
-      <header class="plg-shelf-head"><h3 id=${`plg-${place}`}><${Icon} name="box" /> Plugins</h3>
-        <p class="muted">${FOR[place]} Only ${c.name}'s.</p>
-        ${shelf && can("plugins.write") && !adding ? html`<button type="button"
-          onClick=${() => this.setState({ adding: true })}><${Icon} name="box" /> Add plugin</button>` : null}</header>
+      <header class="plg-shelf-head"><h3 id=${`plg-${place}`}>${title}</h3></header>
       ${error ? html`<p class="warnbox" role="alert">${sentence(error)}</p>` : null}
       ${adding && shelf ? html`<${Picker} place=${place} shelf=${shelf} busy=${busy} onAdd=${(w, tab) => this.add(w, tab)}
         onFile=${(f) => this.file(f)} onCancel=${() => this.close()} />` : null}
-      ${here.length ? html`<ul class="plg-rows">${here.map((p) => html`<${Row} key=${p.id} p=${p} customer=${c.id} />`)}</ul>` : null}
+      ${first || here.length || may ? html`<ul class="plg-cards">${first ? html`<li>${first}</li>` : null}
+        ${here.map((p) => html`<${Card} key=${p.id} p=${p} customer=${c.id} />`)}
+        ${may ? html`<li><button type="button" class="plg-card plg-card-add" onClick=${() => this.setState({ adding: true })}>
+          <span class="kind-tile plg-tile plg-own" aria-hidden="true"><${Icon} name="plus" /></span>
+          <span class="plg-card-text"><b>Add plugin</b><span class="muted">${hint}</span></span></button></li>` : null}</ul>` : null}
       ${lent.length ? html`<p class="muted plg-lent">Also usable here: ${lent.map((p, i) => html`${i ? ", " : ""}<a
         key=${p.id} href=${page(c.id, p.place, p.id)}>${p.name}</a> (${TAB[p.place]}, ${plural(p.released, "action")})`)}</p>` : null}
     </section>`;

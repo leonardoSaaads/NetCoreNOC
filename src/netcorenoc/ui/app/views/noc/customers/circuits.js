@@ -14,6 +14,7 @@ import { can } from "../../../core/session.js";
 import { AgentRelease } from "../overview/nocui.js";
 import { plural, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { NotOpened } from "../../../widgets/widgets.js";
 import { CircuitForm, CircuitImport } from "./circuitedit.js";
 
 const PAGE = 100;
@@ -98,7 +99,8 @@ class CircuitDetail extends Component {
 
   render({ c, onBack, onChanged, onOpen }, { k, error, line, editing, cloning, removing, busy }) {
     const back = html`<button type="button" class="linkish" onClick=${onBack}>← ${c.name}'s circuits</button>`;
-    if (!k) return html`<div>${back}${error ? html`<p class="err" role="alert">${error}</p>` : html`<p class="muted">Opening the circuit…</p>`}</div>`;
+    if (!k && error) return html`<${NotOpened} icon="circuit" error=${error} list="All circuits" onBack=${onBack} />`;
+    if (!k) return html`<div>${back}<p class="muted">Opening the circuit…</p></div>`;
     if (cloning) {
       return html`<div>${back}<${CircuitForm} c=${c} template=${k}
         onDone=${(saved) => { this.setState({ cloning: false }); onChanged(); if (onOpen) onOpen(saved.id); }}

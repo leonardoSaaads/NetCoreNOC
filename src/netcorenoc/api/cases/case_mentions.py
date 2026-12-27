@@ -29,14 +29,14 @@ from netcorenoc.store import Store
 __all__ = ["candidates", "check", "deliver", "line"]
 
 
-def line(row: Mapping[str, Any], role: str | None) -> str:
+def line(row: Mapping[str, Any], role: str | None) -> dict[str, str]:
     """A mention under the bell, for its reader: who mentioned them only when they may be shown
     people (ADR #402), and the case's title with its addresses masked when they may not see them."""
     who = row["actor"] if shaping.sees_people(role) else "The NOC"
     title = str(row["text"])
     if not shaping.sees_raw_addresses(role):
         title = feed.mask_addresses(title)
-    return f"{who} mentioned you on case #{row['situation_id']} — {title}"
+    return {"who": str(who), "title": title}
 
 
 async def candidates(

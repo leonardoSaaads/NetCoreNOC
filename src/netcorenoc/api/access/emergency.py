@@ -28,7 +28,7 @@ def _body(username: str, source_ip: str, now: float) -> str:
         f"The super admin '{username}' signed in to NetCoreNOC with a password, from {source_ip} "
         f"at {when}.\n\nEveryone else signs in through your organization, so this is meant for a "
         "day when that does not work.\n\nIf nobody expected it: change that password, reset its "
-        "authenticator, and read Administer -> Audit for what was done since.\n"
+        "authenticator, and read Config -> Audit log for what was done since.\n"
     )
 
 

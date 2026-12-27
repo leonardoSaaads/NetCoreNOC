@@ -1,0 +1,126 @@
+/* ---------- Config → Availability: the picture, its details and the checks (ADRs #556, #592) ---------- */
+
+/* Where it runs beside the details of what is picked; the checks, each with the button that puts it
+   right, beside the backups. */
+.avl-map { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.avl-detail { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.avl-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.avl-detail-head h4 { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.avl-lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.avl-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.avl-head > button { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+/* ADR #542: the one act on the appliance's instances, under their table. */
+.avl-handover { margin-top: var(--space-3); }
+.avl-handover > button { display: inline-flex; align-items: center; gap: var(--space-1); }
+.avl-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
+.avl-tally { padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; }
+.avl-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.avl-ok { color: var(--quiet); } .avl-ok .agent-dot { background: var(--quiet); }
+.avl-warn { color: var(--warn); } .avl-warn .agent-dot { background: var(--warn); }
+.avl-off, .avl-unknown { color: var(--fg-muted); }
+.avl-off .agent-dot, .avl-unknown .agent-dot { background: var(--fg-muted); }
+.avl-checks { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
+.avl-check { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
+.avl-check:first-child { border-top: 0; }
+.avl-check p { margin: 2px 0 0; color: var(--fg-muted); font-size: var(--fs-sm); }
+.avl-check-warn { background: var(--warn-bg); }
+.avl-table { width: 100%; font-size: var(--fs-sm); }
+.avl-failed td { color: var(--alarm); }
+.avl-current { border-color: var(--quiet); font-weight: 600; }
+.avl-actions, .avl-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.avl-actions { padding: var(--space-3) var(--space-4); }
+.avl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.avl-form label { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-sm); }
+.avl-form .avl-check-box { flex-direction: row; align-items: center; }
+.avl-form .avl-wide, .avl-form .avl-actions { grid-column: 1 / -1; padding: 0; }
+.avl-card-link { padding: 0 var(--space-4) var(--space-3); }
+/* What puts a check right stands beside it where there is room, and under it where there is not. */
+.avl-check-fix { grid-column: 2; }
+.avl-check-fix .avl-copy { justify-items: start; }
+.avl-fix { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.avl-fix-act { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.avl-copy { display: grid; justify-items: end; gap: 4px; font-size: var(--fs-sm); }
+.avl-copy code { padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); font-size: var(--fs-xs); user-select: all; overflow-wrap: anywhere; }
+.avl-detail .avl-copy { justify-items: start; }
+@container (max-width: 26rem) {
+  .avl-check { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .avl-check-fix { grid-column: 1; }
+}
+@container (min-width: 44rem) {
+  .avl-check { grid-template-columns: 8.5rem minmax(0, 1fr) auto; }
+  .avl-check-fix { grid-column: 3; justify-self: end; align-self: center; }
+  .avl-check-fix .avl-copy { justify-items: end; }
+}
+@container (min-width: 72rem) {
+  .avl-map { grid-template-columns: minmax(0, 1fr) 21rem; }
+  .avl-detail { position: sticky; top: var(--space-3); max-height: calc(100vh - 6rem); overflow: auto; }
+  .avl-lower { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+
+/* The picture: columns left to right — what sends, the appliance, the database — inside a frame for
+   the cluster (or the host), a lane per node, containers as grey pills. The gaps between the columns
+   (`--gap`) are the lines' and nothing else's: no box may stand in one (`availroutes.js`). */
+.topo { --gap: 4.5rem; position: relative; display: grid; grid-template-columns: 11rem minmax(0, 1fr); column-gap: var(--gap); align-items: center; padding: var(--space-4); }
+.topo.topo-has-out { grid-template-columns: 11rem minmax(0, 1fr) 15rem; }
+.topo-lines { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.topo-lines g > path { fill: none; stroke: var(--fg-dim); stroke-width: 1.5; }
+.topo-lines .topo-line-checks > path, .topo-lines .topo-line-streams > path { stroke-dasharray: 5 4; }
+.topo-lines .topo-line-on > path { stroke: var(--accent); stroke-width: 2; }
+.topo-lines marker path { fill: var(--fg-dim); }
+.topo-lines #topo-arrow-on path { fill: var(--accent); }
+.topo-lines text { fill: var(--fg-muted); font-size: 11px; paint-order: stroke; stroke: var(--bg-raised); stroke-width: 5px; }
+.topo-lines .topo-line-on text { fill: var(--accent); font-weight: 600; }
+.topo-tier { display: grid; gap: var(--space-3); min-width: 0; }
+.topo-tier-name { color: var(--fg-muted); font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.topo-frame { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: 14px; background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.topo-lanes { display: grid; gap: var(--space-2); }
+.topo-cells { display: grid; grid-template-columns: repeat(var(--tiers, 1), minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+/* Lanes keep room on their right for what the primary streams to a replica in another lane. */
+.topo-lanes .topo-cells { padding-right: 3rem; }
+.topo-has-out .topo-lanes .topo-cells { padding-right: 0; }
+.topo-cell-names { padding: 0 calc(3rem + var(--space-3)) 0 var(--space-3); }
+.topo-cells-only { padding: 0 var(--space-3) var(--space-3); align-items: start; }
+.topo-cell { display: grid; gap: var(--space-2); min-width: 0; }
+.topo-node { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); border: 1px solid var(--line); border-radius: 10px; background: var(--bg-raised); }
+.topo-node.topo-warn { border-color: var(--warn); }
+.topo-node.topo-unknown { border-style: dashed; }
+.topo-idle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.topo-pod { display: grid; gap: 6px; padding: 6px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 10px; background: var(--bg-sunken); }
+.topo-pod.topo-database { border-color: color-mix(in srgb, var(--quiet) 55%, var(--line)); }
+.topo-ctrs { display: flex; flex-wrap: wrap; gap: 6px; }
+.topo-box { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); color: var(--fg); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.topo-box:hover { border-color: var(--line-strong); background: var(--bg-hover); }
+.topo-box.topo-on, .topo-pod:has(> .topo-on) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.topo-pod > .topo-box.topo-on { outline: none; }
+.topo-box.topo-warn { border-color: var(--warn); }
+.topo-box .icon-svg { color: var(--fg-muted); }
+.topo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.topo-badge { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.topo-sub { grid-column: 3 / -1; color: var(--fg-muted); font-size: var(--fs-xs); }
+.topo-box.topo-ctr { grid-template-columns: auto minmax(0, 1fr) auto; background: color-mix(in srgb, var(--fg-muted) 16%, var(--bg-raised)); border-color: transparent; font-size: var(--fs-xs); }
+.topo-box.topo-ctr.topo-warn { border-color: var(--warn); }
+.topo-box.topo-frame-head, .topo-box.topo-node-head, .topo-box.topo-pod-head { justify-self: start; max-width: 100%; border-color: transparent; background: none; padding: 2px 4px; }
+.topo-frame-head .topo-name { font-size: var(--fs-md); }
+.topo-box.topo-node-head { grid-template-columns: auto auto minmax(0, auto) auto auto; }
+.topo-node-head .topo-sub { grid-column: auto; }
+.topo-box.topo-pod-head { justify-self: stretch; }
+.topo-box.topo-ctr-box, .topo-box.topo-input { padding: var(--space-2) var(--space-3); border-radius: 10px; }
+.topo-ctr-box .topo-name { grid-column: 3 / -1; }
+.topo-ctr-box .topo-badge { grid-row: 2; grid-column: 3; justify-self: start; }
+.topo-ctr-box .topo-sub { grid-row: 2; grid-column: 4; }
+.topo-input .topo-name, .topo-ctr-box .topo-name, .topo-pod-head .topo-name { white-space: normal; overflow-wrap: anywhere; }
+.topo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg-muted); }
+.topo-dot.topo-ok { background: var(--quiet); }
+.topo-dot.topo-warn { background: var(--warn); }
+.topo-dot.topo-off { background: transparent; box-shadow: inset 0 0 0 1px var(--fg-muted); }
+.topo-empty { margin: 0; color: var(--fg-muted); font-size: var(--fs-xs); }
+.topo-facts { display: grid; gap: 4px; margin: 0; font-size: var(--fs-sm); }
+.topo-facts > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--space-2); }
+.topo-facts dt { color: var(--fg-muted); }
+.topo-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  /* A phone reads it top to bottom: the columns' names say what the lines did. */
+  .topo, .topo.topo-has-out { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .topo-lines, .topo-cell-names { display: none; }
+  .topo-cells, .topo-lanes .topo-cells { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 0; }
+}

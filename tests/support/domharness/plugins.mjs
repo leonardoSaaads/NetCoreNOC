@@ -61,7 +61,7 @@ export function pluginScenarios({ boot, proofOf }) {
           seen[name] = {
             screen: text(document.querySelector(".view")),
             hash: env.location.hash,
-            shelf: all(".plg-row").map(text),
+            shelf: all("a.plg-card").map(text),
             choices: all(".plg-choice").map((n) => text(n.querySelector(".kind-card-text b"))),
             fields: all(".plg-form .plg-field").map((n) => text(n.querySelector("label") || n)),
             values: all(".plg-form input").map((n) => n.value).filter(Boolean),

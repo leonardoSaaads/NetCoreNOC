@@ -21,7 +21,7 @@ Subcommands:
   ``pg_dump`` in its custom format and checked by reading it back with ``pg_restore --list``
   (v0.28.0; PostgreSQL since v0.31.0).
 - ``availability record <kind>`` — record a backup, base backup, restore drill or key check that
-  ran outside the appliance, so Settings → Availability can say how old the last good one is
+  ran outside the appliance, so Config → Availability can say how old the last good one is
   (ADR #540). Append-only, audited by who ran it.
 - ``availability check-key secret|secrets <file>`` — whether the copy of a key file kept apart from
   the database still opens it; exit status 0 only when it does (ADR #540).

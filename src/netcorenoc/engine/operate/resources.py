@@ -155,7 +155,7 @@ def own_cgroup(mount: Path = _CGROUP, proc: Path = Path("/proc/self/cgroup")) ->
 def read_limits(root: Path | None = None) -> dict[str, Any]:
     """The container's limits and its use of them, from cgroup v2: what Compose's
     ``deploy.resources``, a Kubernetes pod's ``resources.limits`` or a systemd unit set
-    (Settings → System → Environment). ``root`` defaults to this process's own cgroup.
+    (Config → Environment). ``root`` defaults to this process's own cgroup.
 
     Empty without cgroup v2 (cgroup v1). A limit of ``None`` is no limit (``max``); a value the
     kernel does not offer, or that cannot be read, is left out — never ``0``.

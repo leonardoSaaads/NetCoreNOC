@@ -18,7 +18,8 @@
 
 import { html, cx } from "../../../core/dom.js";
 
-/** Category -> [capability, what it lets a person do]. Unknown capabilities go to "Other". */
+/** Category -> [capability, what it lets a person do]. Unknown capabilities go to "Other"; a test
+ * holds every capability the server knows to a line here. */
 export const CATEGORIES = [
   ["Situations & alarms", [
     ["situations.read", "View situations"], ["situation.close", "Close"],
@@ -29,6 +30,7 @@ export const CATEGORIES = [
     ["feedback.write", "Confirm groupings"], ["label.write", "Name and grade"],
   ]],
   ["Monitoring", [
+    ["brokers.read", "View brokers"], ["brokers.write", "Edit brokers"],
     ["stats.read", "Overview"], ["graph.read", "Network graph"],
     ["timeline.read", "Timeline"], ["events.stream", "Live updates"],
     ["entities.read", "Entities"], ["classes.read", "Trap catalogue"],
@@ -51,6 +53,21 @@ export const CATEGORIES = [
     ["mw.read", "View windows"], ["mw.write", "Plan windows"], ["mw.confirm", "Confirm windows"],
     ["mw.ledger", "Window ledger"], ["organizations.read", "View organizations"],
     ["organizations.write", "Edit organizations"], ["timezones.read", "Time zones"],
+  ]],
+  ["NOC cases", [
+    ["cases.read", "View cases and customers"], ["cases.work", "Work cases"],
+    ["cases.post", "Post on a case"], ["cases.manage", "Manage any case"],
+    ["playbooks.read", "View routines"], ["playbooks.write", "Edit routines"],
+    ["plugins.read", "View plugins"], ["plugins.write", "Edit plugins"], ["plugins.trust", "Trust a plugin"],
+  ]],
+  ["Agents", [
+    ["agents.read", "View agents"], ["agents.run", "Run an agent"], ["agents.manage", "Hire and set up agents"],
+    ["mcp.use", "Use the tools over MCP"],
+  ]],
+  ["Vault", [
+    ["secrets.read", "View credentials"], ["secrets.write", "Store credentials"],
+    ["secrets.reveal", "Open a credential"], ["secrets.grants", "Choose the custodians"],
+    ["secrets.lease", "Lease a credential for a case"],
   ]],
   ["Administration", [
     ["users.manage", "Manage users"], ["tokens.manage", "Manage tokens"],

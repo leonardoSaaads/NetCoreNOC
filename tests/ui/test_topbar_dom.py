@@ -7,6 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import uicss
+from netcorenoc.api.cases.headlines import headline
+from netcorenoc.crosscutting.process import posture
+from netcorenoc.store.upkeep.attention import notice_digest
 
 import domdriver
 from domdriver import dom_test
@@ -68,7 +71,27 @@ def _with_warnings(captured: dict[str, Any]) -> dict[str, Any]:
         *supervisor.warnings(),
     ]
     stats = captured["/api/stats"]["json"]
-    return {**captured, "/api/stats": {"status": 200, "json": {**stats, "warnings": warnings}}}
+    served = captured["/api/notices"]["json"]
+    return {
+        **captured,
+        "/api/stats": {"status": 200, "json": {**stats, "warnings": warnings}},
+        # ADR #589: the bell draws what the server makes of them, a headline and a link each.
+        "/api/notices": {
+            "status": 200,
+            "json": {**served, "notices": [*map(_notice, warnings), *served["notices"]]},
+        },
+    }
+
+
+def _notice(text: str, *, snoozed: bool = False) -> dict[str, Any]:
+    """One warning as `GET /api/notices` serves it."""
+    return {
+        "digest": notice_digest(text),
+        "text": text,
+        **headline(text)._asdict(),
+        "security": posture.is_security_posture(text),
+        "snoozed": {"mode": "7d", "until": 4_000_000_000.0} if snoozed else None,
+    }
 
 
 @dom_test
@@ -125,15 +148,11 @@ async def test_the_top_bar_holds_the_warnings_and_the_health_it_used_to_spend_a_
     # ADR #551: the fixture's admin manages people and has no recovery email, so the bell says so
     # once, linked to Your account. Every other link is a warning's, to the parameter it names.
     assert links.count("#/account") == 1, links
-    links = [href for href in links if href != "#/account"]
-    items = items[:-1]
-    assert all(href == "#/settings" for href in links), links
-    # The fraction, not the fact. A warning naming a parameter links; one that does not renders as
-    # text with no affordance, and BOTH halves are the decision.
-    assert 0 < len(links) <= len(items), (
-        f"{len(links)} of {len(items)} warnings carry a link. Zero would mean the derivation is "
-        f"dead; one per warning would mean it links things it cannot resolve."
-    )
+    # ADR #589: a line is a few words, never the sentence, and leads to the screen that fixes it.
+    assert set(links) <= {"#/settings", "#/settings/environment", "#/account"}, links
+    assert 1 < len(links) < len(items), f"{len(links)} of {len(items)} lines lead somewhere"
+    assert all(len(words) <= 80 for words in items), items
+    assert len(result["bellOpen"]["dismiss"]) == len(items), "a line nobody can put away"
 
     # Following a warning's link closes the panel, and opening the other disclosure closes it too.
     # Both were found in the live pass: a popover that survives the navigation it caused is one an
@@ -142,7 +161,7 @@ async def test_the_top_bar_holds_the_warnings_and_the_health_it_used_to_spend_a_
     assert result["bellAfterLink"]["open"] is False, (
         "following a warning's link left the bell hanging over the screen it navigated to"
     )
-    assert result["linkHref"] == "#/settings", result["linkHref"]
+    assert result["linkHref"].startswith("#/settings"), result["linkHref"]
     assert result["bellAfterHealth"]["open"] is False, (
         "opening the health control left the bell open behind it"
     )
@@ -175,6 +194,52 @@ async def test_the_top_bar_holds_the_warnings_and_the_health_it_used_to_spend_a_
         f"maintainer reported the panel as having no way to close it."
     )
     assert result["bellOpen"]["closers"] == ["Close"], "the bell has no visible dismiss"
+
+
+@dom_test
+async def test_the_bells_lines_are_put_away_one_by_one_and_all_at_once(
+    routes: dict[str, Any],
+) -> None:
+    """ADR #589: each line has its own dismissal, *Clear all* does the rest, and what is hidden is
+    one press away. A mention is marked read; a warning is snoozed for a week — a security one too,
+    which the server refuses to hide for ever."""
+    texts = ["The data filesystem is 91% full (warning at 85%).", posture.ALLOWLIST_EMPTY]
+    mention = {"id": 7, "situation_id": 3, "title": "Fibre cut", "who": "ana", "created_at": 1.0}
+    again = {**mention, "id": 8}
+
+    def notices(*hidden: str) -> dict[str, Any]:
+        rows = [_notice(t, snoozed=t in hidden) for t in texts]
+        return {"status": 200, "json": {"notices": rows, "security_snoozes": []}}
+
+    fixture = {
+        **routes["admin"],
+        "/api/notices": notices(),
+        "/api/me/mentions": {
+            "status": 200,
+            "json": {"mentions": [mention, again], "unread": 2},
+        },
+        "POST /api/me/mentions/read": {"status": 200, "json": {"read": 2}},
+        "POST /api/notices/snooze": {"status": 200, "json": {"until": 4_000_000_000.0}},
+    }
+    seen = domdriver.run_scenario(
+        "bell", {"routes": fixture, "notices": [notices(), notices(*texts)]}
+    )
+    assert seen["open"]["lines"] == [
+        "ana mentioned you 2 times",
+        "Data disk 91% full",
+        "Traps are accepted from any address",
+    ], "one line a case, and a headline a warning"
+    assert seen["open"]["label"] == "Notifications: 1 mention, 2 warnings"
+    assert seen["one"]["lines"] == seen["open"]["lines"][1:]
+    assert seen["none"]["lines"] == [] and seen["none"]["hidden"] == ["2 hidden"]
+    assert seen["none"]["label"] == "Notifications: none"
+    assert seen["sent"] == [
+        {"path": "/api/me/mentions/read", "body": {"ids": [7, 8]}},
+        *(
+            {"path": "/api/notices/snooze", "body": {"digest": notice_digest(t), "mode": "7d"}}
+            for t in texts
+        ),
+    ]
 
 
 @dom_test

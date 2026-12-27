@@ -475,3 +475,18 @@ def test_no_component_method_shadows_a_preact_instance_field() -> None:
         for match in shape.finditer(path.read_text(encoding="utf-8"))
     ]
     assert not found, f"a component method shadows a field Preact sets on the instance: {found}"
+
+
+def test_no_template_carries_an_html_entity() -> None:
+    """`htm` hands text and attributes to Preact as they are: a line break written as an entity in a
+    placeholder is five characters on the screen. The character itself is written instead."""
+    import netcorenoc
+
+    ui = Path(netcorenoc.__file__).resolve().parent / "ui" / "app"
+    found = [
+        f"{path.relative_to(ui)}: {match}"
+        for path in sorted(ui.rglob("*.js"))
+        if path.name != "dom.js"  # the escaper writes them
+        for match in re.findall(r"&(?:#x?[0-9a-fA-F]+|[a-z]{2,8});", path.read_text("utf-8"))
+    ]
+    assert not found, f"an HTML entity is shown as its own characters: {found}"

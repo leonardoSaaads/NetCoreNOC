@@ -11,6 +11,7 @@
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
+import { brokerById, trapTarget } from "../../../core/brokers.js";
 import { PasswordInput } from "../../../signin/password.js";
 
 export const LEVELS = ["noAuthNoPriv", "authNoPriv", "authPriv"];
@@ -19,20 +20,26 @@ const CISCO_AUTH = { MD5: "md5", SHA: "sha" };
 const CISCO_PRIV = { DES: "des", "3DES": "3des", "AES-128": "aes 128", "AES-192-C": "aes 192",
   "AES-256-C": "aes 256" };
 
-/** The device-side configuration for `user`, sending to this appliance. */
-export function equipmentLines(user, level, host) {
+/** Where the devices of broker `id` send: its proxy, its own port, or the appliance's. */
+function targetOf(id) {
+  const broker = brokerById(id);
+  return broker?.intake === "proxy" ? { host: "<its proxy>", port: 162 } : trapTarget(broker?.udp_port);
+}
+
+/** The device-side configuration for `user`, sending there. */
+export function equipmentLines(user, level, { host, port }) {
   const name = user.name || "<user>";
   const flags = ["-v3", `-l ${LEVELS[level]}`, `-u ${name}`];
   if (level >= 1) flags.push(`-a ${user.auth}`, "-A '<auth passphrase>'");
   if (level === 2) flags.push(`-x ${NETSNMP_PRIV[user.priv] || user.priv}`, "-X '<privacy passphrase>'");
-  const netsnmp = `snmptrap ${flags.join(" ")} ${host}:162 '' 1.3.6.1.6.3.1.1.5.3`;
+  const netsnmp = `snmptrap ${flags.join(" ")} ${host}:${port} '' 1.3.6.1.6.3.1.1.5.3`;
   const word = ["noauth", "auth", "priv"][level];
   const security = level === 0 ? "" : ` auth ${CISCO_AUTH[user.auth] || user.auth.toLowerCase()} <auth passphrase>${
     level === 2 ? ` priv ${CISCO_PRIV[user.priv] || user.priv.toLowerCase()} <privacy passphrase>` : ""}`;
   const cisco = [
     `snmp-server group NOC v3 ${word}`,
     `snmp-server user ${name} NOC v3${security}`,
-    `snmp-server host ${host} traps version 3 ${word} ${name}`,
+    `snmp-server host ${host} traps version 3 ${word} ${name}${port === 162 ? "" : ` udp-port ${port}`}`,
     "snmp-server enable traps",
   ].join("\n");
   const ciscoOk = level === 0 || (CISCO_AUTH[user.auth] && (level === 1 || CISCO_PRIV[user.priv]));
@@ -67,9 +74,8 @@ export class SnmpUser extends Component {
       priv_passphrase: privPass || (keep ? prior.priv_passphrase : null) || null, saved });
   }
 
-  render({ protocols, onCancel }, { name, auth, priv, level, engine, authPass, privPass, problem, saved }) {
-    const host = (globalThis.location && globalThis.location.hostname) || "<appliance>";
-    const lines = equipmentLines({ name, auth, priv }, level, host);
+  render({ protocols, broker, onCancel }, { name, auth, priv, level, engine, authPass, privPass, problem, saved }) {
+    const lines = equipmentLines({ name, auth, priv }, level, targetOf(broker));
     const weak = new Set(protocols.weak || []);
     const keepHint = saved ? "Leave blank to keep the saved one" : "At least 8 characters";
     return html`<form class="snmp-user-form panel-block" onSubmit=${(e) => this.done(e)} autocomplete="off">

@@ -7,13 +7,13 @@ ADR #542. Two things, both on the StatefulSet's own pods and nothing else:
   PodDisruptionBudget refuse every drain — so the Services select the leader by this label, which
   the leader sets on itself and on the other pod, and a standby sets on itself. Patroni and
   CloudNativePG route to their primary the same way.
-* **The size** — Settings → System → Availability saves a CPU and memory size; the leader keeps
+* **The size** — Config → Availability saves a CPU and memory size; the leader keeps
   every appliance pod at it through the ``pods/resize`` subresource (in-place resize, GA in
   Kubernetes 1.35), without restarting the container and without patching the StatefulSet.
 
 The chart's ``Role`` grants ``get`` and ``patch`` on ``pods`` and ``patch`` on ``pods/resize``, all
 limited by ``resourceNames`` to this release's own pods: the service account can patch no other
-pod, and can delete or exec into nothing at all. For Settings → System → Availability (ADR #556) it
+pod, and can delete or exec into nothing at all. For Config → Availability (ADR #556) it
 may also ``list`` the namespace's pods by label (the release's and its database's: where they run),
 read the nodes through a read-only ``ClusterRole`` (``rbac.nodes``), and ``create`` a
 CloudNativePG ``Backup`` (*Back up now*). ADR #558 adds ``create``, ``get`` and ``delete`` on

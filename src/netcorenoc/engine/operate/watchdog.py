@@ -101,7 +101,7 @@ class Leader:
                 task.cancel()
 
     def status(self) -> dict[str, Any]:
-        """What Settings → Availability shows of this process."""
+        """What Config → Availability shows of this process."""
         return {
             "name": INSTANCE,
             "since": self.store.led_since,

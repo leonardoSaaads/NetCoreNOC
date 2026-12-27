@@ -147,6 +147,19 @@ function buttonIn(node, prefix) {
   return found;
 }
 
+/** Pick a row of the merge window and press its button; what the window said it would do first. */
+async function pickAndGo(env, detail, which) {
+  const row = detail.querySelectorAll(".pick").find(which);
+  if (!row) throw new Error("the window offers no such situation");
+  row.querySelector("input").dispatchEvent(new env.DomEvent("change"));
+  await settle(env);
+  const said = detail.querySelector(".result").textContent.replace(/\s+/g, " ").trim();
+  const act = detail.querySelector(".modal .primary").textContent.trim();
+  detail.querySelector(".modal-form").dispatchEvent(new env.DomEvent("submit"));
+  await settle(env);
+  return { said, act };
+}
+
 /* ---------- scenarios ---------- */
 
 const scenarios = {
@@ -724,23 +737,19 @@ const scenarios = {
       await settle(env);
     }
     // ADR #489: the split verdict is gone from the card. The marked members' own gesture is
-    // *Move N members elsewhere -> A new situation*, which sends exactly the marked ids.
+    // *Move N selected -> A new situation* (ADR #588), which sends exactly the marked ids.
     let moveOffered = null;
     if (params.button) {
       buttonIn(cardFor(env, params.sid).detail, params.button).dispatchEvent(new env.DomEvent("click"));
     } else {
-      const actions = cardFor(env, params.sid).detail.querySelectorAll(".lifecycle-actions button");
+      const actions = cardFor(env, params.sid).detail.querySelectorAll(".restructure button");
       if (!actions.length) throw new Error('no button starting "Move": the card offers no restructuring');
       const mover = actions.find((b) => b.textContent.trim().startsWith("Move"));
       moveOffered = Boolean(mover);
       if (mover) {
         mover.dispatchEvent(new env.DomEvent("click"));
         await settle(env);
-        cardFor(env, params.sid).detail.querySelectorAll("button.dest-kind")
-          .find((b) => b.getAttribute("data-kind") === "split").dispatchEvent(new env.DomEvent("click"));
-        await settle(env);
-        cardFor(env, params.sid).detail.querySelector("button.destination-new")
-          .dispatchEvent(new env.DomEvent("click"));
+        await pickAndGo(env, cardFor(env, params.sid).detail, (row) => row.getAttribute("data-kind") === "split");
       }
     }
     await settle(env);
@@ -817,6 +826,33 @@ const scenarios = {
   },
 
   /**
+   * The bell's lines put away: one ×, then *Clear all* (ADR #589). `notices` is what the server
+   * answers after each, so the panel redraws from it as it does live.
+   */
+  async bell(params) {
+    const env = await boot(params);
+    const all = (sel) => env.document.querySelectorAll(sel);
+    const press = async (node) => { node.dispatchEvent(new env.DomEvent("click")); await settle(env); };
+    const read = () => ({
+      label: all('button[aria-controls="noticePanel"]')[0].getAttribute("aria-label"),
+      lines: all("#noticePanel .notes .note-text b").map((n) => n.textContent.trim()),
+      hidden: all("#noticePanel .notes-hidden").map((n) => n.textContent.trim()),
+    });
+    await press(all('button[aria-controls="noticePanel"]')[0]);
+    const out = { open: read() };
+    const from = env.network.requests.length;
+    env.network.routes["/api/notices"] = params.notices[0];
+    env.network.routes["/api/me/mentions"] = { status: 200, json: { mentions: [], unread: 0 } };
+    await press(all("#noticePanel .note-x")[0]);
+    out.one = read();
+    env.network.routes["/api/notices"] = params.notices[1];
+    await press(all("#noticePanel .notice-all")[0]);
+    out.none = read();
+    return { ...out, proof: proofOf(env),
+      sent: env.network.requests.slice(from).filter((r) => r.method === "POST").map((r) => ({ path: r.path, body: r.body })) };
+  },
+
+  /**
    * The top bar's two disclosures, and the sidebar's two states (v0.16.4, #288-#290).
    *
    * Opens each panel, reads what it holds, closes it with Escape, and toggles the sidebar — all
@@ -833,8 +869,9 @@ const scenarios = {
         label: panel?.getAttribute("aria-label") ?? null,
         text: panel?.textContent.replace(/\s+/g, " ").trim() ?? null,
         links: (panel?.querySelectorAll("a") ?? []).map((a) => a.getAttribute("href")),
-        items: (panel?.querySelectorAll(".notice-text") ?? [])
+        items: (panel?.querySelectorAll(".note-text b") ?? [])
           .map((n) => n.textContent.replace(/\s+/g, " ").trim()),
+        dismiss: (panel?.querySelectorAll(".note-x") ?? []).map((b) => b.getAttribute("aria-label")),
         // The health panel's row LABELS: what it claims to measure, as distinct from the prose
         // beside them saying what it cannot. v0.16.5 turned the `<dl>` into `.meter` blocks, so
         // the label moved from a `<dt>` to `.meter-name`; both are read, because the correlation
@@ -970,8 +1007,8 @@ const scenarios = {
   },
 
   /**
-   * Tick members, open the move list, pick the first existing destination, and report what was
-   * sent (v0.29.0, ADR #436). `params.count` members are ticked from the top; `"all"` ticks the
+   * Tick members, open the window, pick the first situation in it, and report what was
+   * sent (ADRs #436, #588). `params.count` members are ticked from the top; `"all"` ticks the
    * header. The caller routes the POST it expects, so the card sees the server's answer.
    */
   async restructure(params) {
@@ -993,27 +1030,19 @@ const scenarios = {
       }
     }
     await settle(env);
-    const opener = detail().querySelectorAll(".lifecycle-actions button")[0];
+    const opener = detail().querySelector(".restructure button");
     const label = opener?.textContent.replace(/\s+/g, " ").trim() ?? null;
     opener.dispatchEvent(new env.DomEvent("click"));
     await settle(env);
-    // ADR #489: the picker asks New or Open first; the routed listing makes both situations New.
-    const kinds = detail().querySelectorAll("button.dest-kind")
-      .map((b) => b.textContent.replace(/\s+/g, " ").trim());
-    detail().querySelectorAll("button.dest-kind")
-      .find((b) => b.getAttribute("data-kind") === (params.kind || "new"))
-      .dispatchEvent(new env.DomEvent("click"));
-    await settle(env);
-    const offered = detail().querySelectorAll(".destination-list li")
-      .map((li) => li.textContent.replace(/\s+/g, " ").trim());
-    detail().querySelectorAll("button.destination")
-      .find((b) => !b.getAttribute("class").includes("destination-new"))
-      .dispatchEvent(new env.DomEvent("click"));
-    await settle(env);
+    const offered = detail().querySelectorAll(".pick")
+      .map((row) => row.textContent.replace(/\s+/g, " ").trim());
+    const before = detail().querySelector(".modal .primary").hasAttribute("disabled");
+    const result = await pickAndGo(env, detail(), (row) => row.getAttribute("data-kind") !== "split");
     return {
       label,
-      kinds,
       offered,
+      waits: before,
+      result,
       sent: env.network.requests.filter((r) => r.method === "POST")
         .map((r) => ({ path: r.path, body: r.body })),
       hash: env.location.hash,
@@ -1044,7 +1073,7 @@ const scenarios = {
       .querySelectorAll('tbody input[type="checkbox"]').filter((b) => b.checked).length;
 
     // ADR #489: every member ticked offers the merge of this situation into another.
-    const opener = cardFor(env, params.sid).detail.querySelectorAll(".lifecycle-actions button")[0];
+    const opener = cardFor(env, params.sid).detail.querySelector(".restructure button");
     const offered = opener?.textContent.replace(/\s+/g, " ").trim() ?? null;
 
     // …and untick, because a control that only goes one way is half a control.
@@ -1054,14 +1083,24 @@ const scenarios = {
     await settle(env);
     const afterUntick = cardFor(env, params.sid).detail
       .querySelectorAll('tbody input[type="checkbox"]').filter((b) => b.checked).length;
-    const afterOffered = cardFor(env, params.sid).detail.querySelectorAll(".lifecycle-actions button")
+    const afterOffered = cardFor(env, params.sid).detail.querySelectorAll(".restructure button")
       .map((b) => b.textContent.replace(/\s+/g, " ").trim());
+    // ADR #588: a long membership is drawn some rows at a time, and asked for.
+    const drawn = [];
+    for (;;) {
+      drawn.push(cardFor(env, params.sid).detail.querySelectorAll('tbody input[type="checkbox"]').length);
+      const more = cardFor(env, params.sid).detail.querySelectorAll(".more-rows button");
+      if (!more.length) break;
+      more[drawn.length === 1 ? 0 : 1].dispatchEvent(new env.DomEvent("click"));
+      await settle(env);
+    }
 
     return {
       ticked,
       afterUntick,
       offered,
       afterOffered,
+      drawn,
       proof: proofOf(env),
     };
   },

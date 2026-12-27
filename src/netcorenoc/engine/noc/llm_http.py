@@ -170,7 +170,8 @@ def _call(url: str, headers: dict[str, str], payload: Any, timeout: float) -> di
         ) from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
-        raise ProviderCallError(f"unreachable: {reason}", unreachable=True) from None
+        why = getattr(reason, "strerror", None) or reason  # "Connection refused", not its number
+        raise ProviderCallError(f"unreachable: {why}", unreachable=True) from None
     if len(raw) > MAX_BODY:
         raise ProviderCallError("the answer is larger than this appliance reads")
     try:
