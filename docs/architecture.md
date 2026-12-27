@@ -243,13 +243,15 @@ read-only act (SSH, SNMP GET, reachability) and returns the answer marked untrus
 are trees of such steps; a matching routine runs before an agent is woken. None of it runs on the
 ingest path or holds `store.lock` across network I/O.
 
-**Plugins** (`engine/plugins/`, #579–#583) connect one customer to its own tools. A plugin is a document
-(`yamldoc`, `manifest`) that declares fields, actions and rules; nothing in it is code. `trust` names exactly
-what an admin of the customer said yes to, and `live` opens a plugin only while it is that. A trigger writes
-each change of a case (`noc_case_change`) in the transaction that made it; the leader's loop turns changes into
-rows (`fanout`, `plugin_delivery`), runs their rules (`outbox`), one worker for each plugin, and reads what was
-written outside (`listen`). A routine's step and the agents' `noc_use_plugin` go through `use`: an HTTP request
-(`call`) or a tool of an MCP server (`mcpcall`) that runs in the customer's own container.
+**Plugins** (`engine/plugins/`, #579–#585) connect one customer to its own tools. A plugin is a document
+(`yamldoc`, `manifest`) that declares fields, actions and rules; nothing in it is code. `trust` names
+exactly what an admin of the customer said yes to, and `live` opens a plugin only while it is that. A
+trigger writes each change of a case (`noc_case_change`) in the transaction that made it; the leader's loop
+turns changes into rows (`fanout`, `plugin_delivery`), runs their rules (`outbox`), one worker for each
+plugin, and reads what was written outside (`listen`) and the tickets its cases have there (`tickets`,
+`plugin_ticket`), signing in for a token where the other side wants one (`signin`). A routine's step and the
+agents' `noc_use_plugin` go through `use`: an HTTP request (`call`) or a tool of an MCP server (`mcpcall`)
+that runs in the customer's own container.
 
 Not built: write commands on a device, and scoring a routine by whether its resolutions held.
 

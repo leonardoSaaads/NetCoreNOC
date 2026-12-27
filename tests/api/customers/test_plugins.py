@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 import fakechat
+import fakedesk
 import plugenv
 from netcorenoc.engine.plugins import live, official
 from netcorenoc.engine.plugins.live import NotTrustedError
@@ -317,7 +318,7 @@ async def test_a_secret_goes_in_and_never_comes_out(estate: plugenv.Estate) -> N
             cur = await estate.store.conn.execute(query)
             said += str((await cur.fetchone() or [""])[0])
     secrets = [fakechat.BOT_TOKEN, fakechat.SLACK_TOKEN, fakechat.PAGER_KEY]
-    for secret in [*secrets, fakechat.JIRA_TOKEN, fakechat.HOOK_SECRET, "s3cret-path"]:
+    for secret in [*secrets, fakedesk.JIRA_TOKEN, fakechat.HOOK_SECRET, "s3cret-path"]:
         assert secret not in said
 
 

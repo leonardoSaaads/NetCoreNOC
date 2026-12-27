@@ -72,6 +72,8 @@ FILTERS: dict[str, Callable[[str], str]] = {
     "long": _cut(3000),
     "number": lambda t: t,
     "path": lambda t: "/".join(p for p in t.split("/") if p not in ("", ".", "..")),
+    "last": lambda t: re.split(r"[?#]", t, maxsplit=1)[0].rstrip("/").rpartition("/")[2],
+    "csv": lambda t: ",".join(p.strip() for p in t.split(",")),
 }
 #: What each does, for the console's reference and `docs/plugins.md`.
 FILTER_WORDS: dict[str, str] = {
@@ -85,6 +87,8 @@ FILTER_WORDS: dict[str, str] = {
     "long": "Its first 3000 characters",
     "number": "As a number in JSON, not a text",
     "path": "As an address's path, which cannot climb out of it",
+    "last": "The last part of an address: NOC-12 of …/browse/NOC-12?focusedId=1",
+    "csv": "A list with nothing but commas between",
 }
 
 
@@ -170,7 +174,8 @@ def _is(value: Any, wanted: Any, values: Values) -> bool:
             return not _is(value, wanted["not"], values)
         listed = values.get(str(wanted["in"])) or []
         return written(value) in [written(v) for v in listed]
-    return written(value).lower() == written(wanted).lower()
+    said = fill(wanted, values) if isinstance(wanted, str) else written(wanted)
+    return written(value).lower() == said.lower()
 
 
 def holds(condition: Mapping[str, Any], values: Values) -> bool:

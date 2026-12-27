@@ -23,4 +23,5 @@ PLUGIN_REFERENCE: dict[tuple[str, str], tuple[str, str]] = {
     ("POST", f"{_ONE}/again"): (GROUP, "Try again something it could not deliver"),
     ("GET", "/api/noc/cases/{sid}/plugins"): (GROUP, "What a case's customer's plugins can do"),
     ("POST", "/api/noc/cases/{sid}/plugins"): (GROUP, "Use one of them on the case"),
+    ("POST", "/api/noc/cases/{sid}/tickets"): (GROUP, "Open the case's ticket, or link one"),
 }

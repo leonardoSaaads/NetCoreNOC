@@ -314,8 +314,9 @@ customer's reply lands on the case's feed, and a case waiting on the customer go
 queue for whichever agent at its tier has the fewest cases.
 
 **Each customer's own tools** (ADR #579). **Add plugin**, in any of the three, connects it to Telegram, Slack,
-Jira, PagerDuty, an API or an MCP server. What the customer's group writes goes into the case, and an admin of
-that customer trusts each plugin before it does anything ([`plugins.md`](plugins.md)).
+Jira, ServiceNow, a TMF621 system, PagerDuty, an API or an MCP server. What the customer's group writes goes into
+the case, a case and its ticket keep each other up to date, and an admin of that customer trusts each plugin
+before it does anything ([`plugins.md`](plugins.md)).
 
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 

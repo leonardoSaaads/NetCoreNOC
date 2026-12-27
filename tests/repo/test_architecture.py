@@ -559,6 +559,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/agents/orgmove.js"),
     ("GET", "/app/views/noc/cases/caseacts.js"),
     ("GET", "/app/views/noc/cases/caseassign.js"),
+    ("GET", "/app/views/noc/cases/casetickets.js"),
     ("GET", "/app/views/noc/cases/caseclock.js"),
     ("GET", "/app/views/noc/cases/casedetail.js"),
     ("GET", "/app/views/noc/cases/caseemail.js"),
@@ -896,6 +897,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/customers/{customer_id}/plugins/{plugin_id}/again"),
     ("GET", "/api/noc/cases/{sid}/plugins"),
     ("POST", "/api/noc/cases/{sid}/plugins"),
+    ("POST", "/api/noc/cases/{sid}/tickets"),
     ("POST", "/api/brokers/ingest"),
     ("GET", "/api/brokers"),
     ("GET", "/api/brokers/{broker_id}"),
@@ -1115,7 +1117,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # or a literal under one (`/api/me/sso/…`, `/api/users/{uid}/sign-in`) — 266.
     # ADRs #579-#583: a customer's plugins, under a prefix of their own, and their use on a case —
     # 280. One can shadow another: `…/check` stands before `…/{plugin_id}` in the baseline above.
-    assert len(live) == 280, (
+    # ADR #584: the case's ticket, a concrete segment below a case's id — 281.
+    assert len(live) == 281, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "

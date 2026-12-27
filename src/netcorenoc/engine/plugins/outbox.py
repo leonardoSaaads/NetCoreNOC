@@ -9,7 +9,7 @@ Every couple of seconds, on the leader:
    back nobody else, of its customer or of another. It follows its document's rules from top to
    bottom, in the order things happened, one request at a time, at the document's pace.
 3. **Heard**: a plugin that listens is asked, every few seconds, what was written there
-   (`listen.py`).
+   (`listen.py`), and one with tickets how those of its customer's cases are (`tickets.py`).
 
 **A plugin at fault waits; one thing at fault is given up on.** No answer, a limit or a revoked
 token stop the plugin: what it is owed waits and is tried again, after what the other side asked for
@@ -32,12 +32,12 @@ import contextlib
 import logging
 import random
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.mailing import mail
 from netcorenoc.engine.noc.kpi import TAKE_TARGET_S
-from netcorenoc.engine.plugins import fanout, live, values
+from netcorenoc.engine.plugins import fanout, live, tickets, values
 from netcorenoc.engine.plugins.call import CallError
 from netcorenoc.engine.plugins.listen import hear_once
 from netcorenoc.engine.plugins.live import Live, NotTrustedError
@@ -136,6 +136,15 @@ def _stale(owed: Mapping[str, Any], status: str, now: float) -> tuple[str, str] 
     return None
 
 
+def _again_from(plugin: Live, rules: Sequence[Rule], failed: int, step: int) -> int:
+    """Where to go on when a rule failed. Its request may have arrived with only the answer lost, so
+    what was read just before it is read again: a ticket that was opened after all is found there,
+    and not opened twice."""
+    while failed and not plugin.changes(rules[failed - 1].do):
+        failed -= 1
+    return min(failed, step)
+
+
 _ANSWERS = ("message.posted", "message.asked", "message.unmatched")
 
 
@@ -167,12 +176,13 @@ class _Given:
 
 
 class Courier:
-    """One worker for each plugin that has something waiting, and one for each that listens."""
+    """One worker for each plugin that has something waiting, one for each that listens and one for
+    each that has tickets."""
 
     def __init__(self, store: Store) -> None:
         self.store = store
         self.working: dict[tuple[str, int], asyncio.Task[None]] = {}
-        self.listened: dict[int, float] = {}
+        self.asked: dict[tuple[str, int], float] = {}
 
     async def look(self, now: float) -> None:
         """Start a worker for each plugin that is due and has none."""
@@ -186,10 +196,12 @@ class Courier:
         for plugin_id in due:
             self._start("tell", plugin_id, self._tell)
         for row in ears:
-            hear, pid = parse(str(row["document"])).hear, int(row["id"])
-            if hear is not None and now - self.listened.get(pid, 0.0) >= hear.every - 0.1:
-                self.listened[pid] = now
-                self._start("hear", pid, self._hear)
+            manifest, plugin_id = parse(str(row["document"])), int(row["id"])
+            for what, part in (("hear", manifest.hear), ("follow", manifest.ticket)):
+                if part is None or now - self.asked.get((what, plugin_id), 0.0) < part.every - 0.1:
+                    continue
+                self.asked[what, plugin_id] = now
+                self._start(what, plugin_id, self._hear if what == "hear" else self._follow)
 
     def _start(self, what: str, plugin_id: int, work: Callable[[int], Awaitable[None]]) -> None:
         if (what, plugin_id) not in self.working:
@@ -208,8 +220,15 @@ class Courier:
         self.working.clear()
 
     async def _hear(self, plugin_id: int) -> None:
+        await self._ask(hear_once, plugin_id)
+
+    async def _follow(self, plugin_id: int) -> None:
+        await self._ask(tickets.follow_once, plugin_id)
+
+    async def _ask(self, read: Callable[[Store, int], Awaitable[int]], plugin_id: int) -> None:
+        """Read the other side once; a plugin at fault waits."""
         try:
-            await hear_once(self.store, plugin_id)
+            await read(self.store, plugin_id)
         except NotTrustedError:
             return
         except CallError as exc:
@@ -246,8 +265,8 @@ class Courier:
             return None
         base = {} if case is None else values.of_case(case, row, address)
         given = _Given(plugin, owed, {**base, "cases.list": values.open_cases(open_now)})
-        told_before = bool(given.kept) or owed["step"]
-        if case is not None and not told_before and not plugin.wants(given.more("", None)):
+        asked = bool(given.kept) or owed["step"] or "ticket.asked" in owed["events"]
+        if case is not None and not asked and not plugin.wants(given.more("", None)):
             return await self._ended(owed, None, "")
         chosen = given.chosen(case)
         if chosen is None:
@@ -268,16 +287,18 @@ class Courier:
                 await self._ended(owed, "failed", str(exc))
                 return plugin.manifest.pace
             async with store.lock:
-                await store.outbox_tried(int(owed["id"]), str(exc))
+                back = _again_from(plugin, rules, step, int(owed["step"]))
+                await store.outbox_tried(int(owed["id"]), str(exc), back)
                 await store.commit()
             await self._at_fault(plugin_id, exc)
             return None
         now = time.time()
         async with store.lock:
-            did = ", ".join([*given.did, rules[step].do])
+            did = ", ".join(dict.fromkeys([*given.did, rules[step].do]))
             await store.outbox_step(int(owed["id"]), event, step + 1, did)
             if saved and owed["situation_id"] is not None:
-                await store.plugin_remember(plugin_id, int(owed["situation_id"]), saved, now)
+                sid = int(owed["situation_id"])
+                await tickets.remember(store, plugin, plugin_id, sid, saved, more, now)
             await store.plugin_did_well(plugin_id, now)
             await store.commit()
         return plugin.manifest.pace

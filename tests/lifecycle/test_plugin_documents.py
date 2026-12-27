@@ -269,3 +269,141 @@ def test_what_a_yes_covers_is_the_data_and_the_hosts() -> None:
     there = trust.hosts(manifest, {"site": "b.example.com", "who": "x"})
     assert trust.digest(manifest, here) != trust.digest(manifest, there)
     assert trust.hosts(manifest, {}) == []
+
+
+# -- a ticket desk, and signing in (ADRs #584, #585) ----------------------------------------------
+
+DESK = f"""{SMALL}
+  open:
+    request: {{url: "https://{{site}}/t", json: {{title: "{{case.title}}"}}}}
+    save: {{ticket: id}}
+ticket:
+  is: ticket
+  request: {{url: "https://{{site}}/t/{{ticket}}"}}
+  id: id
+  status: status
+  over: {{status: closed}}
+""".strip()
+
+
+def test_the_guides_ticket_desk_is_one() -> None:
+    guide = (paths.REPO_ROOT / "docs" / "plugins.md").read_text(encoding="utf-8")
+    parts = re.findall(r"```yaml\n((?:requests|signin|actions):[^\n]*\n.*?)```", guide, re.DOTALL)
+    assert len(parts) == 3
+    head = """
+plugin: 1
+id: my-desk
+name: My desk
+for: [communications]
+texts: {sign: "NOC: "}
+fields:
+  site: {label: Site, type: host}
+  user: {label: User}
+  password: {label: Password, secret: true}
+  client: {label: Client}
+  secret: {label: Secret, secret: true}
+"""
+    comment = """
+  comment:
+    inputs: {text: What}
+    request: {url: "https://{site}/tickets/{kept.ticket}", json: {body: "{texts.sign}{text}"}}
+"""
+    desk = "\n".join(parts).replace("\non:\n", f"{comment}\non:\n", 1)
+    manifest = parse(head + desk)
+    assert manifest.ticket is not None and manifest.ticket.notes is not None
+    assert manifest.signin is not None
+    assert manifest.actions["open"].request is not None
+    assert "Authorization?" in manifest.actions["open"].request.headers, "what they all share"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        ("t/{ticket}", "t/1", "asks for {tickets}, all the linked ones; without, for {ticket}"),
+        ("is: ticket", "is: issue", "ticket.is: one of"),
+        ("over: {status: closed}", 'over: {"a b": closed}', "a path, as in fields.status.name"),
+        (
+            "over: {status: closed}",
+            "over: {status: closed}\n  notes: {items: n, text: t, mine: x, "
+            'request: {url: "https://{site}/n/{ticket}"}}',
+            "changed is missing",
+        ),
+        (
+            "over: {status: closed}",
+            'over: {status: closed}\n  link: {do: send, with: {text: "{ticket}"}}',
+            "send saves no ticket",
+        ),
+        ("save: {ticket: id}", 'save: {ticket: "[id={nope}].id"}', "nothing is called {nope}"),
+        ("  id: id\n", '  id: "[id={site}].id"\n', "no value goes in this path"),
+        ("  id: id\n", '  id: "a[b].c"\n', "a path, as in result.message_id"),
+        ("Bearer {token}", "Bearer {signin.token}", "nothing is called {signin.token}"),
+    ],
+)
+def test_a_ticket_desk_is_refused_by_name_and_line(old: str, new: str, why: str) -> None:
+    assert parse(DESK).ticket is not None
+    text = DESK.replace(old, new)
+    assert text != DESK
+    with pytest.raises(DocumentError) as refused:
+        parse(text)
+    assert why in str(refused.value)
+    assert refused.value.line is not None
+
+
+def test_the_token_it_signs_in_for_is_a_secret() -> None:
+    signin = '\nsignin:\n  request: {url: "https://{site}/token"}\n  token: access_token'
+    signed = DESK.replace("Bearer {token}", "Bearer {signin.token}") + signin
+    assert parse(signed).signin is not None
+    with pytest.raises(DocumentError, match=r"called \{signin.token\}"):
+        parse(f'{signed}\ntexts: {{leak: "{{signin.token}}"}}')
+    with pytest.raises(DocumentError, match=r"nothing is called \{signin.token\}"):
+        parse(signed.replace("https://{site}/token", "https://{site}/{signin.token}"))
+
+
+@pytest.mark.parametrize(
+    ("path", "found"),
+    [
+        ("steps[to.name=Done].id", "31"),
+        ("steps[to.name=Done].to.kind", "over"),
+        ("steps[to.name=done].id", None),
+        ("steps[to.name=Gone].id", None),
+        ("steps[to.name=].id", None),
+        ("steps.0.id", "11"),
+        ("to[x=1].id", None),
+        ("gone[x=1].id", None),
+    ],
+)
+def test_a_path_picks_the_one_of_a_list_that_is_what_it_asks(path: str, found: str | None) -> None:
+    steps = [{"id": "11", "to": {"name": "To do"}}, {"id": "31", "to": {"name": "Done"}}]
+    steps[1]["to"]["kind"] = "over"  # type: ignore[index]
+    assert call.dig({"steps": steps, "to": {"x": 1}}, (path,)) == found
+    assert call.dig(steps, ("[id=31].to.name",)) == "Done", "of the whole answer too"
+
+
+def test_what_a_request_asks_with_is_encoded_and_left_out_when_empty() -> None:
+    request = parse(
+        DESK.replace(
+            't/{ticket}"}',
+            't/{ticket}", query: {q: "a={ticket}&b", none?: "{who}"}}'.replace("none?", '"none?"'),
+        )
+    ).requests()[-1]
+    values = {"site": "x.example", "ticket": "1&2", "who": ""}
+    assert call.target(request, values) == "https://x.example/t/1%262?q=a%3D1%262%26b"
+
+
+def test_a_condition_may_compare_with_another_value() -> None:
+    assert template.holds({"a": "{b}"}, {"a": "X1", "b": "x1"})
+    assert not template.holds({"a": ["{b}", "y"]}, {"a": "x1", "b": "x2"})
+    with pytest.raises(DocumentError, match=r"nothing is called \{nope\}"):
+        parse(DESK.replace("over: {status: closed}", 'over: {status: "{nope}"}'))
+
+
+@pytest.mark.parametrize(
+    ("typed", "name"),
+    [
+        ("NOC-12", "NOC-12"),
+        ("https://acme.atlassian.net/browse/NOC-12?focusedId=1#c", "NOC-12"),
+        ("https://x.example/tickets/77/", "77"),
+    ],
+)
+def test_a_ticket_is_typed_by_its_name_or_its_address(typed: str, name: str) -> None:
+    assert template.fill("{t|last}", {"t": typed}) == name

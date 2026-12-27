@@ -8,18 +8,22 @@ trusted is refused. Its methods block on the network: call them in a thread, nev
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.crosscutting.sealing.vault import VaultError
-from netcorenoc.engine.plugins import call, mcpcall, settings, template, trust
+from netcorenoc.engine.plugins import call, mcpcall, settings, signin, template, trust
 from netcorenoc.engine.plugins.call import CallError, Taken
 from netcorenoc.engine.plugins.manifest import parse
-from netcorenoc.engine.plugins.model import Manifest, Rule
+from netcorenoc.engine.plugins.model import Manifest, Reading, Request, Rule, Ticket
+from netcorenoc.engine.plugins.ticketdoc import TOKEN
 
-__all__ = ["Live", "NotTrustedError", "Said", "compiled", "opened", "secrets_of"]
+__all__ = ["Live", "NotTrustedError", "Said", "There", "compiled", "opened", "secrets_of"]
 
 #: The most of an answer that is kept or handed on.
 MAX_ANSWER = 20_000
@@ -41,11 +45,35 @@ class Said:
     cursor: str
 
 
+@dataclass(frozen=True)
+class There:
+    """A ticket as it is on the other side now."""
+
+    ticket: str
+    status: str
+    over: bool
+    mark: str  # differs when something on it changed
+    item: Any
+
+
 def _float(value: Any) -> float | None:
     try:
         return float(value)
     except TypeError, ValueError:
         return None
+
+
+def _moment(value: Any) -> float | None:
+    """An instant as the other side writes it: seconds since 1970, or an ISO date, in UTC when it
+    names no zone."""
+    seconds = _float(value)
+    if seconds is not None or not isinstance(value, str):
+        return seconds
+    try:
+        at = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)).timestamp()
 
 
 def compiled(manifest: Manifest, values: Mapping[str, Any]) -> dict[str, Any]:
@@ -74,12 +102,43 @@ class Live:
         base = {"plugin.name": self.name, **self.config, **self.secrets}
         return compiled(self.manifest, {**base, **more})
 
+    def _token(self, values: Mapping[str, Any], refused: str = "") -> str:
+        """The token its document signs in for, or none; ``refused`` is one that no longer works."""
+        way = self.manifest.signin
+        if way is None or not template.holds(way.only_if, values):
+            return ""
+        secrets = self.secrets.values()
+        return signin.token(way, self.ref, values, secrets, inside=self.inside, refused=refused)
+
+    def _send(
+        self, request: Request, reading: Reading, values: Mapping[str, Any], message: str = ""
+    ) -> Taken:
+        """One request, signed in when its document says how. A token refused is asked for once
+        more, and what was refused with it is sent again."""
+
+        def sent(token: str) -> Taken:
+            given, secrets = {**values, TOKEN: token}, [*self.secrets.values(), token]
+            return call.send(request, reading, given, secrets, inside=self.inside, message=message)
+
+        token = self._token(values)
+        try:
+            return sent(token)
+        except CallError as refused:
+            if refused.status != 401 or not token:
+                raise
+        return sent(self._token(values, refused=token))
+
     def fires(self, rule: Rule, more: Mapping[str, Any]) -> bool:
         return template.holds(rule.only_if, self._values(more))
 
     def wants(self, more: Mapping[str, Any]) -> bool:
         """Whether the document asks to be told of a case like this one."""
         return template.holds(self.manifest.cases, self._values(more))
+
+    def changes(self, name: str) -> bool:
+        """Whether an action may change something there; a tool may, for all that is known here."""
+        action = self.manifest.actions.get(name)
+        return action is None or action.changes
 
     def do(self, rule: Rule, more: Mapping[str, Any]) -> tuple[Taken, dict[str, str]]:
         """What a rule says to do, with the inputs it gives."""
@@ -104,21 +163,17 @@ class Live:
             taken = self._tool(action.tool, call.filled(shape, values), more)
         else:
             message = f"{self.ref}_{more.get('event.key') or ''}_{name}"
-            taken = call.send(
-                action.request,
-                action.reading,
-                values,
-                self.secrets.values(),
-                inside=self.inside,
-                message=message if more.get("event.key") else "",
-            )
+            asked = message if more.get("event.key") else ""
+            taken = self._send(action.request, action.reading, values, asked)
+            if action.save and taken.data is None and not taken.ignored:
+                raise CallError(f"{action.label}: it did not answer in JSON")
         saved = {
             key: template.written(found)[:400]
             for key, paths in action.save.items()
-            if (found := call.dig(taken.data, paths)) not in (None, "")
+            if (found := _found(taken.data, paths, values)) not in (None, "")
         }
         if action.answer:
-            said = call.dig(taken.data, action.answer)
+            said = _found(taken.data, action.answer, values)
             taken = replace(taken, text=call.redact(template.written(said), self.secrets.values()))
         return replace(taken, text=taken.text[:MAX_ANSWER]), saved
 
@@ -126,7 +181,9 @@ class Live:
         if self.manifest.mcp is None:
             raise CallError("there is no such action", again=False)
         values = self._values(more)
-        return mcpcall.Server(self.manifest.mcp, values, self.secrets.values(), inside=self.inside)
+        token = self._token(values)
+        given, secrets = {**values, TOKEN: token}, [*self.secrets.values(), token]
+        return mcpcall.Server(self.manifest.mcp, given, secrets, inside=self.inside)
 
     def _tool(self, name: str, given: Mapping[str, Any], more: Mapping[str, Any]) -> Taken:
         known = self.tools.get(name)
@@ -144,9 +201,7 @@ class Live:
         if hear is None or not template.holds(hear.only_if, self._values({})):
             return []
         values = self._values({"cursor": cursor})
-        taken = call.send(
-            hear.request, hear.reading, values, self.secrets.values(), inside=self.inside
-        )
+        taken = self._send(hear.request, hear.reading, values)
         items = call.dig(taken.data, hear.items)
         room = None if hear.room is None else template.fill(hear.room[1], values)
         found = []
@@ -162,8 +217,8 @@ class Live:
                 Said(
                     id=template.written(call.dig(item, hear.id))[:200],
                     text=text,
-                    author=" ".join(template.written(call.dig(item, hear.author)).split())[:80],
-                    at=_float(call.dig(item, hear.at)),
+                    author=_line(call.dig(item, hear.author))[:80],
+                    at=_moment(call.dig(item, hear.at)),
                     answers=template.written(answers),
                     cursor=mark[:400],
                 )
@@ -172,13 +227,81 @@ class Live:
             found.sort(key=lambda s: _float(s.cursor) or 0.0)
         return found
 
+    def _ticket(self) -> Ticket:
+        if self.manifest.ticket is None:
+            raise CallError("this plugin has no tickets", again=False)
+        return self.manifest.ticket
+
+    def called(self, kept: Mapping[str, str], more: Mapping[str, Any]) -> tuple[str, str, str]:
+        """The ticket among what was saved of a case: what it is there, its name for people and
+        the address that opens it; all empty when nothing names one."""
+        ticket = self._ticket()
+        its = kept.get(ticket.saved, "")
+        if not its:
+            return "", "", ""
+        values = self._values({**more, **{f"kept.{k}": v for k, v in kept.items()}})
+        name = _line(template.fill(ticket.name, values))[:200] or its[:200]
+        return its, name, call.address(ticket.url, values)[:1000] if ticket.url else ""
+
+    def tickets(self, linked: Sequence[str]) -> dict[str, There]:
+        """The linked tickets as they are there now, by name; one that is not there is left out.
+        A document that asks for them one at a time is given one."""
+        ticket = self._ticket()
+        asked: dict[str, Any] = {"tickets": list(linked)} if ticket.items else {"ticket": linked[0]}
+        values = self._values(asked)
+        try:
+            data = self._send(ticket.request, ticket.reading, values).data
+        except CallError as refused:
+            if ticket.items or refused.status not in (404, 410):
+                raise
+            return {}
+        listed = call.dig(data, ticket.items) if ticket.items else [data]
+        if not isinstance(listed, list) or data is None:
+            raise CallError("its tickets are not where the document says")
+        found = {}
+        for item in listed:
+            its = template.written(call.dig(item, ticket.id))
+            if its in linked:
+                found[its] = There(
+                    ticket=its,
+                    status=_line(call.dig(item, ticket.status))[:120],
+                    over=call.meets(item, ticket.over, values),
+                    mark=_mark(item, ticket),
+                    item=item,
+                )
+        return found
+
+    def notes(self, there: There) -> list[Said]:
+        """What people wrote on a ticket, oldest first, without what this plugin wrote itself."""
+        notes = self._ticket().notes
+        if notes is None:
+            return []
+        values, data = self._values({"ticket": there.ticket}), there.item
+        if notes.request is not None:
+            data = self._send(notes.request, notes.reading, values).data
+        listed = call.dig(data, notes.items)
+        mine = _line(template.fill(notes.mine, values)).lower()
+        found = []
+        for item in listed if isinstance(listed, list) else ():
+            text = template.written(call.dig(item, notes.text)).strip()
+            if not text or _line(text).lower().startswith(mine):
+                continue
+            if not call.meets(item, notes.only, values):
+                continue
+            said, author = call.dig(item, notes.at), _line(call.dig(item, notes.author))[:80]
+            its = template.written(call.dig(item, notes.id))
+            if not its:  # a note with no name of its own is known by what it says
+                its = hashlib.sha256(f"{said}\n{author}\n{text}".encode()).hexdigest()[:32]
+            found.append(Said(its[:120], text, author, _moment(said), "", ""))
+        if all(note.at is not None for note in found):
+            found.sort(key=lambda note: note.at or 0.0)
+        return found
+
     def choices(self, name: str) -> tuple[list[tuple[str, str]], str]:
         """What a field accepts, as ``(value, words)``, and what to say when there is nothing."""
         chooser = self.manifest.find[name]
         values = self._values({})
-        taken = call.send(
-            chooser.request, chooser.reading, values, self.secrets.values(), inside=self.inside
-        )
+        taken = self._send(chooser.request, chooser.reading, values)
         items = call.dig(taken.data, chooser.items)
         found: dict[str, str] = {}
         for item in reversed(items) if isinstance(items, list) else ():
@@ -186,6 +309,21 @@ class Live:
             if value:
                 found.setdefault(value, template.written(call.dig(item, chooser.label))[:120])
         return [(v, words or v) for v, words in found.items()][:100], chooser.empty
+
+
+def _mark(item: Any, ticket: Ticket) -> str:
+    """What says that a ticket changed: what the document names, or all of it as it came."""
+    said = template.written(call.dig(item, ticket.changed))[:200]
+    return said or hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
+
+
+def _line(value: Any) -> str:
+    return " ".join(template.written(value).split())
+
+
+def _found(data: Any, paths: Sequence[str], values: Mapping[str, Any]) -> Any:
+    """What stands at the first of an action's paths, which may name the values of its request."""
+    return call.dig(data, [template.fill(path, values) for path in paths])
 
 
 def _typed(given: Mapping[str, Any], schema: Mapping[str, Any]) -> dict[str, Any]:

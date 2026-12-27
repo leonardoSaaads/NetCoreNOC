@@ -90,6 +90,7 @@ from netcorenoc.store.noc.routing import NocRoutingMixin
 from netcorenoc.store.noc.vault import NocVaultMixin
 from netcorenoc.store.plugins.outbox import OutboxMixin
 from netcorenoc.store.plugins.plugins import PluginMixin
+from netcorenoc.store.plugins.tickets import TicketMixin
 from netcorenoc.store.situations.alarms import AlarmMixin
 from netcorenoc.store.situations.batch_writes import BatchWriteMixin, LinkRow
 from netcorenoc.store.situations.idle import IdleMixin
@@ -146,6 +147,8 @@ class Store(
     # outbox reads what a plugin remembers through it.
     PluginMixin,
     OutboxMixin,
+    # ADR #584: a case's ticket in its customer's own desk.
+    TicketMixin,
     AutonomyMixin,
     # ADR #494: the networks this appliance monitors and how their traps reach it.
     BrokerMixin,

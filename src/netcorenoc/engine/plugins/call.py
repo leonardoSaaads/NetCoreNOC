@@ -26,6 +26,7 @@ import secrets as entropy
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -33,10 +34,23 @@ from netcorenoc.crosscutting.net import outbound
 from netcorenoc.engine.plugins import settings, template
 from netcorenoc.engine.plugins.model import Reading, Request
 
-__all__ = ["CallError", "Taken", "dig", "encoded", "filled", "headers", "redact", "send"]
+__all__ = [
+    "CallError",
+    "Taken",
+    "dig",
+    "encoded",
+    "filled",
+    "headers",
+    "meets",
+    "redact",
+    "send",
+    "target",
+]
 
 _LATER = frozenset({401, 403, 408, 425, 429})
 _PREFIX = "whsec_"
+#: One step of a path: a name, a place in a list, or ``[to.name=Done]``, the one of a list that is.
+_STEP = re.compile(r"([^.\[\]]*)(?:\[([^=\[\]]+)=([^\[\]]*)\])?(?:\.|\Z)")
 
 
 class CallError(Exception):
@@ -44,6 +58,7 @@ class CallError(Exception):
 
     ``again``: the plugin is at fault, so it and what waits behind it tries later, ``after`` seconds
     when the other side said how long. ``moved``: settings the other side says have changed.
+    ``status`` is what it answered with; 0 when it did not.
     """
 
     def __init__(
@@ -53,9 +68,11 @@ class CallError(Exception):
         again: bool = True,
         after: float | None = None,
         moved: Mapping[str, str] | None = None,
+        status: int = 0,
     ) -> None:
         super().__init__(text)
         self.again, self.after, self.moved = again, after, dict(moved or {})
+        self.status = status
 
 
 @dataclass(frozen=True)
@@ -67,21 +84,47 @@ class Taken:
     ignored: bool = False
 
 
+@lru_cache(maxsize=1024)
+def _steps(path: str) -> tuple[tuple[str, str, str], ...]:
+    """A path as its steps; none when it is not one, as a value put in it can make it."""
+    steps, at = [], 0
+    while at < len(path):
+        step = _STEP.match(path, at)
+        if step is None or step.end() == at:
+            return ()
+        steps.append((step.group(1), step.group(2) or "", step.group(3) or ""))
+        at = step.end()
+    return tuple(steps)
+
+
+def _into(data: Any, step: str) -> Any:
+    if isinstance(data, Mapping):
+        return data.get(step)
+    if isinstance(data, list) and step.isdigit() and int(step) < len(data):
+        return data[int(step)]
+    return None
+
+
+def _follow(data: Any, path: str) -> Any:
+    steps = _steps(path)
+    for name, where, wanted in steps:
+        if name:
+            data = _into(data, name)
+        if where:
+            listed = data if isinstance(data, list) and wanted else ()  # nothing asked is nobody
+            data = next((i for i in listed if template.written(_follow(i, where)) == wanted), None)
+    return data if steps else None
+
+
 def dig(data: Any, paths: Iterable[str]) -> Any:
     """What stands at the first of ``paths`` that is there; None when none is."""
-    for path in paths:
-        found = data
-        for step in path.split("."):
-            if isinstance(found, Mapping):
-                found = found.get(step)
-            elif isinstance(found, list) and step.isdigit() and int(step) < len(found):
-                found = found[int(step)]
-            else:
-                found = None
-                break
-        if found is not None:
-            return found
-    return None
+    return next((found for path in paths if (found := _follow(data, path)) is not None), None)
+
+
+def meets(data: Any, wanted: Mapping[str, Any], values: template.Values) -> bool:
+    """Whether what stands at each path of ``wanted`` is what it says, as in a condition."""
+    found = {path: dig(data, (path,)) for path in wanted}
+    return template.holds(wanted, {**values, **found})
 
 
 def redact(text: str, secrets: Iterable[str]) -> str:
@@ -131,7 +174,7 @@ def _in_address(text: str, through: Sequence[str]) -> str:
 
 def address(url: str, values: template.Values) -> str:
     """The URL with its values in place. The host is written out or an address field's own
-    (`parts.address`); everything behind it is encoded."""
+    (`actiondoc.address`); everything behind it is encoded."""
     whole = re.match(r"\{([a-z0-9_]+)\}", url)
     if whole is not None:
         base = template.written(values.get(whole.group(1)))
@@ -144,6 +187,15 @@ def address(url: str, values: template.Values) -> str:
     return f"{scheme}://{reached}{slash}{template.fill(path, values, _in_address)}"
 
 
+def target(request: Request, values: template.Values) -> str:
+    """The whole address of a request, what it asks with (``query``) included."""
+    url = address(request.url, values)
+    asked = {k: template.fill(text, values) for k, text in _kept(request.query, values).items()}
+    if not asked:
+        return url
+    return f"{url}{'&' if '?' in url else '?'}{urlencode(asked, quote_via=quote, safe='')}"
+
+
 def headers(
     given: Mapping[str, str], basic: tuple[str, str] | None, values: template.Values
 ) -> dict[str, str]:
@@ -153,7 +205,8 @@ def headers(
         name: " ".join(template.fill(text, values).split()).encode().decode("latin-1")
         for name, text in _kept(given, values).items()
     }
-    if basic is not None and not any(template.lacks(part, values) for part in basic):
+    signed = "Authorization" in out  # a token wins over a login left from before
+    if basic is not None and not signed and not any(template.lacks(b, values) for b in basic):
         pair = ":".join(template.fill(part, values) for part in basic)
         out["Authorization"] = "Basic " + base64.b64encode(pair.encode()).decode()
     return out
@@ -245,6 +298,7 @@ def judge(status: int, data: Any, reading: Reading, secrets: Iterable[str], host
         again=again,
         after=_seconds(dig(data, reading.wait)),
         moved=moved,
+        status=status,
     )
 
 
@@ -260,7 +314,7 @@ def send(
     """Make ``request`` and read its answer. ``inside``: somebody who may allowed it to reach this
     network's own addresses. ``message`` is what a signed request is known by, on every attempt."""
     secrets = list(secrets)
-    url = address(request.url, values)
+    url = target(request, values)
     body, kind = encoded(request, values)
     said = headers(request.headers, request.basic, values)
     if kind:

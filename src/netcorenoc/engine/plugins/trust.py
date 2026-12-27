@@ -101,9 +101,12 @@ def _named(manifest: Manifest) -> set[str]:
     for text in manifest.texts.values():
         sent += [text.text, text.other]
     for request in manifest.requests():
-        sent += [request.url, request.headers, request.json, request.form, request.text]
+        sent += [request.url, request.query, request.headers]
+        sent += [request.json, request.form, request.text]
     sent += [a.arguments for a in manifest.actions.values()]
     sent += [rule.give for rules in manifest.on.values() for rule in rules]
+    if manifest.ticket is not None and manifest.ticket.link is not None:
+        sent.append(manifest.ticket.link.give)
     for said in _texts(sent):
         found |= {name for name, _ in template.names(said)}
     return found
@@ -117,6 +120,7 @@ def facts(manifest: Manifest) -> dict[str, Any]:
         "told": ["Anything happens on a case"] if len(told) == len(CASE_EVENTS) else told,
         "learns": [words for value, words in _LEARNT.items() if value in named],
         "writes": manifest.hear is not None,
+        "follows": manifest.ticket is not None,
         "mcp": manifest.mcp is not None,
     }
 

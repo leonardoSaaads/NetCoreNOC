@@ -7,7 +7,7 @@ on the screen, what the plugin can do and when it does it. NetCoreNOC draws the 
 Some ship with NetCoreNOC (**official**). Any of them can be changed, and anybody who works with the customer can write
 another. None does anything until **an admin of that customer** has read what it does and trusted it. The
 decisions behind it are [#579](adr/0579-a-plugin-is-a-document-one-customer-keeps.md) to
-[#583](adr/0583-what-netcorenoc-does-not-speak-is-an-mcp-server-of-the-customer-s-own.md).
+[#585](adr/0585-a-plugin-signs-in-for-its-token.md).
 
 ## Add one
 
@@ -30,6 +30,8 @@ Open the customer. Each of its three tabs has **Add plugin**:
 | **Telegram** | In [@BotFather](https://t.me/BotFather), `/newbot`, and copy the token. Add the bot to your group **as an administrator**, write something there, press **Find** |
 | **Slack** | **Create the app** opens Slack with it described. Install it, copy the **Bot User OAuth Token**, invite it to the channel, press **Find** |
 | **Jira** | The site, an account's email and its [API token](https://id.atlassian.com/manage-profile/security/api-tokens), the project's key |
+| **ServiceNow** | The instance, and an OAuth client with the **client credentials** grant whose user has the `itil` role and reads `sys_journal_field`; or that user's password, where the instance still accepts one |
+| **TMF621** | The API's address, version 5, and an OAuth client; or a user's password |
 | **PagerDuty** | On the service, **Integrations → Events API v2**, the integration key |
 | **Webhook** | The receiver's address, and the signing secret the form makes |
 | **REST API** | An address and its token: a routine or an agent reads from it |
@@ -56,6 +58,34 @@ cases, and in no other. An agent reads it as it reads a customer's email: as inf
 
 A case is the customer's when every element in it is, whatever broker heard it. One with equipment of two
 customers is told to neither.
+
+## A case and its ticket
+
+With Jira, ServiceNow or a TMF621 system, each case has its ticket in the customer's own desk, and **Tickets**, on
+the case, shows it with a link and how it is there.
+
+| Here | There |
+|---|---|
+| A case opens, with a priority the plugin is for | its ticket is opened |
+| Somebody writes to **All with access**, takes the case, resolves it | it is a comment |
+| The case is resolved | a ticket opened here is finished; one that was linked is left to its people |
+
+| There | Here |
+|---|---|
+| Somebody writes on the ticket | it is posted in the case under their name, within half a minute |
+| Its status changes | a line on the case's feed |
+| It is closed, or comes back | the same, and a case that was waiting goes back to the queue. **It is not resolved for that**: whether the network works is the NOC's to say |
+
+- **Open a ticket** on the case opens one where nothing did: with **Open … for each case** off, that is the only
+  way. **Link existing** takes its key, number or address; **Change** puts another in its place.
+- Only what is written after a ticket is linked comes in, and never Jira's restricted comments, an internal one of
+  its service projects, or ServiceNow's work notes.
+- What NetCoreNOC writes there begins with `NetCoreNOC ·`, and that is how it knows it again. Change it in the
+  **Document** (`texts.sign`), not to nothing.
+- An answer lost on the way does not open a second ticket: the first is looked for before the next attempt, by a
+  label in Jira, the correlation ID in ServiceNow and `externalIdentifier` in TMF621. Each can be switched off or
+  changed where the customer's system has no such thing.
+- A case that comes to touch a second customer's equipment shows no ticket, and nothing more is read into it.
 
 ## Who may do what
 
@@ -143,6 +173,7 @@ request. That is why NetCoreNOC can run one somebody else wrote.
 | `case.changed` | It was taken, is waiting, or went back to the queue |
 | `case.resolved` | The case is resolved |
 | `case.*` | Every one above that the document does not list by itself |
+| `ticket.asked` | Somebody asked for a ticket on the case |
 | `message.posted` | What somebody wrote outside is in its case |
 | `message.asked` | Somebody named a case and wrote nothing more |
 | `message.unmatched` | Somebody named no open case, or more than one |
@@ -159,12 +190,88 @@ request. That is why NetCoreNOC can run one somebody else wrote.
 | More | `{cases.list}`, the customer's open cases · `{plugin.name}` |
 
 **Filters**, after a bar, as in `{case.title|html}`: `html`, `slack` (safe inside that formatting), `upper`,
-`lower`, `slug` (`caso-exemplo`), `line`, `short` (300 characters), `long` (3000), `number`, `path`.
+`lower`, `slug` (`caso-exemplo`), `line`, `short` (300 characters), `long` (3000), `number`, `path`, `last` (the last
+part of an address), `csv` (a list, with commas).
+
+**A path** into an answer, in `save`, `answer` and the like, is `result.message_id`; `items.0.id`; or, of a list, the
+one that is what you ask, `transitions[to.name=Done].id`. A list of paths takes the first that is there.
 
 **Fields**: `text`, `long`, `number`, `url`, `host`, `switch`, `one`, `many`, `image`. Any may have `help`,
 `default`, `required: false` and `if:`, which shows it only when another field says so.
 
 **What you can use**, beside the editor, has the same tables.
+
+### What every request shares
+
+```yaml
+requests:                                 # for each request that does not say its own
+  headers: {Accept: application/json, "Authorization?": "Bearer {signin.token}"}
+  basic: {user: "{user}", password: "{password}"}
+```
+
+A name that ends in `?` is left out when its value is empty. `query:` beside a request's `url` is what it asks
+with: `query: {limit: "10"}`.
+
+**A token the plugin signs in for** is `{signin.token}`, once the document says how. It is kept in memory, renewed
+before it ends, and asked for again when it is refused:
+
+```yaml
+signin:
+  request:
+    url: https://{site}/oauth/token
+    form: {grant_type: client_credentials, client_id: "{client}", client_secret: "{secret}"}
+  token: access_token                     # where it is in the answer
+  lasts: expires_in                       # and its seconds
+```
+
+### A ticket desk
+
+`ticket:` makes one of any system with an API. An action saves what names the ticket; this says how it is read again:
+
+```yaml
+actions:
+  open:
+    label: Open a ticket
+    request: {url: "https://{site}/tickets", json: {title: "{case.title}"}}
+    save: {ticket: id}
+  find:
+    inputs: {id: "The ticket's number"}
+    changes: false
+    request: {url: "https://{site}/tickets/{id}"}
+    save: {ticket: id}
+
+on:
+  case.message:
+    - {if: {kept.ticket: true}, do: comment, with: {text: "{message.text}"}}
+  ticket.asked:                           # Open a ticket, on the case
+    - {if: {kept.ticket: false}, do: open}
+
+ticket:
+  is: ticket                              # what `save` calls it
+  name: "No. {kept.ticket}"               # what people call it
+  url: https://{site}/t/{kept.ticket}     # what opens it in a browser
+  link: {do: find, with: {id: "{ticket|last}"}}   # Link existing: {ticket} is what was typed
+  request: {url: "https://{site}/tickets/{ticket}"}
+  id: id
+  status: status
+  over: {status: [closed, cancelled]}
+  changed: updated_at                     # its notes are read only when this is another
+  notes:
+    request: {url: "https://{site}/tickets/{ticket}/notes"}
+    items: notes
+    id: id
+    text: body
+    author: author.name
+    at: created_at
+    mine: "{texts.sign}"                  # how what this plugin writes begins
+    only: {internal: false}
+```
+
+A system that answers many at once is asked once for all: `items:` says where the list is in the answer, and the
+request names `{tickets}`. Notes that come with the ticket need no `request`.
+
+An action with `changes: false` only reads, and is done again before the one after it is tried again: put one that
+looks for the ticket before the one that opens it.
 
 ## In routines and with agents
 
@@ -245,4 +352,4 @@ The body is the plugin's own to say: open its **Document**, or change it.
 `http://` is accepted only for an address inside your network; anywhere else needs `https://`. On Kubernetes
 with `networkPolicy.egress.restrict`, the appliance goes out on port 443 alone: add another to
 `networkPolicy.egress.extra`. What protects tokens, and what leaves, is in
-[`security.md`](security.md#the-customers-plugins-adrs-579-583).
+[`security.md`](security.md#the-customers-plugins-adrs-579-585).

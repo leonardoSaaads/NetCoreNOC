@@ -802,7 +802,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
     # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
     # more of the routines' (the step that uses one, the tree), a stylesheet.
-    assert len(served) == 542, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
+    assert len(served) == 544, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -814,7 +815,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
-    assert len(api_pairs) == 280, (
+    # ADR #584: 280 -> 281, a case's ticket.
+    assert len(api_pairs) == 281, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1069,7 +1071,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
     # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
     # more of the routines' (the step that uses one, the tree), a stylesheet.
-    assert len(served) == 542, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #584: 542 -> 544 — a case's ticket, and the UI module that shows it (`casetickets`).
+    assert len(served) == 544, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1081,7 +1084,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
-    assert len(api_pairs) == 280, (
+    # ADR #584: 280 -> 281, a case's ticket.
+    assert len(api_pairs) == 281, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1485,7 +1489,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # principal is given the version alone (a collection: what comes back is the caller's scope's).
     # ADRs #579-#583: 97 -> 110. A customer's plugins, eleven, and their use on a case, two: each
     # names a customer or a case, and one the caller cannot see is a 404 (targeted).
-    assert len(SCOPED) == 110, SCOPED
+    # ADR #584: 110 -> 111. A case's ticket names its case (targeted).
+    assert len(SCOPED) == 111, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1562,6 +1567,7 @@ _BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", f"{_PLUGINS}/{{plugin_id}}/switch"): {"enabled": False},
     ("POST", f"{_PLUGINS}/{{plugin_id}}/again"): {"delivery_id": 1},
     ("POST", "/api/noc/cases/{sid}/plugins"): {"use": "telegram", "action": "send"},
+    ("POST", "/api/noc/cases/{sid}/tickets"): {"use": "jira"},
     ("POST", "/api/situations/{sid}/feedback"): {"verdict": "confirm"},
     ("POST", "/api/labels"): {"kind": "ne", "id": 1, "label": "x"},
     # v0.16.0. The five gestures, in shapes that pass validation so the *posture* is what is
@@ -1737,6 +1743,8 @@ SCOPED_TARGETED = [
     # ADR #583: what a case's customer's plugins can do, and their use on it.
     ("GET", "/api/noc/cases/{sid}/plugins"),
     ("POST", "/api/noc/cases/{sid}/plugins"),
+    # ADR #584: its ticket in its customer's own desk.
+    ("POST", "/api/noc/cases/{sid}/tickets"),
     # ADR #473: every route naming one customer — its book, a contact, a document, a circuit —
     # 404s on a customer none of whose elements the caller can see, as on one that does not exist.
     # Ending one (ADR #477) is an admin's act, `admin_only`, and so not in this list.

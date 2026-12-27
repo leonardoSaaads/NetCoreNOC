@@ -215,15 +215,16 @@ class PluginMixin(StoreBase):
             (error[:400], now, next_at, plugin_id),
         )
 
-    async def plugin_heard(self, plugin_id: int, version: int, cursor: str) -> bool:
-        """It was read up to ``cursor``; False when somebody changed or stopped it meanwhile. That
-        it hears does not mean it can speak: while something waits to be told, its error stays."""
+    async def plugin_heard(self, plugin_id: int, version: int, cursor: str | None = None) -> bool:
+        """It was read, up to ``cursor`` when it has one; False when somebody changed or stopped it
+        meanwhile. That it hears does not mean it can speak: while something waits to be told, its
+        error stays."""
         fine = (
             "NOT EXISTS (SELECT 1 FROM plugin_delivery d WHERE d.plugin_id = plugin.id "
             "AND d.status = 'waiting')"
         )
         cur = await self.conn.execute(
-            f"UPDATE plugin SET cursor = ?, "  # nosec B608 - literals
+            f"UPDATE plugin SET cursor = COALESCE(?, cursor), "  # nosec B608 - literals
             f"failures = CASE WHEN {fine} THEN 0 ELSE failures END, "
             f"error = CASE WHEN {fine} THEN NULL ELSE error END, "
             f"error_at = CASE WHEN {fine} THEN NULL ELSE error_at END "

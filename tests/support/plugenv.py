@@ -16,8 +16,9 @@ import httpx
 import pytest
 
 import fakechat
+import fakedesk
 from netcorenoc.engine.noc import case_loop, case_ops
-from netcorenoc.engine.plugins import listen, outbox
+from netcorenoc.engine.plugins import listen, outbox, tickets
 from netcorenoc.store import Store
 
 import authutil
@@ -30,10 +31,21 @@ FILLED: dict[str, dict[str, Any]] = {
     "pagerduty": {"key": fakechat.PAGER_KEY, "region": "events.eu.pagerduty.com"},
     "webhook": {"url": fakechat.HOOK, "secret": fakechat.HOOK_SECRET},
     "jira": {
-        "site": "acme.atlassian.net",
+        "site": fakedesk.JIRA,
         "email": "noc@acme.example",
-        "token": fakechat.JIRA_TOKEN,
+        "token": fakedesk.JIRA_TOKEN,
         "project": "NOC",
+    },
+    "servicenow": {
+        "instance": fakedesk.NOW,
+        "client": fakedesk.CLIENT,
+        "secret": fakedesk.CLIENT_SECRET,
+    },
+    "tmf621": {
+        "api": fakedesk.TMF_API,
+        "sign": f"https://{fakedesk.LOGIN}/oauth2/token",
+        "client": fakedesk.CLIENT,
+        "secret": fakedesk.CLIENT_SECRET,
     },
 }
 #: The tab each is added on, where it is not Communications.
@@ -256,6 +268,18 @@ class Estate:
         heard = await listen.hear_once(self.store, plugin["id"])
         await self.tell()
         return heard
+
+    async def follow(self, plugin: dict[str, Any]) -> int:
+        """Its linked tickets read once, and what came of it told."""
+        read = await tickets.follow_once(self.store, plugin["id"])
+        await self.tell()
+        return read
+
+    async def desk(self, sid: int, use: str) -> dict[str, Any]:
+        """One of the customer's desks as the case shows it."""
+        got = await self.admin.get(f"/api/noc/cases/{sid}")
+        assert got.status_code == 200, got.text
+        return next(dict(d) for d in got.json()["desks"] if d["use"] == use)
 
     async def ready(self) -> None:
         """Nobody waits any more: the next pass tries everyone."""

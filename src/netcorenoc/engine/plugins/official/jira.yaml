@@ -1,11 +1,12 @@
-# Jira Cloud: one issue for a case, with what happens next in its comments.
+# Jira Cloud: a case and its issue, each up to date with the other.
 # https://developer.atlassian.com/cloud/jira/platform/rest/v3/intro/
+# Version 2 of the API where somebody's words go: it takes and gives them as plain text.
 # To give the agents Jira's own tools, add the MCP server plugin with https://mcp.atlassian.com
 plugin: 1
 id: jira
 name: Jira
-version: "1.0"
-about: One issue for each case, and what happens next in its comments.
+version: "2.0"
+about: An issue for each case. What is written on one, and how it is going, is on the other.
 for: [communications, routines]
 
 fields:
@@ -16,6 +17,7 @@ fields:
   email:
     label: Account's email
     placeholder: noc@your-company.com
+    help: Use an account of its own, that sees this project alone.
   token:
     label: API token
     secret: true
@@ -26,42 +28,82 @@ fields:
   type:
     label: Issue type
     default: Task
+  each:
+    label: Open an issue for each case
+    type: switch
+    default: true
+    help: Off, somebody opens it from the case, or links one there is.
   priorities:
     label: Cases
     type: many
     choices: {critical: Critical, major: Major, minor: Minor}
     default: [critical, major]
+    if: {each: true}
+  finish:
+    label: Move the issue to done when the case is resolved
+    type: switch
+    default: true
+    help: Only an issue opened here; one that was linked is closed by its people.
+  label:
+    label: Label each issue
+    type: switch
+    default: true
+    help: Off when the project has no labels.
 
 cases: {case.priority: {in: priorities}}
 
+words:
+  # The same for every issue of this case, and nobody else's: an issue opened when the answer was
+  # lost is found by it, and not opened twice.
+  label: {of: label, is: {"true": "{case.key}"}}
+
 texts:
+  sign: "NetCoreNOC · "       # how each comment written here begins: it is not read back
   about: |-
     Case #{case.id} · {case.priority} · {case.customer}
     {case.description|long}
     {case.url}
 
+requests:
+  basic: {user: "{email}", password: "{token}"}
+
 answers:
-  error: [errorMessages.0, errors.project, errors.issuetype, errors.summary, message]
+  error: [errorMessages.0, errors.project, errors.issuetype, errors.summary, errors.labels, message]
   retry: [project]
 
 actions:
-  open:
-    label: Open an issue
-    inputs: {summary: The issue's title, text: Its description}
+  ours:
+    label: Find the issue opened before
+    changes: false
     request:
-      url: https://{site}/rest/api/3/issue
-      basic: {user: "{email}", password: "{token}"}
+      url: https://{site}/rest/api/3/search/jql
+      query: {jql: 'labels = "{case.key}"', fields: status, maxResults: "1"}
+    save: {issue: issues.0.id, key: issues.0.key, opened: issues.0.id}
+
+  open:
+    label: Open the case's issue
+    about: Opens an issue for the case in the customer's Jira. What is written on either is on both.
+    offer: true
+    request:
+      url: https://{site}/rest/api/2/issue
       json:
         fields:
           project: {key: "{project}"}
           issuetype: {name: "{type}"}
-          summary: "{summary}"
-          description:
-            type: doc
-            version: 1
-            content: [{type: paragraph, content: [{type: text, text: "{text}"}]}]
-    save: {issue: key}
+          summary: "#{case.id} {case.title|short|line}"
+          description: "{texts.about}"
+          labels?: ["{words.label}"]
+    save: {issue: id, key: key, opened: id}
     answer: key
+
+  find:
+    label: Find an issue
+    changes: false
+    inputs: {issue: "The issue's key, as in NOC-12"}
+    request:
+      url: https://{site}/rest/api/3/issue/{issue}
+      query: {fields: status}
+    save: {issue: id, key: key}
 
   comment:
     label: Comment on the case's issue
@@ -69,13 +111,8 @@ actions:
     inputs: {text: The comment}
     offer: true
     request:
-      url: https://{site}/rest/api/3/issue/{kept.issue}/comment
-      basic: {user: "{email}", password: "{token}"}
-      json:
-        body:
-          type: doc
-          version: 1
-          content: [{type: paragraph, content: [{type: text, text: "{text}"}]}]
+      url: https://{site}/rest/api/2/issue/{kept.issue}/comment
+      json: {body: "{texts.sign}{text}"}
 
   status:
     label: Read an issue's status
@@ -84,16 +121,30 @@ actions:
     changes: false
     offer: true
     request:
-      url: https://{site}/rest/api/3/issue/{issue}?fields=status,summary,assignee
-      basic: {user: "{email}", password: "{token}"}
+      url: https://{site}/rest/api/3/issue/{issue}
+      query: {fields: status}
     answer: fields.status.name
+
+  # An issue moves by the steps its own workflow has now: the first that leads to done is taken.
+  # For a certain one: transitions[to.name=Resolved].id
+  steps:
+    label: Find the step to done
+    changes: false
+    request:
+      url: https://{site}/rest/api/3/issue/{kept.issue}/transitions
+    save: {done: "transitions[to.statusCategory.key=done].id"}
+
+  finish:
+    label: Move the issue to done
+    request:
+      url: https://{site}/rest/api/3/issue/{kept.issue}/transitions
+      json: {transition: {id: "{kept.done}"}}
 
   who:
     label: Read the account
     changes: false
     request:
       url: https://{site}/rest/api/3/myself
-      basic: {user: "{email}", password: "{token}"}
     answer: displayName
 
 on:
@@ -105,11 +156,41 @@ on:
     - if: {kept.issue: true}
       do: comment
       with: {text: "{event.line}\n{case.solution|long}"}
+    - {if: {kept.opened: true, finish: true}, do: steps}
+    - {if: {kept.done: true}, do: finish}
   case.*:
     - {if: {kept.issue: true}, do: comment, with: {text: "{event.line}"}}
-    - if: {kept.issue: false}
-      do: open
-      with: {summary: "#{case.id} {case.title|short|line}", text: "{texts.about}"}
+    - {if: {kept.issue: false, each: true, label: true}, do: ours}
+    - {if: {kept.issue: false, each: true}, do: open}
+  ticket.asked:
+    - {if: {kept.issue: false, label: true}, do: ours}
+    - {if: {kept.issue: false}, do: open}
+
+ticket:
+  is: issue
+  name: "{kept.key}"
+  url: https://{site}/browse/{kept.key}
+  link: {do: find, with: {issue: "{ticket|last|upper}"}}
+  request:
+    url: https://{site}/rest/api/3/issue/bulkfetch
+    json: {issueIdsOrKeys: "{tickets}", fields: [status, updated]}
+  items: issues
+  id: id
+  status: fields.status.name
+  over: {fields.status.statusCategory.key: done}
+  changed: fields.updated
+  notes:
+    request:
+      url: https://{site}/rest/api/2/issue/{ticket}/comment
+      query: {orderBy: "-created", maxResults: "50"}
+    items: comments
+    id: id
+    text: body
+    author: author.displayName
+    at: created
+    mine: "{texts.sign}"
+    # Not what Jira keeps for a role, or for its own team in a service project.
+    only: {visibility: false, jsdPublic: true}
 
 test: {do: who}
 

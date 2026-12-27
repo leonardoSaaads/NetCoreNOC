@@ -188,6 +188,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "customers/customer_plugins.py",
     "customers/plugin_runs.py",
     "cases/case_plugins.py",
+    "cases/case_tickets.py",  # ADR #584
     "customers/customer_mailbox.py",  # ADR #510
     # ADR #494: the proxy's door before `POST /api/brokers/{broker_id}`, which would read it.
     "brokers/broker_ingest.py",

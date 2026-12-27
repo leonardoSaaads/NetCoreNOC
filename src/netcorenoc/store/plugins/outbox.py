@@ -179,10 +179,11 @@ class OutboxMixin(StoreBase):
             (status, detail[:400], now, delivery_id),
         )
 
-    async def outbox_tried(self, delivery_id: int, detail: str) -> None:
+    async def outbox_tried(self, delivery_id: int, detail: str, step: int) -> None:
+        """It failed, for now: the next attempt goes on from ``step``."""
         await self.conn.execute(
-            "UPDATE plugin_delivery SET attempts = attempts + 1, detail = ? WHERE id = ?",
-            (detail[:400], delivery_id),
+            "UPDATE plugin_delivery SET attempts = attempts + 1, detail = ?, step = ? WHERE id = ?",
+            (detail[:400], step, delivery_id),
         )
 
     async def outbox_again(self, plugin_id: int, delivery_id: int, now: float) -> bool:

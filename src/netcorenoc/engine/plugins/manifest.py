@@ -13,10 +13,13 @@ The document says its keys in this order, all but the first four optional::
     fields               the screen
     words, texts         ways of saying a value, and texts used more than once
     cases                which cases it is told about
+    signin               how a token is asked for with the plugin's own credentials
+    requests             the headers and the login of every request that does not say its own
     answers              how an answer is read, for every request that does not say it itself
     actions              what it can do
     on                   what it does when something happens
     hear                 how what people write there is read back
+    ticket               how a case's ticket there is named, found and read again
     find                 how the screen lists what a field accepts
     test                 what "Try it" does
     mcp                  the MCP server whose tools it brings
@@ -31,9 +34,11 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import lru_cache
 
-from netcorenoc.engine.plugins import parts, template
+from netcorenoc.engine.plugins import actiondoc, parts, template, ticketdoc
+from netcorenoc.engine.plugins.actiondoc import READING, Usual
 from netcorenoc.engine.plugins.model import (
     ANY_CASE,
     EVENTS,
@@ -47,11 +52,10 @@ from netcorenoc.engine.plugins.model import (
     Hear,
     Manifest,
     Mcp,
-    Reading,
     Text,
     Word,
 )
-from netcorenoc.engine.plugins.parts import READING, At, Names
+from netcorenoc.engine.plugins.parts import At, Names
 from netcorenoc.engine.plugins.yamldoc import read
 
 __all__ = ["parse"]
@@ -61,7 +65,8 @@ _CHOICE = re.compile(r"[A-Za-z0-9_.-]{1,40}")
 _WEB = re.compile(r"https://[^\s\"'<>]{1,1000}")
 _TOP = {
     "plugin", "id", "name", "for", "version", "about", "fields", "words", "texts", "cases",
-    "answers", "actions", "on", "hear", "find", "test", "mcp", "pace",
+    "signin", "requests", "answers", "actions", "on", "hear", "ticket", "find", "test", "mcp",
+    "pace",
 }  # fmt: skip
 #: Seconds between two requests, unless the document says otherwise.
 PACE_S = 1.0
@@ -166,7 +171,7 @@ def _texts(at: At | None, names: Names) -> dict[str, Text]:
     return out
 
 
-def _hear(at: At, names: Names, types: Mapping[str, str], saved: set[str], usual: Reading) -> Hear:
+def _hear(at: At, names: Names, saved: set[str], usual: Usual) -> Hear:
     found = at.keys(
         {
             "every", "request", "items", "id", "text", "author", "at", "skip", "cursor", "plus",
@@ -191,7 +196,7 @@ def _hear(at: At, names: Names, types: Mapping[str, str], saved: set[str], usual
     if plus not in (0, 1) or isinstance(plus, bool):
         found["plus"].fail("0 or 1")
     return Hear(
-        request=parts.request(found["request"], within, types, ()),
+        request=actiondoc.request(found["request"], within, usual),
         items=path("items"),
         id=path("id"),
         text=path("text"),
@@ -204,7 +209,7 @@ def _hear(at: At, names: Names, types: Mapping[str, str], saved: set[str], usual
         reply_to=reply,
         every=found["every"].seconds(2, 3600) if "every" in found else 5.0,
         only_if=parts.condition(found["if"], names) if "if" in found else {},
-        reading=parts.reading(found, types, usual),
+        reading=actiondoc.reading(found, usual),
     )
 
 
@@ -212,24 +217,23 @@ def _find(
     at: At | None,
     fields: Mapping[str, Field],
     names: Names,
-    types: Mapping[str, str],
-    usual: Reading,
+    usual: Usual,
 ) -> dict[str, Chooser]:
     out = {}
     for name, value in at.each(5).items() if at is not None else ():
-        if name not in fields or fields[name].secret or types.get(name) not in ("text", "host"):
+        if name not in fields or fields[name].secret or fields[name].type not in ("text", "host"):
             value.fail("the name of a text field that is no secret")
         found = value.keys(
             {"request", "items", "value", "label", "empty"} | READING, {"request", "items", "value"}
         )
         picked = found["value"].path_in_answer()
         out[name] = Chooser(
-            request=parts.request(found["request"], names, types, ()),
+            request=actiondoc.request(found["request"], names, usual),
             items=found["items"].path_in_answer(),
             value=picked,
             label=found["label"].path_in_answer() if "label" in found else picked,
             empty=found["empty"].text(200) if "empty" in found else "",
-            reading=parts.reading(found, types, usual),
+            reading=actiondoc.reading(found, usual),
         )
     return out
 
@@ -237,9 +241,18 @@ def _find(
 def _mcp(at: At, names: Names, types: Mapping[str, str]) -> Mcp:
     found = at.keys({"url", "headers", "basic"}, {"url"})
     return Mcp(
-        parts.address(found["url"], names, types),
-        parts.headers(found["headers"], names) if "headers" in found else {},
-        parts.pair(found["basic"], names) if "basic" in found else None,
+        actiondoc.address(found["url"], names, types),
+        actiondoc.headers(found["headers"], names) if "headers" in found else {},
+        actiondoc.pair(found["basic"], names) if "basic" in found else None,
+    )
+
+
+def _requests(at: At, names: Names, usual: Usual) -> Usual:
+    found = at.keys({"headers", "basic"})
+    return replace(
+        usual,
+        headers=actiondoc.headers(found["headers"], names) if "headers" in found else {},
+        basic=actiondoc.pair(found["basic"], names) if "basic" in found else None,
     )
 
 
@@ -258,15 +271,20 @@ def parse(document: str) -> Manifest:
     names |= {f"words.{n}" for n in words}
     texts = _texts(top.get("texts"), names)
     names |= {f"texts.{n}" for n in texts}
-    usual = Reading()
+    usual, signin = Usual(types), None
     if "answers" in top:
-        usual = parts.reading(top["answers"].keys(READING), types, usual)
+        usual = replace(usual, reading=actiondoc.reading(top["answers"].keys(READING), usual))
+    if "signin" in top:
+        signin = ticketdoc.signin(top["signin"], names, usual)
+        names = names.secretly(ticketdoc.TOKEN)
+    if "requests" in top:
+        usual = _requests(top["requests"], names, usual)
     actions = {
-        name: parts.action(name, at, names, types, images, usual, mcp="mcp" in top)
+        name: actiondoc.action(name, at, names, usual, images, mcp="mcp" in top)
         for name, at in (top["actions"].each(24).items() if "actions" in top else ())
     }
     on = {
-        event: tuple(parts.rule(one, names, actions, mcp="mcp" in top) for one in at.list(8))
+        event: tuple(actiondoc.rule(one, names, actions, mcp="mcp" in top) for one in at.list(8))
         for event, at in (top["on"].keys({*EVENTS, ANY_CASE}).items() if "on" in top else ())
     }
     saved = {name for a in actions.values() for name in a.save}
@@ -284,9 +302,11 @@ def parse(document: str) -> Manifest:
         actions=actions,
         on=on,
         mcp=_mcp(top["mcp"], names, types) if "mcp" in top else None,
-        hear=_hear(top["hear"], names, types, saved, usual) if "hear" in top else None,
-        find=_find(top.get("find"), fields, names, types, usual),
-        test=parts.rule(top["test"], names, actions, mcp=False) if "test" in top else None,
+        hear=_hear(top["hear"], names, saved, usual) if "hear" in top else None,
+        ticket=ticketdoc.ticket(top["ticket"], names, usual, actions) if "ticket" in top else None,
+        signin=signin,
+        find=_find(top.get("find"), fields, names, usual),
+        test=actiondoc.rule(top["test"], names, actions, mcp=False) if "test" in top else None,
         pace=top["pace"].seconds(0.1, 60) if "pace" in top else PACE_S,
         digest=digest,
     )

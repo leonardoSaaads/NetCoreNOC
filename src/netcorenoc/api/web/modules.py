@@ -185,6 +185,7 @@ UI_MODULES = (
     # app/views/noc/cases/
     "app/views/noc/cases/caseacts.js",
     "app/views/noc/cases/caseassign.js",
+    "app/views/noc/cases/casetickets.js",
     "app/views/noc/cases/caseclock.js",
     "app/views/noc/cases/casedetail.js",
     "app/views/noc/cases/caseemail.js",

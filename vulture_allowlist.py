@@ -482,6 +482,7 @@ switch_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a
 try_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
 deliver_again  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
 use_plugin  # unused function (netcorenoc/api/cases/case_plugins.py) — a route
+case_ticket  # unused function (netcorenoc/api/cases/case_tickets.py) — a route
 yaml_implicit_resolvers  # unused variable (netcorenoc/engine/plugins/yamldoc.py) — PyYAML's own
 # ADR #581: the two methods urllib calls by name to open a connection.
 _.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol

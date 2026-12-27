@@ -16,7 +16,17 @@ __all__ = ["is_official", "shipped", "starter"]
 
 _HERE = Path(__file__).with_name("official")
 #: In the order a person is offered them.
-_ORDER = ("telegram", "slack", "webhook", "pagerduty", "jira", "rest-api", "mcp-server")
+_ORDER = (
+    "telegram",
+    "slack",
+    "jira",
+    "servicenow",
+    "tmf621",
+    "pagerduty",
+    "webhook",
+    "rest-api",
+    "mcp-server",
+)
 
 
 @lru_cache(maxsize=1)
