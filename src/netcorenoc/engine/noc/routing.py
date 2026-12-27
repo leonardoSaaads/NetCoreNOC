@@ -89,19 +89,22 @@ def _chain(
     return out
 
 
-def serves(agent: Mapping[str, Any], customer: int | None) -> bool:
-    """ADR #515: an agent hired for some customers works their cases and no other's; one hired for
-    every customer (``customers`` NULL) works any."""
-    allowed = agent.get("customers")
-    return allowed is None or (customer is not None and int(customer) in allowed)
+def serves(agent: Mapping[str, Any], case: Mapping[str, Any]) -> bool:
+    """ADR #515: an agent hired for some customers works their cases and no other's — so none with
+    an element of a customer it does not serve in it (ADR #586); one hired for every customer
+    (``customers`` NULL) works any."""
+    allowed, theirs = agent.get("customers"), case.get("customers") or ()
+    return allowed is None or (bool(theirs) and set(theirs) <= set(allowed))
 
 
 def not_served(agent: Mapping[str, Any], case: Mapping[str, Any]) -> str | None:
     """Why ``agent`` may not work ``case`` — its customer is not one it serves — or None. One
     sentence for every way a case reaches an agent: routed, assigned, woken on it (ADR #531)."""
-    if serves(agent, case.get("customer_id")):
+    if serves(agent, case):
         return None
-    return f"{agent['name']} does not serve {case.get('customer_name') or 'this'}'s cases"
+    whose = case.get("customer_name")
+    cases_ = f"{whose}'s cases" if whose else "every customer in this case"
+    return f"{agent['name']} does not serve {cases_}"
 
 
 def next_up(
@@ -126,7 +129,7 @@ def next_up(
         a
         for a in everyone.values()
         if a["status"] in WORKING
-        and serves(a, case.get("customer_id"))
+        and serves(a, case)
         and not a.get("advises")
         and int(a["id"]) != int(holder["id"])
         and level < _tier(a) <= ceiling
@@ -141,10 +144,7 @@ def next_up(
     advisors = [
         m
         for m in chain
-        if m.get("advises")
-        and m["status"] in WORKING
-        and serves(m, case.get("customer_id"))
-        and _tier(m) <= reach
+        if m.get("advises") and m["status"] in WORKING and serves(m, case) and _tier(m) <= reach
     ]
     return target, advisors
 
@@ -254,10 +254,9 @@ def pick_entry(
     everyone: Mapping[int, Mapping[str, Any]],
     loads: Mapping[int, int],
     tier: int = 1,
-    customer: int | None = None,
+    case: Mapping[str, Any] | None = None,
     *,
     priority: str | None = None,
-    any_customer: bool = False,
 ) -> Mapping[str, Any] | None:
     """The agent a queued case is routed to, or None (ADR #523): the least loaded (the lowest id on
     a tie) **at the lowest tier** its priority starts at — an entry agent, Tier 1 for a minor or
@@ -265,13 +264,13 @@ def pick_entry(
     and with nobody working above Tier 1, the entry agent (ADR #533: a critical case is never left
     in the queue while an agent could take it). A case that had climbed (ADR #481: back from the
     customer) goes to an agent at its tier first. Never above the priority's ceiling. ADR #515:
-    only one that serves the case's customer — unless ``any_customer``, the quick "is anyone at
-    all ready?" before the cases are read."""
+    only one that serves the customers in ``case`` — any, without one: the quick "is anyone at all
+    ready?" before the cases are read."""
     start, ceiling = tiers_for(priority)
     team = [
         a
         for a in everyone.values()
-        if (any_customer or serves(a, customer))
+        if (case is None or serves(a, case))
         and not a.get("advises")  # ADR #519
         and a["status"] in WORKING
         and _tier(a) <= ceiling
@@ -293,10 +292,7 @@ def pick_entry(
 
 def anyone_ready(everyone: Mapping[int, Mapping[str, Any]], loads: Mapping[int, int]) -> bool:
     """Whether any agent could take a queued case of some priority — the loop's quick check."""
-    return any(
-        pick_entry(everyone, loads, priority=level, any_customer=True) is not None
-        for level in START_TIER
-    )
+    return any(pick_entry(everyone, loads, priority=level) is not None for level in START_TIER)
 
 
 def tier_label(tier: int | None, with_team: bool) -> str:

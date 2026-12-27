@@ -33,8 +33,8 @@ asked to upgrade.
 
    ```sh
    git switch main && git pull --ff-only
-   git tag -a v0.32.0 -m "v0.32.0 — your accounts, your database"
-   git push origin v0.32.0
+   git tag -a v0.33.0 -m "v0.33.0 — each customer, its own way"
+   git push origin v0.33.0
    ```
 
 4. **Follow the [`Release` workflow](https://github.com/leonardoSaaads/NetCoreNOC/actions/workflows/release.yml)**:

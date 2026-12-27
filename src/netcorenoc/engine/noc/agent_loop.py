@@ -152,7 +152,7 @@ async def tick(store: Store, *, now: Callable[[], float] = time.time) -> dict[st
                 everyone,
                 loads,
                 int(case.get("tier") or 1),
-                case.get("customer_id"),
+                case,
                 priority=str(case.get("priority") or "minor"),
             )
             if entry is None:

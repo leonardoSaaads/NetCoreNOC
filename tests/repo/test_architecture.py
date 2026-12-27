@@ -416,6 +416,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/core/api.js"),
     ("GET", "/app/core/brokers.js"),
     ("GET", "/app/core/dom.js"),
+    ("GET", "/app/core/files.js"),
     ("GET", "/app/core/format.js"),
     ("GET", "/app/core/markdown.js"),
     ("GET", "/app/core/parameters.js"),
@@ -559,6 +560,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/agents/orgmove.js"),
     ("GET", "/app/views/noc/cases/caseacts.js"),
     ("GET", "/app/views/noc/cases/caseassign.js"),
+    ("GET", "/app/views/noc/cases/casecircuits.js"),
     ("GET", "/app/views/noc/cases/casetickets.js"),
     ("GET", "/app/views/noc/cases/caseclock.js"),
     ("GET", "/app/views/noc/cases/casedetail.js"),
@@ -577,6 +579,10 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/customers/custmail.js"),
     ("GET", "/app/views/noc/customers/customers.js"),
     ("GET", "/app/views/noc/customers/custroutines.js"),
+    ("GET", "/app/views/noc/customers/outageform.js"),
+    ("GET", "/app/views/noc/customers/sla.js"),
+    ("GET", "/app/views/noc/customers/slaform.js"),
+    ("GET", "/app/views/noc/customers/slareport.js"),
     ("GET", "/app/views/noc/overview/nockpis.js"),
     ("GET", "/app/views/noc/overview/nocoverview.js"),
     ("GET", "/app/views/noc/overview/nocstart.js"),
@@ -612,6 +618,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/widgets/mailwizard.js"),
     ("GET", "/app/widgets/mentions.js"),
     ("GET", "/app/widgets/widgets.js"),
+    ("GET", "/app/widgets/zones.js"),
     ("GET", "/vendor/preact-10.29.8.module.js"),
     ("GET", "/vendor/htm-3.1.1.module.js"),
     ("GET", "/styles/core/tokens.css"),
@@ -642,6 +649,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/noc/agents.css"),
     ("GET", "/styles/noc/customers.css"),
     ("GET", "/styles/noc/plugins.css"),
+    ("GET", "/styles/noc/sla.css"),
     ("GET", "/styles/core/marks.css"),
     ("GET", "/styles/broker/first-run.css"),
     ("GET", "/styles/broker/learning-screens.css"),
@@ -878,6 +886,11 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/delete"),
+    ("GET", "/api/noc/customers/{customer_id}/sla"),
+    ("POST", "/api/noc/customers/{customer_id}/sla"),
+    ("POST", "/api/noc/customers/{customer_id}/outages"),
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}"),
+    ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}/delete"),
     ("GET", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail/test"),
@@ -1118,7 +1131,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADRs #579-#583: a customer's plugins, under a prefix of their own, and their use on a case —
     # 280. One can shadow another: `…/check` stands before `…/{plugin_id}` in the baseline above.
     # ADR #584: the case's ticket, a concrete segment below a case's id — 281.
-    assert len(live) == 281, (
+    # ADR #587: a customer's service level and its outages, literals below a customer's id — 286.
+    assert len(live) == 286, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1656,7 +1670,7 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     assert pins.is_source(ordinary), "an ordinary module must be included"
     built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
     assert not pins.is_source(built), "build output is not src"
-    assert __version__ == "0.32.0", "the version this release carries"
+    assert __version__ == "0.33.0", "the version this release carries"
 
 
 def test_no_runtime_path_is_derived_by_counting_parents() -> None:

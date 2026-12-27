@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from netcorenoc.api.core.reference_circuits import CIRCUIT_REFERENCE
 from netcorenoc.api.core.reference_plugins import PLUGIN_REFERENCE
 from netcorenoc.api.core.reference_sso import SSO_REFERENCE
 
@@ -41,6 +42,7 @@ BROKERS = "Brokers"
 REFERENCE: dict[tuple[str, str], Entry] = {
     **{route: Entry(*said) for route, said in SSO_REFERENCE.items()},
     **{route: Entry(*said) for route, said in PLUGIN_REFERENCE.items()},
+    **{route: Entry(*said) for route, said in CIRCUIT_REFERENCE.items()},
     ("POST", "/api/login"): Entry(PUBLIC, "Sign in: the password step (answers with a challenge)"),
     ("POST", "/api/login/code"): Entry(
         PUBLIC, "Second step of signing in: the authenticator code (sets a cookie)"
@@ -362,29 +364,5 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ),
     ("POST", "/api/noc/customers/{customer_id}/docs/{doc_id}/delete"): Entry(
         CUSTOMERS, "Remove a customer's document"
-    ),
-    ("GET", "/api/noc/circuits"): Entry(
-        CUSTOMERS, "Find circuits across customers by port, ODF, site"
-    ),
-    ("GET", "/api/noc/customers/{customer_id}/circuits"): Entry(
-        CUSTOMERS, "A customer's circuits, searched"
-    ),
-    ("POST", "/api/noc/customers/{customer_id}/circuits/import"): Entry(
-        CUSTOMERS, "Read or store a sheet of circuits"
-    ),
-    ("POST", "/api/noc/customers/{customer_id}/circuits"): Entry(
-        CUSTOMERS, "Add a circuit and its path"
-    ),
-    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): Entry(
-        CUSTOMERS, "One circuit, its path hop by hop"
-    ),
-    ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): Entry(
-        CUSTOMERS, "Replace a circuit, whole"
-    ),
-    ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"): Entry(
-        CUSTOMERS, "Add to a circuit's notes"
-    ),
-    ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/delete"): Entry(
-        CUSTOMERS, "Remove a circuit"
     ),
 }

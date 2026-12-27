@@ -17,7 +17,7 @@
  */
 
 import { html, cx } from "../../../core/dom.js";
-import { relative, timeTitle } from "../../../core/format.js";
+import { MONTHS, relative, timeTitle } from "../../../core/format.js";
 import { Series } from "../../../charts/charts.js";
 import { RunState, Tier, money } from "../overview/nocui.js";
 import { Tools } from "./agentruns.js";
@@ -210,9 +210,6 @@ const PRICED_NOTE = {
  * far ("This month"); repeating it here said one number twice. What an owner plans with is where
  * that pace ends: the month at today's rate, against the budget, and the day the budget would be
  * reached. */
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
-  "September", "October", "November", "December"];
-
 function Forecast({ agent }) {
   const now = new Date();
   const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);

@@ -2,9 +2,8 @@
 (ADR #580).
 
 Storage only. `engine/plugins/fanout.py` decides who is told what and `engine/plugins/outbox.py`
-tells it. **Whose a case is** is one expression, :data:`WHOSE`, used wherever a case is put beside a
-plugin: the customer that owns every element in it, as for its emails and for who sees it, whatever
-broker heard them; and nobody when two customers do.
+tells it. **Whose a case is** is one expression, :data:`~netcorenoc.store.noc.whose.WHOSE`, used
+wherever a case is put beside a plugin: a case of two customers is told to neither's.
 """
 
 from __future__ import annotations
@@ -14,15 +13,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import WHOSE
 
-#: The one customer of the case ``{case}``, or NULL.
-WHOSE = (
-    "(SELECT CASE WHEN min(w.customer) = max(w.customer) THEN min(w.customer) END FROM ("
-    # An element is its broker's customer's until somebody says otherwise.
-    "SELECT COALESCE(wn.organization_id, wb.organization_id) AS customer FROM situation_alarm wa "
-    "JOIN alarm al ON al.id = wa.alarm_id JOIN ne wn ON wn.id = al.ne_id "
-    "JOIN broker wb ON wb.id = wn.broker_id WHERE wa.situation_id = {case}) w)"
-)
 _TITLE = (
     "COALESCE(NULLIF(c.title, ''), s.operator_name, s.model_name, s.derived_name, "
     "'Case ' || c.situation_id)"

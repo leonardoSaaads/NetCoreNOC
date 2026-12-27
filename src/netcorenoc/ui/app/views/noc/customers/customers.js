@@ -9,7 +9,8 @@
  *   * **Work Contact** — who to call, company by company, in the order they are called (the
  *     workbook until ADR #507);
  *   * **Additional docs** — what it handed over for troubleshooting, and the text read from each;
- *   * **Circuits** — each circuit and its path, hop by hop;
+ *   * **Circuits** — each circuit and its path, hop by hop, and at `circuits/sla` its service level
+ *     where somebody turned it on (ADR #587);
  *   * **Access**, **Communications** and **Routines** — what the NOC operates by — drawn as three
  *     cards above the rest (ADR #507, `customers/custhead.js`): the logins to its hosts, the mailbox
  *     every case writes from, and its troubleshooting trees. Each ends in the customer's own
@@ -40,6 +41,7 @@ import { BookText } from "./custbook.js";
 import { Workbook } from "./custcontacts.js";
 import { CustomerDocs } from "./custdocs.js";
 import { Circuits } from "./circuits.js";
+import { ServiceLevel } from "./sla.js";
 import { CustomerAccess } from "./custaccess.js";
 import { CustomerMail } from "./custmail.js";
 import { CustomerRoutines } from "./custroutines.js";
@@ -165,7 +167,7 @@ class EndService extends Component {
         preview=${async () => ({ measured: true })}
         renderPreview=${() => html`<dl class="cust-end-facts">
             <div><dt>Deleted</dt><dd>its instructions and the NOC's memory · ${plural(contacts, "contact")} ·
-              ${" "}${plural(c.docs.length, "document")} · ${plural(c.circuits, "circuit")}</dd></div>
+              ${" "}${plural(c.docs.length, "document")} · ${plural(c.circuits, "circuit")} and their outages</dd></div>
             <div><dt>Kept</dt><dd>its ${plural(c.element_count, "element")}, back in the default organization ·
               its cases${c.open_cases ? ` (${c.open_cases} still open)` : ""} and their history · its maintenance
               windows · the audit log</dd></div>
@@ -263,7 +265,8 @@ class CustomerRecord extends Component {
     return html`${shown === "instructions" ? html`<${BookText} c=${c} onChanged=${() => this.changed()} />` : null}
       ${shown === "contacts" ? html`<${Workbook} c=${c} onChanged=${() => this.changed()} />` : null}
       ${shown === "docs" ? html`<${CustomerDocs} c=${c} onChanged=${() => this.changed()} />` : null}
-      ${shown === "circuits" ? html`<${Circuits} c=${c} circuitId=${Number(sub) || null} query=${query}
+      ${shown === "circuits" && sub === "sla" ? html`<${ServiceLevel} c=${c} />` : null}
+      ${shown === "circuits" && sub !== "sla" ? html`<${Circuits} c=${c} circuitId=${Number(sub) || null} query=${query}
         navigate=${navigate} onChanged=${() => this.changed()} />` : null}
       ${shown === "access" ? html`<${CustomerAccess} c=${c} navigate=${navigate} />` : null}
       ${shown === "communications" ? html`<${CustomerMail} c=${c} />

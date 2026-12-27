@@ -50,7 +50,7 @@ sudo deploy/install/netcorenoc-install --yes --mode k3s --db managed --hostname 
 deploy/install/netcorenoc-install --yes --mode kubernetes --backup s3 --s3-bucket noc-backups \
   --s3-endpoint https://<account>.r2.cloudflarestorage.com --s3-key-id-file key-id --s3-secret-file key \
   --exposure cloudflare --hostname noc.example.com --email ops@example.com \
-  --allowed 203.0.113.0/24 --cf-api-token-file cf.token --image registry.example.com/noc/netcorenoc:0.32.0
+  --allowed 203.0.113.0/24 --cf-api-token-file cf.token --image registry.example.com/noc/netcorenoc:0.33.0
 ```
 
 `--dry-run` prints every command and every file (a secret file's name, never its content).

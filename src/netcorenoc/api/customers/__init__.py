@@ -14,6 +14,7 @@ from netcorenoc.api.customers import (
     customer_plugins,
     customers,
     plugin_runs,
+    sla,
 )
 
 __all__ = [
@@ -25,4 +26,5 @@ __all__ = [
     "customer_plugins",
     "customers",
     "plugin_runs",
+    "sla",
 ]

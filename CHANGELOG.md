@@ -7,7 +7,10 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
-## [Unreleased]
+## [0.33.0] - 2026-12-27 — "each customer, its own way"
+
+**Each customer connects the tools it works with, and nothing of one is reached by another.** Each item in full in
+[`docs/changelog/0.33.md`](docs/changelog/0.33.md); what an upgrade changes is in [`MIGRATION.md`](MIGRATION.md).
 
 ### Added
 
@@ -28,6 +31,10 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 - **A plugin signs in for its token**, OAuth 2.0's client credentials first (#585).
 - **What a plugin is told waits until it is taken**: kept in the database and tried again, in order. One that does
   not answer holds back no other, and is a warning in the bell and on Availability (#580).
+- **A customer's service level, optional** ([`docs/operate.md`](docs/operate.md)): off until turned on for that
+  customer. A case says which circuits it put down, and a month is one page for each customer — availability, time
+  down, repair times (mean, 95th percentile), the contract's goals met or missed, circuit by circuit — to print
+  or take as a CSV. It is worked out from the outages people confirm, and says what it cannot know (#587).
 
 ### Changed
 
@@ -35,11 +42,19 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 - **The identity provider, agents' webhooks and plugins share one client** (#581), which never opens a
   link-local or cloud metadata address, whatever a name resolves to.
 - A screen the rate limit puts off asks again by itself, instead of staying empty.
-- The schema gains `0064_plugins.sql`. Nothing is sent until an admin trusts a plugin.
+- **A case is the customer's whose equipment is in it**, whichever broker heard it: in the heading, the queue and
+  the agents it is given to, as it already was for its email and plugins. A closed one stays whose it was (#586).
+- A circuit with outages recorded is not removed: write the day it ceased.
+- The schema gains `0064_plugins.sql`, `0065_plugin_tickets.sql` and `0066_service_level.sql`. Nothing is sent
+  until an admin trusts a plugin.
 
 ### Fixed
 
+- **A case with equipment of two customers showed each one's name and summary to a reader of the other** (#586).
+- An agent was not told when a case's fault began.
 - A routine of several steps written with the form opened again as JSON instead of the form.
+- A date field's calendar could not be seen in the dark theme, and an audit log saved as CSV lost its accents in
+  Excel and could carry a formula.
 
 ## [0.32.0] - 2026-12-26 — "your accounts, your database"
 

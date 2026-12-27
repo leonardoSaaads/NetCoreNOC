@@ -44,7 +44,7 @@ export function pluginScenarios({ boot, proofOf }) {
           const chip = all(".plg-chip input").find((n) => text(n.parentNode) === label);
           if (chip) await fire(chip, "change", { checked: !chip.checked });
           else await fire([...all("button"), ...all("a")].find((n) => text(n).startsWith(label)
-            || text(n.querySelector(".kind-card-text b")) === label), "click");
+            || text(n.querySelector(".kind-card-text b")) === label || n.getAttribute("aria-label") === label), "click");
         },
         type: (label, value) => fire(field(label), "input", { value }),
         choose: (label, value) => fire(field(label), "change", { value }),
@@ -80,6 +80,7 @@ export function pluginScenarios({ boot, proofOf }) {
         posts: env.network.requests.filter((r) => r.method === "POST")
           .map((r) => ({ path: r.path, body: r.body })),
         reads: env.network.requests.filter((r) => r.method === "GET").map((r) => r.path),
+        files: env.files,
         proof: proofOf(env),
       };
     },

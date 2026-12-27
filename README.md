@@ -86,7 +86,7 @@ branch points to: [`deploy/install`](deploy/install/README.md),
 **By hand** — the same, step by step: [`docs/install.md`](docs/install.md). Kubernetes:
 
 ```sh
-helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.32.0 \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.33.0 \
   -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
@@ -109,7 +109,7 @@ Then, either way:
 
 AI agents (optional): switch the top bar to **NOC**. Its Overview lists what is missing, each item a
 link: connect a model under **Agents → AI providers** (a local Ollama is found by itself), hire an agent, and in each customer's
-**Access** store its devices' credentials and switch agents on; its **Email** sends the customer
+**Access** store its devices' credentials and switch agents on; its **Communications** sends the customer
 updates and reads the replies. No equipment yet? [`docs/simulate.md`](docs/simulate.md) sends real
 traps from simulated devices.
 

@@ -321,6 +321,16 @@ const CORPUS_WORDS = {
   sink_window_days: "days of capture held",
 };
 
+/** The months by name. A month has no clock and no zone to state, so it is not `absolute`'s. */
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+  "September", "October", "November", "December"];
+
+/** "February 2027", from `2027-02`. */
+export function monthName(month) {
+  const [year, at] = month.split("-");
+  return `${MONTHS[at - 1]} ${year}`;
+}
+
 export function corpusFact(key, value) {
   const label = CORPUS_WORDS[key] || key.replaceAll("_", " ").replaceAll(".", " · ");
   if (key === "sink_oldest" || key === "sink_newest") {

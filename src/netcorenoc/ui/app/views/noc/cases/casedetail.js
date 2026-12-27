@@ -21,6 +21,7 @@ import { CaseFeed } from "./casefeed.js";
 import { Milestones } from "./casemilestones.js";
 import { Assignment, MoveForm } from "./caseassign.js";
 import { CaseTickets } from "./casetickets.js";
+import { CaseCircuits } from "./casecircuits.js";
 
 const PATH = [
   ["queue", "Pending assignment"], ["working", "Working"], ["pending", "Pending"],
@@ -34,7 +35,7 @@ const REFRESH_MS = 5000;
 /** Why no workflow button shows: said as the reason, not as a lock the reader does not have. */
 function idle(c) {
   if (c.frozen || c.super_state === "closed") return "Closed: nothing more to do.";
-  if (c.super_state === "resolved") return "Resolved: nothing to act on unless it reopens.";
+  if (c.super_state === "resolved") return "Resolved: nothing more to do.";
   if (c.owner && !c.owner.you) return `Owned by ${c.owner.name}.`;
   return can("cases.work") ? "Nothing to act on now." : "Read-only for you.";
 }
@@ -52,7 +53,7 @@ function guidance(c) {
     working: "Fill the customer update within 30 minutes of the take, and say when the next one comes.",
     pending: "Waiting on someone outside the NOC; the restore clock is paused. It returns to the queue at its next update — sooner if someone posts.",
     validate: "Its alarms cleared. Confirm the service is restored, then resolve it.",
-    resolved: "It closes after a day with nothing new; a new alarm reopens it.",
+    resolved: "It closes in a day. A new alarm there is a new situation.",
     closed: "Closed: frozen as the record of what happened.",
   }[c.super_state] || "";
 }
@@ -186,6 +187,7 @@ export class CaseDetail extends Component {
       <${Milestones} c=${c} now=${now} />
       <${Assignment} c=${c} onMode=${(mode) => this.setState({ mode })} />
       <${CaseTickets} c=${c} onChanged=${(desks) => this.setState({ c: { ...this.state.c, desks } })} />
+      <${CaseCircuits} c=${c} onChanged=${(sla) => this.setState({ c: { ...this.state.c, sla } })} />
       ${(c.organizations || []).some((o) => o.customer) ? html`<section class="panel-block" aria-label="Its customers">
         <h3>Its customers</h3>
         ${c.organizations.filter((o) => o.customer).map((o) => html`<p key=${o.id}><a class="tap"
@@ -216,7 +218,7 @@ export class CaseDetail extends Component {
         <span class="record-icon"><${Icon} name="cases" /></span>
         <div class="record-title">
           <p class="record-kind">Case <span class="mono">#${c.id}</span>${c.customer ? html` · <a
-            class="case-customer" href=${`#/customers/${c.customer.id}`}><${Icon} name="building" /> ${c.customer.name}</a>` : null}${c.broker ? html`<span class="muted"> · broker ${c.broker.name}</span>` : null}</p>
+            class="case-customer" href=${`#/customers/${c.customer.id}`}><${Icon} name="building" /> ${c.customer.name}</a>` : c.customers ? html` · <span class="muted">${c.customers} customers</span>` : null}${c.broker ? html`<span class="muted"> · broker ${c.broker.name}</span>` : null}</p>
           <h2 id=${`case-${c.id}-heading`}>${c.title || c.situation.name || "Untitled case"}</h2>
         </div>
         ${this.actions(c)}

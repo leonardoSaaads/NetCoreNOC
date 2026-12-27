@@ -28,6 +28,7 @@ UI_MODULES = (
     "app/core/api.js",
     "app/core/brokers.js",
     "app/core/dom.js",
+    "app/core/files.js",
     "app/core/format.js",
     "app/core/markdown.js",
     "app/core/parameters.js",
@@ -185,6 +186,7 @@ UI_MODULES = (
     # app/views/noc/cases/
     "app/views/noc/cases/caseacts.js",
     "app/views/noc/cases/caseassign.js",
+    "app/views/noc/cases/casecircuits.js",
     "app/views/noc/cases/casetickets.js",
     "app/views/noc/cases/caseclock.js",
     "app/views/noc/cases/casedetail.js",
@@ -204,6 +206,10 @@ UI_MODULES = (
     "app/views/noc/customers/custmail.js",
     "app/views/noc/customers/customers.js",
     "app/views/noc/customers/custroutines.js",
+    "app/views/noc/customers/outageform.js",
+    "app/views/noc/customers/sla.js",
+    "app/views/noc/customers/slaform.js",
+    "app/views/noc/customers/slareport.js",
     # app/views/noc/overview/
     "app/views/noc/overview/nockpis.js",
     "app/views/noc/overview/nocoverview.js",
@@ -244,4 +250,5 @@ UI_MODULES = (
     "app/widgets/mailwizard.js",
     "app/widgets/mentions.js",
     "app/widgets/widgets.js",
+    "app/widgets/zones.js",
 )

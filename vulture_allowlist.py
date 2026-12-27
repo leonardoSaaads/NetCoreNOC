@@ -483,6 +483,12 @@ try_plugin  # unused function (netcorenoc/api/customers/plugin_runs.py) — a ro
 deliver_again  # unused function (netcorenoc/api/customers/plugin_runs.py) — a route
 use_plugin  # unused function (netcorenoc/api/cases/case_plugins.py) — a route
 case_ticket  # unused function (netcorenoc/api/cases/case_tickets.py) — a route
+less_minutes  # unused variable (netcorenoc/api/models/sla.py) — a field read by name
+get_sla  # unused function (netcorenoc/api/customers/sla.py) — a route
+set_sla  # unused function (netcorenoc/api/customers/sla.py) — a route
+add_outage  # unused function (netcorenoc/api/customers/sla.py) — a route
+change_outage  # unused function (netcorenoc/api/customers/sla.py) — a route
+delete_outage  # unused function (netcorenoc/api/customers/sla.py) — a route
 yaml_implicit_resolvers  # unused variable (netcorenoc/engine/plugins/yamldoc.py) — PyYAML's own
 # ADR #581: the two methods urllib calls by name to open a connection.
 _.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol

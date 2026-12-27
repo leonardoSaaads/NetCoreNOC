@@ -23,7 +23,16 @@ from netcorenoc.engine.noc import agents, cases, feed, kpi
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.cases import CaseError
 
-__all__ = ["actions", "actor_of", "case_view", "fail", "manages", "post_view", "reader_of"]
+__all__ = [
+    "actions",
+    "actor_of",
+    "case_view",
+    "catalogue",
+    "fail",
+    "manages",
+    "post_view",
+    "reader_of",
+]
 
 
 def actor_of(principal: auth.Principal) -> Actor:
@@ -48,6 +57,25 @@ def reader_of(request: Request, principal: auth.Principal) -> feed.Reader:
         works="cases.work" in request.state.capabilities,
         admin=manages(request),
     )
+
+
+def catalogue() -> dict[str, Any]:
+    """What an agent needs to fill a case in, from the module that enforces it."""
+    return {
+        "statuses": cases.STATUSES,
+        "pending": sorted(cases.PENDING),
+        "priorities": cases.PRIORITIES,
+        "causes": cases.CAUSES,
+        "visibilities": feed.VISIBILITIES,
+        "fields": {
+            name: {"label": label, "max": cap} for name, (label, cap) in cases.FIELD_LIMITS.items()
+        },
+        "targets": {
+            "take_s": kpi.TAKE_TARGET_S,
+            "document_s": kpi.DOCUMENT_TARGET_S,
+            "update_cadence_s": kpi.UPDATE_CADENCE_S,
+        },
+    }
 
 
 def fail(exc: CaseError) -> HTTPException:
@@ -184,13 +212,15 @@ def case_view(
             reader,
             case.get("owner_avatar"),
         ),
-        # ADR #517: whose case it is, on every row — the customer its broker belongs to.
+        # ADR #586: whose case it is, on every row — null when two customers have elements in it.
+        "customers": len(case["customers"]),
         "customer": None
-        if case.get("customer_id") is None
-        else {"id": case["customer_id"], "name": case.get("customer_name")},
-        "broker": None
-        if case.get("broker_id") is None
-        else {"id": case["broker_id"], "name": case.get("broker_name")},
+        if case["customer_id"] is None
+        else {"id": case["customer_id"], "name": case["customer_name"]},
+        # A broker is often named after its customer: a scoped reader is told of their own alone.
+        "broker": {"id": case["broker_id"], "name": case["broker_name"]}
+        if whole or case["broker_customer_id"] == case["customer_id"]
+        else None,
         "opened_at": case["opened_at"],
         "status_at": case["status_at"],
         "age_s": round(now - float(case["opened_at"]), 1),

@@ -14,7 +14,8 @@
  */
 
 import { html } from "../../../core/dom.js";
-import { SiteAndYourTime, TimelineBar, ZonePicker } from "./mwtime.js";
+import { SiteAndYourTime, TimelineBar } from "./mwtime.js";
+import { ZonePicker } from "../../../widgets/zones.js";
 import { humanise, localValue, siteLocal, withOffset } from "./mwdraft.js";
 
 /* The durations an operator picks most, as chips. Anything else is the End field. */

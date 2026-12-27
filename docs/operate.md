@@ -318,6 +318,21 @@ Jira, ServiceNow, a TMF621 system, PagerDuty, an API or an MCP server. What the 
 the case, a case and its ticket keep each other up to date, and an admin of that customer trusts each plugin
 before it does anything ([`plugins.md`](plugins.md)).
 
+**A customer's service level** (ADR #587) is optional, and basic on purpose: every contract measures in its
+own way. In the customer's **Circuits**, *Service level*, *Turn on*, and write what its contract asks — the
+availability, the time down, the mean or 95th percentile of the time to repair, the longest outage or how
+many — over a month, three, six or a year, of every circuit or of those some words find (`10G DWDM`). Then:
+
+* on a case, **Circuits down** says which circuits the fault put down. Each is down from the first alarm until
+  the case is restored; *Change* corrects it, or leaves out a maintenance window or the customer's own side;
+* what no alarm said is written by hand, with *Add an outage*;
+* the month is one page per customer: *Print* gives the PDF, *CSV* the figures of every circuit and each
+  outage, for whoever measures another way. `GET /api/noc/customers/{id}/sla?month=2027-01` is the same.
+
+**Read it before it is sent**: it is worked out from what was recorded. A trap that never arrived, or one this
+appliance dropped, makes no outage; the page says when it dropped any. Nothing sends it to the customer.
+Latency, loss and traffic are not measured: no trap carries them.
+
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 
 1. **Agents → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)

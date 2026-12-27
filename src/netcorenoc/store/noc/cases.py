@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import CUSTOMERS
 
 #: The case row as every read returns it, with the situation's own facts beside it.
 _CASE = (
@@ -31,11 +32,17 @@ _CASE = (
     "s.resolution AS situation_resolution, "
     "COALESCE(s.operator_name, s.model_name, s.derived_name) AS situation_name, "
     "(SELECT COUNT(*) FROM situation_alarm sa WHERE sa.situation_id = c.situation_id) AS members, "
-    # ADR #517: whose case it is — the customer its broker belongs to, and the broker.
-    "s.broker_id, (SELECT b.name FROM broker b WHERE b.id = s.broker_id) AS broker_name, "
-    "(SELECT b.organization_id FROM broker b WHERE b.id = s.broker_id) AS customer_id, "
-    "(SELECT o.name FROM broker b JOIN organization o ON o.id = b.organization_id "
-    "WHERE b.id = s.broker_id) AS customer_name"
+    # ADR #586: the customers whose elements are in it — the one, when it is one's — and the broker.
+    # One with no element left (merged, or closed and pruned before 0066) is its broker's.
+    "w.customers, o.id AS customer_id, o.name AS customer_name, s.broker_id, "
+    "b.name AS broker_name, b.organization_id AS broker_customer_id"
+)
+_CASE_FROM = (
+    "FROM noc_case c JOIN situation s ON s.id = c.situation_id JOIN broker b ON b.id = s.broker_id "
+    "CROSS JOIN LATERAL (SELECT COALESCE(c.customers, "
+    f"{CUSTOMERS.format(case='c.situation_id')}) AS customers) w LEFT JOIN organization o ON "
+    "o.id = CASE cardinality(w.customers) WHEN 0 THEN b.organization_id "
+    "WHEN 1 THEN w.customers[1] END"
 )
 _CYCLE = (
     "id, situation_id, reason, priority, entered_at, taken_at, taken_by, documented_at, "
@@ -81,8 +88,7 @@ class NocCaseMixin(StoreBase):
 
     async def noc_case(self, situation_id: int) -> dict[str, Any] | None:
         cur = await self.conn.execute(
-            f"SELECT {_CASE} FROM noc_case c JOIN situation s ON s.id = c.situation_id "  # nosec B608
-            "WHERE c.situation_id = ?",
+            f"SELECT {_CASE} {_CASE_FROM} WHERE c.situation_id = ?",  # nosec B608
             (situation_id,),
         )
         row = await cur.fetchone()
@@ -117,7 +123,7 @@ class NocCaseMixin(StoreBase):
             where.append(IN_SCOPE)
             args.append(sorted(ne_ids))
         cur = await self.conn.execute(
-            f"SELECT {_CASE} FROM noc_case c JOIN situation s ON s.id = c.situation_id "  # nosec B608
+            f"SELECT {_CASE} {_CASE_FROM} "  # nosec B608
             f"WHERE {' AND '.join(where)} ORDER BY c.status IN ('resolved', 'closed'), "
             "CASE c.priority WHEN 'critical' THEN 0 WHEN 'major' THEN 1 ELSE 2 END, "
             "c.status_at, c.situation_id LIMIT ?",

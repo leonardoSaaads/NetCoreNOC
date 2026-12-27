@@ -68,3 +68,4 @@ Numbers start at 0031: 0001–0030 were SQLite's, and 0031 is the schema they ha
 | `0063_single_sign_on.sql` | Single sign-on, provisioned groups, and sign-ins in flight | #570 |
 | `0064_plugins.sql` | Each customer's plugins, what they are owed, what they heard and what they were asked | #579 |
 | `0065_plugin_tickets.sql` | A case's ticket in its customer's own desk, as it was when last read | #584 |
+| `0066_service_level.sql` | A customer's service level and its circuits' outages; whose a closed case was | #586, #587 |

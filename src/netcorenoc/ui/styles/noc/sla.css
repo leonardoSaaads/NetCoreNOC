@@ -1,0 +1,75 @@
+/* ---------- A customer's service level (ADR #587) ------------------------------------------------
+ *
+ * One month on one page, in the console's own panels and tables; and that page on paper, without the
+ * console around it. */
+.sla-link { display: inline-flex; align-items: center; }
+.sla, .sla-report { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.sla > .linkish { justify-self: start; }
+.sla-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-lg); }
+.sla-report > *, .sla-off > * { margin: 0; }
+.sla-off { display: grid; gap: var(--space-3); justify-items: start; }
+.sla-off p { max-width: 44rem; }
+.sla-print { display: none; }
+.sla-bar { margin: 0; }
+.sla-figures dd { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sla-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sla-head .linkish { display: inline-flex; align-items: center; gap: var(--space-1); }
+.sla-report section { display: grid; gap: var(--space-3); }
+.sla-report section > * { margin: 0; }
+.sla-goals { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.sla-goals li { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.sla-goals p { margin: 2px 0 0; font-size: var(--fs-sm); }
+.sla-goals .badge { justify-self: start; }
+.sla-missed .badge { white-space: normal; }
+.sla-ends { display: block; font-size: var(--fs-xs); }
+.sla-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sla-missed { min-width: 12rem; }
+td.sla-editing { padding: var(--space-2) 0; }
+.sla-missing { font-size: var(--fs-sm); }
+.sla-missing p { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.sla-missing ul { margin: var(--space-1) 0 0; }
+
+.sla-form, .sla-outage { display: grid; gap: var(--space-3); }
+.sla-form > *, .sla-outage > * { margin: 0; }
+.sla-add-goal { justify-self: start; }
+.sla-goals-edit { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.sla-goal-row { display: grid; grid-template-columns: minmax(12rem, 1.4fr) 7rem 8rem minmax(12rem, 1.4fr) auto; gap: var(--space-2) var(--space-3); align-items: end; }
+.sla-when { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5); }
+.sla-when .mw-zone { flex: 0 1 auto; margin: 0; }
+.sla-when .mw-zone > label { font-size: var(--fs-sm); font-weight: 400; color: var(--fg-muted); }
+.sla-pick ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-1); }
+.sla-pick li.muted { padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); }
+.sla-pick li button {
+  display: grid; gap: 1px; width: 100%; min-height: var(--tap); padding: var(--space-2) var(--space-3);
+  border: 0; border-radius: 0; background: none; color: var(--fg); text-align: left; overflow-wrap: anywhere;
+}
+.sla-pick li button:hover { background: var(--bg-hover); }
+
+.case-circuits { display: grid; gap: var(--space-3); }
+.case-circuits > * { margin: 0; }
+.case-circuits ul { list-style: none; margin: 0; padding: 0; }
+.case-circuits > ul { display: grid; gap: var(--space-3); }
+.case-circuits li p { margin: 0; }
+.case-circuits .sla-outage { padding: 0; border: 0; background: none; box-shadow: none; }
+.case-circuits .pe-fields { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 900px) {
+  .sla-goal-row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+  .sla-goal-row > button { grid-column: 1 / -1; justify-self: end; }
+}
+
+@media print {
+  .shell:has(.sla-report) {
+    display: block; height: auto;
+    --bg: #fff; --bg-raised: #fff; --bg-sunken: #fff; --fg: #000; --fg-muted: #444; --fg-dim: #444; --line: #bbb;
+  }
+  body:has(.sla-report) { background: #fff; }
+  .shell:has(.sla-report) .main, .shell:has(.sla-report) .work { display: block; height: auto; overflow: visible; padding: 0; }
+  .shell:has(.sla-report) :is(.sidebar, .nav, .topbar, .banners, .work-heading, .record-head, .highlights:not(.sla-figures), .cust-keys, .tabs-line,
+    .cust-brokers, .sla-title, .sla-bar, .sla-form, .sla-outage, .ckt-acts, button),
+  .customer-record:has(.sla-report) > .linkish, .sla > .linkish { display: none; }
+  .sla-print { display: block; font-size: var(--fs-xl); font-weight: 600; }
+  .sla-report .table-scroll { overflow: visible; }
+  .sla-report .panel-block { box-shadow: none; break-inside: auto; }
+  .sla-report tr { break-inside: avoid; }
+}
