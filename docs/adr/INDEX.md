@@ -4,6 +4,14 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.33.0
+
+- [579](0579-a-plugin-is-a-document-one-customer-keeps.md) A plugin is a document one customer keeps
+- [580](0580-what-a-plugin-is-told-waits-in-an-outbox.md) What a plugin is told waits in an outbox, in the database
+- [581](0581-a-plugin-does-nothing-until-an-admin-of-its-customer-trusts-it.md) A plugin does nothing until an admin of its customer trusts exactly what it says
+- [582](0582-what-people-write-in-the-group-goes-into-the-case.md) What people write in the group goes into the case
+- [583](0583-what-netcorenoc-does-not-speak-is-an-mcp-server-of-the-customer-s-own.md) What NetCoreNOC does not speak is an MCP server of the customer's own
+
 ## v0.32.0
 
 - [570](0570-people-sign-in-through-one-openid-connect-provider.md) People sign in through one OpenID Connect provider

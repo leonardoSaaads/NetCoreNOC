@@ -800,7 +800,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 480 -> 516 — single sign-on: twenty-six /api pairs (a sign-in and a
     # confirmation at the provider, its settings, a person's way in, SCIM 2.0's fifteen), seven UI
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
-    assert len(served) == 516, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
+    # more of the routines' (the step that uses one, the tree), a stylesheet.
+    assert len(served) == 542, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -811,7 +813,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
-    assert len(api_pairs) == 266, (
+    # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
+    assert len(api_pairs) == 280, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1064,7 +1067,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #570-#574: 480 -> 516 — single sign-on: twenty-six /api pairs (a sign-in and a
     # confirmation at the provider, its settings, a person's way in, SCIM 2.0's fifteen), seven UI
     # modules, a stylesheet, and the page a confirmation's window ends on with its script.
-    assert len(served) == 516, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #579-#583: 516 -> 542 — a customer's plugins: fourteen /api pairs, nine UI modules, two
+    # more of the routines' (the step that uses one, the tree), a stylesheet.
+    assert len(served) == 542, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1075,7 +1080,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADR #542: 237 -> 239, the hand-over to a standby and the pods' size.
     # ADR #556: 239 -> 240, a check's fix: a backup now, a restore rehearsed.
     # ADRs #570-#574: 240 -> 266, single sign-on's eleven and SCIM 2.0's fifteen.
-    assert len(api_pairs) == 266, (
+    # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
+    assert len(api_pairs) == 280, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1219,6 +1225,7 @@ _CONCRETE = {
     "{contact_id}": "1",
     "{doc_id}": "1",
     "{circuit_id}": "1",
+    "{plugin_id}": "1",  # ADR #579
 }
 
 
@@ -1240,8 +1247,10 @@ async def _seed(store: Store) -> None:
 
 async def _out_of_scope_customer(store: Store, ne_id: int) -> dict[str, int]:
     """A customer whose one element is ``ne_id``, with a contact, a document and a circuit in its
-    book (ADR #473), written straight to the store — so a 404 for it is the scope's."""
+    book (ADR #473) and a plugin (ADR #579), written straight to the store — so a 404 for it is the
+    scope's."""
     from netcorenoc.engine.noc import circuits
+    from netcorenoc.engine.plugins import official
 
     circuit = circuits.clean({"designation": "HIDDEN-01", "path": []})
     async with store.lock:
@@ -1283,8 +1292,30 @@ async def _out_of_scope_customer(store: Store, ne_id: int) -> dict[str, int]:
         circuit_id = await store.noc_put_circuit(
             org, circuit, circuits.search_text(circuit), "manual", BASE, "test"
         )
+        plugin = await store.plugin_add(
+            org,
+            {
+                "ref": "plg_0123456789abcdef",
+                "place": "communications",
+                "handle": "telegram",
+                "name": "Hidden",
+                "document": official.shipped()["telegram"][0],
+                "config": {},
+                "tools": {},
+                "digest": "0" * 64,
+            },
+            BASE,
+            "test",
+        )
         await store.commit()
-    return {"customer": org, "contact": contact, "doc": doc, "circuit": circuit_id}
+    assert plugin is not None
+    return {
+        "customer": org,
+        "contact": contact,
+        "doc": doc,
+        "circuit": circuit_id,
+        "plugin": plugin,
+    }
 
 
 async def _out_of_scope_window(store: Store, ne_id: int) -> int:
@@ -1369,7 +1400,9 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #556: 71 -> 72. A check's fix (a backup now, a restore rehearsed): `config.write`, admin.
     # ADR #570: 72 -> 78. The identity provider read, tested and saved, its provisioning token made
     # and dropped (`config.*`), and how an account signs in (`users.manage`): admin.
-    assert len(ADMIN_ONLY) == 78, len(ADMIN_ONLY)
+    # ADR #581: 78 -> 79. The yes to "Do you trust this plugin?": `plugins.trust`, a customer's
+    # own admin.
+    assert len(ADMIN_ONLY) == 79, len(ADMIN_ONLY)
     # v0.18.0: 6 -> 7. `GET /api/correlation` is `unscoped` for `GET /api/scorer`'s reason
     # — counters over the scorer's own decisions are a statement about arithmetic and
     # name no network element (Part II).
@@ -1450,7 +1483,9 @@ def test_the_three_postures_are_all_populated() -> None:
     # stops autonomy in the brokers the caller sees (a collection).
     # ADR #540: 96 -> 97. The metrics are the appliance's totals over every broker, so a scoped
     # principal is given the version alone (a collection: what comes back is the caller's scope's).
-    assert len(SCOPED) == 97, SCOPED
+    # ADRs #579-#583: 97 -> 110. A customer's plugins, eleven, and their use on a case, two: each
+    # names a customer or a case, and one the caller cannot see is a 404 (targeted).
+    assert len(SCOPED) == 110, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1467,6 +1502,7 @@ async def _status(client: httpx.AsyncClient, method: str, path: str) -> int:
         return resp.status_code
 
 
+_PLUGINS = "/api/noc/customers/{customer_id}/plugins"
 _BODIES: dict[tuple[str, str], dict[str, Any]] = {
     # ADRs #459-#461: each case act in a shape that passes validation.
     ("POST", "/api/noc/cases/{sid}"): {"title": "guard"},
@@ -1513,6 +1549,19 @@ _BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/api/noc/customers/{customer_id}/circuits"): {"designation": "guard"},
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"): {"designation": "guard"},
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"): {"notes": "guard"},
+    # ADRs #579-#583: a customer's plugins, and their use on a case.
+    ("POST", _PLUGINS): {"place": "access", "shipped": "rest-api"},
+    ("POST", f"{_PLUGINS}/check"): {"document": "plugin: 1"},
+    ("POST", f"{_PLUGINS}/{{plugin_id}}"): {"version": 1, "name": "guard"},
+    ("POST", f"{_PLUGINS}/{{plugin_id}}/find"): {"field": "chat"},
+    ("POST", f"{_PLUGINS}/{{plugin_id}}/trust"): {
+        "digest": "0" * 64,
+        "tools": "0" * 64,
+        "released": [],
+    },
+    ("POST", f"{_PLUGINS}/{{plugin_id}}/switch"): {"enabled": False},
+    ("POST", f"{_PLUGINS}/{{plugin_id}}/again"): {"delivery_id": 1},
+    ("POST", "/api/noc/cases/{sid}/plugins"): {"use": "telegram", "action": "send"},
     ("POST", "/api/situations/{sid}/feedback"): {"verdict": "confirm"},
     ("POST", "/api/labels"): {"kind": "ne", "id": 1, "label": "x"},
     # v0.16.0. The five gestures, in shapes that pass validation so the *posture* is what is
@@ -1685,6 +1734,9 @@ SCOPED_TARGETED = [
     # ADR #467: routing and escalating one case — the same 404 for one the caller cannot see.
     ("POST", "/api/noc/cases/{sid}/assign"),
     ("POST", "/api/noc/cases/{sid}/escalate"),
+    # ADR #583: what a case's customer's plugins can do, and their use on it.
+    ("GET", "/api/noc/cases/{sid}/plugins"),
+    ("POST", "/api/noc/cases/{sid}/plugins"),
     # ADR #473: every route naming one customer — its book, a contact, a document, a circuit —
     # 404s on a customer none of whose elements the caller can see, as on one that does not exist.
     # Ending one (ADR #477) is an admin's act, `admin_only`, and so not in this list.
@@ -1764,6 +1816,7 @@ async def test_scoped_routes_404_an_out_of_scope_target(
         .replace("{contact_id}", str(book["contact"]))
         .replace("{doc_id}", str(book["doc"]))
         .replace("{circuit_id}", str(book["circuit"]))
+        .replace("{plugin_id}", str(book["plugin"]))
         .replace("{broker_id}", str(out_of_scope_ne["broker"]))
     )
     if path == "/api/noc/customers/{customer_id}/docs":

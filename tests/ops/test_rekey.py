@@ -23,6 +23,7 @@ from netcorenoc.crosscutting.identity.avatar import Avatar
 from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.engine.noc import kinds
 from netcorenoc.engine.operate import rekey
+from netcorenoc.engine.plugins import live, official, settings
 from netcorenoc.store import Store
 from netcorenoc.store.core.sealing import KID_META, ROTATION_META, SECRETS_ROTATION_META
 
@@ -104,10 +105,34 @@ async def _seed(store: Store) -> dict[str, Any]:
                 agent,
             ),
         )
+        plugin = await store.plugin_add(
+            1,
+            {
+                "ref": "plg_0123456789abcdef",
+                "place": "communications",
+                "handle": "telegram",
+                "name": "Night shift",
+                "document": official.shipped()["telegram"][0],
+                "config": {},
+                "tools": {},
+                "digest": "0" * 64,
+                "sealed": box.seal(
+                    settings.binding(1, "plg_0123456789abcdef"), {"token": "bot-token"}
+                ),
+            },
+            now,
+            "t",
+        )
         await _event(store, "user.create")
         await _event(store, "user.update")
         await store.commit()
-    return {"user": uid, "secret": secret, "agent": agent, "community": community}
+    return {
+        "user": uid,
+        "secret": secret,
+        "agent": agent,
+        "community": community,
+        "plugin": plugin,
+    }
 
 
 async def _everything_opens(store: Store, seeded: dict[str, Any]) -> None:
@@ -139,6 +164,8 @@ async def _everything_opens(store: Store, seeded: dict[str, Any]) -> None:
         agent = seeded["agent"]
         assert box.open(f"noc-agent:{agent}:token", token) == {"token": "agent-token"}
         assert box.open(f"noc-agent:{agent}:webhook", hook) == {"key": "hook-key"}
+        told = await store.plugin(seeded["plugin"])
+        assert told is not None and live.secrets_of(told) == {"token": "bot-token"}
         chain = await audit.verify_chain(store)
         assert chain.ok, chain.render()
 
@@ -174,6 +201,7 @@ async def test_a_rotation_re_seals_everything_and_the_old_key_can_then_be_remove
     report = await rekey.rekey(store)
     assert report.done, report.render()
     assert report.resealed["app_user.email"] == 1 and report.resealed["noc_secret.sealed"] == 1
+    assert report.resealed["plugin.sealed"] == 1
     assert report.resealed["meta"] == 3  # config.email, the community key, the audit anchor
     assert report.passwords == 1, "a password moves to B only at its owner's next sign-in"
     assert report.recovery_codes == 0, "the set made under A was replaced"

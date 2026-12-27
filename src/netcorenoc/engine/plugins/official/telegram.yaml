@@ -1,0 +1,191 @@
+# Telegram: a case is one message in your group, kept up to date, and what the group answers is in
+# the case. https://core.telegram.org/bots/api
+plugin: 1
+id: telegram
+name: Telegram
+version: "1.0"
+about: Cases in your group, and the group's answers in the case.
+for: [communications]
+
+# What you fill in. Add a field here and it is on the screen.
+fields:
+  token:
+    label: Bot token
+    secret: true
+    placeholder: "123456789:ABC…"
+    help: Send /newbot to BotFather and copy the token it answers with.
+    link: {text: Open BotFather, url: "https://t.me/BotFather"}
+  chat:
+    label: Group
+    placeholder: "-1001234567890"
+    help: Add the bot to the group as an administrator, write something there, then press Find.
+  priorities:
+    label: Cases
+    type: many
+    choices: {critical: Critical, major: Major, minor: Minor}
+    default: [critical, major, minor]
+  tell:
+    label: Tell the group when
+    type: many
+    choices:
+      opened: A case opens
+      late: Nobody takes it in time
+      people: It needs a person
+      raised: Its priority goes up
+      message: Somebody writes in it
+      resolved: It is resolved
+    default: [opened, late, people, message, resolved]
+  talk:
+    label: Conversation
+    type: switch
+    default: true
+    help: What the group writes to a case, as in /my-case or by answering its message, goes in it.
+  picture:
+    label: Picture
+    type: image
+    required: false
+    help: Shown with each new case.
+
+# Ways of saying a value.
+words:
+  mark:
+    of: case.priority
+    is: {critical: "🔴", major: "🟠", minor: "🟡"}
+  priority:
+    of: case.priority
+    is: {critical: Critical, major: Major, minor: Minor}
+
+# Texts used more than once. Telegram reads the HTML of https://core.telegram.org/bots/api#html-style
+texts:
+  mark: {if: {case.over: true}, text: "✅", else: "{words.mark}"}
+  owner: {if: {case.owner: true}, text: " — {case.owner|html}"}
+  link: {if: {case.url: true}, text: "\n<a href=\"{case.url|html}\">Open the case</a>"}
+  answer: {if: {talk: true, case.over: false}, text: "\nTo write in it: {case.command}"}
+  card: |-
+    {texts.mark} <b>#{case.id} {case.title|short|html}</b>
+    {words.priority} · {case.customer|html}
+    {case.status|html}{texts.owner}{texts.link}{texts.answer}
+  said:
+    if: {event.name: message}
+    text: "💬 <b>{message.author|html}</b>: {message.text|long|html}"
+    else: "{event.line|html}"
+
+cases: {case.priority: {in: priorities}}
+
+# How Telegram answers: https://core.telegram.org/bots/api#making-requests
+answers:
+  ok: {ok: true}
+  error: description
+  wait: parameters.retry_after
+  retry: ["not found", "unauthorized", "chat not found", "conflict"]
+  moved: {chat: parameters.migrate_to_chat_id}
+
+actions:
+  send:
+    label: Send a message
+    about: Writes to the customer's Telegram group, under the case's message when there is one.
+    inputs:
+      text: What to write; Telegram's HTML is allowed
+    offer: true
+    request:
+      url: https://api.telegram.org/bot{token}/sendMessage
+      json:
+        chat_id: "{chat}"
+        text: "{text}"
+        parse_mode: HTML
+        link_preview_options: {is_disabled: true}
+        reply_parameters?: {message_id: "{kept.message|number}", allow_sending_without_reply: true}
+    save: {message: result.message_id}
+
+  send_picture:
+    inputs: {text: What is written under it}
+    request:
+      url: https://api.telegram.org/bot{token}/sendPhoto
+      form: {chat_id: "{chat}", caption: "{text}", parse_mode: HTML}
+      files: {photo: picture}
+    save: {message: result.message_id}
+
+  update:
+    inputs: {text: What it says now}
+    request:
+      url: https://api.telegram.org/bot{token}/editMessageText
+      json:
+        chat_id: "{chat}"
+        message_id: "{kept.message|number}"
+        text: "{text}"
+        parse_mode: HTML
+        link_preview_options: {is_disabled: true}
+    # Nothing new to show, or a message that is no longer there: not a failure.
+    ignore: [message is not modified, message to edit not found, "message can't be edited", no text in the message]
+
+  update_picture:
+    inputs: {text: What it says now}
+    request:
+      url: https://api.telegram.org/bot{token}/editMessageCaption
+      json: {chat_id: "{chat}", message_id: "{kept.message|number}", caption: "{text}", parse_mode: HTML}
+    ignore: [message is not modified, message to edit not found, "message can't be edited", no caption in the message]
+
+  tick:
+    about: Marks a message of the group as read.
+    request:
+      url: https://api.telegram.org/bot{token}/setMessageReaction
+      json:
+        chat_id: "{chat}"
+        message_id: "{message.id|number}"
+        reaction: [{type: emoji, emoji: "👌"}]
+    ignore: [reaction, message to react not found, not enough rights]
+
+# What it does when something happens. The rules are read from top to bottom.
+on:
+  case.*:
+    - {if: {kept.message: true, picture: false}, do: update, with: {text: "{texts.card}"}}
+    - {if: {kept.message: true, picture: true}, do: update_picture, with: {text: "{texts.card}"}}
+    - if: {kept.message: true, event.name: {in: tell}}
+      do: send
+      with: {text: "{texts.said}{texts.link}"}
+    - if: {kept.message: false, event.name: {in: tell}, picture: true}
+      do: send_picture
+      with: {text: "{texts.said}\n{texts.card}"}
+    - if: {kept.message: false, event.name: {in: tell}}
+      do: send
+      with: {text: "{texts.said}\n{texts.card}"}
+  message.posted:
+    - {do: tick}
+  message.asked:
+    - {do: send, with: {text: "{texts.card}"}}
+  message.unmatched:
+    - do: send
+      with: {text: "{event.line}\n\n{cases.list|html}"}
+
+# What the group writes: asked for every few seconds.
+hear:
+  if: {talk: true}
+  every: 3
+  request:
+    url: https://api.telegram.org/bot{token}/getUpdates
+    json: {"offset?": "{cursor|number}", limit: 50, allowed_updates: [message, my_chat_member]}
+  items: result
+  cursor: update_id
+  plus: 1
+  room: {from: message.chat.id, is: "{chat}"}
+  id: message.message_id
+  at: message.date
+  text: [message.text, message.caption]
+  author: [message.from.first_name, message.from.username]
+  skip: message.from.is_bot
+  reply_to: {from: message.reply_to_message.message_id, saved: message}
+
+# The Find button beside "Group": the chats the bot has seen.
+find:
+  chat:
+    request:
+      url: https://api.telegram.org/bot{token}/getUpdates
+      json: {limit: 100, allowed_updates: [message, my_chat_member]}
+    items: result
+    value: [message.chat.id, my_chat_member.chat.id]
+    label: [message.chat.title, my_chat_member.chat.title, message.chat.first_name]
+    empty: The bot is in no group yet. Add it to yours, write something there and press Find again.
+
+test: {do: send, with: {text: "✅ NetCoreNOC can write here: <b>{plugin.name|html}</b>"}}
+
+pace: 1.1

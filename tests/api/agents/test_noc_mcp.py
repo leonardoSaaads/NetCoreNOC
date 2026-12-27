@@ -11,15 +11,11 @@
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import time
-from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 import httpx2
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
@@ -39,22 +35,6 @@ INIT = {
         "clientInfo": {"name": "t", "version": "1"},
     },
 }
-
-
-@contextlib.asynccontextmanager
-async def _serving(app: Any) -> AsyncIterator[str]:
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="off")
-    )
-    task = asyncio.create_task(server.serve())
-    try:
-        while not server.started:
-            await asyncio.sleep(0.02)
-        port = server.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}/api/mcp"
-    finally:
-        server.should_exit = True
-        await task
 
 
 async def _open_case(store: Store) -> int:
@@ -92,7 +72,7 @@ async def test_an_agent_works_a_case_through_the_sdk(store: Store) -> None:
     _engine, _queue, app = await authutil.make_env(store)
     agent_id, token = await _agent(app)
     sid = await _open_case(store)
-    async with _serving(app) as url:
+    async with authutil.serving(app) as url:
         http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30)
         async with Client(streamable_http_client(url, http_client=http), mode="legacy") as client:
             listed = await client.list_tools()

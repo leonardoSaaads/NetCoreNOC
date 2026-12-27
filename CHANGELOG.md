@@ -9,6 +9,34 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Plugins, for each customer** ([`docs/plugins.md`](docs/plugins.md)): **Add plugin** in its **Access**,
+  **Communications** and **Routines** connects it to Telegram, Slack, Jira, PagerDuty, a webhook, an API or an MCP
+  server. A plugin is a YAML or JSON document that draws its own screen; change one that ships, or write
+  yours, with the errors and the screen beside it as you type (#579).
+- **"Do you trust this plugin?"**: none does anything until an admin of that customer has read what it sends and
+  to where. Any change to that stops it until it is read again. No customer reaches another's (#581).
+- **The group and the case talk**: `/caso-exemplo we are on site` in the Telegram group, or `!caso-exemplo` in
+  Slack, is posted in that customer's open case, and what the NOC writes to everyone goes back (#582).
+- **Routines and agents use plugins**: a step *Use a plugin*, and `noc_list_plugins` and `noc_use_plugin` for the
+  agents. A device NetCoreNOC does not speak to, as over MQTT, is an MCP server in the customer's own container:
+  [`examples/plugins/mqtt`](examples/plugins/mqtt/README.md), and `plugins.servers` in the chart (#583).
+- **What a plugin is told waits until it is taken**: kept in the database and tried again, in order. One that does
+  not answer holds back no other, and is a warning in the bell and on Availability (#580).
+
+### Changed
+
+- A customer's **Email** is now **Communications**: its email as before, and its plugins.
+- **The identity provider, agents' webhooks and plugins share one client** (#581), which never opens a
+  link-local or cloud metadata address, whatever a name resolves to.
+- A screen the rate limit puts off asks again by itself, instead of staying empty.
+- The schema gains `0064_plugins.sql`. Nothing is sent until an admin trusts a plugin.
+
+### Fixed
+
+- A routine of several steps written with the form opened again as JSON instead of the form.
+
 ## [0.32.0] - 2026-12-26 — "your accounts, your database"
 
 **People sign in with the organization's own accounts, and the appliance runs on a managed PostgreSQL under

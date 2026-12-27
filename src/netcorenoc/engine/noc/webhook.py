@@ -10,8 +10,9 @@ credential: it is **signed**, so the agent can tell the appliance's wake-ups fro
 with the signing key it was given once, when it was hired. A receiver should refuse a signature
 older than five minutes (a replay) and compare in constant time.
 
-Standard library only (`urllib`), in a worker thread, with a timeout, no redirects followed — the
-address is an admin's, and a redirect is not where they pointed the appliance.
+In a worker thread, through the appliance's one client (`crosscutting/net/outbound.py`): with a
+timeout and no redirect followed — the address is an admin's, and a redirect is not where they
+pointed the appliance.
 """
 
 from __future__ import annotations
@@ -21,11 +22,11 @@ import hashlib
 import hmac
 import json
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+
+from netcorenoc.crosscutting.net import outbound
 
 __all__ = ["HEADER", "Delivery", "deliver", "sign", "verify"]
 
@@ -59,34 +60,19 @@ def verify(key: str, body: bytes, header: str, now: float) -> bool:
     return hmac.compare_digest(sign(key, body, stamp), header)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
-        return None
-
-
 def _post(url: str, body: bytes, signature: str, timeout: float) -> Delivery:
-    if not url.startswith(("http://", "https://")):  # checked when stored; checked again here
-        return Delivery(False, None, "not an http(s) address")
-    request = urllib.request.Request(  # nosec B310 - scheme checked above
-        url,
-        data=body,
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "User-Agent": "NetCoreNOC-agent-wake/1",
-            HEADER: signature,
-        },
-    )
-    opener = urllib.request.build_opener(_NoRedirect)
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "NetCoreNOC-agent-wake/1",
+        HEADER: signature,
+    }
     try:
-        with opener.open(request, timeout=timeout) as response:  # nosec B310 - scheme checked
-            return Delivery(
-                200 <= response.status < 300, response.status, f"HTTP {response.status}"
-            )
-    except urllib.error.HTTPError as exc:
-        return Delivery(False, exc.code, f"HTTP {exc.code}")
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        return Delivery(False, None, str(getattr(exc, "reason", exc))[:200])
+        answer = outbound.request(
+            "POST", url, body=body, headers=headers, timeout=timeout, plain_anywhere=True
+        )
+    except outbound.OutboundError as exc:
+        return Delivery(False, None, str(exc)[:200])
+    return Delivery(answer.ok, answer.status, f"HTTP {answer.status}")
 
 
 async def deliver(url: str, key: str, payload: Mapping[str, Any], timeout: float) -> Delivery:

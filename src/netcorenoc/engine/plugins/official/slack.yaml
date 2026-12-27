@@ -1,0 +1,203 @@
+# Slack: a case is one message in your channel, kept up to date, with what happens next in its
+# thread. https://docs.slack.dev/reference/methods
+plugin: 1
+id: slack
+name: Slack
+version: "1.0"
+about: Cases in your channel, a thread for each, and the channel's answers in the case.
+for: [communications]
+
+fields:
+  token:
+    label: Bot token
+    secret: true
+    placeholder: xoxb-…
+    help: Create the app, install it, and copy its Bot User OAuth Token.
+    link:
+      text: Create the app
+      url: https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22NetCoreNOC%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22NetCoreNOC%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22chat%3Awrite%22%2C%22channels%3Aread%22%2C%22channels%3Ahistory%22%2C%22reactions%3Awrite%22%5D%7D%7D%7D
+  channel:
+    label: Channel
+    placeholder: C0123456789
+    help: Invite the app to the channel, then press Find.
+  priorities:
+    label: Cases
+    type: many
+    choices: {critical: Critical, major: Major, minor: Minor}
+    default: [critical, major, minor]
+  tell:
+    label: Tell the channel when
+    type: many
+    choices:
+      opened: A case opens
+      late: Nobody takes it in time
+      people: It needs a person
+      raised: Its priority goes up
+      message: Somebody writes in it
+      resolved: It is resolved
+    default: [opened, late, people, message, resolved]
+  talk:
+    label: Conversation
+    type: switch
+    default: true
+    help: What the channel writes to a case, as in !my-case, goes in it.
+
+words:
+  colour:
+    of: case.priority
+    is: {critical: "#d92d20", major: "#f79009", minor: "#eaaa08"}
+  priority:
+    of: case.priority
+    is: {critical: Critical, major: Major, minor: Minor}
+  # A thread is quiet; these are shown in the channel too, because somebody has to act.
+  loud:
+    of: event.name
+    is: {late: "true", people: "true", raised: "true"}
+
+# Slack's marks: https://docs.slack.dev/messaging/formatting-message-text
+texts:
+  colour: {if: {case.over: true}, text: "#12b76a", else: "{words.colour}"}
+  owner: {if: {case.owner: true}, text: " — {case.owner|slack}"}
+  link: {if: {case.url: true}, text: "\n<{case.url}|Open the case>"}
+  answer: {if: {talk: true, case.over: false}, text: "\nTo write in it: !case_{case.id}"}
+  card: |-
+    *#{case.id} {case.title|short|slack}*
+    {words.priority} · {case.customer|slack}
+    {case.status|slack}{texts.owner}{texts.link}{texts.answer}
+  said:
+    if: {event.name: message}
+    text: ":speech_balloon: *{message.author|slack}*: {message.text|long|slack}"
+    else: "{event.line|slack}"
+
+cases: {case.priority: {in: priorities}}
+
+answers:
+  ok: {ok: true}
+  error: error
+  retry:
+    - invalid_auth
+    - not_authed
+    - token_revoked
+    - token_expired
+    - account_inactive
+    - missing_scope
+    - channel_not_found
+    - not_in_channel
+    - is_archived
+    - ratelimited
+
+actions:
+  card:
+    label: Start a case's thread
+    inputs: {text: What the channel reads, card: The case}
+    request:
+      url: https://slack.com/api/chat.postMessage
+      headers: {Authorization: "Bearer {token}"}
+      json:
+        channel: "{channel}"
+        text: "{text}"
+        unfurl_links: false
+        attachments:
+          - color: "{texts.colour}"
+            blocks: [{type: section, text: {type: mrkdwn, text: "{card}"}}]
+    save: {message: ts}
+
+  update:
+    inputs: {text: What the channel reads, card: The case}
+    request:
+      url: https://slack.com/api/chat.update
+      headers: {Authorization: "Bearer {token}"}
+      json:
+        channel: "{channel}"
+        ts: "{kept.message}"
+        text: "{text}"
+        attachments:
+          - color: "{texts.colour}"
+            blocks: [{type: section, text: {type: mrkdwn, text: "{card}"}}]
+    ignore: [message_not_found, cant_update_message, edit_window_closed]
+
+  send:
+    label: Send a message
+    about: Writes to the customer's Slack channel, in the case's thread when there is one.
+    inputs:
+      text: What to write; Slack's marks are allowed
+    offer: true
+    request:
+      url: https://slack.com/api/chat.postMessage
+      headers: {Authorization: "Bearer {token}"}
+      json:
+        channel: "{channel}"
+        text: "{text}"
+        unfurl_links: false
+        thread_ts?: "{kept.message}"
+
+  shout:
+    inputs: {text: What to write}
+    request:
+      url: https://slack.com/api/chat.postMessage
+      headers: {Authorization: "Bearer {token}"}
+      json:
+        channel: "{channel}"
+        text: "{text}"
+        unfurl_links: false
+        thread_ts: "{kept.message}"
+        reply_broadcast: true
+
+  tick:
+    about: Marks a message of the channel as read.
+    request:
+      url: https://slack.com/api/reactions.add
+      headers: {Authorization: "Bearer {token}"}
+      json: {channel: "{channel}", timestamp: "{message.id}", name: ok_hand}
+    ignore: [already_reacted, message_not_found]
+
+on:
+  case.*:
+    - if: {kept.message: true}
+      do: update
+      with: {text: "{case.title|short|slack}", card: "{texts.card}"}
+    - if: {kept.message: true, event.name: {in: tell}, words.loud: true}
+      do: shout
+      with: {text: "{texts.said}"}
+    - if: {kept.message: true, event.name: {in: tell}, words.loud: false}
+      do: send
+      with: {text: "{texts.said}"}
+    - if: {kept.message: false, event.name: {in: tell}}
+      do: card
+      with: {text: "{texts.said}", card: "{texts.card}"}
+  message.posted:
+    - {do: tick}
+  message.asked:
+    - {do: send, with: {text: "{texts.card}"}}
+  message.unmatched:
+    - {do: send, with: {text: "{event.line}\n{cases.list|slack}"}}
+
+hear:
+  if: {talk: true}
+  every: 10
+  request:
+    url: https://slack.com/api/conversations.history
+    headers: {Authorization: "Bearer {token}"}
+    form: {channel: "{channel}", limit: "50", "oldest?": "{cursor}"}
+  items: messages
+  cursor: ts
+  id: ts
+  at: ts
+  text: text
+  author: [user_profile.real_name, username, user]
+  skip: [bot_id, subtype]
+
+find:
+  channel:
+    request:
+      url: https://slack.com/api/conversations.list
+      headers: {Authorization: "Bearer {token}"}
+      form: {limit: "200", exclude_archived: "true", types: public_channel}
+    items: channels
+    value: id
+    label: name
+    empty: The app sees no channel yet. Invite it to yours and press Find again.
+
+test: {do: send, with: {text: ":white_check_mark: NetCoreNOC can write here: *{plugin.name|slack}*"}}
+
+pace: 1.1

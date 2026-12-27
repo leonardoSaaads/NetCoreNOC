@@ -16,6 +16,7 @@ import { severityTone } from "../../../widgets/widgets.js";
 import {
   ACTIONS, BARE, BLANK, SEVERITIES, TEMPLATES, TESTS, TIER_WORD, compile, fromRoutine, task,
 } from "./routinedoc.js";
+import { PluginStep } from "./routineplugin.js";
 
 export class RoutineForm extends Component {
   constructor(props) {
@@ -118,9 +119,10 @@ export class RoutineForm extends Component {
       <section class="panel-block rt-sec"><h3><span class="rt-n">3</span> Steps</h3>
         <ol class="rt-tasks">${st.tasks.map((t, i) => html`<li key=${i} class="rt-task">
           <div class="rt-task-head"><span class="rt-task-n">${i + 1}</span>
-            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value })}>
+            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value, arg: "", inputs: {} })}>
               ${ACTIONS.map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
-            ${BARE.has(t.action) ? html`<span class="muted">${t.action === "reach" ? "a TCP connection to its credential's port"
+            ${t.action === "plugin" ? html`<${PluginStep} key=${st.customer} customer=${st.customer} task=${t}
+              onChange=${(patch) => this.setTask(i, patch)} />` : BARE.has(t.action) ? html`<span class="muted">${t.action === "reach" ? "a TCP connection to its credential's port"
               : "from the appliance, to the alarm's element"}</span>` : html`<input class="mono" required
               aria-label=${t.action === "ssh" ? "Command" : "OIDs"} value=${t.arg}
               placeholder=${t.action === "ssh" ? "show alarm active" : "1.3.6.1.2.1.2.2.1.8.{entity}"}
@@ -140,7 +142,7 @@ export class RoutineForm extends Component {
           </div>
         </li>`)}</ol>
         <button type="button" class="tap" onClick=${() => this.set({ tasks: [...st.tasks, task()] })}><${Icon} name="playbook" /> Add a step</button>
-        <p class="hint">Read-only commands only: the appliance refuses any that changes the device.
+        <p class="hint">Read-only commands only: the appliance refuses any that changes the device. A plugin does what an admin let it.
           ${" "}<code>{ip}</code> and <code>{entity}</code> stand for the alarm's element and port.</p>
       </section>
 

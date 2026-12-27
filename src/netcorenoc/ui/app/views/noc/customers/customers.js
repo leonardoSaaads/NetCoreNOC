@@ -10,9 +10,10 @@
  *     workbook until ADR #507);
  *   * **Additional docs** — what it handed over for troubleshooting, and the text read from each;
  *   * **Circuits** — each circuit and its path, hop by hop;
- *   * **Access**, **Email** and **Routines** — what the NOC operates by — drawn as three cards
- *     above the rest (ADR #507, `customers/custhead.js`): the logins to its hosts, the mailbox every
- *     case writes from, and its troubleshooting trees.
+ *   * **Access**, **Communications** and **Routines** — what the NOC operates by — drawn as three
+ *     cards above the rest (ADR #507, `customers/custhead.js`): the logins to its hosts, the mailbox
+ *     every case writes from, and its troubleshooting trees. Each ends in the customer's own
+ *     plugins (ADR #579), and `{part}/p{id}` opens one.
  *
  * The **Default** customer is the one every broker points to until it is pointed elsewhere: it is
  * renamed here, never ended.
@@ -43,6 +44,11 @@ import { CustomerAccess } from "./custaccess.js";
 import { CustomerMail } from "./custmail.js";
 import { CustomerRoutines } from "./custroutines.js";
 import { CustomerBrokers, CustomerName, KEY_PARTS, KeyParts } from "./custhead.js";
+import { PluginPage } from "../plugins/plugin.js";
+import { PluginShelf } from "../plugins/pluginshelf.js";
+
+/** Parts by the names they had: what was linked still opens. */
+const ONCE = { workbook: "contacts", email: "communications" };
 
 export class Customers extends Loader {
   constructor(props) {
@@ -220,10 +226,10 @@ class CustomerRecord extends Component {
     }
     if (!c) return html`<p class="muted">Opening the customer…</p>`;
     const go = (to) => navigate(`#/customers/${c.id}/${to}`);
-    // ADR #507: the workbook's old address still opens it, as the Work Contact.
-    const asked = part === "workbook" ? "contacts" : part;
+    const asked = ONCE[part] || part;
     const shown = BOOK.some(([id]) => id === asked) ? asked : "instructions";
     const keyed = new Set(KEY_PARTS.map(([id]) => id));
+    const plugin = keyed.has(shown) && /^p([0-9]+)$/.exec(sub || "");
     return html`<article class="customer-record" aria-labelledby="cust-heading">
       ${back}
       <header class="record-head">
@@ -236,25 +242,32 @@ class CustomerRecord extends Component {
         ${can("organizations.write") && !ending && !c.is_default ? html`<button type="button" class="danger cust-end-open"
           onClick=${() => this.setState({ ending: true })}>End service…</button>` : null}
       </header>
-      <${CustomerBrokers} key=${`b-${c.id}`} c=${c} />
+      ${plugin ? null : html`<${CustomerBrokers} key=${`b-${c.id}`} c=${c} />`}
       ${ending ? html`<${EndService} c=${c} onCancel=${() => this.setState({ ending: false })}
         onEnded=${(result) => { this.setState({ ended: result }); refreshRoster(); }} />` : null}
-      ${this.highlights(c)}
+      ${plugin ? null : this.highlights(c)}
       <${KeyParts} c=${c} shown=${shown} go=${go} />
-      <div class="tabs-line" role="tablist" aria-label=${`${c.name}'s book`}>
+      ${plugin ? null : html`<div class="tabs-line" role="tablist" aria-label=${`${c.name}'s book`}>
         ${BOOK.filter(([id]) => !keyed.has(id)).map(([id, label, icon]) => html`<button type="button" role="tab" key=${id}
           aria-selected=${shown === id} class=${cx("tab-line", shown === id && "on")}
           onClick=${() => go(id)}><${Icon} name=${icon} /> ${label}</button>`)}
-      </div>
-      ${shown === "instructions" ? html`<${BookText} c=${c} onChanged=${() => this.changed()} />` : null}
+      </div>`}
+      ${plugin ? html`<${PluginPage} key=${plugin[1]} c=${c} id=${Number(plugin[1])} place=${shown} query=${query} navigate=${navigate} />`
+        : this.part(shown, c)}
+    </article>`;
+  }
+
+  /** One part of the book; the three the NOC operates by end in their plugins. */
+  part(shown, c) {
+    const { sub, query, navigate } = this.props;
+    return html`${shown === "instructions" ? html`<${BookText} c=${c} onChanged=${() => this.changed()} />` : null}
       ${shown === "contacts" ? html`<${Workbook} c=${c} onChanged=${() => this.changed()} />` : null}
       ${shown === "docs" ? html`<${CustomerDocs} c=${c} onChanged=${() => this.changed()} />` : null}
       ${shown === "circuits" ? html`<${Circuits} c=${c} circuitId=${Number(sub) || null} query=${query}
         navigate=${navigate} onChanged=${() => this.changed()} />` : null}
-      ${shown === "access" ? html`<${CustomerAccess} c=${c} />` : null}
-      ${shown === "email" ? html`<${CustomerMail} c=${c} />` : null}
-      ${shown === "routines" ? html`<${CustomerRoutines} c=${c} routineId=${Number(sub) || null}
-        navigate=${navigate} />` : null}
-    </article>`;
+      ${shown === "access" ? html`<${CustomerAccess} c=${c} navigate=${navigate} />` : null}
+      ${shown === "communications" ? html`<${CustomerMail} c=${c} />
+        <${PluginShelf} c=${c} place="communications" navigate=${navigate} />` : null}
+      ${shown === "routines" ? html`<${CustomerRoutines} c=${c} routineId=${Number(sub) || null} navigate=${navigate} />` : null}`;
   }
 }

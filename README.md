@@ -40,6 +40,9 @@
 * **Secure by default**: two-factor sign-in for every person, or your company's own accounts
   ([single sign-on and provisioning](docs/sso.md)), credentials
   sealed twice, a hash-chained audit log you can search by period, person and section.
+* **Each customer's own tools, as plugins**: Telegram and Slack that talk with the case, Jira, PagerDuty, any
+  API or MCP server. A plugin is a YAML document you can change or write; it draws its own screen, does nothing
+  until that customer's admin trusts it, and never sees another customer ([plugins](docs/plugins.md)).
 * **Kubernetes by default**: a leader and a standby that takes over in seconds, PostgreSQL in three
   zones with continuous backups, two ways in (inside and outside the network it watches). One host
   instead: Docker Compose. No accepted trap is lost to a slow model, a restart or a failover.

@@ -624,7 +624,7 @@ appliance runs the read-only command. A credential stored before it belonged to 
 
 ### The customer update is not emailed, or the customer's reply never reaches the case
 
-The customer's **Email** tab says why, message by message: *Not sent* (with what the mail server
+The customer's **Communications** tab says why, message by message: *Not sent* (with what the mail server
 answered: a wrong app password, a refused sender), *Refused* (an address the customer did not
 register — add it to its recipients or its workbook — or an automatic reply), *No case* (the reply
 names no open case of this customer: keep `[NetCoreNOC #N]` in the subject). Replies are read every

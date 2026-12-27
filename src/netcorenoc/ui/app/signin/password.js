@@ -59,7 +59,7 @@ export class PasswordInput extends Component {
     this.state = { shown: false };
   }
 
-  render({ id, label, value, autocomplete, onInput, describedBy }, { shown }) {
+  render({ id, label, value, autocomplete, onInput, describedBy, placeholder }, { shown }) {
     return html`<div class="pw-field">
       <label for=${id}>${label}</label>
       <div class="pw-row">
@@ -70,6 +70,7 @@ export class PasswordInput extends Component {
              remote service. Visible in the DOM the whole time; nothing was reading it. -->
         <input id=${id} type=${shown ? "text" : "password"} value=${value}
                autocomplete=${autocomplete} autocapitalize="none" spellcheck=${false}
+               placeholder=${placeholder || null}
                aria-describedby=${describedBy || null}
                onInput=${(e) => onInput(e.target.value)} />
         <button type="button" class="icon pw-reveal"

@@ -225,10 +225,10 @@ jobs:
           # The schema version, as a literal: a release that adds a migration changes this line in
           # the same commit, so the schema is a reviewable diff (`tests/store/test_store.py` carries
           # the same pin, and `tests/repo/test_release.py` that every one of this file's is the
-          # newest migration). 63: single sign-on (ADR #570).
+          # newest migration). 64: the customers' plugins (ADR #579).
           v=$(NETCORENOC_SECRET_KEY_FILE=/tmp/ci-data/secret.key \
             /tmp/clean/bin/python -m netcorenoc db status | awk '$1 == "version" {print $2}')
-          test "$v" = 63 || { echo "::error::the appliance booted at schema $v, not 63"; exit 1; }
+          test "$v" = 64 || { echo "::error::the appliance booted at schema $v, not 64"; exit 1; }
           echo "schema version $v, all migrations applied"
           # The key was created owner-only beside the spool, and the runtime role owns no table.
           test "$(stat -c %a /tmp/ci-data/secret.key)" = 600
@@ -386,10 +386,10 @@ jobs:
       - name: The database is PostgreSQL, migrated, and not reachable from the host
         run: |
           docker compose exec -T netcorenoc python -m netcorenoc db status | tee status.txt
-          grep -q '^version *63 ' status.txt
+          grep -q '^version *64 ' status.txt
           docker compose ps --format '{{.Service}} {{.Ports}}' | tee ports.txt
           if grep -E '^postgres .*->5432' ports.txt; then exit 1; fi  # exposed on the network, published nowhere
-          docker compose logs db-migrate | grep -q 'at version 63: migrations applied'
+          docker compose logs db-migrate | grep -q 'at version 64: migrations applied'
           # ADR #532: PostgreSQL 18, started as its own user, and no `gosu` left in its image.
           docker compose exec -T postgres sh -c 'id -u; command -v gosu || echo no-gosu; postgres --version' \
             | tee pg.txt
@@ -559,6 +559,12 @@ jobs:
           grep -q 'resources: \[backups\]' cnpg.yaml
           helm template t "$C" "${SECRETS[@]}" --set rbac.nodes=false > nonodes.yaml
           if grep -q '^kind: ClusterRole' nonodes.yaml; then exit 1; fi
+          # ADR #583: each customer's plugin server is a Deployment, a Service and a policy of its
+          # own, and its pod does not carry the label the database admits by.
+          helm template t "$C" -f deploy/helm/lab/values-ci.yaml > plugins.yaml
+          [ "$(grep -c '^  name: t-netcorenoc-plugin-acme-mqtt$' plugins.yaml)" = 3 ]
+          [ "$(grep -c '^  name: t-netcorenoc-plugin-vivo-mqtt$' plugins.yaml)" = 3 ]
+          if grep -A3 'netcorenoc-release: t$' plugins.yaml | grep -q 'kubernetes.io/instance'; then exit 1; fi
       - name: The guards refuse
         run: |
           C=deploy/helm/netcorenoc
@@ -575,6 +581,8 @@ jobs:
           REASON='does not match pattern' refuses $SECRETS --set ollama.address=ollama.lan
           REASON='must be less than database.cnpg.instances' refuses $SECRETS \
             --set database.cnpg.instances=2 --set database.cnpg.synchronous.number=2
+          REASON='plugins.servers needs networkPolicy.enabled' refuses \
+            -f deploy/helm/lab/values-ci.yaml --set networkPolicy.enabled=false
 
   # 7. The chart in a real cluster (ADR #543): kind with three zones, Calico enforcing the chart's
   #    NetworkPolicy, CloudNativePG, the image built from this tree; the leader serves, the policies

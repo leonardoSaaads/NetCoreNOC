@@ -140,7 +140,7 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **Send email** (ADR #500), beside *Feed post* above the composer, opens a small editor: **To**,
   **Cc** and **Bcc** (the addresses this case's emails went to are suggested), a subject that keeps
   the case's tag `[NetCoreNOC #…]`, and a body with paragraphs, lists, quotes, bold, italic,
-  underline, links and a size. It leaves through the customer's mail server (Customers → Email)
+  underline, links and a size. It leaves through the customer's mail server (Customers → Communications)
   and appears on the feed as an email, sent or not, with why. **Every email on the feed — ours and
   the customer's — has Reply and Reply all**: the recipients and `Re:` are worked out, the original
   is quoted, and the reply is threaded so the customer's mail client keeps one conversation. A
@@ -178,8 +178,9 @@ A NOC serves several customers, each its own way (ADR #473). **Customers** lists
 with its elements, open cases and what its book holds; an admin adds one there (a customer is an
 organization) and puts its elements in it from each element's page. A customer's page is its
 record — highlights (when its instructions and memory last changed and by whom, contacts,
-documents, circuits, open cases) — and six tabs, which are also the lines under it in the
-sidebar:
+documents, circuits, open cases) — and its parts, which are also the lines under it in the
+sidebar. **Access**, **Communications** and **Routines** each have **Add plugin**
+(ADR #579, [`plugins.md`](plugins.md)): an editor drafts one, an admin of the customer trusts it:
 
 | Part | What it holds |
 |---|---|
@@ -189,8 +190,8 @@ sidebar:
 | **Circuits** | Every circuit, searched by any word of its fields, attributes, path or notes — a port, an ODF position, a site, a provider's reference. One circuit draws its **path** from the A end to the Z end, site by site, each hop's segment and coordinates (shelf, slot, port, mode, ODF Tx/Rx); then the NOC's notes on it and everything else the customer's sheet said. *Import a sheet* takes the customer's own spreadsheet — pasted from Excel with its header rows of sites and segments, or an Excel/CSV/TSV document already in its Additional docs — shows what it found, and stores it only when asked; a circuit of the same name is replaced, its notes kept |
 
 | **Access** | The credentials that reach the customer's equipment — SSH (password or key), SNMP v1/v2c or v3, **Telnet over TLS** (or plain Telnet, for equipment with nothing else), an API, SFTP — and its mail server (SMTP, IMAP), each with its status light, what it grants and whether agents may use it (ADR #481). Stored here with the customer already chosen; opened one at a time behind a step-up, as in the vault. Only a custodian sees them |
-| **Email** | The mail server alone (ADR #500): the SMTP credential this customer's emails leave through (or the appliance's server, Settings → Email), the sender they go out as, and the IMAP credential replies are read from, every minute. Recipients and copies are chosen on each email, on the case's feed. A reply lands on the case's feed as the customer's and puts a waiting case back in the queue; *Send a test message*; and the log of every message sent or read — *Sent*, *Not sent*, *On the case*, *No case*, *Refused* — with why. Choosing a credential is a custodian's act |
-| **Routines** | ADR #501: this customer's routines and the shared ones that also run on its cases, each with its tier, whether it is on, its checks, runs and last run. One opens below as its tree, its recent runs and **How it improved**: every version, newest first, with who wrote it, why (its note) and how its runs ended; an earlier one shows its steps, and *Start an edit from* it restores it as a new version. *New routine for …* opens the guided form with the customer chosen; an edit asks *What changed, and why*. A lead's tab (ADR #470) |
+| **Communications** | How the customer is talked to. Its email (ADR #500): the SMTP credential this customer's emails leave through (or the appliance's server, Settings → Email), the sender they go out as, and the IMAP credential replies are read from, every minute. Recipients and copies are chosen on each email, on the case's feed. A reply lands on the case's feed as the customer's and puts a waiting case back in the queue; *Send a test message*; and the log of every message sent or read — *Sent*, *Not sent*, *On the case*, *No case*, *Refused* — with why. Choosing a credential is a custodian's act. And its chats and tools, as plugins: Telegram, Slack, Jira, PagerDuty, a webhook, or its own |
+| **Routines** | ADR #501: this customer's routines and the shared ones that also run on its cases, each with its tier, whether it is on, its checks, runs and last run. One opens below as its tree, its recent runs and **How it improved**: every version, newest first, with who wrote it, why (its note) and how its runs ended; an earlier one shows its steps, and *Start an edit from* it restores it as a new version. *New routine for …* opens the guided form with the customer chosen; an edit asks *What changed, and why*. A lead's list (ADR #470). Above it, the plugins a step may use (ADR #583) |
 
 A case names the customers whose equipment it touches: *Its customers* on the case record opens each
 one's book — and an agent reaches the devices with that customer's own credentials.

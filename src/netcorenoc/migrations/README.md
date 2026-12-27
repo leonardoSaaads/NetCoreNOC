@@ -66,3 +66,4 @@ Numbers start at 0031: 0001–0030 were SQLite's, and 0031 is the schema they ha
 | `0061_mail_cursor.sql` | A customer's mailbox read by UID | #549 |
 | `0062_backup_request.sql` | A backup or a rehearsal asked for from the console | #556 |
 | `0063_single_sign_on.sql` | Single sign-on, provisioned groups, and sign-ins in flight | #570 |
+| `0064_plugins.sql` | Each customer's plugins, what they are owed, what they heard and what they were asked | #579 |

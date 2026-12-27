@@ -1,0 +1,103 @@
+# PagerDuty: one incident for a case, opened, acknowledged and resolved with it.
+# https://developer.pagerduty.com/docs/events-api-v2-overview
+plugin: 1
+id: pagerduty
+name: PagerDuty
+version: "1.0"
+about: Calls whoever is on duty, until someone answers.
+for: [communications]
+
+fields:
+  key:
+    label: Integration key
+    secret: true
+    help: "In PagerDuty: your service, Integrations, Add, Events API v2."
+  region:
+    label: Region
+    type: one
+    choices:
+      events.pagerduty.com: United States
+      events.eu.pagerduty.com: Europe
+    default: events.pagerduty.com
+  priorities:
+    label: Cases
+    type: many
+    choices: {critical: Critical, major: Major, minor: Minor}
+    default: [critical]
+  tell:
+    label: Call when
+    type: many
+    choices:
+      opened: A case opens
+      late: Nobody takes it in time
+      people: It needs a person
+      raised: Its priority goes up
+    default: [opened, late, people]
+
+words:
+  severity:
+    of: case.priority
+    is: {critical: critical, major: error, minor: warning}
+    else: info
+
+cases: {case.priority: {in: priorities}}
+
+answers:
+  error: [errors.0, message]
+  retry: [routing, integration key]
+
+actions:
+  call:
+    label: Call who is on duty
+    about: Opens the case's incident in the customer's PagerDuty, or adds to the one it has.
+    inputs: {summary: What the person called reads first}
+    offer: true
+    request:
+      url: https://{region}/v2/enqueue
+      json:
+        routing_key: "{key}"
+        event_action: trigger
+        dedup_key: "{case.key}"
+        client: NetCoreNOC
+        client_url?: "{case.url}"
+        payload:
+          summary: "{summary}"
+          source: "{case.customer}"
+          severity: "{words.severity}"
+          custom_details:
+            status: "{case.status}"
+            owner?: "{case.owner}"
+    save: {incident: dedup_key}
+
+  answered:
+    request:
+      url: https://{region}/v2/enqueue
+      json: {routing_key: "{key}", event_action: acknowledge, dedup_key: "{case.key}"}
+
+  over:
+    request:
+      url: https://{region}/v2/enqueue
+      json: {routing_key: "{key}", event_action: resolve, dedup_key: "{case.key}"}
+
+  # An incident nobody has to answer: the lowest severity, resolved by the next rule.
+  try:
+    request:
+      url: https://{region}/v2/enqueue
+      json:
+        routing_key: "{key}"
+        event_action: trigger
+        dedup_key: "{plugin.name|slug}-test"
+        payload: {summary: "NetCoreNOC can reach you here.", source: NetCoreNOC, severity: info}
+
+on:
+  case.resolved:
+    - {if: {kept.incident: true}, do: over}
+  case.*:
+    - if: {event.name: {in: tell}}
+      do: call
+      with: {summary: "#{case.id} {case.title|short} — {event.line}"}
+    - {if: {kept.incident: true, case.owner: true}, do: answered}
+
+test: {do: try}
+
+pace: 0.5

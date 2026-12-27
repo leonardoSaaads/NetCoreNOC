@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.noc import case_ops, playbook, routine_eval
 from netcorenoc.engine.noc.routine_walk import Loader, Run, advise, base_values, walk
+from netcorenoc.engine.noc.stepact import Use
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -96,7 +97,12 @@ def _automation_loader(store: Store, parent: Mapping[str, Any], facts: Mapping[s
 
 
 async def run_case(
-    store: Store, sid: int, broker: Broker, *, now: Callable[[], float] = time.time
+    store: Store,
+    sid: int,
+    broker: Broker,
+    *,
+    use: Use | None = None,
+    now: Callable[[], float] = time.time,
 ) -> str:
     """Walk the matching routine on one `auto` case; returns how the run ended."""
     async with store.lock:
@@ -122,6 +128,7 @@ async def run_case(
         [],
         # Only the case's customer's credentials, or those that are no customer's (#533).
         customers=[int(org)] if org else [],
+        use=use,
         stack=(int(chosen["id"]),),
     )
     run.load = _automation_loader(store, chosen, facts)
@@ -227,7 +234,7 @@ async def _finish(
     return outcome
 
 
-async def run_loop(store: Store, broker: Broker) -> None:
+async def run_loop(store: Store, broker: Broker, use: Use | None = None) -> None:
     """The supervised loop: every `auto` case gets a run, one at a time per case."""
     async with store.lock:
         at = time.time()
@@ -240,7 +247,7 @@ async def run_loop(store: Store, broker: Broker) -> None:
             auto = await store.noc_cases_in("auto")
         for sid in auto:
             if sid not in running:
-                running[sid] = asyncio.create_task(run_case(store, sid, broker))
+                running[sid] = asyncio.create_task(run_case(store, sid, broker, use=use))
         for sid in [s for s, task in running.items() if task.done()]:
             running.pop(sid)
         await asyncio.sleep(LOOK_EVERY_S)

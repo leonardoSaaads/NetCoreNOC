@@ -12,6 +12,7 @@ command gets the appliance running. Then pick the page for what you are doing.
 | Keep it up: watch it from outside, back up and restore to a moment | [`runbook.md`](runbook.md) |
 | Try it, or develop, with no network equipment (Linux and Windows) | [`simulate.md`](simulate.md) |
 | Change a port, the allowlist, TLS, retention, the database | [`configure.md`](configure.md) |
+| Connect a customer to Telegram, Slack, Jira, an API or a device of its own, or write a plugin | [`plugins.md`](plugins.md) |
 | Have people sign in with the company's accounts (Keycloak, Entra ID, Okta, SAML), and provision them | [`sso.md`](sso.md) |
 | Know what a screen is for | [`console.md`](console.md) |
 | Fix something that is not working | [`troubleshoot.md`](troubleshoot.md) |

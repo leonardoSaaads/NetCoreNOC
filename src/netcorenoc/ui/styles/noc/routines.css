@@ -128,3 +128,7 @@
 .rt-answer { display: grid; gap: var(--space-1); }
 .rt-answer p { margin: 0; }
 .rt-step-answer { margin: var(--space-1) 0; font-size: var(--fs-sm); }
+/* What a plugin's action takes, under the step that uses it (ADR #583). */
+.rt-inputs { order: 1; flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2); }
+.rt-inputs .pe-field { margin: 0; }
+.rt-inputs input { flex: none; }

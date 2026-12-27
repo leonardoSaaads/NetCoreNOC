@@ -1,9 +1,9 @@
 /* A customer's head: its name (renamed in place), the brokers that point to it, and the three
- * parts of its book the NOC operates by — Access, Email and Routines — drawn larger than the rest
- * (ADR #507).
+ * parts of its book the NOC operates by — Access, Communications and Routines — drawn larger than
+ * the rest (ADR #507). Each holds the plugins added there too (ADR #579).
  *
- * The owner's words: Access is where the logins to the customer's hosts are kept, Email is how
- * every case talks to the customer, and Routines are the heart of the NOC — the troubleshooting
+ * The owner's words: Access is where the logins to the customer's hosts are kept, Communications
+ * is how every case talks to the customer, and Routines are the heart of the NOC — the troubleshooting
  * trees agents run and improve. So they are not three more tabs in a row: each is a card with what
  * it is for and what it holds now, and choosing one opens it below like any other tab.
  */
@@ -17,7 +17,7 @@ import { plural } from "../../../core/format.js";
 /** The three parts the NOC operates by: id, title, icon, what it is for. */
 export const KEY_PARTS = [
   ["access", "Access", "vault", "The logins to its hosts — SSH, SNMP, Telnet, SFTP, APIs — sealed in the vault."],
-  ["email", "Email", "mail", "The mailbox every case writes from and reads the customer's replies in."],
+  ["communications", "Communications", "chat", "Its email, and the chats and tools its cases are told in."],
   ["routines", "Routines", "playbook", "Troubleshooting trees agents run in one call and improve, case after case."],
 ];
 
@@ -91,7 +91,7 @@ export class CustomerName extends Component {
 export function KeyParts({ c, shown, go }) {
   const said = {
     access: c.access_count == null ? "Open to see its credentials" : plural(c.access_count, "credential"),
-    email: c.mail_ready ? `Sending as ${c.mail_sender}` : "Not set up yet",
+    communications: c.mail_ready ? `Sending as ${c.mail_sender}` : "Email not set up yet",
     routines: c.routine_count == null ? "Open to see its routines" : plural(c.routine_count, "routine"),
   };
   return html`<nav class="cust-keys" aria-label="What the NOC operates by">
@@ -100,7 +100,7 @@ export function KeyParts({ c, shown, go }) {
       onClick=${() => go(id)}>
       <span class="cust-key-icon"><${Icon} name=${icon} /></span>
       <span class="cust-key-text"><b>${title}</b><span>${what}</span>
-        <em class=${cx(id === "email" && !c.mail_ready && "cust-key-todo")}>${said[id]}</em></span>
+        <em class=${cx(id === "communications" && !c.mail_ready && "cust-key-todo")}>${said[id]}</em></span>
     </button>`)}
   </nav>`;
 }

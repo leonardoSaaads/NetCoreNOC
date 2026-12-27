@@ -287,7 +287,9 @@ class Perimeter:
         paid = request.scope.get("netcorenoc.in_process") is True
         key = principal.ref or _client_ip(request)
         if not (paid or self._limiter.allow(key, time.monotonic())):
-            raise HTTPException(status_code=429, detail="rate limit exceeded")
+            raise HTTPException(
+                status_code=429, detail="rate limit exceeded", headers={"Retry-After": "1"}
+            )
         # (5) RBAC (single source of truth). v0.7.0: the capability set is resolved per request as
         # `ceiling(role) ∩ stored policy` — the compiled map is the first operand, so no stored
         # policy can put a capability here that `PERMISSIONS` does not already grant this role

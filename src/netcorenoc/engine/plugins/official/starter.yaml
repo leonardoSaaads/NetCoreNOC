@@ -1,0 +1,44 @@
+# Your plugin. It says what to ask on the screen, what it can do, and when it does it.
+# "What you can use", beside this text, lists every event, value and kind of field.
+plugin: 1
+id: my-plugin
+name: My plugin
+version: "1.0"
+about: What it is for, in a sentence.
+for: [communications, routines]
+
+# The screen: one field for each thing you want to be able to change without opening this text.
+fields:
+  url:
+    label: Address
+    type: url
+    placeholder: https://example.com/api/messages
+  token:
+    label: Token
+    secret: true
+  tell:
+    label: Tell when
+    type: many
+    choices: {opened: A case opens, resolved: It is resolved, message: Somebody writes in it}
+    default: [opened, resolved]
+
+# What it can do. A secret may be named only inside a request.
+actions:
+  send:
+    label: Send a message
+    inputs: {text: What to write}
+    offer: true            # routines and agents may use it too
+    request:
+      method: POST
+      url: "{url}"
+      headers: {Authorization: "Bearer {token}"}
+      json: {text: "{text}"}
+
+# When it does it.
+on:
+  case.*:
+    - if: {event.name: {in: tell}}
+      do: send
+      with: {text: "Case #{case.id}: {case.title} ({case.priority}) — {event.line} {message.text}"}
+
+test: {do: send, with: {text: "NetCoreNOC can write here."}}

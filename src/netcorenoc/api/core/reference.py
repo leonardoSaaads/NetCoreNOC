@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from netcorenoc.api.core.reference_plugins import PLUGIN_REFERENCE
 from netcorenoc.api.core.reference_sso import SSO_REFERENCE
 
 
@@ -39,6 +40,7 @@ BROKERS = "Brokers"
 
 REFERENCE: dict[tuple[str, str], Entry] = {
     **{route: Entry(*said) for route, said in SSO_REFERENCE.items()},
+    **{route: Entry(*said) for route, said in PLUGIN_REFERENCE.items()},
     ("POST", "/api/login"): Entry(PUBLIC, "Sign in: the password step (answers with a challenge)"),
     ("POST", "/api/login/code"): Entry(
         PUBLIC, "Second step of signing in: the authenticator code (sets a cookie)"

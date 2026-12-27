@@ -319,6 +319,9 @@ export function createEnvironment({ indexHtml, routes, dialogs = {}, cookies = {
     // those five are the whole substitution list.)
     URLSearchParams,
     Intl,
+    // A browser's own randomness and base64, for the secret a webhook is signed with (ADR #582).
+    crypto: globalThis.crypto,
+    btoa: globalThis.btoa,
   };
   sandbox.globalThis = sandbox;
   sandbox.window.document = document;

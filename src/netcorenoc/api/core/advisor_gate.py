@@ -4,9 +4,10 @@ A NOC's Tier 2 supervisor helps its Tier 1 without doing Tier 1's work: it reads
 alarms and its feed, and answers on the feed — what to verify, what the provider's words do not
 prove, when to escalate — naming the agent that owns the case. Taking the case, writing the
 customer update, setting it pending, resolving it, emailing, delegating or escalating it, leasing
-a credential and running a command on a device are the owner's, and are refused to an advisor
-here, at the perimeter: through MCP, through the appliance's own loop or straight over HTTP, the
-same sentence. The tools that would be refused are not offered to it either (`hidden`).
+a credential, running a command on a device and using a customer's plugin are the owner's, and are
+refused to an advisor here, at the perimeter: through MCP, through the appliance's own loop or
+straight over HTTP, the same sentence. The tools that would be refused are not offered to it either
+(`hidden`).
 
 Routing never gives an advisor a case (`engine/noc/routing.py`): it is never an entry agent, a
 case is never assigned to it, and an escalation climbs past it — waking it to advise.
@@ -37,6 +38,7 @@ REFUSED: frozenset[tuple[str, str]] = frozenset(
         ("POST", "/api/noc/cases/{sid}/email"),
         ("POST", "/api/noc/cases/{sid}/assign"),
         ("POST", "/api/noc/cases/{sid}/escalate"),
+        ("POST", "/api/noc/cases/{sid}/plugins"),
         ("POST", "/api/noc/secrets/{secret_id}/lease"),
         ("POST", "/api/noc/exec"),
     }

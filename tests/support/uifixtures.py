@@ -153,6 +153,11 @@ CLIENT_GETS: list[tuple[str, str]] = [
     # ADR #473: the customers — the sidebar's list and the Customers screen.
     ("cases.read", "/api/noc/customers"),
     ("playbooks.read", "/api/noc/playbooks"),
+    # ADR #579: one customer's page, its three tabs and their plugins.
+    ("cases.read", "/api/noc/customers/1"),
+    ("cases.read", "/api/noc/customers/1/mail"),
+    ("playbooks.read", "/api/noc/playbooks?customer_id=1"),
+    ("plugins.read", "/api/noc/customers/1/plugins"),
     # ADRs #465, #468: the organization — the sidebar's roster, Agents and Organization.
     ("agents.read", "/api/noc/agents"),
 ]

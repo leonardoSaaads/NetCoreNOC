@@ -82,5 +82,17 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         # ADR #477: an admin stopped serving a customer — its book deleted, its elements back in
         # the default organization; the row names what went, by kind, and who confirmed it.
         "noc.customer.end",
+        # ADR #579: a customer's plugin — who added, changed, trusted, switched, removed or tried
+        # it, who asked for a delivery again, and each use of it by a routine, an agent or a
+        # person. Never a secret of it, nor what was sent.
+        "noc.plugin.create",
+        "noc.plugin.update",
+        "noc.plugin.trust",
+        "noc.plugin.enable",
+        "noc.plugin.disable",
+        "noc.plugin.remove",
+        "noc.plugin.try",
+        "noc.plugin.again",
+        "noc.plugin.use",
     }
 )

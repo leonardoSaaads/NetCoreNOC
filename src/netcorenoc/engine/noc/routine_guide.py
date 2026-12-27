@@ -55,6 +55,16 @@ _ACTIONS: dict[str, dict[str, Any]] = {
         "args": {"host": "default {ip}", "oids": "numeric OIDs, at most 20"},
         "about": "SNMP GET with the host's SNMP credential; save each with {'oid': '…'}",
     },
+    "plugin": {
+        "credential": False,
+        "args": {
+            "use": "the plugin's name, as its customer's page and noc_list_plugins say it",
+            "action": "one it was released to do",
+            "inputs": "what the action takes; {name} fills any value",
+        },
+        "about": "an action of one of the plugins of the customer the run is for: what SSH, SNMP "
+        "and ping do not reach. Its fields are the answer's own top values, by name",
+    },
     "routine": {
         "credential": False,
         "args": {"id": "the routine's id", "inputs": "its inputs; {name} fills any value"},
@@ -315,6 +325,8 @@ def guide() -> dict[str, Any]:
             "Check a draft with noc_check_playbook before storing it, with the `customer_id` and "
             "`tier` it will be stored with: a routine for every customer may not call one that is "
             "a single customer's. Replacing a routine keeps its customer and tier unless given.",
+            "A plugin step is looked for among the plugins of the case's customer: a routine for "
+            "every customer uses each one's own, and fails (`ok` false) where there is none.",
             "Send the tree once: the check keeps it as your draft (`draft_id`). Fix it with "
             "`draft_id` and a `patch` (JSON merge patch: only what changes, null removes a member, "
             "an array is replaced whole) and store it with `draft_id`. Change a routine from its "
@@ -328,7 +340,7 @@ def guide() -> dict[str, Any]:
 
 
 #: Actions whose answer is a device's text — what a test means to read, never their `detail`.
-_ANSWERED = frozenset({"ssh", "snmp_get"})
+_ANSWERED = frozenset({"ssh", "snmp_get", "plugin"})
 
 
 def _conditions(cond: Any) -> list[dict[str, Any]]:

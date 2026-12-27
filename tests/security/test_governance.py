@@ -1512,6 +1512,8 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
         # ADR #467: routing and escalating a case, scoped as every case act is.
         ("POST", "/api/noc/cases/{sid}/assign"): "async def assign_case(",
         ("POST", "/api/noc/cases/{sid}/escalate"): "async def escalate_case(",
+        # ADR #583: a plugin of the case's own customer, used on it.
+        ("POST", "/api/noc/cases/{sid}/plugins"): "async def use_plugin(",
     }
     unprotected: list[str] = []
     for (method, path), capability in sorted(rbac.ROUTE_PERMISSIONS.items()):

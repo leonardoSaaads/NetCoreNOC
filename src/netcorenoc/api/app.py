@@ -256,6 +256,9 @@ def create_app(
     customers.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
     customers.circuits.register(app, ctx)
     customers.customer_mail.register(app, ctx)  # ADR #481: each customer's email
+    customers.customer_plugins.register(app, ctx)  # ADR #579: each customer's plugins
+    customers.plugin_runs.register(app, ctx)  # ADR #581: read, trusted, tried
+    cases.case_plugins.register(app, ctx)  # ADR #583: and their use on a case
     # ADR #494: the brokers. The proxy's door first: `POST /api/brokers/{broker_id}` would read
     # `ingest` as a broker id.
     brokers.broker_ingest.register(app, ctx)

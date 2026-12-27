@@ -42,6 +42,7 @@ from netcorenoc.api.agents.agent_tools import (
 from netcorenoc.api.cases.case_close import automation_broker
 from netcorenoc.engine.noc import agent_loop, agents, mail_loop, runbook
 from netcorenoc.engine.noc.agent_loop import Outcome, Runner
+from netcorenoc.engine.plugins import use as plugin_use
 from netcorenoc.store import Store
 
 if TYPE_CHECKING:
@@ -172,7 +173,7 @@ def loops(store: Store, engine: Engine, app: Any) -> dict[str, Callable[[], Awai
     (ADR #467) and the customers' mailboxes, read for replies (ADR #481)."""
     broker = automation_broker(store, engine)
     return {
-        "noc-playbooks": lambda: runbook.run_loop(store, broker),
+        "noc-playbooks": lambda: runbook.run_loop(store, broker, plugin_use.step),
         "noc-mail": lambda: mail_loop.mail_loop(store),
         "noc-agents": lambda: agent_loop.agent_loop(
             store, claude_runner(app, store), agent_openai.openai_runner(app, store)

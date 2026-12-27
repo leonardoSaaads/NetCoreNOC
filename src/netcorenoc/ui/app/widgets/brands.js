@@ -84,6 +84,15 @@ Object.assign(BRANDS, {
   ses: { label: "Amazon SES", tile: "#232f3e", ink: "#ff9900", text: "SES" },
 });
 
+/* ADR #579: the systems a customer's plugins talk to. Telegram and PagerDuty are Simple Icons
+ * 16.36.0 (CC0 1.0), which has no mark for Slack nor for Jira: a monogram each, as the others above. */
+Object.assign(BRANDS, {
+  telegram: { label: "Telegram", tile: "#ffffff", ink: "#26a5e4", paths: ["M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"] },
+  pagerduty: { label: "PagerDuty", tile: "#ffffff", ink: "#06ac38", paths: ["M16.965 1.18C15.085.164 13.769 0 10.683 0H3.73v14.55h6.926c2.743 0 4.8-.164 6.61-1.37 1.975-1.303 3.004-3.484 3.004-6.007 0-2.716-1.262-4.896-3.305-5.994zm-5.5 10.326h-4.21V3.113l3.977-.027c3.62-.028 5.43 1.234 5.43 4.128 0 3.113-2.248 4.292-5.197 4.292zM3.73 17.61h3.525V24H3.73Z"] },
+  slack: { label: "Slack", tile: "#4a154b", ink: "#ffffff", text: "#" },
+  jira: { label: "Jira", tile: "#0052cc", ink: "#ffffff", text: "J" },
+});
+
 /* Ollama Cloud (ADR #477) is Ollama's own mark, inverted: the same llama, on the cloud's dark tile,
  * so a local server and the cloud read apart at a glance. */
 BRANDS.ollama_cloud = { ...BRANDS.ollama, label: "Ollama Cloud", tile: "#000000", ink: "#ffffff" };

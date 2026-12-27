@@ -208,11 +208,23 @@ UI_MODULES = (
     "app/views/noc/overview/nocoverview.js",
     "app/views/noc/overview/nocstart.js",
     "app/views/noc/overview/nocui.js",
+    # app/views/noc/plugins/
+    "app/views/noc/plugins/plugin.js",
+    "app/views/noc/plugins/plugindoc.js",
+    "app/views/noc/plugins/pluginfields.js",
+    "app/views/noc/plugins/pluginform.js",
+    "app/views/noc/plugins/pluginimage.js",
+    "app/views/noc/plugins/pluginlog.js",
+    "app/views/noc/plugins/pluginshelf.js",
+    "app/views/noc/plugins/plugintrust.js",
+    "app/views/noc/plugins/pluginui.js",
     # app/views/noc/routines/
     "app/views/noc/routines/routinedoc.js",
     "app/views/noc/routines/routineform.js",
+    "app/views/noc/routines/routineplugin.js",
     "app/views/noc/routines/routinerun.js",
     "app/views/noc/routines/routines.js",
+    "app/views/noc/routines/routinetree.js",
     # app/views/noc/secrets/
     "app/views/noc/secrets/credlist.js",
     "app/views/noc/secrets/nocgrants.js",
