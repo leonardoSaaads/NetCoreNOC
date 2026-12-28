@@ -7,14 +7,15 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
-## [Unreleased]
+## [0.34.0] - 2026-12-28 — "hear the silence, know whom it reaches"
 
 **What sends no trap is heard too**: a device that is off, syslog, gNMI. **Whom a cut reaches**: the cables read from
 the devices or from NetBox, and the customers and circuits a case affects. **Each customer kept apart in the database
 too**, with its own retention and its own audit. **The optical network, measured in the case**: a routine reads power,
 OSNR and error rate, and brings the OTDR trace by itself. **Any file in a case**: a log, a configuration, a capture, a
 BGP dump, a backup. **The console, screen by screen**: less text, and one place for what is set. Migrations 0067 to
-0072 run at boot; no setting is renamed and every old address still opens its screen.
+0072 run at boot; no setting is renamed and every old address still opens its screen. Each item in full in
+[`docs/changelog/0.34.md`](docs/changelog/0.34.md); what an upgrade changes is in [`MIGRATION.md`](MIGRATION.md).
 
 **Before upgrading**: the appliance now asks each device every minute whether it is there (ICMP, then TCP 22, 443, 23
 and 80). It sent nothing by itself until now: tell whoever watches your network, or switch it off on the broker's page.

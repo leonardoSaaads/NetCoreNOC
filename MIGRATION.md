@@ -19,6 +19,28 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## v0.34.0 — silence, syslog, impact, rows kept apart by the database (#588-#611)
+
+**Migrations 0067 to 0072 apply at boot.** No setting is renamed or removed. What changes by itself:
+
+* **The appliance now sends traffic to your devices** (ADR #605). Each element is asked every minute whether it is
+  there: an ICMP echo, then TCP 22, 443, 23 and 80, opened and closed with nothing sent. Until now it only listened:
+  tell whoever watches your network before upgrading. It is switched off on the broker's page, or for one element.
+  Behind a remote proxy it is the proxy that asks, once the proxy is of this version too; an older one goes on
+  receiving traps as before.
+* **A backup tool of your own must dump as the schema's owner** (ADR #610). Row-level security is on 24 tables, and
+  `pg_dump` with the appliance's own role stops with an error. `netcorenoc backup` and the shipped backup job need no
+  change. The second wall itself needs the two database roles that Compose, the chart and the installer set up; with
+  one role the log says at start that the application's filter stands alone.
+* **What a device answers has its secrets hidden before it is stored** (ADR #603). Answers already in a case are not
+  rewritten: change those secrets if somebody they were not meant for could read the case. A routine that compared a
+  hash or a community now compares `<hidden>`.
+* **A Cisco optical alarm active during the upgrade is cleared by hand, once** (ADR #599): *loss of signal* and *signal
+  degraded* on one port are two alarms from now on, and the old one had one place for both.
+* **The settings moved to Config**, in the top bar. Old addresses still open them (ADR #590).
+
+Off until somebody turns them on: syslog, the wiring by LLDP, NetBox, and erasing a customer's closed cases.
+
 ## v0.33.0 — plugins, tickets, whose a case is, the service level (#579-#587)
 
 **Migrations 0064, 0065 and 0066 apply at boot** (new tables, and one column of `noc_case`). No plugin does

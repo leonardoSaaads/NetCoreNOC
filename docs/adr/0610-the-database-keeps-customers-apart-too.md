@@ -4,7 +4,7 @@ Release: v0.34.0
 
 - **Context**: one customer must never read another's. The application filters each query, and has tests for it, but a
   query somebody forgets to filter would give everything.
-- **Decision**: row-level security on the 22 tables that hold a customer's book, its cases, its credentials, its plugins
+- **Decision**: row-level security on the 24 tables that hold a customer's book, its cases, its credentials, its plugins
   and its audit rows. Each statement says for whom it runs (`netcorenoc.customers`): a list, everybody (`*`) for the
   appliance's own loops, and **nobody until it is said**. A request says nobody first and its reader's customers once it
   is authorized, so a route that forgets reads nothing.

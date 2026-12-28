@@ -575,7 +575,7 @@ A second wall behind the application's own filter, against the query somebody fo
 Each statement tells the server for whom it runs, and row-level security answers with those
 customers' rows alone; until that is said, with none.
 
-* **It covers** 22 tables, those with a customer of their own: the customer's book, circuits and
+* **It covers** 24 tables, those with a customer of their own: the customer's book, circuits and
   outages, credentials, plugins, routines, cases with their feed, files, mail and runs, how long they
   are kept, and the audit rows.
 * **It does not cover** the network itself: elements, alarms, situations, cables, syslog lines, the
