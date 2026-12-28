@@ -60,6 +60,23 @@ BROKER_REFERENCE: dict[tuple[str, str], tuple[str, str]] = {
         GROUP,
         "Remove a broker's syslog message",
     ),
+    ("GET", "/api/brokers/{broker_id}/access"): (GROUP, "What a broker reads its devices with"),
+    ("POST", "/api/brokers/{broker_id}/access"): (GROUP, "Give a broker an SNMP or gNMI access"),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}"): (GROUP, "Change a broker's access"),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}/delete"): (
+        GROUP,
+        "Remove a broker's access",
+    ),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}/test"): (
+        GROUP,
+        "Read a few devices with a broker's access",
+    ),
+    ("POST", "/api/brokers/{broker_id}/share"): (
+        GROUP,
+        "Let the customer's NOC read through a broker",
+    ),
+    ("POST", "/api/brokers/{broker_id}/collector"): (GROUP, "The token of a gNMI collector"),
+    ("GET", "/api/brokers/gnmi/targets"): (GROUP, "The devices a gNMI collector subscribes to"),
     ("GET", "/api/elements/{ne_id}/syslog"): (GROUP, "What an element logged that is no alarm"),
     ("GET", "/api/noc/cases/{sid}/log"): (
         "NOC — Cases",

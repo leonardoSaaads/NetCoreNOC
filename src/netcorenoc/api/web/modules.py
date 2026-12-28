@@ -24,6 +24,7 @@ UI_MODULES = (
     "app/charts/modelcharts.js",
     "app/charts/netgraph.js",
     "app/charts/otdr.js",
+    "app/charts/portchart.js",
     "app/charts/stack.js",
     # app/core/
     "app/core/api.js",
@@ -100,6 +101,8 @@ UI_MODULES = (
     "app/views/admin/settings/ssoscim.js",
     "app/views/admin/settings/system.js",
     # app/views/broker/brokers/
+    "app/views/broker/brokers/brokeraccess.js",
+    "app/views/broker/brokers/brokeraccessform.js",
     "app/views/broker/brokers/brokeradmin.js",
     "app/views/broker/brokers/brokersignals.js",
     "app/views/broker/brokers/brokersyslog.js",
@@ -215,7 +218,9 @@ UI_MODULES = (
     # app/views/noc/customers/
     "app/views/noc/customers/circuitedit.js",
     "app/views/noc/customers/circuits.js",
+    "app/views/noc/customers/circuitlive.js",
     "app/views/noc/customers/custaccess.js",
+    "app/views/noc/customers/custbrokers.js",
     "app/views/noc/customers/custbook.js",
     "app/views/noc/customers/custcontacts.js",
     "app/views/noc/customers/custdocs.js",

@@ -76,6 +76,16 @@ SEEDS: dict[str, dict[str, Any]] = {
     "noc_case_mail": {"direction": "in", "outcome": "posted", "message_id": "<{o}@x>"},
     "noc_case_summary": {},
     "customer_keeping": {},
+    "broker_access": {
+        "ref": "access {o}",
+        "broker_id": "{broker}",
+        "kind": "snmp_community",
+        "sealed": "ncs1:x",
+    },
+    "broker_share": {"broker_id": "{broker}"},
+    "broker_collector": {"broker_id": "{broker}", "token_hash": "0" * 64},
+    "watched_port": {"ne_id": "{ne}"},
+    "port_sample": {"port_id": "{watched_port}"},
     "audit_log": {"outcome": "ok"},
 }
 #: Tables that carry a customer and are covered by the application alone, and why.
@@ -133,7 +143,9 @@ async def both(estate: Estate, owner: asyncpg.Connection) -> dict[str, dict[str,
     made: dict[str, dict[str, int]] = {}
     for customer, org in estate.customers.items():
         case = await estate.case(customer)
-        ids: dict[str, int] = {"o": org, "case": case}
+        broker = estate.brokers[customer]
+        ne = await owner.fetchval("SELECT id FROM ne WHERE broker_id = $1 LIMIT 1", broker)
+        ids: dict[str, int] = {"o": org, "case": case, "broker": broker, "ne": ne}
         for table, more in SEEDS.items():
             row: dict[str, Any] = {}
             for name, kind in (await _columns(owner, table)).items():

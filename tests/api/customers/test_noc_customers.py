@@ -243,6 +243,8 @@ async def test_a_customers_book_is_kept_by_people_and_its_memory_by_agents(store
         hidden = (await agent.get("/api/noc/circuits", params={"q": "dtm-00066"})).json()
         assert hidden["circuits"] == [] and hidden["total"] == 0
         listed = (await editor.get(f"{base}/circuits", params={"q": "dtm-00066"})).json()
+        live = f"{base}/circuits/{listed['circuits'][0]['id']}/live"
+        assert (await agent.get(live)).status_code == 404
         released = await editor.post(
             f"{base}/release",
             json={"kind": "circuit", "item_id": listed["circuits"][0]["id"], "visible": True},
@@ -252,6 +254,7 @@ async def test_a_customers_book_is_kept_by_people_and_its_memory_by_agents(store
         names = [c["designation"] for c in found["circuits"]]
         assert names == ["SILLA-TO-ALZUR 2- ETH 10G-P02-002"]
         circuit = found["circuits"][0]["id"]
+        assert (await agent.get(live)).json()["state"] == "unknown"  # no element is on its path
         whole = (await agent.get(f"{base}/circuits/{circuit}")).json()
         assert whole["path_text"][1] == "SILA PoP · Cient Port: Shelf 1, Slot 9, Port 1, Mode 10G"
 
@@ -372,6 +375,8 @@ async def test_the_agents_tools_read_the_book_and_keep_its_memory(store: Store) 
         "noc_find_circuits",
         "noc_list_circuits",
         "noc_get_circuit",
+        "noc_circuit_live",
+        "noc_circuit_port",
         "noc_note_circuit",
     ):
         assert name in tools, name

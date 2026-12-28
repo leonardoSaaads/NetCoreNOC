@@ -25,11 +25,9 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc.noc_gate import is_agent
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import impact
+from netcorenoc.engine.noc import circuitlive, impact
 from netcorenoc.ingest.vocabulary import own
 
-#: `linkDown`: a port that is down, whatever severity somebody gave it.
-LINK_DOWN = "1.3.6.1.6.3.1.1.5.3"
 #: The circuits an answer lists; the counts are of all.
 MAX_LISTED = 200
 
@@ -62,7 +60,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         orgs = None if scope.unrestricted else scope.orgs
         agent = await is_agent(ctx, principal)  # ADR #515: only what a person released to agents
         async with store.reading():
-            found = await store.impact_alarms(sid, (own.SILENT, LINK_DOWN))
+            found = await store.impact_alarms(sid, (own.SILENT, circuitlive.LINK_DOWN))
             circuits = await store.impact_circuits(orgs, case["customers"], released_only=agent)
             elements = await store.elements_owned(orgs) if circuits else []
             cables = await store.cables(orgs) if circuits else []

@@ -56,10 +56,13 @@ from netcorenoc.api.core.perimeter import (
 )
 from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 from netcorenoc.crosscutting.sso.scim import ScimError
-from netcorenoc.engine.noc.wiring import Wiring
+from netcorenoc.engine.noc import circuitlive
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.pods import Pods
+from netcorenoc.engine.watch.ports import Ports
+from netcorenoc.engine.watch.reader import Reader
 from netcorenoc.engine.watch.silence import Watch
+from netcorenoc.engine.watch.wiring import Wiring
 from netcorenoc.ingest.vocabulary import trappack
 from netcorenoc.store import STORAGE_ERRORS, OutOfRangeError
 
@@ -128,7 +131,9 @@ def create_app(
     availability: Availability | None = None,
     pods: Pods | None = None,
     watch: Watch | None = None,
+    reader: Reader | None = None,
     wiring: Wiring | None = None,
+    ports: Ports | None = None,
 ) -> FastAPI:
     # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
     # for an identity, and `/openapi.json` redirects there (`web/apidoc.py`).
@@ -160,6 +165,7 @@ def create_app(
     # Everything the route modules need, resolved once. Each `register()` rebinds the fields it
     # uses to local names as its first statement, which is what keeps every handler body
     # textually identical to v0.7.1 (DECISIONS #78).
+    reader = reader or Reader(store)
     ctx = AppContext(
         engine=engine,
         store=store,
@@ -179,7 +185,11 @@ def create_app(
         availability=availability or Availability(engine),
         pods=pods or Pods(store, None),
         watch=watch or Watch(store, lambda alarm: engine.queue.put(alarm)),
-        wiring=wiring or Wiring(store),
+        reader=reader,
+        wiring=wiring or Wiring(store, reader),
+        ports=ports
+        or Ports(store, reader, lambda a: engine.queue.put(a), lambda: circuitlive.wanted(store)),
+        lend=brokers.lending.Lending(store, reader).read,
     )
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
@@ -264,7 +274,9 @@ def create_app(
     customers.customers.register(app, ctx)
     customers.customer_docs.register(app, ctx)
     customers.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
+    customers.circuit_live.register(app, ctx)  # ADR #614: before `/circuits/{circuit_id}`
     customers.circuits.register(app, ctx)
+    customers.customer_brokers.register(app, ctx)  # ADR #613: reading through its brokers
     customers.sla.register(app, ctx)  # ADR #587
     customers.records.register(app, ctx)  # ADR #611
     customers.customer_mail.register(app, ctx)  # ADR #481: each customer's email
@@ -275,11 +287,13 @@ def create_app(
     # ADR #494: the brokers. The proxy's door first: `POST /api/brokers/{broker_id}` would read
     # `ingest` as a broker id.
     brokers.broker_ingest.register(app, ctx)
+    brokers.broker_gnmi.register(app, ctx)  # ADR #612: the gNMI collector's door, and its token
     brokers.brokers.register(app, ctx)
     brokers.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
     brokers.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
     brokers.broker_signals.register(app, ctx)  # ADRs #605, #606: silence, syslog
     brokers.broker_syslog.register(app, ctx)
+    brokers.broker_access.register(app, ctx)  # ADRs #612, #613: its own access, and the share
     web.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
     # ADR #540: availability — the checks, thresholds, records, a broker's silence, metrics.
     settings.availability.register(app, ctx)

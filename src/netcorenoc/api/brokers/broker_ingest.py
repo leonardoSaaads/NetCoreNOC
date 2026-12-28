@@ -15,6 +15,9 @@ identity**, and it names exactly one broker. What keeps that safe:
   parses, or the whole batch is refused: a proxy cannot claim a port or another broker.
 * **A probe is not a batch** (ADR #512). `netcorenoc-proxy test` sends an empty batch with an
   identifier; the broker records it and when, for its page to show, and leaves the numbering alone.
+* **It is given what it reads its devices with** (ADR #612): the accesses of the broker its token
+  names and of no other, in the answer to its own call, which it makes over HTTPS alone. They are
+  never in a log, and it writes them nowhere.
 * **Durable before it is acknowledged.** The records are written to the spool through the ingest
   process — the spool's one writer — and fsynced before this answers 200. A batch the proxy sends
   again, because our answer did not reach it, is recognised by its numbers and not spooled twice.
@@ -25,14 +28,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
-import hashlib
-import hmac
 import logging
 import time
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 
+from netcorenoc.api.brokers.broker_token import bearer, named, speaks_for
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.core.perimeter import RateLimiter, _client_ip
@@ -45,13 +47,6 @@ log = logging.getLogger("netcorenoc")
 BATCH_CAPACITY, BATCH_REFILL = 60.0, 20.0
 #: Per client address, failed tokens only: three, then one a minute.
 FAILURE_CAPACITY, FAILURE_REFILL = 3.0, 1.0 / 60.0
-
-
-def _digest(request: Request) -> str | None:
-    header = request.headers.get("authorization", "")
-    if not header.startswith("Bearer ") or len(header) > 200:
-        return None
-    return hashlib.sha256(header[7:].strip().encode()).hexdigest()
 
 
 def _decoded(body: ProxyBatchIn) -> list[bytes]:
@@ -75,6 +70,7 @@ def _decoded(body: ProxyBatchIn) -> list[bytes]:
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the proxy's door on `app`."""
     store, engine, write_txn, watch = ctx.store, ctx.engine, ctx.write_txn, ctx.watch
+    reader = ctx.reader
     route = DeclaredRoutes(app)
     batches = RateLimiter(BATCH_CAPACITY, BATCH_REFILL)
     failures = RateLimiter(FAILURE_CAPACITY, FAILURE_REFILL)
@@ -82,13 +78,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     locks: dict[int, asyncio.Lock] = {}
 
     async def _broker(request: Request, client: str) -> int:
-        digest = _digest(request)
         async with store.reading():
-            known = await store.broker_token_hashes()
-        found: tuple[int, bool] | None = None
-        for broker_id, stored, enabled in known:  # every one, whatever matched: constant time
-            if hmac.compare_digest(stored, digest or "") and found is None:
-                found = (broker_id, enabled)
+            found = named(await store.broker_token_hashes(), bearer(request))
+            if found is not None:
+                await speaks_for(store, found[0])
         if found is None:
             failures.allow(client, time.monotonic())
             log.warning("proxy ingest: unknown token from %s", client)
@@ -159,9 +152,18 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             await watch.told(broker_id, body.heard.answers, body.heard.silent, body.heard.at)
         if body.syslog is not None:
             engine.lanes.syslog.told(broker_id, body.syslog)
-        orders = _orders(broker_id, body.orders)
+        out: dict[str, Any] = {}
+        if body.reads is not None:  # ADR #612: its broker's devices, and the access to them
+            if body.reads:
+                try:
+                    await reader.told(broker_id, body.reads)
+                except ValueError as exc:  # its traps are in: no reason to have them sent again
+                    log.warning("broker %d: its proxy's readings: %s", broker_id, exc)
+            out["reads"] = await reader.orders(broker_id)
+        if orders := _orders(broker_id, body.orders):
+            out["orders"] = orders
         return {
             "accepted": body.last,
             "spooled": len(new),
-            **({"orders": orders} if orders else {}),
+            **out,
         }

@@ -40,6 +40,7 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/noc/customers.css",
     "styles/noc/plugins.css",
     "styles/noc/sla.css",
+    "styles/noc/circuits.css",
     "styles/core/marks.css",
     "styles/broker/first-run.css",
     "styles/broker/learning-screens.css",
@@ -47,4 +48,5 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/noc/ollama.css",
     "styles/broker/brokers.css",
     "styles/broker/proxy.css",
+    "styles/broker/access.css",
 )

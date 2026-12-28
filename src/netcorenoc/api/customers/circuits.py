@@ -18,6 +18,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
+from netcorenoc.api.customers.circuit_views import NO_CIRCUIT, customer_views, in_state, state_of
 from netcorenoc.api.customers.customer_view import (
     circuit_view,
     editor_of,
@@ -27,11 +28,10 @@ from netcorenoc.api.customers.customer_view import (
 from netcorenoc.api.models.customers import CircuitImportIn, CircuitIn, CircuitNotesIn
 from netcorenoc.api.noc.noc_gate import is_agent
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import circuits, customers, office
+from netcorenoc.engine.noc import circuits, circuitstate, customers, office
 from netcorenoc.engine.noc.circuits import CircuitError
 from netcorenoc.engine.noc.customers import CustomerError
 
-NO_CIRCUIT = "no such circuit"
 MAX_LIST = 200
 #: How many parsed circuits a preview of an import shows.
 PREVIEW = 25
@@ -59,6 +59,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             object_id=str(customer_id),
             details=details or None,
         )
+        ctx.ports.stale()  # ADR #614: the ports it passes may be others
 
     async def own_circuit(customer_id: int, circuit_id: int) -> dict[str, Any]:
         circuit = await store.noc_circuit(circuit_id)
@@ -123,16 +124,21 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         customer_id: int,
         q: str = "",
         status: str = "",
+        state: str = "",
         limit: int = 100,
         offset: int = 0,
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
         """The customer's circuits, by designation: ``q`` narrows to those whose fields or path
-        hold every word of it, ``status`` to one status; a page of ``limit`` from ``offset``."""
+        hold every word of it, ``status`` to one status, ``state`` to how they are now; a page of
+        ``limit`` from ``offset``. Each says its live ``state`` — ``affected``, ``at_risk``, ``up``,
+        ``quiet``, ``unknown`` — and ``why`` (`noc_circuit_live` says it port by port)."""
         await visible_customer(ctx, principal, customer_id)
         if len(q) > 200 or len(status) > 40:
             raise HTTPException(status_code=400, detail="q or status: too long")
         agent = await is_agent(ctx, principal)
+        seen = await customer_views(ctx, principal, customer_id)
+        only = in_state(seen, state)
         async with store.reading():
             rows, total = await store.noc_circuits(
                 [customer_id],
@@ -141,10 +147,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 limit=min(max(limit, 1), MAX_LIST),
                 offset=max(offset, 0),
                 released_only=agent,
+                only=only,
             )
         return {
-            "circuits": [circuit_view(r, principal.role, whole=False) for r in rows],
+            "circuits": [
+                circuit_view(r, principal.role, whole=False) | state_of(seen.get(int(r["id"])))
+                for r in rows
+            ],
             "total": total,
+            "states": circuitstate.counted(seen.values()),
             "offset": max(offset, 0),
         }
 

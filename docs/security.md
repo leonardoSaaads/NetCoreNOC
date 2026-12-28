@@ -47,11 +47,14 @@ Until v0.34.0 it only listened, except when a person or a routine asked for some
 | What | To whom | When | Switched off |
 |---|---|---|---|
 | *Is it there?*: an ICMP echo, then a TCP connection to 22, 443, 23 or 80, closed at once (ADR #605) | Every element of the broker | Every minute; **on from the start** | The broker → *Who answers*, or one element |
-| SNMP reads of the interfaces and of LLDP (ADR #608) | Elements whose vault credential a custodian let the appliance use | Every six hours; **off** until an admin turns it on | The broker → *Wiring* |
+| SNMP reads of the interfaces and of LLDP (ADR #608) | Elements the broker has an access for | Every six hours; **off** until an admin turns it on | The broker → *Wiring* |
+| SNMP reads of the ports in alarm (ADR #614) | The devices that said a port went down, up to 500 ports | Every minute until the port is up; only where the broker has an SNMP access | The broker → *Access* |
+| SNMP reads of the ports that circuits pass (ADR #614) | The devices those circuits name | Every minute; **off** until the broker's admin and a custodian both say so | The broker → *Access*, or the customer's |
 | HTTPS reads of a customer's inventory (ADR #608) | The address in a plugin that customer's admin trusted | As the plugin says | The plugin |
 
 The question carries no credential and no data. The appliance asks only addresses that already sent
-it a trap; behind a remote proxy, the proxy asks. An intrusion detector may note the connections: name
+it a trap; behind a remote proxy, the proxy asks. What SNMP signs in with is the broker's own
+(ADR #612), and nothing the appliance sends can change a device. An intrusion detector may note the connections: name
 the appliance's address there, or switch it off for that broker.
 
 ## Deploy it like this
@@ -451,6 +454,26 @@ What it does **not** protect against, stated: a person with the appliance's host
 key files) can read every credential; a custodian is trusted with the whole vault (it is not scoped
 by visibility); and a revealed credential is on that person's screen and clipboard.
 
+### The broker's access is another (ADRs #612, #613)
+
+Two duties, kept apart: whoever answers for a network lets it be watched; whoever answers for the equipment lets
+somebody work on it. The rules, each a test in `tests/api/brokers/test_broker_access.py`,
+`tests/api/brokers/test_broker_gnmi.py` or `tests/ingest/test_proxy_reads.py`:
+
+* **It reads, and cannot do anything else.** SNMP and gNMI alone, and no SET in the code that asks. Give it a read-only
+  community or user on the device all the same.
+* **It is an admin's, and a custodian of the vault does not see it.** Adding, changing or removing one asks for a step-up.
+* **It is written and never read back.** Sealed as the vault's credentials are, under a binding that begins with
+  *broker*: a row copied to the vault, or pointed at another address, does not open. A change of address, port or kind
+  asks for the secret again.
+* **The NOC borrows readings, not credentials**: both sides agree, each with a step-up; either ends it at once; only for
+  devices of that broker's own customer; and each reading is an audit row that names the broker.
+* **A remote proxy is sent its own broker's accesses alone**, those the readings need, over HTTPS. It keeps them in
+  memory while they run: never on disk, in its log or in its status. Whoever controls that host can read its memory.
+* **The gNMI collector's token names one broker.** Shown once, kept as its hash, few wrong attempts a minute. What it
+  is answered holds that broker's gNMI passwords, so it is answered over HTTPS or on the same host only; *Withdraw*
+  ends it.
+
 ### A customer's replies by email (ADR #481)
 
 A reply read from a customer's mailbox is **untrusted text from outside**, and is handled as such:
@@ -575,9 +598,9 @@ A second wall behind the application's own filter, against the query somebody fo
 Each statement tells the server for whom it runs, and row-level security answers with those
 customers' rows alone; until that is said, with none.
 
-* **It covers** 24 tables, those with a customer of their own: the customer's book, circuits and
-  outages, credentials, plugins, routines, cases with their feed, files, mail and runs, how long they
-  are kept, and the audit rows.
+* **It covers** 29 tables, those with a customer of their own: the customer's book, circuits with
+  their ports and outages, credentials, a broker's access and whom it is lent to, plugins, routines,
+  cases with their feed, files, mail and runs, how long they are kept, and the audit rows.
 * **It does not cover** the network itself: elements, alarms, situations, cables, syslog lines, the
   learned models. The application alone keeps those apart.
 * **It needs the second role.** PostgreSQL does not apply it to the tables' owner. An install with one
@@ -596,7 +619,7 @@ snapshot, a read-only SQL injection:
 |---|---|---|
 | A person's recovery email, display name, photo | AES-256-GCM, sealed to its column | unreadable; the email's lookup is a keyed digest |
 | The SMTP password, SNMPv3 keys, the community HMAC key | AES-256-GCM | unreadable |
-| The NOC's device credentials (SSH, SNMP, API tokens…) | ChaCha20-Poly1305 under a data key wrapped by the **secrets key**, then AES-256-GCM, both bound to host and port | unreadable — and needs `secrets.key` as well |
+| The NOC's device credentials (SSH, SNMP, API tokens…), and each broker's own (SNMP, gNMI) | ChaCha20-Poly1305 under a data key wrapped by the **secrets key**, then AES-256-GCM, both bound to host and port | unreadable — and needs `secrets.key` as well |
 | Leases | SHA-256 | a guess that matched one would still need its agent's own token, within the hour; a lease holds no secret |
 | Passwords | scrypt over an HMAC with the key | not testable offline, guess by guess |
 | Session ids, reset links, token values | SHA-256 of 256 random bits | not reversible |
@@ -649,9 +672,9 @@ it, so its authentication is the proxy's token, in the handler.
   the terminal, and *New token…* ends it. An appliance that signed its own certificate puts its
   public key in the command, so the first download is authenticated too; one with a certificate
   from a CA publishes nothing. In a container, root is held only to bind UDP 162.
-* **What it is told back** (ADRs #605, #606): with each answer, which addresses to ask whether they are
-  there, and what syslog to take. Nothing else can be ordered of it, and it holds no credential of a
-  device.
+* **What it is told back** (ADRs #605, #606, #612): with each answer, which addresses to ask whether they are
+  there, what syslog to take, and which objects to read of which device, with that broker's own access.
+  Nothing else can be ordered of it. An access is in its memory while the reading runs, never on its disk.
 
 Every broker change is admin-only (`brokers.write`), and so the inputs of the visibility selector
 `broker:<id>` stay admin- or engine-written (F35).

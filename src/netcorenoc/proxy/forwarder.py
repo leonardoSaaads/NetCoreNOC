@@ -54,6 +54,7 @@ from netcorenoc.proxy.config import (
 from netcorenoc.proxy.credential import stamp
 from netcorenoc.proxy.link import Link, explain, probe_body
 from netcorenoc.proxy.orders import Orders
+from netcorenoc.proxy.reads import Reads
 from netcorenoc.proxy.receiving import PROBE_MAGIC, Receiving
 
 __all__ = [
@@ -123,6 +124,9 @@ class Forwarder(Receiving):
         self.cursor = int(_read(config.spool_dir / CURSOR_FILE) or 0)
         self.orders = Orders(config.spool_dir)  # ADR #605: what the server asks of this proxy
         self.syslog = self.orders.syslog
+        # ADR #612: reading devices for the broker. What it signs in with comes in the answers, and
+        # `check_server` has already refused a server that is not reached over HTTPS.
+        self.reads = Reads()
         self.writer = spool.SpoolWriter(config.spool_dir, config.max_bytes)
         self.reader = spool.SpoolReader(config.spool_dir, self.cursor)
         self.networks = parse_allowlist(config.allowlist)
@@ -232,13 +236,17 @@ class Forwarder(Receiving):
     def heartbeat(self) -> None:
         """An empty batch after the last one sent: alive, with its backlog and its drops."""
         told = self.orders.body()
+        if told:  # a server that speaks of orders speaks of readings
+            told["reads"] = self.reads.body()
         status, answer = self.post(self._body([], **self._report(), **told))
         if status == 422 and told:
-            self.orders.forget()  # a server older than this proxy: it is asked nothing new
+            self.orders.forget()
+            self.reads.forget()  # a server older than this proxy: it is asked nothing new
             status, answer = self.post(self._body([], **self._report()))
         if status != 200:
             raise ConnectionError(explain(status, answer))
         self.orders.take(answer, told)
+        self.reads.take(answer)
 
     def probe(self, probe_id: str) -> tuple[int, dict[str, object]]:
         """An empty batch carrying ``probe_id``: the whole path to the server, without a trap. The
@@ -258,8 +266,10 @@ class Forwarder(Receiving):
                 status_at = time.monotonic()
             try:
                 sent = self.send_once()
-                if self.orders.due() or (
-                    not sent and time.monotonic() - quiet_since >= HEARTBEAT_S
+                if (
+                    self.orders.due()
+                    or self.reads.due()
+                    or (not sent and time.monotonic() - quiet_since >= HEARTBEAT_S)
                 ):
                     self.heartbeat()
                     quiet_since, self.last_ok_at = time.monotonic(), time.time()
@@ -345,5 +355,6 @@ class Forwarder(Receiving):
 
     def close(self) -> None:
         self.stop.set()
+        self.reads.close()
         self.writer.close()
         self.reader.close()

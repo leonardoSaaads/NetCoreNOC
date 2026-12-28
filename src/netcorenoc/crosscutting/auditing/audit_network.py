@@ -1,8 +1,8 @@
 """The audit actions on what the network says and when it is listened to — part of `audit.ACTIONS`.
 
-Split from `audit.py` at the 400-line guard, as `audit_noc.py` is: who changed what a broker hears,
-and who declared that an estate would go quiet. Both answer one auditor's question — *why did we
-hear nothing?* — so they are kept side by side.
+Split from `audit.py` at the 400-line guard, as `audit_noc.py` is: who changed what a broker hears
+and signs in with, and who declared that an estate would go quiet. All answer one auditor's
+question — *why did we hear nothing?* — so they are kept side by side.
 """
 
 from __future__ import annotations
@@ -19,6 +19,14 @@ NETWORK_ACTIONS: frozenset[str] = frozenset(
         "ingest.wiring.read",
         "ingest.cable.create",
         "ingest.cable.delete",
+        # ADRs #612, #613: what a broker reads its devices with (never the secret itself), whether
+        # its customer's NOC may read through it, and the token of its gNMI collector.
+        "broker.access.create",
+        "broker.access.update",
+        "broker.access.delete",
+        "broker.access.test",
+        "broker.share",
+        "broker.collector",
         # v0.21.0 — maintenance windows. **Six actions, not one carrying a verb** (DECISIONS #255):
         # an auditor asking *"who declared this estate would go quiet, and who agreed"* must not
         # read a details blob to learn which change a row records. `.create` and `.update` carry

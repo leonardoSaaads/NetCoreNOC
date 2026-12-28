@@ -7,7 +7,9 @@ the line that registers a route module also says which domain it belongs to.
 
 from netcorenoc.api.customers import (
     agent_release,
+    circuit_live,
     circuits,
+    customer_brokers,
     customer_docs,
     customer_mail,
     customer_mailbox,
@@ -20,7 +22,9 @@ from netcorenoc.api.customers import (
 
 __all__ = [
     "agent_release",
+    "circuit_live",
     "circuits",
+    "customer_brokers",
     "customer_docs",
     "customer_mail",
     "customer_mailbox",

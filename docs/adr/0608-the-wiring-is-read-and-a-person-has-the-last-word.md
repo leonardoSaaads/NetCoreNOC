@@ -4,7 +4,7 @@ Release: v0.34.0
 
 - **Context**: which circuits a cut reaches depends on what is wired to what. Nobody keeps that by hand for long.
 - **Decision**: three sources write the same table of cables. **The devices**, by LLDP over SNMP, once an admin turns it
-  on for a broker, and only of elements whose vault credential a custodian let the appliance use. **The customer's own
+  on for a broker, with that broker's own access (#612). **The customer's own
   inventory**, as a plugin (`official/netbox.yaml`): names, cables and circuits. **A person**, by hand.
 - **What a person wrote is never changed** by a reading: a name, a cable, a circuit. An element nobody named goes by
   what it calls itself (`sysName`), and follows it.
@@ -22,5 +22,4 @@ Release: v0.34.0
   credential for each of five hundred devices would never be written. OpenNMS and LibreNMS keep them the same way. The
   device's own comes first; it reads only the same customer's elements; an agent is not lent it, since a lease is for one
   device. No other kind may: a password is not sent to whatever answers.
-- **Trade-off**: a broker behind a remote proxy has its cables from an inventory or by hand: the proxy holds no
-  credential, and is not given any.
+- **Trade-off**: a device that does not run LLDP, or hides it, has its cables from an inventory or by hand.

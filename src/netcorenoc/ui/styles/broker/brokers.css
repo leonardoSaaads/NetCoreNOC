@@ -84,8 +84,8 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-shared-flow i { width: 1.5rem; height: 0; margin: 0 var(--space-1); border-top: 2px solid currentColor; }
 .brk-shared-flow code { font-size: var(--fs-sm); color: var(--fg); padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-raised); }
 .brk-shared-text { flex: 1 1 14rem; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); }
-.brk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.25rem, 1fr)); gap: var(--space-3); }
-.brk-tile { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--fg); text-decoration: none; }
+.brk-tiles { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.brk-tile { flex: 1 1 15rem; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--fg); text-decoration: none; }
 .brk-tile:hover { border-color: var(--accent); background: var(--bg-hover); }
 .brk-tile-icon { grid-row: span 2; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-size: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 /* ADR #511: one row per act — what it does on the left, its button at the row's end; the acts that

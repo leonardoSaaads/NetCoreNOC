@@ -1,30 +1,31 @@
-# gNMI telemetry as the traps NetCoreNOC already reads (ADR #607).
+# gNMI telemetry as the traps NetCoreNOC already reads (ADRs #607, #612).
 #
-# Run by gNMIc (https://gnmic.openconfig.net), beside your devices:
+# Run by gNMIc (https://gnmic.openconfig.net), beside your devices. The devices, and what to sign in
+# to them with, come from NetCoreNOC: nothing of either is written here. The broker's page, under
+# gNMI, gives this command with its values:
 #
-#   GNMIC_USERNAME=... GNMIC_PASSWORD=... NETCORENOC=<broker or its proxy> \
+#   NETCORENOC_URL=https://noc.example.com NETCORENOC_TOKEN=ncg_... NETCORENOC=<broker or its proxy> \
 #     gnmic --config gnmic.yaml subscribe
 #
-# Three things to do first:
-#   1. list your devices under `targets`, each by its IP address: that address is the device
-#      NetCoreNOC shows;
-#   2. in NetCoreNOC, the broker's SNMP: add this machine under "Trusted forwarders";
-#   3. set the port and the community below, if yours are not 162 and public.
+# On that page, add this machine under "Trap forwarders" as well, so that an alarm is the device's.
 #
 # OpenConfig paths. A port that goes down and a BGP session that is lost become the same alarms as
 # the device's own SNMP traps, so a device that sends both raises one alarm, not two.
 
-username: ${GNMIC_USERNAME}
-password: ${GNMIC_PASSWORD}
-port: 57400
 encoding: json_ietf
-# The device's certificate is checked against this authority. `skip-verify: true` in its place
-# accepts any certificate: for a lab only.
+# The devices' certificates are checked against this authority, unless the access says otherwise.
 tls-ca: /etc/gnmic/ca.pem
 
-targets:
-  192.0.2.1:
-  192.0.2.2:
+# Asked once a minute: a device added to the broker is subscribed to, one that left is dropped.
+loader:
+  type: http
+  url: ${NETCORENOC_URL}/api/brokers/gnmi/targets
+  token: ${NETCORENOC_TOKEN}
+  interval: 60s
+  timeout: 20s
+  # For a NetCoreNOC whose certificate is your own authority's:
+  # tls:
+  #   ca-file: /etc/gnmic/netcorenoc-ca.pem
 
 subscriptions:
   ports:
@@ -41,7 +42,7 @@ outputs:
   netcorenoc:
     type: snmp
     address: ${NETCORENOC}
-    port: 162
+    port: 162 # the broker's own, if it has one
     community: public
     traps:
       # linkDown and linkUp (IF-MIB), with the port's ifIndex and name.

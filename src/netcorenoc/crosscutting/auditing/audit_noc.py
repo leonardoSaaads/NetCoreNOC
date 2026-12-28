@@ -21,6 +21,7 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         "noc.secret.read",
         "noc.secret.agents",
         "noc.grant.change",
+        "noc.broker.use",  # ADR #613: a custodian has the NOC read through a broker, or stops it
         "noc.lease.issue",
         "noc.lease.use",
         "noc.lease.revoke",

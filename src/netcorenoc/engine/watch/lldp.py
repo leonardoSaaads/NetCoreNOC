@@ -11,7 +11,7 @@ Three facts shape this module, each learned from equipment and not from the stan
   its name — and only when exactly one element answers to it. A guess would put a customer's
   circuit on a cable that does not exist.
 
-Pure: what `snmp.walk` brought in, cables out.
+Pure: what `snmpread` brought in, cables out.
 """
 
 from __future__ import annotations
@@ -21,9 +21,11 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from netcorenoc.ingest.wire.snmpread import Value
+
 __all__ = ["ROOTS", "Cable", "Device", "Neighbour", "cables", "read"]
 
-Values = Mapping[str, bytes | int | str]
+Values = Mapping[str, Value]
 
 _REM, _REM_ADDR = "1.0.8802.1.1.2.1.4.1.1.", "1.0.8802.1.1.2.1.4.2.1.3."
 _LOCAL, _LOC_PORT = "1.0.8802.1.1.2.1.3.", "1.0.8802.1.1.2.1.3.7.1."

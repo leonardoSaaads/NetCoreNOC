@@ -191,6 +191,8 @@ PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
         # ADR #494: a remote proxy's door. No person or account calls it: the proxy's token is its
         # identity, compared in constant time in the handler, and names exactly one broker.
         ("POST", "/api/brokers/ingest"),
+        # ADR #612: the gNMI collector beside a broker, by a token of its own in the same way.
+        ("GET", "/api/brokers/gnmi/targets"),
         *PEOPLE_PUBLIC_ROUTES,  # the identity provider's doors (`people_map.py`)
     }
 )

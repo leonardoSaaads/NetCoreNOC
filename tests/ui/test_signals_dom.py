@@ -7,6 +7,7 @@ from typing import Any
 
 from test_noc_dom import _case_routes
 
+from netcorenoc.engine.watch import access
 from netcorenoc.store import Store
 
 import domdriver
@@ -36,6 +37,17 @@ BROKER = {
 NONE = {"taken": 0, "off": 0, "level": 0, "quota": 0, "alarms": 0}
 WATCH = {"on": True, "every_s": 60, "after": 3, "answering": 1, "silent": 1, "never": 1, "off": 0}
 SYSLOG = {"on": True, "level": 5, "per_s": 100, "messages": 0}
+WIRING: dict[str, Any] = {
+    "on": False,
+    "waiting": False,
+    "elements": 3,
+    "readable": 3,
+    "cables": 0,
+    "at": None,
+    "read": 0,
+    "strangers": [],
+    "failed": [],
+}
 LINE = {
     "id": 4,
     "device": "10.0.0.7",
@@ -49,12 +61,13 @@ LINE = {
 
 
 def _routes(**syslog: Any) -> dict[str, Any]:
-    signals = {"watch": WATCH, "syslog": SYSLOG | {"counts": NONE} | syslog}
+    signals = {"watch": WATCH, "syslog": SYSLOG | {"counts": NONE} | syslog, "wiring": WIRING}
     return {
         "/api/me": ME,
         "/api/brokers": {"brokers": [BROKER], "intakes": ["port"], "trap_port": 162},
         "/api/brokers/7": {"status": 200, "json": BROKER},  # it has a `status` of its own
         "/api/brokers/7/signals": signals,
+        "/api/brokers/7/access": {"accesses": [], "collector": None, **access.describe()},
         "POST /api/brokers/7/signals": signals,
         "/api/brokers/7/syslog": {"lines": [LINE], "messages": []},
     }
@@ -107,11 +120,12 @@ def test_a_line_that_came_is_made_an_alarm_without_writing_a_pattern() -> None:
 
 
 @dom_test
-def test_gnmi_is_three_steps_with_this_brokers_address() -> None:
+def test_gnmi_is_four_steps_with_this_brokers_address() -> None:
     ran = _run(_routes(), "#/brokers/7", ["press", "Set up"], ["see", "steps"])
     screen = ran["steps"]["screen"]
     assert "/proxy/gnmic.yaml" in screen and "Trap forwarders" in screen
     assert "Set port: 1163 in the file first." in screen
+    assert "Add a gNMI access to this broker" in screen, "its own access comes first"
     assert "gnmic --config gnmic.yaml subscribe" in screen
 
 
@@ -130,19 +144,6 @@ async def test_a_case_shows_what_its_devices_logged_beside_its_files(store: Stor
     few, every = ran["few"]["screen"], ran["all"]["screen"]
     assert "What its devices logged · 10" in few and "line 10" in few and "line 2 " not in few
     assert "line 2" in every and "10.0.0.7" in every
-
-
-WIRING: dict[str, Any] = {
-    "on": False,
-    "waiting": False,
-    "elements": 3,
-    "readable": 3,
-    "cables": 0,
-    "at": None,
-    "read": 0,
-    "strangers": [],
-    "failed": [],
-}
 
 
 @dom_test

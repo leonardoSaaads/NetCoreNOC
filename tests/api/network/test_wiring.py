@@ -1,12 +1,13 @@
 """ADR #608 — who is wired to whom, read from the devices themselves over LLDP.
 
-Against real SNMP agents (`snmpagent.py`), through the vault, the round and the routes:
+Against real SNMP agents (`snmpagent.py`), with the broker's own access, through the round and the
+routes:
 
 * both ends of a cable describe one cable, each by its own port's name, whatever number LLDP gives;
 * a device that changed nothing but was asked by SNMPv1 reads the same;
 * **a neighbour is an element of the same customer or nobody**, however well the address fits;
 * a cable outlives the cut that makes its devices forget each other, and goes when it is moved;
-* nothing is read until an admin says so, nor with a credential no custodian released;
+* nothing is read until an admin says so, nor ever with a credential of the NOC's vault (ADR #612);
 * a reader is shown the cables whose two ends they see.
 """
 
@@ -18,9 +19,11 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.engine.noc import lldp, snmp
-from netcorenoc.engine.noc.wiring import EVERY_S, Wiring, meta_key
+from netcorenoc.engine.watch import lldp
+from netcorenoc.engine.watch.reader import Reader
+from netcorenoc.engine.watch.wiring import EVERY_S, Wiring
 from netcorenoc.ingest.vocabulary import cabling
+from netcorenoc.ingest.wire import snmpread, usm
 from netcorenoc.store import Store
 from netcorenoc.store.network.wiring import KEEP_S
 
@@ -68,25 +71,24 @@ ESTATE = {
 }
 
 
-async def _credential(admin: Any, host: str, port: int, **more: Any) -> int:
+async def _access(
+    admin: Any, host: str, port: int, *, broker: int = 1, version: str = "v2c", said: str = "public"
+) -> int:
+    """The broker's own access to its devices at ``host``."""
     made = await admin.post(
-        "/api/noc/secrets",
+        f"/api/brokers/{broker}/access",
         json={
             "name": f"read {host}",
             "kind": "snmp_community",
-            "access_level": "view_only",
             "host": host,
             "port": port,
-            "protocol_version": "v2c",
-            "fields": {"community": "public"},
-            **more,
+            "version": version,
+            "fields": {"community": said},
+            "stepup": STEP,
         },
     )
     assert made.status_code == 200, made.text
-    sid = int(made.json()["id"])
-    out = await admin.post(f"/api/noc/secrets/{sid}/agents", json={"enabled": True, "stepup": STEP})
-    assert out.status_code == 200, out.text
-    return sid
+    return int(made.json()["id"])
 
 
 async def _element(store: Store, ip: str, broker_id: int = 1) -> int:
@@ -96,20 +98,28 @@ async def _element(store: Store, ip: str, broker_id: int = 1) -> int:
     return int(ne_id)
 
 
+async def _round(store: Store, wiring: Wiring, broker_id: int, now: float) -> dict[str, Any]:
+    """Read one broker's wiring now; what it says of that afterwards."""
+    async with store.reading():
+        broker = await store.broker(broker_id)
+    assert broker is not None
+    return await wiring.round(broker, now)
+
+
 async def _ports(admin: Any, ne_id: int) -> set[tuple[str, str, str]]:
     body = (await admin.get(f"/api/elements/{ne_id}")).json()
     return {(c["port"], c["device"], c["far_port"]) for c in body["cables"]}
 
 
 async def test_the_cables_are_read_and_each_is_one(store: Store) -> None:
-    wiring = Wiring(store)
+    wiring = Wiring(store, Reader(store))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
     ne = {}
     for ip, tables in ESTATE.items():
         ne[ip] = await _element(store, ip)
         _agent, port = await snmpagent.serve(ip, tables)
-        await _credential(admin, ip, port, **({"protocol_version": "v1"} if ip == C else {}))
+        await _access(admin, ip, port, version="v1" if ip == C else "v2c")
     now = time.time()
     assert await wiring.due(now) == [], "nothing is read until an admin says so"
     first = (await admin.get("/api/brokers/1/signals")).json()["wiring"]
@@ -133,48 +143,48 @@ async def test_the_cables_are_read_and_each_is_one(store: Store) -> None:
         audited = [r for r in await store.audit_all() if r["action"] == "ingest.wiring.read"]
     assert {(r["a_index"], r["z_index"]) for r in rows} == {(7, 2), (3, 1)}
     assert json.loads(audited[0]["details"])["cables"] == 2
-    assert await wiring.due(now + 60) == [] and await wiring.due(now + EVERY_S) == [1]
+    assert await wiring.due(now + 60) == []
+    assert [b["id"] for b in await wiring.due(now + EVERY_S)] == [1]
 
 
 async def test_a_cable_outlives_the_cut_and_goes_when_it_is_moved(store: Store) -> None:
-    wiring = Wiring(store)
+    wiring = Wiring(store, Reader(store))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
     ne = {ip: await _element(store, ip) for ip in ESTATE}
     agents = {}
     for ip, tables in ESTATE.items():
         agents[ip], port = await snmpagent.serve(ip, tables)
-        await _credential(admin, ip, port)
+        await _access(admin, ip, port)
     now = time.time()
-    await wiring.round(1, now)
+    await _round(store, wiring, 1, now)
     before = await _ports(admin, ne[A])
 
     def says(ip: str, tables: dict[str, Any]) -> None:
-        fresh = snmpagent.Agent(tables, "public")
-        agents[ip].values, agents[ip].order = fresh.values, fresh.order
+        snmpagent.says(agents[ip], tables)
 
     # The fibre is cut: neither end lists the other any more. The cable is still what was there.
     says(A, snmpagent.lldp("core-a", MAC[A], {1: "xe-0/0/0", 7: "xe-0/0/1"}))
     says(B, snmpagent.lldp("agg-b", MAC[B], {2: "GigabitEthernet0/2"}))
-    last = await wiring.round(1, now + 60)
+    last = await _round(store, wiring, 1, now + 60)
     assert last["cables"] == 0 and await _ports(admin, ne[A]) == before
     # A week later nobody has put it back.
-    await wiring.round(1, now + KEEP_S + 61)
+    await _round(store, wiring, 1, now + KEEP_S + 61)
     assert await _ports(admin, ne[A]) == set()
 
     # Moved: A's port now faces C, so it no longer faces B — at once.
     says(A, ESTATE[A])
-    await wiring.round(1, now + KEEP_S + 100)
+    await _round(store, wiring, 1, now + KEEP_S + 100)
     assert await _ports(admin, ne[A]) == before
     moved = [_facing(7, C, "acc-c", "eth0")]
     says(A, snmpagent.lldp("core-a", MAC[A], {1: "xe-0/0/0", 7: "xe-0/0/1"}, moved))
-    await wiring.round(1, now + KEEP_S + 200)
+    await _round(store, wiring, 1, now + KEEP_S + 200)
     assert await _ports(admin, ne[A]) == {("xe-0/0/1", "acc-c", "eth0")}
 
 
 async def test_a_neighbour_is_never_another_customers_element(store: Store) -> None:
     """Two customers use the same address, and each device's neighbour fits the other's element."""
-    wiring = Wiring(store)
+    wiring = Wiring(store, Reader(store))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
     made = await admin.post("/api/organizations", json={"name": "Globex", "slug": "globex"})
@@ -195,12 +205,12 @@ async def test_a_neighbour_is_never_another_customers_element(store: Store) -> N
     tables = snmpagent.lldp("core-a", MAC[A], {7: "xe-0/0/1"}, [_facing(7, B, "agg-b", "Gi0/2")])
     _agent, port = await snmpagent.serve(A, tables)
     _agent, far_port = await snmpagent.serve(B, ESTATE[B])
-    await _credential(admin, A, port)
-    await _credential(admin, B, far_port, customer_id=other)
+    await _access(admin, A, port)
+    await _access(admin, B, far_port, broker=theirs)
     async with store.lock:
         await store.commit()
     for broker in (1, theirs):
-        last = await wiring.round(broker, time.time())
+        last = await _round(store, wiring, broker, time.time())
         assert last["read"] == 1 and last["cables"] == 0
     assert last["strangers"], "they are named as strangers, to their own customer"
     assert await _ports(admin, mine) == set() and await _ports(admin, far) == set()
@@ -220,14 +230,14 @@ async def test_a_neighbour_is_never_another_customers_element(store: Store) -> N
 
 
 async def test_a_device_goes_by_its_own_name_until_somebody_names_it(store: Store) -> None:
-    wiring = Wiring(store)
+    wiring = Wiring(store, Reader(store))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
     port, ne = 0, {}
     for ip in (A, B):
         ne[ip] = await _element(store, ip)
         _agent, port = await snmpagent.serve(ip, ESTATE[ip], port=port)
-    await _credential(admin, "127.0.0.0/8", port)
+    await _access(admin, "127.0.0.0/8", port)
     said = await admin.post(
         "/api/labels", json={"kind": "ne", "id": ne[B], "label": "The one in the hall"}
     )
@@ -245,55 +255,93 @@ async def test_a_device_goes_by_its_own_name_until_somebody_names_it(store: Stor
     assert await names() == {ne[A]: "core-a.example.net", ne[B]: "The one in the hall"}
 
 
-async def test_only_a_released_credential_is_used_and_a_deaf_device_is_named(
-    store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def quick(row: Any, fields: Any, roots: Any) -> lldp.Values:
-        return await snmp.walk(row, fields, roots, timeout=0.2)
+async def _in_the_vault(admin: Any, host: str, port: int, **more: Any) -> int:
+    """The same community, as a custodian keeps it: released to agents, which was once enough."""
+    made = await admin.post(
+        "/api/noc/secrets",
+        json={
+            "name": f"read {host}",
+            "kind": "snmp_community",
+            "access_level": "view_only",
+            "host": host,
+            "port": port,
+            "protocol_version": "v2c",
+            "fields": {"community": "public"},
+            **more,
+        },
+    )
+    assert made.status_code == 200, made.text
+    sid = int(made.json()["id"])
+    out = await admin.post(f"/api/noc/secrets/{sid}/agents", json={"enabled": True, "stepup": STEP})
+    assert out.status_code == 200, out.text
+    return sid
 
-    wiring = Wiring(store, quick)
+
+async def test_the_nocs_vault_is_never_used_and_a_deaf_device_is_named(store: Store) -> None:
+    def quick(ip: str, port: int, access: snmpread.Access, **asked: Any) -> snmpread.Values:
+        return snmpread.read(ip, port, access, usm.cipher, timeout=0.2, **asked)
+
+    wiring = Wiring(store, Reader(store, quick))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
     ne = {ip: await _element(store, ip) for ip in (A, B, C)}
     agent, port = await snmpagent.serve(A, ESTATE[A])
-    held = await _credential(admin, A, port)
-    off = await admin.post(f"/api/noc/secrets/{held}/agents", json={"enabled": False})
-    assert off.status_code == 200, off.text
+    await _in_the_vault(admin, A, port)
     _wrong, other = await snmpagent.serve(B, ESTATE[B], community="not-this")
-    await _credential(admin, B, other)
-    last = await wiring.round(1, time.time())
-    assert agent.asked == 0, "a credential its custodian did not release is not used"
+    await _access(admin, B, other)
+    last = await _round(store, wiring, 1, time.time())
+    assert agent.asked == 0, "what the NOC signs in with is the NOC's (ADR #612)"
     assert (last["elements"], last["asked"], last["read"]) == (3, 1, 0)
     view = (await admin.get("/api/brokers/1/signals")).json()["wiring"]
     assert [(f["ne_id"], f["device"]) for f in view["failed"]] == [(ne[B], B)]
     assert "no answer" in view["failed"][0]["why"]
 
 
-async def test_one_credential_reads_a_customers_whole_network(store: Store) -> None:
-    """A community is a network's as a rule: said once, for the network (ADR #608). It reads that
-    customer's devices and nobody else's, the device's own credential comes first, and no agent is
-    lent it, since a lease is for one device."""
-    wiring = Wiring(store)
+async def test_one_access_reads_a_brokers_whole_network(store: Store) -> None:
+    """A community is a network's as a rule: said once, for the network. It reads that broker's
+    devices and nobody else's, the device's own access first and the network's after."""
+    wiring = Wiring(store, Reader(store))
     _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
     admin = await authutil.client_as(app, "admin")
+    made = await admin.post("/api/organizations", json={"name": "Other", "slug": "other"})
+    made = await admin.post(
+        "/api/brokers",
+        json={
+            "organization_id": made.json()["id"],
+            "name": "Other",
+            "intake": "cidr",
+            "networks": [f"{C}/32"],
+        },
+    )
+    theirs = int(made.json()["id"])
     port, agents = 0, {}
     for ip in (A, B, C):
-        await _element(store, ip)
+        await _element(store, ip, theirs if ip == C else 1)
         agents[ip], port = await snmpagent.serve(ip, ESTATE[ip], port=port)
-    other = await admin.post("/api/organizations", json={"name": "Other", "slug": "other"})
-    async with store.lock:
-        await store.conn.execute(
-            "UPDATE ne SET organization_id = ? WHERE ip = ?::inet", (other.json()["id"], C)
-        )
-        await store.commit()
-    whole = await _credential(admin, "127.0.0.0/8", port, customer_id=1)
-    await _credential(admin, B, port, customer_id=1, fields={"community": "wrong"})
+    await _access(admin, "127.0.0.0/8", port)
+    await _access(admin, B, port, said="wrong")
     wired = (await admin.get("/api/brokers/1/signals")).json()["wiring"]
-    assert (wired["elements"], wired["readable"]) == (3, 2), "the other customer's has none"
+    assert (wired["elements"], wired["readable"]) == (2, 2)
+    wired = (await admin.get(f"/api/brokers/{theirs}/signals")).json()["wiring"]
+    assert (wired["elements"], wired["readable"]) == (1, 0), "the other customer's has none"
     await admin.post("/api/brokers/1/signals", json={"wiring": {"on": True, "now": True}})
     await wiring.turn(time.time())
-    assert agents[A].asked > 0, "the network's community reached a device in it"
-    assert agents[B].asked == agents[C].asked == 0, "B by its own, and wrong; C is another's"
+    said = (await admin.get("/api/brokers/1/signals")).json()["wiring"]
+    assert (said["read"], agents[C].asked) == (2, 0)
+    listed = (await admin.get("/api/brokers/1/access")).json()["accesses"]
+    assert {a["host"]: a["used_at"] is not None for a in listed} == {
+        "127.0.0.0/8": True,
+        B: False,
+    }
+
+
+async def test_a_credential_of_the_vault_for_a_whole_network(store: Store) -> None:
+    """The NOC's routines may have one too. It is that customer's, and no agent is lent it, since a
+    lease is for one device."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    whole = await _in_the_vault(admin, "127.0.0.0/8", 161, customer_id=1)
+    await _in_the_vault(admin, B, 161, customer_id=1)
     async with store.reading():
         for host, kind, found in (
             (A, "snmp_community", whole),
@@ -343,23 +391,6 @@ async def test_a_reader_sees_the_cables_between_what_they_see(store: Store) -> N
     gone = await admin.delete(f"/api/elements/{a}/cables/{one.json()['id']}")
     assert gone.status_code == 200
     assert (await admin.delete(f"/api/elements/{a}/cables/{one.json()['id']}")).status_code == 404
-
-
-async def test_a_proxys_devices_are_not_read_from_here(store: Store) -> None:
-    wiring = Wiring(store)
-    _engine, _queue, app = await authutil.make_env(store, wiring=wiring)
-    admin = await authutil.client_as(app, "admin")
-    made = await admin.post(
-        "/api/brokers", json={"organization_id": 1, "name": "Site", "intake": "proxy"}
-    )
-    site = made.json()["id"]
-    assert (await admin.get(f"/api/brokers/{site}/signals")).json()["wiring"] is None
-    out = await admin.post(f"/api/brokers/{site}/signals", json={"wiring": {"on": True}})
-    assert out.status_code == 409
-    async with store.lock:
-        await store.set_meta(meta_key(site), '{"lldp": true}')
-        await store.commit()
-    assert await wiring.due(time.time()) == []
 
 
 def test_the_newer_table_and_the_odd_ones_are_understood() -> None:

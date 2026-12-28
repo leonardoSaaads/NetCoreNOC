@@ -88,8 +88,10 @@ def test_a_routine_is_told_the_port_by_its_name_and_index() -> None:
 
 def test_the_configuration_served_holds_no_address_or_secret_of_anyone() -> None:
     document = yaml.safe_load(package.packaging_file("gnmic.yaml"))
-    assert document["password"] == "${GNMIC_PASSWORD}"
-    assert "skip-verify" not in document and "insecure" not in document
+    assert not {"username", "password", "targets", "skip-verify", "insecure"} & set(document)
+    loader = document["loader"]
+    assert (loader["type"], loader["token"]) == ("http", "${NETCORENOC_TOKEN}")
+    assert loader["url"] == "${NETCORENOC_URL}/api/brokers/gnmi/targets"
     output = document["outputs"]["netcorenoc"]
     assert output["address"] == "${NETCORENOC}" and output["type"] == "snmp"
     for trap in output["traps"]:

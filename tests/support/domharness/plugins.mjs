@@ -79,6 +79,7 @@ export function pluginScenarios({ boot, proofOf }) {
             options: all("option").map(text),
             buttons: all("button").map(text),
             pictures: all("img").length,
+            links: all(".view a").map((n) => n.getAttribute("href")),
           };
         },
       };

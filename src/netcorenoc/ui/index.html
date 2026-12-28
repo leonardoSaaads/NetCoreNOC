@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="/styles/noc/customers.css">
 <link rel="stylesheet" href="/styles/noc/plugins.css">
 <link rel="stylesheet" href="/styles/noc/sla.css">
+<link rel="stylesheet" href="/styles/noc/circuits.css">
 <link rel="stylesheet" href="/styles/core/marks.css">
 <link rel="stylesheet" href="/styles/broker/first-run.css">
 <link rel="stylesheet" href="/styles/broker/learning-screens.css">
@@ -43,6 +44,7 @@
 <link rel="stylesheet" href="/styles/noc/ollama.css">
 <link rel="stylesheet" href="/styles/broker/brokers.css">
 <link rel="stylesheet" href="/styles/broker/proxy.css">
+<link rel="stylesheet" href="/styles/broker/access.css">
 <!--
   ADR #538: every module app.js imports, named here so the browser asks for all of them at once
   instead of learning the graph one level at a time (seven levels deep). Breadth first, so the
@@ -162,6 +164,7 @@
 <link rel="modulepreload" href="/app/views/noc/customers/custcontacts.js">
 <link rel="modulepreload" href="/app/views/noc/customers/custdocs.js">
 <link rel="modulepreload" href="/app/views/noc/customers/circuits.js">
+<link rel="modulepreload" href="/app/views/noc/customers/circuitlive.js">
 <link rel="modulepreload" href="/app/views/noc/customers/sla.js">
 <link rel="modulepreload" href="/app/views/noc/customers/custaccess.js">
 <link rel="modulepreload" href="/app/views/noc/customers/custmail.js">
@@ -186,6 +189,7 @@
 <link rel="modulepreload" href="/app/views/broker/brokers/brokerhome.js">
 <link rel="modulepreload" href="/app/views/broker/brokers/brokerlearn.js">
 <link rel="modulepreload" href="/app/views/admin/settings/snmp.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/brokeraccess.js">
 <link rel="modulepreload" href="/app/views/broker/brokers/brokeravail.js">
 <link rel="modulepreload" href="/app/charts/stack.js">
 <link rel="modulepreload" href="/app/charts/charts.js">
@@ -242,9 +246,11 @@
 <link rel="modulepreload" href="/app/views/noc/agents/ollamahelp.js">
 <link rel="modulepreload" href="/app/core/markdown.js">
 <link rel="modulepreload" href="/app/views/noc/customers/circuitedit.js">
+<link rel="modulepreload" href="/app/charts/portchart.js">
 <link rel="modulepreload" href="/app/views/noc/customers/slaform.js">
 <link rel="modulepreload" href="/app/views/noc/customers/outageform.js">
 <link rel="modulepreload" href="/app/views/noc/customers/slareport.js">
+<link rel="modulepreload" href="/app/views/noc/customers/custbrokers.js">
 <link rel="modulepreload" href="/app/views/noc/plugins/pluginshelf.js">
 <link rel="modulepreload" href="/app/views/noc/plugins/plugindoc.js">
 <link rel="modulepreload" href="/app/views/noc/plugins/pluginform.js">
@@ -263,6 +269,8 @@
 <link rel="modulepreload" href="/app/views/broker/learning/decider.js">
 <link rel="modulepreload" href="/app/views/broker/learning/searchpanel.js">
 <link rel="modulepreload" href="/app/views/admin/settings/snmpuser.js">
+<link rel="modulepreload" href="/app/widgets/dialog.js">
+<link rel="modulepreload" href="/app/views/broker/brokers/brokeraccessform.js">
 <link rel="modulepreload" href="/app/views/broker/situations/why.js">
 <link rel="modulepreload" href="/app/views/broker/situations/restructure.js">
 <link rel="modulepreload" href="/app/views/broker/situations/members.js">
@@ -277,7 +285,6 @@
 <link rel="modulepreload" href="/app/views/noc/cases/caseemail.js">
 <link rel="modulepreload" href="/app/views/noc/files/attach.js">
 <link rel="modulepreload" href="/app/views/noc/cases/caserun.js">
-<link rel="modulepreload" href="/app/widgets/dialog.js">
 <link rel="modulepreload" href="/app/views/noc/files/fileplugin.js">
 <link rel="modulepreload" href="/app/charts/otdr.js">
 <link rel="modulepreload" href="/app/views/noc/files/otdrpicture.js">

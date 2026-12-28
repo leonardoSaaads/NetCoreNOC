@@ -30,6 +30,9 @@ rules are in [`README.md`](README.md).
 - [609](0609-a-case-says-whose-circuits-it-reaches.md) A case says whose circuits it reaches
 - [610](0610-the-database-keeps-customers-apart-too.md) The database keeps customers apart too
 - [611](0611-each-customer-says-how-long-it-is-kept.md) Each customer says how long it is kept, and reads its own audit
+- [612](0612-a-broker-has-its-own-access.md) A broker has its own access to its devices
+- [613](0613-the-noc-reads-through-a-broker-if-both-agree.md) The NOC reads through a broker when both agree
+- [614](0614-a-circuit-says-how-it-is-now.md) A circuit says how it is now
 
 ## v0.33.0
 

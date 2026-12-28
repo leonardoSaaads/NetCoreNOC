@@ -9,7 +9,7 @@ query must appear in it, so ``"sila 1/3/5"`` finds the circuit whose client port
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
@@ -115,10 +115,11 @@ class NocCircuitMixin(StoreBase):
         limit: int = 100,
         offset: int = 0,
         released_only: bool = False,
+        only: Collection[int] | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """The circuits of the customers named (None: every customer), each term of ``query`` in
         its search text, and how many match in all. ``released_only``: an agent's read — only those
-        a person released to agents (ADR #515)."""
+        a person released to agents (ADR #515). ``only``: of these circuits (ADR #614)."""
         where = ["k.agent_visible" if released_only else "TRUE"]
         args: list[Any] = []
         if organization_ids is not None:
@@ -130,6 +131,9 @@ class NocCircuitMixin(StoreBase):
         if status:
             where.append("lower(k.status) = ?")
             args.append(status.lower())
+        if only is not None:
+            where.append("k.id = ANY(?)")
+            args.append(sorted(only))
         clause = " AND ".join(where)
         cur = await self.conn.execute(
             f"SELECT COUNT(*) FROM noc_circuit k WHERE {clause}",  # nosec B608 - fragments fixed

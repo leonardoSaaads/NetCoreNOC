@@ -136,6 +136,9 @@ class ProxyBatchIn(BaseModel):
     heard: HeardIn | None = None
     #: ADR #606: the syslog lines its gate counted since it started (`sysgate.REASONS`).
     syslog: tuple[Count, Count, Count, Count] | None = None
+    #: ADR #612: it can read devices, and what it has read since it last called, packed
+    #: (`proxy/reads.py`): often nothing.
+    reads: str | None = Field(default=None, max_length=1_000_000)
 
     @field_validator("records")
     @classmethod

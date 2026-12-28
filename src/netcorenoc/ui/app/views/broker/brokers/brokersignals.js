@@ -64,7 +64,7 @@ export class BrokerSignals extends Component {
       ${data ? html`<${Row} icon="graph" name="gNMI" end=${html`<button type="button" onClick=${() =>
           this.setState({ gnmi: true })}>Set up</button>`}>
         <span class="muted">Streaming telemetry, collected by gNMIc and sent here as traps.</span><//>` : null}
-      ${data && data.wiring ? html`<${Wiring} broker=${b} wiring=${data.wiring} busy=${busy} row=${Row}
+      ${data ? html`<${Wiring} broker=${b} wiring=${data.wiring} busy=${busy} row=${Row}
         onSave=${(change) => this.save("wiring", change)} onLook=${() => this.read()} />` : null}
       ${gnmi ? html`<${GnmiSetup} broker=${b} onClose=${() => this.setState({ gnmi: false })} />` : null}
       ${error ? html`<p class="err" role="alert">${error.message || String(error)}</p>` : null}

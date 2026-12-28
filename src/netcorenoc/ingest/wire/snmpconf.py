@@ -21,15 +21,14 @@ allowlist's rule, F69).
 
 from __future__ import annotations
 
-import hashlib
 import ipaddress
 import json
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 from netcorenoc.crosscutting.process.settings import SettingsError
+from netcorenoc.ingest.wire.usmcore import AUTH_PROTOCOLS, NONE, PRIV_PROTOCOLS, master_key
 
 #: The meta key the policy is stored under. One JSON document, versioned.
 META_KEY = "config.snmp"
@@ -52,29 +51,6 @@ MAX_USERS = 64
 MAX_FORWARDERS = 64
 MAX_COMMUNITY_CHARS = 64
 
-Hasher = Callable[..., Any]
-
-#: Authentication protocol → (hash, truncated MAC length). RFC 3414 (MD5, SHA-1), RFC 7860 (SHA-2).
-AUTH_PROTOCOLS: dict[str, tuple[Hasher, int]] = {
-    "MD5": (hashlib.md5, 12),
-    "SHA": (hashlib.sha1, 12),
-    "SHA-224": (hashlib.sha224, 16),
-    "SHA-256": (hashlib.sha256, 24),
-    "SHA-384": (hashlib.sha384, 32),
-    "SHA-512": (hashlib.sha512, 48),
-}
-#: Privacy protocols. `-C` is the Reeder key extension Cisco uses for AES-192/256; the plain names
-#: are the Blumenthal extension Net-SNMP uses. The names match what equipment configuration says.
-PRIV_PROTOCOLS: tuple[str, ...] = (
-    "DES",
-    "3DES",
-    "AES-128",
-    "AES-192",
-    "AES-256",
-    "AES-192-C",
-    "AES-256-C",
-)
-NONE = "none"
 #: Said beside a protocol the console offers but discourages.
 WEAK = frozenset({"MD5", "DES"})
 
@@ -129,14 +105,6 @@ class SnmpPolicy:
 
 
 DEFAULT_POLICY = SnmpPolicy()
-
-
-def master_key(secret: bytes, auth: str) -> bytes:
-    """RFC 3414 A.2: Ku, the hash of `secret` repeated to 1 MiB with the user's auth hash."""
-    hasher = AUTH_PROTOCOLS[auth][0](b"")
-    hasher.update((secret * (1_048_576 // len(secret) + 1))[:1_048_576])
-    digest: bytes = hasher.digest()
-    return digest
 
 
 def hash_passphrase(passphrase: str, auth: str) -> bytes:

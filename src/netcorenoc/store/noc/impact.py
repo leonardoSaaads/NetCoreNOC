@@ -29,16 +29,40 @@ class NocImpactMixin(StoreBase):
             "WHERE sa.situation_id = ? ORDER BY a.id LIMIT 5000",
             (situation_id,),
         )
+        alarms = await self._serious([dict(r) for r in await cur.fetchall()], always)
+        active = [a for a in alarms if a["active"]]
+        return {"alarms": active or alarms, "over": not active}
+
+    async def _serious(
+        self, alarms: list[dict[str, Any]], always: Collection[str]
+    ) -> list[dict[str, Any]]:
         catalogue = await self.catalogue()  # type: ignore[attr-defined]
-        alarms = []
-        for row in await cur.fetchall():
-            alarm = dict(row)
+        out = []
+        for alarm in alarms:
             rank = catalogue.resolve(str(alarm["class_oid"])).rank_over(alarm["severity_rank"])
             if rank is None or rank <= _SERIOUS or alarm["class_oid"] in always:
                 alarm["varbinds"] = json.loads(alarm["varbinds"])
-                alarms.append(alarm)
-        active = [a for a in alarms if a["active"]]
-        return {"alarms": active or alarms, "over": not active}
+                out.append(alarm)
+        return out
+
+    async def active_faults(
+        self, organizations: Collection[int] | None, always: Collection[str]
+    ) -> list[dict[str, Any]]:
+        """The serious alarms active now on these customers' elements (None: every customer's),
+        and ``since`` when: its case's start, or its own when that came later."""
+        ids = None if organizations is None else sorted(organizations)
+        cur = await self.conn.execute(
+            "SELECT a.ne_id, c.oid AS class_oid, a.instance, a.varbinds, a.severity_rank, "
+            "greatest(a.first_seen, (SELECT max(s.created_at) FROM situation_alarm sa "
+            "JOIN situation s ON s.id = sa.situation_id "
+            "WHERE sa.alarm_id = a.id AND s.status <> 'resolved')) AS since "
+            "FROM alarm a JOIN alarm_class c ON c.id = a.class_id JOIN ne n ON n.id = a.ne_id "
+            "JOIN broker b ON b.id = n.broker_id WHERE a.status = 'active' "
+            "AND (?::integer[] IS NULL OR COALESCE(n.organization_id, b.organization_id) = ANY(?)) "
+            "ORDER BY a.last_seen DESC LIMIT 20000",
+            (ids, ids),
+        )
+        return await self._serious([dict(r) for r in await cur.fetchall()], always)
 
     async def impact_circuits(
         self, organizations: Collection[int] | None, first: Collection[int], *, released_only: bool

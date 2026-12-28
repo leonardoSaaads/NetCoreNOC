@@ -1,46 +1,40 @@
 """Reading a broker's wiring from its devices, by LLDP (ADR #608).
 
-**Asked for, and with the credentials it was given.** A broker's wiring is read once an admin says
-so, over SNMP, and only of the elements whose vault credential a custodian let the appliance use:
-the same two switches a routine's `snmp_get` waits for. It reads; it changes nothing.
+**Asked for, and with the broker's own access** (ADR #612). A broker's wiring is read once an admin
+says so, over SNMP, and only of the elements the broker was given an access for. It reads; it
+changes nothing. Where a remote proxy is what reaches them, the proxy reads them (`reader.py`).
 
-A round reads every such element of the broker, a few at a time, in a thread of its own: decoding
-a thousand interfaces is work, and the trap path shares this process. What a device says of itself
-and of its neighbours is text it chose, so it is cut to size here and never shown as anything else.
+What a device says of itself and of its neighbours is text it chose, so it is cut to size here and
+never shown as anything else.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
-import logging
 import time
-from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
-from netcorenoc.crosscutting.sealing.vault import VaultError
-from netcorenoc.engine.noc import kinds, lldp, snmp, stepact
+from netcorenoc.engine.watch import lldp
+from netcorenoc.engine.watch.reader import Job, Reader
+from netcorenoc.ingest.wire.reading import Reading
 from netcorenoc.store.network.wiring import KEEP_S
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["EVERY_S", "KINDS", "SOURCE", "Wiring", "last_key", "meta_key", "on"]
-
-log = logging.getLogger("netcorenoc")
+__all__ = ["EVERY_S", "SOURCE", "Wiring", "last_key", "meta_key", "on"]
 
 SOURCE = "lldp"
 #: Cabling changes with somebody's hand on it; a few times a day is often enough to see it.
 EVERY_S = 6 * 3600.0
 LOOK_S = 15.0
-CONCURRENCY = 8
-KINDS = kinds.NETWORK_KINDS
+#: The most one round may take, however many devices do not answer.
+ROUND_S = 900.0
 #: The names of neighbours that are no element here, kept for the screen.
 STRANGERS = 20
-
-Walker = Callable[[Mapping[str, Any], Mapping[str, str], Sequence[str]], Awaitable[lldp.Values]]
 
 
 def meta_key(broker_id: int) -> str:
@@ -54,79 +48,47 @@ def last_key(broker_id: int) -> str:
 class Wiring:
     """The rounds, and which brokers are waiting for one now."""
 
-    def __init__(self, store: Store, walk: Walker = snmp.walk) -> None:
-        self.store, self.walk = store, walk
+    def __init__(self, store: Store, reader: Reader) -> None:
+        self.store, self.reader = store, reader
         self.asked: set[int] = set()
-        self.reading: int | None = None
+        self.reading: set[int] = set()
 
     def ask(self, broker_id: int) -> None:
         """Somebody wants it read now: the next look does."""
         self.asked.add(broker_id)
 
     def waiting(self, broker_id: int) -> bool:
-        return broker_id in self.asked or self.reading == broker_id
+        return broker_id in self.asked or broker_id in self.reading
 
-    async def due(self, now: float) -> list[int]:
-        """The brokers to read: switched on, reached from here, and not read for a while."""
+    async def due(self, now: float) -> list[dict[str, Any]]:
+        """The brokers to read: switched on, and not read for a while."""
         out = []
         async with self.store.reading():
             for broker in await self.store.broker_routes():
                 broker_id = int(broker["id"])
-                if broker["intake"] == "proxy" or not on(
-                    await self.store.get_meta(meta_key(broker_id))
-                ):
+                if not on(await self.store.get_meta(meta_key(broker_id))):
                     continue
                 last = json.loads(await self.store.get_meta(last_key(broker_id)) or "{}")
                 if broker_id in self.asked or now - float(last.get("at", 0.0)) >= EVERY_S:
-                    out.append(broker_id)
+                    out.append(broker)
         return out
 
-    async def _open(self, element: Mapping[str, Any]) -> tuple[Any, Any] | None:
-        try:
-            return await stepact.credential(
-                self.store,
-                str(element["ip"]),
-                KINDS,
-                "view_only",
-                [int(element["organization_id"])],
-            )
-        except VaultError:
-            log.warning("wiring: the credential of element %s cannot be opened", element["id"])
-            return None
-
-    async def _read(self, opened: Mapping[int, tuple[Any, Any]]) -> dict[int, lldp.Device | str]:
-        """Each element read, or why it was not."""
-        gate = asyncio.Semaphore(CONCURRENCY)
-
-        async def one(ne_id: int) -> tuple[int, lldp.Device | str]:
-            row, fields = opened[ne_id]
-            async with gate:
-                try:
-                    return ne_id, lldp.read(await self.walk(row, fields, lldp.ROOTS))
-                except snmp.SnmpError as exc:
-                    return ne_id, str(exc)[:200]
-                except Exception as exc:  # what a device answers is no reason to stop the round
-                    log.warning("wiring: element %s: %s", ne_id, type(exc).__name__)
-                    return ne_id, f"not understood: {type(exc).__name__}"
-
-        return dict(await asyncio.gather(*(one(ne_id) for ne_id in opened)))
-
-    async def round(self, broker_id: int, now: float) -> dict[str, Any]:
+    async def round(self, broker: Mapping[str, Any], now: float) -> dict[str, Any]:
         """Read one broker's wiring and keep it; what the broker's page says of it."""
+        broker_id = int(broker["id"])
         async with self.store.reading():
-            elements = await self.store.wiring_elements(broker_id, KINDS)
+            elements = await self.store.wiring_elements(broker_id)
             owned = await self.store.elements_owned({int(e["organization_id"]) for e in elements})
-        opened = {}
-        for element in elements:
-            if element["readable"] and (found := await self._open(element)) is not None:
-                opened[int(element["id"])] = found
-        answers = await _apart(lambda: self._read(opened))
+        jobs = {int(e["id"]): Job(str(e["ip"]), walk=lldp.ROOTS) for e in elements if e["readable"]}
+        came = await self.reader.read(broker, jobs.values(), within=ROUND_S)
+        readings = {ne_id: came[job.id] for ne_id, job in jobs.items()}
+        answers = await asyncio.to_thread(_understood, readings)
         devices = {n: d for n, d in answers.items() if isinstance(d, lldp.Device)}
         cables, strangers = _cables(devices, elements, owned)
         last = {
             "at": now,
             "elements": len(elements),
-            "asked": len(opened),
+            "asked": len(jobs),
             "read": len(devices),
             "strangers": sorted({s.name or s.chassis for _ne, s in strangers} - {""})[:STRANGERS],
             "failed": {str(n): why for n, why in answers.items() if isinstance(why, str)},
@@ -152,21 +114,22 @@ class Wiring:
                 object_id=str(broker_id),
                 details={
                     **{k: last[k] for k in ("asked", "read", "cables")},
-                    # Which credentials it signed in with: a custodian's question, answered.
-                    "credentials": sorted({int(row["id"]) for row, _ in opened.values()})[:100],
+                    # Which of the broker's accesses it signed in with.
+                    "access": sorted({r.by for r in readings.values() if r.by})[:100],
                 },
             )
             await self.store.commit()
         return last
 
     async def turn(self, now: float) -> None:
-        for broker_id in await self.due(now):
-            self.reading = broker_id
-            self.asked.discard(broker_id)
-            try:
-                await self.round(broker_id, now)
-            finally:
-                self.reading = None
+        """The brokers that are due, together: one whose proxy is slow keeps no other waiting."""
+        due = {int(broker["id"]): broker for broker in await self.due(now)}
+        self.reading |= set(due)
+        self.asked -= set(due)
+        try:
+            await asyncio.gather(*(self.round(broker, now) for broker in due.values()))
+        finally:
+            self.reading -= set(due)
 
     async def loop(self) -> None:
         """The supervised loop (`runner.py`)."""
@@ -175,22 +138,15 @@ class Wiring:
             await asyncio.sleep(LOOK_S if not self.asked else 1.0)
 
 
-async def _apart[T](work: Callable[[], Coroutine[Any, Any, T]]) -> T:
-    """Run ``work`` on a thread and an event loop of its own; cancelled here, it stops there."""
-    running: list[tuple[asyncio.AbstractEventLoop, asyncio.Task[T]]] = []
-
-    async def main() -> T:
-        task = asyncio.ensure_future(work())
-        running.append((asyncio.get_running_loop(), task))
-        return await task
-
-    try:
-        return await asyncio.to_thread(lambda: asyncio.run(main()))
-    except asyncio.CancelledError:
-        for loop, task in running:
-            with contextlib.suppress(RuntimeError):  # it finished in between
-                loop.call_soon_threadsafe(task.cancel)
-        raise
+def _understood(readings: Mapping[int, Reading]) -> dict[int, lldp.Device | str]:
+    """Each element's neighbours, or why they are not known."""
+    out: dict[int, lldp.Device | str] = {}
+    for ne_id, reading in readings.items():
+        try:
+            out[ne_id] = reading.error or lldp.read(reading.values)
+        except (ValueError, KeyError, IndexError) as exc:  # a device answers what it likes
+            out[ne_id] = f"not understood ({type(exc).__name__})"
+    return out
 
 
 def on(text: str | None) -> bool:

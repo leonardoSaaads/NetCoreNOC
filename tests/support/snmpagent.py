@@ -17,7 +17,7 @@ from pyasn1.codec.ber import decoder, encoder
 from pysnmp.proto import api
 
 Oid = tuple[int, ...]
-Value = int | str | bytes
+Value = int | str | bytes | Oid
 
 IF_NAME, IF_DESCR = "1.3.6.1.2.1.31.1.1.1.1", "1.3.6.1.2.1.2.2.1.2"
 LLDP = "1.0.8802.1.1.2.1"
@@ -73,9 +73,10 @@ class Agent(asyncio.DatagramProtocol):
                     binds.append((at or oid, p.EndOfMibView()))
                     break
                 value = self.values[after]
-                binds.append(
-                    (after, p.Integer(value) if isinstance(value, int) else p.OctetString(value))
-                )
+                kind = {int: p.Integer, tuple: p.ObjectIdentifier}.get(type(value), p.OctetString)
+                if isinstance(value, int) and value >= 1 << 31:
+                    kind = p.Counter64
+                binds.append((after, kind(value)))
                 at = after
         p.apiPDU.set_varbinds(pdu, binds)
         self.transport.sendto(encoder.encode(response), addr)
@@ -89,6 +90,12 @@ async def serve(
         lambda: Agent(values, community), local_addr=(address, port)
     )
     return agent, int(transport.get_extra_info("sockname")[1])
+
+
+def says(agent: Agent, values: Mapping[str, Value]) -> None:
+    """From now on the device answers this."""
+    fresh = Agent(values, agent.community)
+    agent.values, agent.order = fresh.values, fresh.order
 
 
 def mac(text: str) -> bytes:

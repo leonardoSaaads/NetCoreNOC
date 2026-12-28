@@ -27,6 +27,7 @@ import uvicorn
 
 from netcorenoc.api import QuietServer, create_app
 from netcorenoc.api.agents import agent_runtime
+from netcorenoc.api.brokers.lending import Lending
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import administration
 from netcorenoc.crosscutting.process import posture
@@ -40,8 +41,7 @@ from netcorenoc.crosscutting.process.settings import (
 )
 from netcorenoc.crosscutting.process.supervisor import Supervisor as Supervisor
 from netcorenoc.crosscutting.sealing import secretbox, vault
-from netcorenoc.engine.noc import case_loop, probe, runbook, samples
-from netcorenoc.engine.noc.wiring import Wiring
+from netcorenoc.engine.noc import case_loop, circuitlive, probe, runbook, samples
 from netcorenoc.engine.operate import (
     announce,
     listening,
@@ -59,7 +59,10 @@ from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.engine.operate.resources import ResourceSampler
 from netcorenoc.engine.plugins import outbox
+from netcorenoc.engine.watch.ports import Ports
+from netcorenoc.engine.watch.reader import Reader
 from netcorenoc.engine.watch.silence import Watch
+from netcorenoc.engine.watch.wiring import Wiring
 from netcorenoc.ingest.pipeline import process as ingest_process
 from netcorenoc.ingest.pipeline.process import IngestProcess
 from netcorenoc.ingest.wire import snmpconf
@@ -315,7 +318,9 @@ async def _serve(settings: Settings, store: Store) -> None:
     leader = watchdog.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
     keeper = pods.Pods(store, Kube.from_environment(settings.kube_pods), leader.fresh)  # ADR #542
 
-    silence, wiring = Watch(store, engine.queue.put), Wiring(store)
+    silence, reader = Watch(store, engine.queue.put), Reader(store)
+    wiring = Wiring(store, reader)
+    ports = Ports(store, reader, engine.queue.put, lambda: circuitlive.wanted(store))
     app = create_app(
         engine,
         extra_stats=receiver_stats,
@@ -324,7 +329,9 @@ async def _serve(settings: Settings, store: Store) -> None:
         availability=watch,
         pods=keeper,
         watch=silence,
+        reader=reader,
         wiring=wiring,
+        ports=ports,
         warnings=lambda: (
             operator_warnings(runtime.allowlist, settings.tls_enabled, settings.http_host)
             + receiver_warnings(receiver.stats, runtime.allowlist)
@@ -383,10 +390,11 @@ async def _serve(settings: Settings, store: Store) -> None:
     noc = {  # ADRs #457, #459, #463, #467: checks, cases, playbooks, agents; off the ingest path.
         "noc-checks": lambda: probe.check_loop(store, settings.noc_check_s),
         "noc-cases": lambda: case_loop.case_loop(store, runbook.automation),
-        **agent_runtime.loops(store, engine, app),
+        **agent_runtime.loops(store, engine, app, Lending(store, reader).read),
         "plugins": lambda: outbox.plugin_loop(store),  # ADR #580: what each customer's are told
         "who-answers": silence.loop,  # ADR #605: an element that stops answering is an alarm
         "wiring": wiring.loop,  # ADR #608: who is wired to whom, over LLDP, where it is on
+        "circuit-ports": ports.loop,  # ADR #614: the ports the circuits pass, where both agreed
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
         "availability": watch.loop,  # ADR #540
         "handoff": lambda: takeover.drain(store, engine),  # ADR #542: what a standby handed over

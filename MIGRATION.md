@@ -19,16 +19,16 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
-## v0.34.0 — silence, syslog, impact, rows kept apart by the database (#588-#611)
+## v0.34.0 — silence, syslog, impact, rows kept apart by the database (#588-#614)
 
-**Migrations 0067 to 0072 apply at boot.** No setting is renamed or removed. What changes by itself:
+**Migrations 0067 to 0073 apply at boot.** No setting is renamed or removed. What changes by itself:
 
 * **The appliance now sends traffic to your devices** (ADR #605). Each element is asked every minute whether it is
   there: an ICMP echo, then TCP 22, 443, 23 and 80, opened and closed with nothing sent. Until now it only listened:
   tell whoever watches your network before upgrading. It is switched off on the broker's page, or for one element.
   Behind a remote proxy it is the proxy that asks, once the proxy is of this version too; an older one goes on
   receiving traps as before.
-* **A backup tool of your own must dump as the schema's owner** (ADR #610). Row-level security is on 24 tables, and
+* **A backup tool of your own must dump as the schema's owner** (ADR #610). Row-level security is on 29 tables, and
   `pg_dump` with the appliance's own role stops with an error. `netcorenoc backup` and the shipped backup job need no
   change. The second wall itself needs the two database roles that Compose, the chart and the installer set up; with
   one role the log says at start that the application's filter stands alone.
@@ -39,7 +39,10 @@ v0.30.0 are in `git show e55975d:MIGRATION.md`.
   degraded* on one port are two alarms from now on, and the old one had one place for both.
 * **The settings moved to Config**, in the top bar. Old addresses still open them (ADR #590).
 
-Off until somebody turns them on: syslog, the wiring by LLDP, NetBox, and erasing a customer's closed cases.
+Off until somebody turns them on: syslog, the wiring by LLDP, NetBox, erasing a customer's closed cases, and the NOC
+reading through a broker. The wiring and the live circuits need an SNMP access of the **broker's own** (*The broker →
+Access*, ADR #612): the vault's credentials stay as they are and are not used for it. Behind a remote proxy, upgrade the
+proxy too.
 
 ## v0.33.0 — plugins, tickets, whose a case is, the service level (#579-#587)
 

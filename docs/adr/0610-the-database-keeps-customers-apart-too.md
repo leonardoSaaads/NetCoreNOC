@@ -4,10 +4,10 @@ Release: v0.34.0
 
 - **Context**: one customer must never read another's. The application filters each query, and has tests for it, but a
   query somebody forgets to filter would give everything.
-- **Decision**: row-level security on the 24 tables that hold a customer's book, its cases, its credentials, its plugins
-  and its audit rows. Each statement says for whom it runs (`netcorenoc.customers`): a list, everybody (`*`) for the
-  appliance's own loops, and **nobody until it is said**. A request says nobody first and its reader's customers once it
-  is authorized, so a route that forgets reads nothing.
+- **Decision**: row-level security on the tables that hold a customer's book, its cases, its credentials, its plugins and
+  its audit rows: 24 of them, and the five of ADRs #612 to #614. Each statement says for whom it runs
+  (`netcorenoc.customers`): a list, everybody (`*`) for the appliance's own loops, and **nobody until it is said**. A
+  request says nobody first and its reader's customers once it is authorized, so a route that forgets reads nothing.
 - **A second wall, not a new one.** The application still filters, and answers the 404. AWS, Svix and ClickHouse
   describe it the same way: the mistake it catches is the forgotten `WHERE`.
 - **What it does not hold**: the network itself (elements, alarms, situations, cables, syslog) is kept apart by the

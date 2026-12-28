@@ -307,7 +307,8 @@ All on **the broker's own page**, live, and each broker's alone.
 |---|---|---|
 | Who answers | on, every 60 s, after 3 | Asks each element whether it is there (ICMP, then TCP 22, 443, 23, 80) and raises an alarm when one that used to answer stops (ADR #605). Behind a remote proxy, the proxy asks. Up to 20 000 addresses for each asker |
 | Syslog | off; *notice* and worse; 100 lines a second | Takes syslog over UDP **on the broker's own trap port** (ADR #606). A line that matches a message becomes an alarm; any other is kept beside its device. One device never takes more than half the quota, and its last quarter is for errors and worse |
-| gNMI | — | Three steps for [gNMIc](https://gnmic.openconfig.net), which runs beside the devices and sends what they stream as traps (ADR #607). Its configuration is served at `/proxy/gnmic.yaml`; its address goes under *Trap forwarders* |
+| Access | none | What the broker signs in to its devices with (below) |
+| gNMI | — | The steps for [gNMIc](https://gnmic.openconfig.net), which runs beside the devices and sends what they stream as traps (ADR #607). It asks the broker for its devices and their gNMI access, with a token shown once; its configuration is served at `/proxy/gnmic.yaml`; its address goes under *Trap forwarders* |
 | Wiring | off | Reads who is wired to whom, by LLDP (below) |
 
 **ICMP** uses the kernel's unprivileged socket, so it needs no capability. Docker allows it from the
@@ -324,15 +325,37 @@ line marked `[syslog]`; in the chart, `traps.syslogPort: 514`.
 ### Wiring
 
 *The broker → Wiring* reads the interfaces and the LLDP neighbours of each device, over SNMP, now and
-every six hours (ADR #608). It needs an SNMP credential in the customer's **Access** with **Agents may
-use it** switched on by a custodian: one for the whole network (`10.0.0.0/16` as its address) is enough. A community
-travels in the clear to every device it reads; prefer an SNMPv3 user with authentication and privacy. Neighbours that
-are no element here are listed, so that they can be added. Three things are worth knowing:
+every six hours (ADR #608), with the broker's own access. Neighbours that are no element here are listed, so that they
+can be added. Two things are worth knowing:
 
 * a cable written by hand on an element's page is never changed by a reading;
-* a broker behind a remote proxy is not read, since the proxy holds no credential: its cables come from
-  the customer's inventory ([`plugins.md`](plugins.md)) or by hand;
 * a neighbour is joined only when exactly one element answers to its address, chassis or name.
+
+### Access: the broker's, and the NOC's
+
+They are two, and neither opens the other's (ADR #612):
+
+| | The broker's | The NOC's |
+|---|---|---|
+| Where | The broker → **Access** | The customer → **Access** |
+| Whose | The broker's admins | Custodians |
+| What | SNMPv1, v2c, v3 and gNMI: to read | SSH, SFTP, Telnet, SNMP, API, mail: to work |
+| Read back | Never | By a custodian, with a step-up |
+
+An access is for one device (`10.0.0.7`) or a network (`10.0.0.0/16`); the most particular is tried first. **Test**
+asks a device its name with it. Prefer SNMPv3 with SHA-256 and AES: a community, MD5 and DES are for equipment that has
+nothing else, and on the device the user or the community should be read-only. Behind a remote proxy, the proxy reads
+the devices, with accesses it keeps in memory only: it needs this version too.
+
+**Let the NOC read through the broker** (ADR #613). Two switches: *The broker → Access → Let the NOC read through this
+broker*, and *The customer → Access → From its brokers*. It is off until both are on, and either one ends it. The NOC
+gets what the device answered, never the access, and its own credential comes first. A customer with several brokers
+has a switch for each.
+
+**Circuits, live** (ADR #614). With both switches on, the ports that the customer's circuits pass are read every
+minute. *The customer → Circuits* says which are affected, at risk or up, and a circuit draws each port with its
+traffic, errors and optical power. A port that goes down without a trap raises the same alarm as the trap. With an SNMP
+access alone, and no switch, the broker also asks for each port in alarm until it is up, in case that trap was lost.
 
 The NOC's SSH acts — an agent's `POST /api/noc/exec` and a playbook's `ssh` steps — need the
 optional `asyncssh` package: `pip install "netcorenoc[noc]"`. The Docker image includes it; without it an SSH act answers "unavailable", and SNMP GET and reachability still

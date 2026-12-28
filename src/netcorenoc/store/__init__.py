@@ -67,6 +67,7 @@ from netcorenoc.store.maintenance.compiled import MaintenanceCompileMixin
 from netcorenoc.store.maintenance.ledger import MaintenanceLedgerMixin
 from netcorenoc.store.maintenance.reads import MaintenanceReadMixin
 from netcorenoc.store.maintenance.windows import MaintenanceWindowMixin
+from netcorenoc.store.network.access import AccessMixin
 from netcorenoc.store.network.brokers import BrokerMixin
 from netcorenoc.store.network.catalogue_reads import CatalogueReadMixin
 from netcorenoc.store.network.class_rules import ClassRuleMixin
@@ -74,6 +75,7 @@ from netcorenoc.store.network.devices import DeviceMixin
 from netcorenoc.store.network.entities import EntityMixin
 from netcorenoc.store.network.inventory import InventoryMixin
 from netcorenoc.store.network.organizations import OrganizationMixin
+from netcorenoc.store.network.ports import PortsMixin
 from netcorenoc.store.network.reach import ReachMixin
 from netcorenoc.store.network.syslog import SyslogMixin
 from netcorenoc.store.network.timeline_models import TimelineMixin
@@ -169,6 +171,8 @@ class Store(
     ReachMixin,
     SyslogMixin,
     WiringMixin,
+    AccessMixin,
+    PortsMixin,
     # ADR #540: backups and drills as run, the availability thresholds, the server's role.
     AvailabilityMixin,
     # v0.27.0: the league's decisions and pin, and pending proposals (ADRs #425, #428). Plain

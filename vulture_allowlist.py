@@ -514,3 +514,10 @@ read_records  # unused function (netcorenoc/api/customers/records.py) — a rout
 keep_records  # unused function (netcorenoc/api/customers/records.py) — a route, ADR #611
 add_cable  # unused function (netcorenoc/api/network/cables.py) — a route, ADR #608
 remove_cable  # unused function (netcorenoc/api/network/cables.py) — a route, ADR #608
+delete_broker_access  # unused function (netcorenoc/api/brokers/broker_access.py) — a route, ADR #612
+test_broker_access  # unused function (netcorenoc/api/brokers/broker_access.py) — a route, ADR #612
+gnmi_targets  # unused function (netcorenoc/api/brokers/broker_gnmi.py) — a route, ADR #612
+set_collector  # unused function (netcorenoc/api/brokers/broker_gnmi.py) — a route, ADR #612
+use_customer_broker  # unused function (netcorenoc/api/customers/customer_brokers.py) — a route, ADR #613
+circuit_states  # unused function (netcorenoc/api/customers/circuit_live.py) — a route, ADR #614
+circuit_port  # unused function (netcorenoc/api/customers/circuit_live.py) — a route, ADR #614

@@ -20,7 +20,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models import SnmpIn, SnmpUserIn
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire import snmpconf, usmcore
 from netcorenoc.ingest.wire.receiver import community_digest
 
 if TYPE_CHECKING:
@@ -35,12 +35,12 @@ def _user(given: SnmpUserIn, previous: snmpconf.UsmUser | None) -> snmpconf.UsmU
     same_priv = same_auth and previous is not None and previous.priv == given.priv
     auth_key = (
         snmpconf.hash_passphrase(given.auth_passphrase, given.auth)
-        if given.auth_passphrase and given.auth in snmpconf.AUTH_PROTOCOLS
+        if given.auth_passphrase and given.auth in usmcore.AUTH_PROTOCOLS
         else (previous.auth_key if same_auth and previous is not None else b"")
     )
     priv_key = (
         snmpconf.hash_passphrase(given.priv_passphrase, given.auth)
-        if given.priv_passphrase and given.auth in snmpconf.AUTH_PROTOCOLS
+        if given.priv_passphrase and given.auth in usmcore.AUTH_PROTOCOLS
         else (previous.priv_key if same_priv and previous is not None else b"")
     )
     try:
@@ -50,9 +50,9 @@ def _user(given: SnmpUserIn, previous: snmpconf.UsmUser | None) -> snmpconf.UsmU
     return snmpconf.UsmUser(
         name=given.name,
         auth=given.auth,
-        priv=given.priv if given.auth != snmpconf.NONE else snmpconf.NONE,
-        auth_key=auth_key if given.auth != snmpconf.NONE else b"",
-        priv_key=priv_key if given.priv != snmpconf.NONE else b"",
+        priv=given.priv if given.auth != usmcore.NONE else usmcore.NONE,
+        auth_key=auth_key if given.auth != usmcore.NONE else b"",
+        priv_key=priv_key if given.priv != usmcore.NONE else b"",
         engine_id=engine_id,
     )
 
@@ -170,8 +170,8 @@ def protocols() -> dict[str, Any]:
     """The protocols the console offers, and whether privacy can be decrypted here."""
     return {
         "protocols": {
-            "auth": list(snmpconf.AUTH_PROTOCOLS),
-            "priv": list(snmpconf.PRIV_PROTOCOLS),
+            "auth": list(usmcore.AUTH_PROTOCOLS),
+            "priv": list(usmcore.PRIV_PROTOCOLS),
             "weak": sorted(snmpconf.WEAK),
         },
     }

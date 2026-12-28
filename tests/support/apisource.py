@@ -44,6 +44,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "models/agents.py",  # the NOC's agents and case routing (ADRs #465-#467)
     "models/customers.py",  # the customers' books (ADR #473)
     "models/brokers.py",  # the brokers and a remote proxy's batch (ADR #494)
+    "models/brokeraccess.py",  # ADRs #612, #613: a broker's access, and lending it
     "models/people.py",  # ADR #533: an account's and a profile's bounds, off `models.py`
     "models/sso.py",  # ADR #570: the identity provider's configuration and a sign-in's start
     "models/plugins.py",  # ADR #579: a customer's plugin, as its screen sends it
@@ -95,6 +96,8 @@ MODULE_ORDER: tuple[str, ...] = (
     "cases/case_close.py",  # the broker's half of resolving a case
     # ADR #473: how a customer's book reads, shared by its three route modules
     "customers/customer_view.py",
+    "customers/circuit_views.py",  # ADR #614: how circuits are now, for one reader
+    "brokers/lending.py",  # ADR #613: a broker's access, lent to a step of its customer's
     # ADRs #465-#467: an agent's identity and views, the in-process call, the MCP protocol and
     # tools, and the `claude` adapter — helpers the route modules and the runner import.
     "agents/agent_hire.py",
@@ -192,7 +195,9 @@ MODULE_ORDER: tuple[str, ...] = (
     "customers/customers.py",
     "customers/customer_docs.py",
     "customers/agent_release.py",  # ADR #515
+    "customers/circuit_live.py",  # ADR #614: before `/circuits/{circuit_id}`
     "customers/circuits.py",
+    "customers/customer_brokers.py",  # ADR #613
     "customers/sla.py",  # ADR #587
     "customers/records.py",  # ADR #611
     "customers/customer_mail.py",
@@ -205,11 +210,13 @@ MODULE_ORDER: tuple[str, ...] = (
     "customers/customer_mailbox.py",  # ADR #510
     # ADR #494: the proxy's door before `POST /api/brokers/{broker_id}`, which would read it.
     "brokers/broker_ingest.py",
-    "brokers/broker_signals.py",
-    "brokers/broker_syslog.py",
+    "brokers/broker_gnmi.py",  # ADR #612: the gNMI collector's door
     "brokers/brokers.py",
     "brokers/broker_admin.py",  # ADR #511
     "brokers/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
+    "brokers/broker_signals.py",
+    "brokers/broker_syslog.py",
+    "brokers/broker_access.py",  # ADRs #612, #613: its own access, and the share
     "web/own_certificate.py",  # ADR #562: what `/proxy/ca.pem` answers
     "web/proxy_download.py",  # ADR #512: the proxy and its installers, public downloads
     "settings/availability.py",  # ADR #540: the checks, thresholds, records, broker silence

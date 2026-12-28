@@ -14,7 +14,7 @@ the devices or from NetBox, and the customers and circuits a case affects. **Eac
 too**, with its own retention and its own audit. **The optical network, measured in the case**: a routine reads power,
 OSNR and error rate, and brings the OTDR trace by itself. **Any file in a case**: a log, a configuration, a capture, a
 BGP dump, a backup. **The console, screen by screen**: less text, and one place for what is set. Migrations 0067 to
-0072 run at boot; no setting is renamed and every old address still opens its screen. Each item in full in
+0073 run at boot; no setting is renamed and every old address still opens its screen. Each item in full in
 [`docs/changelog/0.34.md`](docs/changelog/0.34.md); what an upgrade changes is in [`MIGRATION.md`](MIGRATION.md).
 
 **Before upgrading**: the appliance now asks each device every minute whether it is there (ICMP, then TCP 22, 443, 23
@@ -30,8 +30,17 @@ A backup tool of your own must dump as the schema's owner
 - **Syslog**, on the broker's trap port and through its proxy, off until you turn it on. Each broker has its level and
   its lines a second, and traps are never held back by it. Press a line that came to make it an alarm; no pattern to
   write. A case shows what its devices logged around it (#606).
-- **gNMI, through gNMIc**: three steps on the broker's page and a configuration file ready to use. A port or a BGP
-  session that goes down is the same alarm as the device's own trap (#607).
+- **A broker has its own access** to its devices, apart from the NOC's vault: SNMPv1, v2c, v3 and gNMI, for a device or
+  a network, to read and nothing else. Written once and never shown again. Behind a remote proxy it is the proxy that
+  reads, with the access in memory only (#612).
+- **The NOC may read through a customer's brokers**, when the broker's admin allows it and a custodian turns it on. It
+  gets the answer, never the credential, and either side ends it at once (#613).
+- **Circuits say how they are now**: affected, at risk or up, and why. The ports they pass are read every minute, with
+  their traffic, errors and optical power drawn for up to seven days. A port that goes down without a trap raises the
+  alarm the trap would have (#614).
+- **gNMI, through gNMIc**: the steps on the broker's page and a configuration file ready to use. The collector asks the
+  broker for its devices, so none is written in a file. A port or a BGP session that goes down is the same alarm as the
+  device's own trap (#607, #612).
 - **Wiring, read from the devices** by LLDP, or drawn by hand; the network graph shows it. **NetBox** as a plugin of
   the customer: its names, cables and circuits, never written back. An SNMP credential may be for a whole network, and
   an element nobody named goes by the name it gives itself (#608).

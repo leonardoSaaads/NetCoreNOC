@@ -73,6 +73,7 @@ async def advise(
     customers: Sequence[int] | None = None,
     load: Loader | None = None,
     use: stepact.Use | None = None,
+    lend: stepact.Lend | None = None,
     longest_s: int = ON_DEMAND_S,
     now: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
@@ -102,6 +103,7 @@ async def advise(
         customers=customers,
         load=load,
         use=use,
+        lend=lend,
         stack=(int(chosen["id"]),),
     )
     try:

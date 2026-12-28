@@ -331,7 +331,15 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     # labels — recorded at their defaults (the record holds no customer); driven over real books in
     # `tests/api/customers/test_noc_customers.py` and `tests/api/core/test_declaration.py`.
     ("GET", "/api/noc/circuits"): ("limit", "q"),
-    ("GET", "/api/noc/customers/{customer_id}/circuits"): ("limit", "offset", "q", "status"),
+    # ADR #614 adds `state`, and a port's `hours`: `tests/api/network/test_circuit_ports.py`.
+    ("GET", "/api/noc/customers/{customer_id}/circuits"): (
+        "limit",
+        "offset",
+        "q",
+        "state",
+        "status",
+    ),
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}"): ("hours",),
     # ADR #587: a customer's month and whether to name every circuit, driven in
     # `tests/api/customers/test_sla.py`.
     ("GET", "/api/noc/customers/{customer_id}/sla"): ("every", "month"),

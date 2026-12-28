@@ -72,6 +72,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/customers.css",
         "/styles/noc/plugins.css",
         "/styles/noc/sla.css",
+        "/styles/noc/circuits.css",
         "/styles/core/marks.css",
         "/styles/broker/first-run.css",
         "/styles/broker/learning-screens.css",
@@ -79,6 +80,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/ollama.css",
         "/styles/broker/brokers.css",
         "/styles/broker/proxy.css",
+        "/styles/broker/access.css",
         "/.well-known/security.txt",  # RFC 9116
         # v0.13.0: the console is an ES module graph (ADR #175). Every module is listed
         # individually, and that verbosity is the point: each line is the reviewable claim
@@ -198,6 +200,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/charts/layout.js",
         "/app/charts/netgraph.js",
         "/app/charts/otdr.js",
+        "/app/charts/portchart.js",
         "/app/views/broker/network/element.js",
         "/app/views/broker/network/oidtree.js",
         "/app/views/broker/network/importbox.js",
@@ -318,6 +321,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/aiproviders.js",
         "/app/views/noc/secrets/credlist.js",
         "/app/views/noc/customers/custaccess.js",
+        "/app/views/noc/customers/custbrokers.js",
         "/app/views/noc/customers/custmail.js",
         # ADR #579: a customer's plugins.
         "/app/views/noc/plugins/plugin.js",
@@ -356,6 +360,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/customers/custcontacts.js",
         "/app/views/noc/customers/custdocs.js",
         "/app/views/noc/customers/circuits.js",
+        "/app/views/noc/customers/circuitlive.js",
         "/app/views/noc/customers/circuitedit.js",
         # ADR #587: a customer's service level, a case's circuits, and what they share.
         "/app/views/noc/customers/sla.js",
@@ -371,6 +376,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/shell/heading.js",
         "/app/views/broker/brokers/brokers.js",
         "/app/views/broker/brokers/brokerhome.js",
+        "/app/views/broker/brokers/brokeraccess.js",
+        "/app/views/broker/brokers/brokeraccessform.js",
         "/app/views/broker/brokers/brokeradmin.js",
         "/app/views/broker/brokers/brokersignals.js",
         "/app/views/broker/brokers/brokersyslog.js",

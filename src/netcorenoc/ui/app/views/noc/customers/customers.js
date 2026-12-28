@@ -45,6 +45,7 @@ import { BookText } from "./custbook.js";
 import { Workbook } from "./custcontacts.js";
 import { CustomerDocs } from "./custdocs.js";
 import { Circuits } from "./circuits.js";
+import { AffectedCircuits } from "./circuitlive.js";
 import { ServiceLevel } from "./sla.js";
 import { CustomerAccess } from "./custaccess.js";
 import { CustomerMail } from "./custmail.js";
@@ -63,7 +64,11 @@ export class Customers extends Loader {
     this.loadingLabel = "Reading the customers";
   }
 
-  async load() { return get("/api/noc/customers"); }
+  /** The customers, and how many circuits of each are down now; without the second, still a list. */
+  async load() {
+    const [found, now] = await Promise.all([get("/api/noc/customers"), get("/api/noc/circuits/state").catch(() => null)]);
+    return { ...found, now: now ? now.customers : {} };
+  }
 
   /** Opening a customer is its own read (`CustomerRecord`); the list is read once. */
   routeKey() { return "customers"; }
@@ -77,20 +82,21 @@ export class Customers extends Loader {
     return html`<div class="customers">
       ${can("organizations.write") ? html`<${AddCustomer} onAdded=${(added) => { refreshRoster(); this.reload(); if (added) this.props.navigate(`#/customers/${added}`); }} />` : null}
       ${data.customers.length ? html`<ul class="cust-grid">
-        ${data.customers.map((c) => html`<li key=${c.id}><${CustomerCard} c=${c} /></li>`)}
+        ${data.customers.map((c) => html`<li key=${c.id}><${CustomerCard} c=${c} now=${data.now[c.id]} /></li>`)}
       </ul>` : html`<${Empty} icon="building" title="No customers yet"
         will="Its instructions, contacts, documents and circuits: what agents read first." />`}
     </div>`;
   }
 }
 
-function CustomerCard({ c }) {
+function CustomerCard({ c, now }) {
   const href = `#/customers/${c.id}`;
   const parts = [
     ["instructions", c.has_instructions ? "Written" : "None yet", c.has_instructions],
     ["contacts", plural(c.contacts, "contact"), c.contacts > 0],
     ["docs", plural(c.docs, "document"), c.docs > 0],
-    ["circuits", plural(c.circuits, "circuit"), c.circuits > 0],
+    ["circuits", now && now.affected ? html`<span class="cust-down">${`${now.affected} affected`}</span> of ${c.circuits}`
+      : plural(c.circuits, "circuit"), c.circuits > 0],
   ];
   return html`<article class="cust-card">
     <a class="cust-card-head" href=${href}>
@@ -237,6 +243,7 @@ class CustomerRecord extends Component {
           <p class="cust-facts"><span title="Network elements">${plural(c.element_count, "element")}</span>
             <${CustomerBrokers} key=${`b-${c.id}`} c=${c} /></p>
         </div>
+        <${AffectedCircuits} key=${`k-${c.id}`} c=${c} />
         ${c.open_cases ? html`<a class="cust-cases" href="#/cases"><b>${c.open_cases}</b> open ${c.open_cases === 1 ? "case" : "cases"}</a>` : null}
         ${can("records.manage") ? html`<a class="btn-ghost cust-records" href=${`#/customers/${c.id}/records`}
           aria-current=${records ? "page" : null} title="How long its cases are kept, and its audit rows">

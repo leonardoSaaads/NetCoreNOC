@@ -35,8 +35,8 @@ export class Wiring extends Component {
 
 function Found({ broker, w }) {
   if (!w.readable) {
-    return html`<span class="muted">No SNMP credential for its elements yet.${" "}<a
-      href=${`#/customers/${broker.organization_id}/access`}>Add one for its network</a></span>`;
+    return html`<span class="muted">It has no SNMP access to its elements yet.${" "}<a
+      href=${partHref(broker.id, "access")}>Add one</a></span>`;
   }
   return html`<a class="sig-found" href=${partHref(broker.id, "graph")}>
     <span><b>${count(w.cables)}</b>${w.cables === 1 ? " cable" : " cables"}</span>

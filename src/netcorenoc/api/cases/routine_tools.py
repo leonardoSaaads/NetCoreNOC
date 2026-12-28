@@ -260,6 +260,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                         customers=customers,
                         load=load,
                         use=plugin_use.step,
+                        lend=ctx.lend,
                         longest_s=MAX_ALONE_S if alone else routine_advice.ON_DEMAND_S,
                     ),
                     sid=sid,

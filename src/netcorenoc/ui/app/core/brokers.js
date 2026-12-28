@@ -1,8 +1,8 @@
 /* The brokers, as the console lists them (ADR #494) — one read for the whole Broker plane.
  *
  * A broker is one monitored network, owned by one customer: "Acme North-East", "Acme South". The
- * sidebar's *Brokers* group names each one and, under the one open, its five screens — Network
- * graph, Timeline, Entities, Maintenance and Learning — each showing that network alone. The list
+ * sidebar's *Brokers* group names each one and, under the one open, its screens (`PARTS`), each
+ * showing that network alone. The list
  * is read here while the Broker plane is on screen (`brokers.read`, every role; the server sends
  * a scoped person only the brokers they can see), twenty seconds apart, and at once after a screen
  * changes one (`refreshBrokers()`).
@@ -30,6 +30,7 @@ export const PARTS = [
   ["entities", "Entities", "entities", ["entities.read"]],
   ["maintenance", "Maintenance", "maintenance", ["mw.read"]],
   ["learning", "Learning", "labelling", ["situations.read", "model.read"]],
+  ["access", "Access", "key", ["config.read"]],  // ADR #612: what it reads its devices with
   ["snmp", "SNMP", "signal", ["config.read"]],  // ADR #525: what its devices may send, an admin's
   ["availability", "Availability", "pulse", ["config.read"]],  // ADR #540: is it still arriving
 ];

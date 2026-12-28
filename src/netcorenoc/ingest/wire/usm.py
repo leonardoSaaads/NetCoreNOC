@@ -21,10 +21,8 @@ with it too.
 from __future__ import annotations
 
 import hmac
-import math
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
 from typing import Any
 
 from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
@@ -33,114 +31,26 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from pyasn1.codec.ber import decoder
 from pysnmp.proto.mpmod.rfc3412 import ScopedPDU
 
-from netcorenoc.ingest.wire import ber
-from netcorenoc.ingest.wire.snmpconf import AUTH_PROTOCOLS, NONE, SnmpPolicy, UsmUser, master_key
+from netcorenoc.ingest.wire import usmcore
+from netcorenoc.ingest.wire.snmpconf import SnmpPolicy, UsmUser
+from netcorenoc.ingest.wire.usmcore import (
+    AUTH_PROTOCOLS,
+    FLAG_AUTH,
+    FLAG_PRIV,
+    MAX_BOOTS,
+    NONE,
+    Header,
+    UsmError,
+    localize,
+    parse_header,
+)
 
-USM_SECURITY_MODEL = 3
-FLAG_AUTH, FLAG_PRIV = 0x01, 0x02
+__all__ = ["UsmError", "UsmState", "cipher", "decrypt", "localize", "parse_header", "process"]
+
 #: RFC 3414 §2.2.3: a message more than 150 s behind the sender's clock is a replay.
 TIME_WINDOW_S = 150
-MAX_BOOTS = 2_147_483_647
 #: Per-engine clocks and per-(user, engine) localized keys kept; least recently used go first.
 CACHE_ENTRIES = 4096
-_KEY_SIZE = {
-    "DES": 16,
-    "3DES": 32,
-    "AES-128": 16,
-    "AES-192": 24,
-    "AES-256": 32,
-    "AES-192-C": 24,
-    "AES-256-C": 32,
-}
-_REEDER = frozenset({"3DES", "AES-192-C", "AES-256-C"})
-
-
-class UsmError(Exception):
-    """A v3 message refused, with the quarantine reason an operator reads."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-@dataclass(frozen=True)
-class Header:
-    """The parts of an SNMPv3 message USM reads, with where the MAC sits in the bytes."""
-
-    flags: int
-    engine_id: bytes
-    boots: int
-    engine_time: int
-    user: bytes
-    auth_params: bytes
-    auth_offset: int
-    priv_params: bytes
-    data_tag: int
-    data: bytes
-
-
-def parse_header(data: bytes) -> Header:
-    """Walk the message's BER by hand, because the MAC check needs byte offsets, not values."""
-    try:
-        outer = ber.tlv(data, 0, 0x30)
-        version = ber.tlv(data, outer.start, 0x02)
-        if ber.integer(data, version) != 3:
-            raise UsmError("v3-malformed")
-        globl = ber.tlv(data, version.end, 0x30)
-        msg_id = ber.tlv(data, globl.start, 0x02)
-        max_size = ber.tlv(data, msg_id.end, 0x02)
-        flags = ber.tlv(data, max_size.end, 0x04)
-        model = ber.tlv(data, flags.end, 0x02)
-        if ber.integer(data, model) != USM_SECURITY_MODEL:
-            raise UsmError("v3-unsupported-security-model")
-        params = ber.tlv(data, globl.end, 0x04)
-        usm = ber.tlv(data, params.start, 0x30)
-        engine = ber.tlv(data, usm.start, 0x04)
-        boots = ber.tlv(data, engine.end, 0x02)
-        clock = ber.tlv(data, boots.end, 0x02)
-        user = ber.tlv(data, clock.end, 0x04)
-        auth = ber.tlv(data, user.end, 0x04)
-        priv = ber.tlv(data, auth.end, 0x04)
-        body = ber.tlv(data, params.end)
-        boots_value, time_value = ber.integer(data, boots), ber.integer(data, clock)
-    except ber.BerError as exc:
-        raise UsmError("v3-malformed") from exc
-    if body.tag not in (0x30, 0x04) or flags.end - flags.start != 1:
-        raise UsmError("v3-malformed")
-    if not (0 <= boots_value <= MAX_BOOTS and 0 <= time_value <= MAX_BOOTS):
-        raise UsmError("v3-malformed")
-    return Header(
-        flags=data[flags.start],
-        engine_id=data[engine.start : engine.end],
-        boots=boots_value,
-        engine_time=time_value,
-        user=data[user.start : user.end],
-        auth_params=data[auth.start : auth.end],
-        auth_offset=auth.start,
-        priv_params=data[priv.start : priv.end],
-        data_tag=body.tag,
-        data=data[body.start : body.end] if body.tag == 0x04 else data[body.offset : body.end],
-    )
-
-
-def localize(master: bytes, engine_id: bytes, auth: str) -> bytes:
-    """RFC 3414 A.2: Kul = H(Ku || engineID || Ku)."""
-    digest: bytes = AUTH_PROTOCOLS[auth][0](master + engine_id + master).digest()
-    return digest
-
-
-def privacy_key(user: UsmUser, engine_id: bytes) -> bytes:
-    """The localized privacy key, extended to the cipher's size by the scheme its name implies."""
-    hash_name = user.auth
-    key = localize(user.priv_key, engine_id, hash_name)
-    size = _KEY_SIZE[user.priv]
-    if user.priv in _REEDER:
-        while len(key) < size:  # Reeder: repeat password-to-key over the key so far
-            key += localize(master_key(key, hash_name), engine_id, hash_name)
-    else:
-        for _ in range(1, math.ceil(size / len(key))):  # Blumenthal: append H(key so far)
-            key += AUTH_PROTOCOLS[hash_name][0](key).digest()
-    return key[:size]
 
 
 class UsmState:
@@ -158,7 +68,11 @@ class UsmState:
         found = self._keys.get(slot)
         if found is None:
             auth = localize(user.auth_key, engine_id, user.auth) if user.auth != NONE else b""
-            priv = privacy_key(user, engine_id) if user.priv != NONE else b""
+            priv = (
+                usmcore.privacy_key(user.auth, user.priv, user.priv_key, engine_id)
+                if user.priv != NONE
+                else b""
+            )
             found = (auth, priv)
             self._keys[slot] = found
             if len(self._keys) > CACHE_ENTRIES:
@@ -211,11 +125,9 @@ def process(data: bytes, policy: SnmpPolicy, state: UsmState, now: float | None 
         raise UsmError("v3-unsupported-security-level")
     auth_key, priv_key = state.keys(user, header.engine_id)
     if level >= 1:
-        hasher, length = AUTH_PROTOCOLS[user.auth]
-        if len(header.auth_params) != length:
+        if len(header.auth_params) != AUTH_PROTOCOLS[user.auth][1]:
             raise UsmError("v3-authentication-failed")
-        zeroed = data[: header.auth_offset] + bytes(length) + data[header.auth_offset + length :]
-        mac = hmac.new(auth_key, zeroed, hasher).digest()[:length]
+        mac = usmcore.mac(user.auth, auth_key, data, header.auth_offset)
         if not hmac.compare_digest(mac, header.auth_params):
             raise UsmError("v3-authentication-failed")
         clock = time.time() if now is None else now
@@ -242,21 +154,23 @@ def process(data: bytes, policy: SnmpPolicy, state: UsmState, now: float | None 
 # -- privacy ---------------------------------------------------------------------------------
 
 
+def cipher(name: str, key: bytes, iv: bytes, data: bytes, encrypt: bool) -> bytes:
+    """`usmcore.Cipher`, by `cryptography`. The legacy one is what some equipment still speaks."""
+    made: Cipher[Any] = (
+        Cipher(TripleDES(key), modes.CBC(iv))  # nosec B304
+        if name == "3des-cbc"
+        else Cipher(algorithms.AES(key), CFB(iv))
+    )
+    engine = made.encryptor() if encrypt else made.decryptor()
+    done: bytes = engine.update(data) + engine.finalize()
+    return done
+
+
 def decrypt(priv: str, key: bytes, header: Header) -> bytes:
-    """RFC 3414 §8 (DES-CBC), the Reeder draft (3DES-EDE-CBC), RFC 3826 (AES-CFB128)."""
-    salt = header.priv_params
-    if len(salt) != 8:
+    """What a private message holds."""
+    if len(header.priv_params) != 8 or (priv in ("DES", "3DES") and len(header.data) % 8):
         raise UsmError("v3-decryption-failed")
-    if priv in ("DES", "3DES"):
-        size = 8 if priv == "DES" else 24
-        if len(header.data) % 8:
-            raise UsmError("v3-decryption-failed")
-        iv = bytes(a ^ b for a, b in zip(key[size : size + 8], salt, strict=True))
-        # A legacy cipher, decrypting what the equipment sends; the protocol chose it.
-        des_key = key[:8] * 3 if priv == "DES" else key[:24]  # DES is 3DES with K1=K2=K3
-        engine = Cipher(TripleDES(des_key), modes.CBC(iv)).decryptor()  # nosec B304
-    else:
-        iv = header.boots.to_bytes(4, "big") + header.engine_time.to_bytes(4, "big") + salt
-        engine = Cipher(algorithms.AES(key), CFB(iv)).decryptor()
-    plain: bytes = engine.update(header.data) + engine.finalize()
-    return plain
+    name, used, iv = usmcore.ciphering(
+        priv, key, header.boots, header.engine_time, header.priv_params
+    )
+    return cipher(name, used, iv, header.data, False)

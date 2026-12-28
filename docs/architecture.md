@@ -52,7 +52,7 @@ module's layer is where it was saved (#207).
 | Layer | Directory | Owns |
 |---|---|---|
 | **http** | `api/` — `app`, `core/` (perimeter, context, declaration), `models/`, and eleven domains | HTTP semantics, the security boundary, request and response shape. **No domain rule** |
-| **engine** | `engine/` — eight subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
+| **engine** | `engine/` — ten subpackages, below | The domain: what a situation is, what links two alarms, what an entity is, what the root cause is, what a device credential is and what an agent may hold |
 | **data** | `store/` — ten domains, below — with `migrations/` beside it | One PostgreSQL writer connection under one asyncio lock, and a pool of readers. **SQL lives here and nowhere else** |
 | **ingest** | `ingest/` — `wire/`, `vocabulary/`, `pipeline/` | The wire: parse, allowlist, the SNMP policy and SNMPv3 security, quarantine, the trap vocabulary, the spool, and the processes they run in |
 | **cross-cutting** | `crosscutting/` — `identity/`, `rbac/`, `shaping/`, `auditing/`, `mailing/`, `sealing/`, `process/`, `net/`, `sso/` | Identity, single sign-on and provisioning, authorization, visibility, attribution, outgoing email, configuration, logging, sealing at rest, step-up re-authentication, two-factor sign-in, the audit log |
@@ -69,10 +69,10 @@ from anywhere and imports only cross-cutting. `tests/repo/test_layers.py` parses
 imports and enforces it; its exemption list is empty. Type-only imports (`if TYPE_CHECKING:`) are
 excluded — no runtime edge, no cycle.
 
-### The eight domains inside `engine/`
+### The ten domains inside `engine/`
 
-Six form a **strict order with no cycles** (#208); `noc/` stands beside them and imports none of them
-(#454), and `plugins/` imports `noc/` alone (#579).
+Six form a **strict order with no cycles** (#208); `mw/`, `watch/` and `noc/` stand beside them and import none of
+them, nor one another (#454, #605), and `plugins/` imports `noc/` alone (#579).
 
 | Domain | Holds | Imports |
 |---|---|---|
@@ -82,6 +82,8 @@ Six form a **strict order with no cycles** (#208); `noc/` stands beside them and
 | `evaluation/` | shadow mode, the league's live shadow, the estimator, the judge, the folds, the promotion gate | `correlate`, `dataset`, `model` |
 | `report/` | the deterministic CLI reports | the four above; **nothing imports it but the CLI** |
 | `operate/` | the running appliance — `engine`, `maintenance`, `lanes`, `league_loop`, `proposals`, `intake`, `deadline`, `pipeline`, `availability` | the four above; nothing imports it but the entry points |
+| `mw/` | maintenance windows: the rules, the compiled index, the ledger | **no other domain** |
+| `watch/` | what a broker finds out by asking — who answers, the wiring, the ports of circuits — with its own access to its devices | **no other domain** |
 | `noc/` | the NOC plane — credentials, probes, leases, cases, the executor, playbooks, agents, routines, mail | **no other domain**: the broker does not know it exists, and it cannot reach the trap path |
 | `plugins/` | a customer's plugins — the document and its checks, trust, its requests, MCP servers, what is heard, the outbox | `noc` |
 
@@ -241,9 +243,16 @@ point. An element is **(broker, address)**.
 (#605). Syslog is chosen at the socket (`sysgate.py`), read by whole sentences (`syslogpack.py`) and becomes an
 alarm or a line kept beside its device (#606). gNMI is a collector's work, which sends traps (#607).
 
-**What is wired to what** (`element_link`, #608) comes from the devices by LLDP (`engine/noc/wiring.py`), from a
+**What a broker signs in with is its own** (`broker_access`, #612): SNMP and gNMI, to read. `engine/watch/reader.py` is
+the one way to read a device: here in threads, or by the broker's proxy, which is handed the jobs and their access in
+the answer to its call and keeps both in memory. The NOC reads through it when both sides agreed (#613), by a function
+it is given (`stepact.Lend`): neither domain imports the other.
+
+**What is wired to what** (`element_link`, #608) comes from the devices by LLDP (`engine/watch/wiring.py`), from a
 customer's inventory (`engine/plugins/inventory.py`) or by hand. `engine/noc/impact.py` reads it with the
 circuits' own paths to say whom a case reaches (#609). It informs: neither correlation nor priority reads it.
+`engine/watch/ports.py` reads the ports those paths name every minute, and `engine/noc/circuitstate.py` says how each
+circuit is (#614). A port found down goes on the queue as the `linkDown` that did not come.
 
 ## The NOC plane (#454–#539)
 

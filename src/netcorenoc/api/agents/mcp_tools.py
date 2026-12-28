@@ -289,6 +289,20 @@ TOOLS: tuple[Tool, ...] = (
         **_READ,
     ),
     _t(
+        "noc_circuit_live",
+        "GET",
+        "/api/noc/customers/{customer_id}/circuits/{circuit_id}/live",
+        "A circuit as it is now",
+        **_READ,
+    ),
+    _t(
+        "noc_circuit_port",
+        "GET",
+        "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}",
+        "What passed a circuit's port",
+        **_READ,
+    ),
+    _t(
         "noc_note_circuit",
         "POST",
         "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes",

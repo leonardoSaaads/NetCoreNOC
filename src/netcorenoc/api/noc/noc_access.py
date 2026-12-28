@@ -58,7 +58,7 @@ def _device(row: Mapping[str, Any]) -> bool:
     """A credential an agent may lease: switched on for agents, and for a device. An AI provider's
     key is the appliance's to call the model with (ADR #471), never a device's (ADR #478); a
     customer's mail server is the appliance's to send and read through (ADR #481); a network's
-    credential is for the routines and the wiring, which know which device they ask (ADR #608)."""
+    credential is for the routines, which know which device they ask (ADR #608)."""
     known = kinds.KINDS.get(str(row["kind"]))
     mine = known is not None and known.group == "device" and "/" not in str(row["host"])
     return bool(row["agent_access"]) and mine

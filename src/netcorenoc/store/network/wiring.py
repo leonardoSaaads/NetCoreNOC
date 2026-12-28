@@ -14,7 +14,6 @@ from typing import Any
 
 from netcorenoc.ingest.vocabulary import cabling
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import COVERS
 
 __all__ = ["KEEP_S", "WiringMixin"]
 
@@ -29,7 +28,6 @@ _ENDS = (
 )
 #: Whose words for a port are shown when a cable is told more than once.
 _FIRST = {"lldp": 0, "hand": 1}
-_READS = COVERS.format(ip="n.ip", name="host(n.ip)")
 #: Every read's source: the cables whose ends are still one customer's, and whose.
 _CABLES = (
     "(SELECT l.id, l.a_ne_id, l.a_port, l.a_index, "  # nosec B608 - fixed text
@@ -164,18 +162,16 @@ class WiringMixin(StoreBase):
 
     # -- reading them ----------------------------------------------------------------------------
 
-    async def wiring_elements(self, broker_id: int, kinds: Collection[str]) -> list[dict[str, Any]]:
-        """A broker's elements, whose each is, and whether the vault has a credential to read it
-        with (one of ``kinds``, its use by the appliance allowed, of the same customer)."""
-        owner = _OWNER.format("")
+    async def wiring_elements(self, broker_id: int) -> list[dict[str, Any]]:
+        """A broker's elements, whose each is, and whether the broker has an access to read it."""
         cur = await self.conn.execute(
-            f"SELECT n.id, n.ip, l.label, {owner} AS organization_id, "  # nosec B608 - literals
-            f"EXISTS (SELECT 1 FROM noc_secret s WHERE {_READS} AND s.agent_access "
-            f"AND s.kind = ANY(?) AND (s.organization_id IS NULL OR s.organization_id = {owner})) "
-            "AS readable FROM ne n JOIN broker b ON b.id = n.broker_id "
+            f"SELECT n.id, n.ip, l.label, {_OWNER.format('')} AS organization_id, "  # nosec B608
+            "EXISTS (SELECT 1 FROM broker_access x WHERE x.broker_id = n.broker_id AND x.enabled "
+            "AND x.kind <> 'gnmi' AND n.ip::inet <<= x.host::inet) AS readable "
+            "FROM ne n JOIN broker b ON b.id = n.broker_id "
             + self._label_join("l", "ne", "n.id")
             + "WHERE n.broker_id = ? ORDER BY n.id",
-            (sorted(kinds), broker_id),
+            (broker_id,),
         )
         return [dict(r) for r in await cur.fetchall()]
 

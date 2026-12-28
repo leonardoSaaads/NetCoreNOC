@@ -1,0 +1,37 @@
+/* ---------- A broker's own access (ADR #612) ---------- */
+.brk-access { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+.brk-access > .panel-block { margin: 0; }
+.brk-access .part-head > button.primary { margin-left: auto; }
+table.data.acc-table td { vertical-align: middle; }
+table.data td.acc-acts { white-space: nowrap; text-align: right; }
+.acc-acts .linkish + .linkish { margin-left: var(--space-3); }
+/* The broker and the NOC, and the line between them: whole when both agreed, half when one did. */
+.acc-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.acc-share-text { display: grid; gap: 1px; flex: 1 1 18rem; min-width: 0; }
+.acc-share-text .muted { font-size: var(--fs-sm); }
+.acc-link { display: inline-flex; align-items: center; font-size: 20px; color: var(--fg-dim); }
+.acc-link i { width: 3rem; height: 0; margin: 0 var(--space-2); border-top: 2px dashed currentColor; }
+.acc-link.half { color: var(--accent); }
+.acc-link.on { color: var(--quiet); }
+.acc-link.on i { border-top-style: solid; }
+.acc-part { margin: var(--space-3) 0 0; padding: 0; border: 0; min-width: 0; }
+.acc-part legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--fs-sm); font-weight: 600; }
+.acc-part input, .acc-part select { width: 100%; box-sizing: border-box; }
+.acc-part .hint { margin: 0; font-size: var(--fs-xs); }
+.acc-part .stepup-fields { margin-top: 0; }
+.acc-kinds { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.kind-card.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+/* Who, then a row for how it is proven and a row for how it is hidden: each word beside its method. */
+.acc-v3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
+.acc-v3 > :first-child { grid-column: 1 / -1; }
+.acc-v3 .pw-field { margin-bottom: 0; }
+.acc-v3 + .hint { margin-top: var(--space-2); }
+.acc-kept { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0; }
+.acc-test { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.acc-test small { display: block; }
+.acc-test li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
+.ok-text { color: var(--quiet); }
+.gnmi-steps li > .warn-text { display: block; margin-top: var(--space-1); }
+.gnmi-steps li.done::marker { color: var(--quiet); }
+.gnmi-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
+.gnmi-acts button { display: inline-flex; align-items: center; gap: var(--space-1); }

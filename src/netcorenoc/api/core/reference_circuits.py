@@ -12,6 +12,14 @@ _OUTAGE = f"{_ONE}/outages/{{outage_id}}"
 
 CIRCUIT_REFERENCE: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", "/api/noc/circuits"): (GROUP, "Find circuits across customers by port, ODF, site"),
+    ("GET", "/api/noc/circuits/state"): (GROUP, "How many of each customer's circuits are down"),
+    ("GET", f"{_CIRCUIT}/live"): (GROUP, "How a circuit is now, port by port, and why"),
+    ("GET", f"{_CIRCUIT}/ports/{{port_id}}"): (GROUP, "A port's traffic, errors and light, a week"),
+    ("GET", f"{_ONE}/brokers"): (GROUP, "Its brokers, and whether the NOC reads through them"),
+    ("POST", f"{_ONE}/brokers/{{broker_id}}"): (
+        GROUP,
+        "Read its devices through a broker, or stop",
+    ),
     ("GET", f"{_ONE}/circuits"): (GROUP, "A customer's circuits, searched"),
     ("POST", f"{_ONE}/circuits/import"): (GROUP, "Read or store a sheet of circuits"),
     ("POST", f"{_ONE}/circuits"): (GROUP, "Add a circuit and its path"),

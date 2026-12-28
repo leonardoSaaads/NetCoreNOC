@@ -25,7 +25,19 @@ from typing import Any
 
 from netcorenoc.ingest.vocabulary import cabling
 
-__all__ = ["AFFECTED", "AT_RISK", "Fault", "Network", "Reach", "Reached", "faults", "reached"]
+__all__ = [
+    "AFFECTED",
+    "AT_RISK",
+    "Fault",
+    "Names",
+    "Network",
+    "Reach",
+    "Reached",
+    "faults",
+    "over",
+    "ports_of",
+    "reached",
+]
 
 AFFECTED, AT_RISK = "affected", "at_risk"
 #: The devices a longer way is looked for from; past it only a way that is gone is told.
@@ -53,9 +65,10 @@ class Fault:
 
     ne_id: int
     silent: bool = False
-    names: set[str] = field(default_factory=set)  # what the alarms call the ports
+    since: float = 0.0  # when the first of it began; 0: nobody said
+    names: dict[str, float] = field(default_factory=dict)  # what the alarms call the ports
     indexes: set[int] = field(default_factory=set)  # and their numbers (`ifIndex`)
-    places: set[tuple[int, ...]] = field(default_factory=set)  # shelf, slot, port
+    places: dict[tuple[int, ...], float] = field(default_factory=dict)  # shelf, slot, port
     text: str = ""  # everything the alarms say, for a circuit called by its name
 
     def at(self, port: str, index: int | None = None) -> bool:
@@ -68,13 +81,15 @@ def _place(name: str) -> tuple[int, ...]:
 
 
 def faults(alarms: Iterable[Mapping[str, Any]], silent_oid: str) -> dict[int, Fault]:
-    """What the alarms say failed, by element. Each alarm: ``ne_id``, ``class_oid``, ``instance``
-    and ``varbinds``."""
+    """What the alarms say failed, by element. Each alarm: ``ne_id``, ``class_oid``, ``instance``,
+    ``varbinds``, and ``since`` when the reader tells when."""
     out: dict[int, Fault] = {}
     for alarm in alarms:
         fault = out.setdefault(int(alarm["ne_id"]), Fault(int(alarm["ne_id"])))
+        since = float(alarm.get("since") or 0.0)
+        fault.since = min(fault.since or since, since)
         if alarm["class_oid"] == silent_oid:
-            fault.silent = True
+            fault.silent, fault.since = True, since
             continue
         said = [str(alarm["instance"] or "")]
         for bound in alarm["varbinds"]:
@@ -87,9 +102,9 @@ def faults(alarms: Iterable[Mapping[str, Any]], silent_oid: str) -> dict[int, Fa
                 said.append(value)
         for text in map(_said, said):
             if len(text) > 1 and not text.isdigit():
-                fault.names.add(text)
+                fault.names[text] = min(fault.names.get(text, since), since)
             if place := _place(text):
-                fault.places.add(place)
+                fault.places[place] = min(fault.places.get(place, since), since)
         fault.text += "\n" + "\n".join(map(_said, said))
     return out
 
@@ -165,6 +180,7 @@ class Reached:
     circuit: Mapping[str, Any]
     state: str
     why: str
+    since: float = 0.0  # 0: not known
 
 
 @dataclass(frozen=True)
@@ -177,7 +193,7 @@ class Reach:
     unplaced: int
 
 
-class _Names:
+class Names:
     """Which element a circuit's path means: one of its own customer's by address or name, else
     the only one anywhere with that name — a circuit sold over somebody else's backbone."""
 
@@ -218,49 +234,64 @@ def _hop_place(fields: Mapping[str, str]) -> tuple[int, ...]:
     return tuple(found) if len(found) > 1 else ()
 
 
-def _hit(hop: Mapping[str, Any], fault: Fault, device: Collection[str]) -> str | None:
-    """The port of ``hop`` that is in alarm, as the circuit calls it. A trap says its device's name
-    and site too: only what is written as a port is compared, and never the ``device`` itself."""
+def ports_of(hop: Mapping[str, Any], device: Collection[str]) -> list[str]:
+    """The ports a hop is written with, as the circuit calls them. A sheet says its device's name
+    and site too: only what is written as a port is one, and never the ``device`` itself."""
+    out = []
     for key, value in hop["fields"].items():
         said = _said(value)
-        if said in device or not (_PORT.search(key.casefold()) or _place(said)):
-            continue
-        if said in fault.names or (_place(said) and _place(said) in fault.places):
-            return str(value)
+        if said and said not in device and (_PORT.search(key.casefold()) or _place(said)):
+            out.append(str(value))
     place = _hop_place(hop["fields"])
-    return "/".join(map(str, place)) if place and place in fault.places else None
+    return [*out, "/".join(map(str, place))] if place else out
+
+
+def _hit(hop: Mapping[str, Any], fault: Fault, device: Collection[str]) -> tuple[str, float] | None:
+    """The port of ``hop`` that is in alarm, and since when."""
+    for port in ports_of(hop, device):
+        said, place = _said(port), _place(_said(port))
+        if said in fault.names:
+            return port, fault.names[said]
+        if place and place in fault.places:
+            return port, fault.places[place]
+    return None
 
 
 def _state(
     circuit: Mapping[str, Any],
     placed: Sequence[tuple[Mapping[str, Any], int]],
     failed: Mapping[int, Fault],
-    names: _Names,
+    names: Names,
     network: Network,
     called: Callable[[int], str],
-) -> tuple[str, str] | None:
+) -> tuple[str, str, float] | None:
     path = []
     for hop, ne_id in placed:
         path.append(ne_id)
         if (fault := failed.get(ne_id)) is None:
             continue
         if fault.silent:
-            return AFFECTED, f"{called(ne_id)} does not answer"
-        if (port := _hit(hop, fault, names.called[ne_id])) is not None:
-            return AFFECTED, f"{port} on {called(ne_id)} is in alarm"
+            return AFFECTED, f"{called(ne_id)} does not answer", fault.since
+        if (hit := _hit(hop, fault, names.called[ne_id])) is not None:
+            return AFFECTED, f"{hit[0]} on {called(ne_id)} is in alarm", hit[1]
     name = _said(circuit["designation"])
     if len(name) >= _NAMING:
         for ne_id, fault in failed.items():
             if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", fault.text):
-                return AFFECTED, f"an alarm on {called(ne_id)} names it"
+                return AFFECTED, f"an alarm on {called(ne_id)} names it", fault.since
     longer = None
     for a, z in pairwise(path):
         lost = network.lost(a, z) if a != z else None
         if lost == AFFECTED:
-            return AFFECTED, f"no way left between {called(a)} and {called(z)}"
+            return AFFECTED, f"no way left between {called(a)} and {called(z)}", 0.0
         if lost == AT_RISK and longer is None:
             longer = f"{called(a)} and {called(z)} are joined by a longer way"
-    return (AT_RISK, longer) if longer else None
+    return (AT_RISK, longer, 0.0) if longer else None
+
+
+def over(circuit: Mapping[str, Any]) -> bool:
+    """Whether its status says that it serves nobody any more."""
+    return _OVER.match(_said(circuit["status"])) is not None
 
 
 def reached(
@@ -272,7 +303,7 @@ def reached(
 ) -> Reach:
     """The circuits the faults reach, the affected first. An element ``sees`` refuses is counted
     with, and never named."""
-    network, names = Network(cables, failed), _Names(elements)
+    network, names = Network(cables, failed), Names(elements)
     known = {int(e["id"]): str(e["label"] or e["sys_name"] or e["ip"]) for e in elements}
 
     def called(ne_id: int) -> str:
@@ -280,7 +311,7 @@ def reached(
 
     out, served, unplaced = [], 0, 0
     for circuit in circuits:
-        if _OVER.match(_said(circuit["status"])):
+        if over(circuit):
             continue
         served += 1
         customer = int(circuit["customer_id"])
