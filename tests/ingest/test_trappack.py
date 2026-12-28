@@ -232,7 +232,36 @@ VENDOR_PAIRS = [
     ("1.3.6.1.4.1.9.9.187.0.6", "1.3.6.1.4.1.9.9.187.0.5"),  # cbgpPeer2…
     ("1.3.6.1.4.1.2636.5.1.1.1.0.2", "1.3.6.1.4.1.2636.5.1.1.1.0.1"),  # jnxBgpM2…
     ("1.3.6.1.4.1.30065.4.1.0.2", "1.3.6.1.4.1.30065.4.1.0.1"),  # aristaBgp4V2…
+    # ADR #597: an optical network's own — the lab's repairs opened situations of their own
+    ("1.3.6.1.4.1.9.9.138.2.0.1", "1.3.6.1.4.1.9.9.138.2.0.2"),  # ceAlarmAsserted / Cleared
+    ("1.3.6.1.4.1.7483.2.1.12.3.0.101", "1.3.6.1.4.1.7483.2.1.12.3.0.102"),  # tnGeneric…RaisedNotif
 ]
+
+#: Fault and recovery by name, for the forms of ADR #597 the pack repeats most.
+NAMED_PAIRS = [
+    ("tnGenericLossOfSignalRaisedNotif", "tnGenericLossOfSignalClearedNotif"),
+    ("hwChassisIntrusion", "hwChassisIntrusionDeassert"),
+    ("hw52DevMemUsageAlarm", "hw52DevMemUsageResume"),
+    ("hwBfdSessDownTrap", "hwBfdSessUpTrap"),
+    ("hwEmmEmuHardwareFaultTrap", "hwEmmEmuHardwareRecoverTrap"),
+    ("snTrapChasPwrSupplyFailed", "snTrapChasPwrSupplyOK"),
+    ("dot3adAggLinkDownNotification", "dot3adAggLinkUpNotification"),
+]
+
+
+@pytest.mark.parametrize(("fault", "recovery"), NAMED_PAIRS)
+def test_the_word_that_says_which_may_stand_before_the_ending(fault: str, recovery: str) -> None:
+    by_name = {entry.name: oid for oid, entry in trappack.pack().notifications.items()}
+    assert known_oids.clear_of(by_name[fault]) == by_name[recovery]
+
+
+def test_a_numeric_severity_is_read_by_what_its_mib_says() -> None:
+    column = "1.3.6.1.4.1.9.9.138.1.3.3.1.5"  # ceAlarmHistSeverity: 1 critical … 4 info
+    read = known_oids.standard_severity
+    assert read([{"oid": f"{column}.1040", "value": "1"}]) == ("critical", 0, f"{column}.1040")
+    assert read([{"oid": f"{column}.1040", "value": "4"}]) is None, "info is not a severity here"
+    assert read([{"oid": "1.3.6.1.4.1.9.9.138.1.3.3.1.50.1", "value": "1"}]) is None, "not a prefix"
+    assert read([{"oid": "1.3.6.1.2.1.1.1.0", "value": "1"}]) is None
 
 
 @pytest.mark.parametrize(("fault", "recovery"), VENDOR_PAIRS)

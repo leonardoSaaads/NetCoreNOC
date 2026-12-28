@@ -1,0 +1,59 @@
+/* What a check brought to a case (ADRs #594, #595, #596): its numbers, the OTDR trace drawn, the
+ * measurements beside the feed, the refresh button. One accent for a curve, the alarm colour for
+ * the one thing that is wrong — the end of a fibre, a broken limit — always beside its word.
+ */
+
+.case-refresh .icon-svg { display: block; width: 16px; height: 16px; }
+.case-refresh.on .icon-svg { animation: spin 0.8s linear infinite; }
+
+.feed-running { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-1); background: var(--accent-soft); font-size: var(--fs-sm); }
+.feed-answer { margin-top: var(--space-1); }
+.feed-answer pre { max-height: 20rem; margin: var(--space-1) 0 0; overflow: auto; font-size: var(--fs-xs); }
+
+.ev-readings { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; color: var(--fg); }
+.ev-reading { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding: 3px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-raised); }
+.ev-reading b { font-variant-numeric: tabular-nums; }
+.ev-label { color: var(--fg-muted); }
+.ev-reading > .icon-svg { width: 13px; height: 13px; color: var(--quiet); }
+.ev-low.ev-reading, .ev-high.ev-reading { border-color: var(--alarm); }
+.ev-wrong { display: inline-flex; align-items: center; gap: 4px; color: var(--alarm); font-size: var(--fs-xs); }
+.ev-unread .ev-wrong { color: var(--fg-muted); }
+.ev-wrong .icon-svg { width: 13px; height: 13px; }
+
+.ev-file { margin: var(--space-3) 0 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); color: var(--fg); }
+.ev-file-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.ev-acts { display: inline-flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+.ev-acts .linkish, .ev-acts a { display: inline-flex; align-items: center; gap: 4px; padding: 0; text-decoration: none; }
+.ev-acts .linkish:hover, .ev-acts a:hover { text-decoration: underline; }
+.ev-acts .icon-svg { width: 14px; height: 14px; }
+.ev-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-1) 0 var(--space-2); }
+.ev-picture img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-1); }
+.ev-picture figcaption { margin-top: var(--space-1); color: var(--fg-muted); font-size: var(--fs-xs); }
+
+.otdr { margin: 0; padding: 0 var(--space-2) 0 26px; }
+.otdr-plot { position: relative; height: 220px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; cursor: crosshair; }
+.otdr-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.otdr-plot polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.otdr-level { position: absolute; left: 0; right: 0; border-top: 1px solid var(--grid); }
+.otdr-level b { position: absolute; right: 100%; margin-right: 6px; transform: translateY(-50%); font-weight: 400; font-style: normal; font-size: 10.5px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.otdr-event { position: absolute; bottom: 0; height: 10px; border-left: 2px solid var(--fg-muted); }
+.otdr-end { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--alarm); }
+.otdr-end b { position: absolute; top: 0; left: 6px; font-style: normal; white-space: nowrap; color: var(--fg); }
+.otdr-end-left b { left: auto; right: 6px; }
+.otdr-at { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line-strong); }
+.otdr-tip { position: absolute; top: 30%; margin-left: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-raised); box-shadow: var(--shadow-1); font-size: var(--fs-xs); white-space: nowrap; pointer-events: none; }
+.otdr-tip-left { margin-left: calc(-1 * var(--space-2)); transform: translateX(-100%); }
+.otdr-x { position: relative; height: 18px; font-size: 10.5px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.otdr-x span { position: absolute; top: 3px; transform: translateX(-50%); }
+.otdr figcaption { font-size: 10.5px; color: var(--fg-dim); text-align: right; }
+
+.cn-host { margin: 0 0 var(--space-1); font-size: var(--fs-xs); color: var(--fg-muted); }
+.cn-list { margin: 0 0 var(--space-2); }
+.cn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.cn-row dt { color: var(--fg-muted); font-size: var(--fs-sm); }
+.cn-row dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.cn-row > .ev-wrong, .cn-when { grid-column: 2; justify-self: end; font-size: var(--fs-xs); }
+.cn-curve { grid-column: 1; grid-row: 2; width: 100%; height: 28px; overflow: visible; }
+.cn-curve polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cn-curve line { stroke: var(--fg-dim); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+@media (prefers-reduced-motion: reduce) { .case-refresh.on .icon-svg { animation: none; } }

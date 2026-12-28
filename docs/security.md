@@ -280,7 +280,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   A playbook uses the vault the same way, and only credentials whose agent access a custodian
   switched on.
 * **Read only, enforced twice.** A command must start with a read verb for the lease's access level
-  (`show`, `display`, `get`; `ping` and `traceroute` need `diagnostic`) and may contain no
+  (`show`, `display`, `get`; `ping`, `traceroute` and an OTDR scan need `diagnostic`) and may contain no
   separator, redirection, substitution or control character, and no word that writes or escalates
   (`configure`, `commit`, `reload`, `clear`, `set`, `delete`, `enable`…); a playbook's SSH steps are
   checked when it is stored and again before each run. The only values put into a command, a branch
@@ -294,6 +294,15 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   feed post introduced as the device's text, not instructions — SNMPv1/v2c data is
   attacker-controllable and must never steer an agent. A playbook branches on fixed tests of that
   text (contains, a number above or below), never on an evaluated expression.
+* **A routine brings a trace or a picture, and nothing else** (ADR #595). A file fetched by SFTP, or answered by a
+  plugin, is kept only when its bytes are an OTDR trace the appliance itself can read, a PNG or a JPEG, of at most
+  4 MiB; anything else is dropped where it arrived, so a routine cannot copy a configuration or a key out of a device.
+  The trace's reader is in Python and bounded: it reads only inside the file, and every count in it has a ceiling. A
+  file and a number are read by whoever reads the post they came with, and served as the documents are, never run.
+* **A measurement is not a change**: `otdr-start` and `start-otdr-trace` send light on the supervisory side of the
+  fibre. They need the *Diagnostic* level and are refused with `force`, which would take the OTDR from its user.
+* **A routine acts on the case's customer alone** (ADR #600): in a situation with equipment of two customers it is
+  taken to an element of the one the case is of, and never to the other's.
 * **SSH host keys are pinned on first use**; a different key later is refused, so a credential is
   never offered to an impostor. Moving the credential, or a custodian's *Forget…* with a step-up,
   clears the pin.

@@ -33,6 +33,7 @@ STYLESHEETS: tuple[str, ...] = (
     "styles/noc/plane.css",
     "styles/noc/secrets.css",
     "styles/noc/cases.css",
+    "styles/noc/evidence.css",
     "styles/noc/overview.css",
     "styles/noc/routines.css",
     "styles/noc/agents.css",

@@ -240,7 +240,9 @@ webhook) work cases in tiers through the **MCP server** (`POST /api/mcp`), every
 with the agent's own key. They act on devices only through **leases**: the vault seals each
 credential twice, under two keys, and the executor opens the seal inside the appliance for one
 read-only act (SSH, SNMP GET, reachability) and returns the answer marked untrusted. **Routines**
-are trees of such steps; a matching routine runs before an agent is woken. None of it runs on the
+are trees of such steps; a matching routine runs before an agent is woken. What one brings is evidence on the
+case: numbers with their limits (`readings`, `noc_case_reading`) and OTDR traces or pictures (`otdr`, `casefiles`,
+`noc_case_file`), each under the post it came with. None of it runs on the
 ingest path or holds `store.lock` across network I/O.
 
 **Plugins** (`engine/plugins/`, #579–#585) connect one customer to its own tools. A plugin is a document

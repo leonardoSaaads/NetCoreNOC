@@ -33,7 +33,7 @@ const TIER_WORD = { 1: "Any agent", 2: "Tier 2 and above", 3: "Tier 3 and above"
 
 export function matchText(m) {
   if (!m) return "";
-  return [...(m.vendors || []), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
+  return [...(m.vendors || []), ...(m.interfaces || []).map((i) => `on ${i}`), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
 }
 
 /** How each version's runs ended, in words: "12 runs — 7 resolved, 3 to the queue, 2 failed". */

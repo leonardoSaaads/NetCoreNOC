@@ -227,7 +227,7 @@ KINDS: dict[str, Kind] = {
 #: so whatever executes on the device later can refuse a command the level does not allow.
 ACCESS_LEVELS: dict[str, str] = {
     "view_only": "View only — read state, change nothing",
-    "diagnostic": "Diagnostic — read state and run tests (ping, traceroute, show)",
+    "diagnostic": "Diagnostic — read state and run tests (ping, traceroute, OTDR)",
     "operator": "Operator — change service configuration",
     "root": "Root / admin — everything, including the device's own access",
 }

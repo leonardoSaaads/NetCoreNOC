@@ -4,19 +4,37 @@
  * module (reach the element, run a command over SSH, read SNMP values) and one test on what came back
  * (it worked, the answer contains a word, or lacks it); **then** and **otherwise** say where to go —
  * the next task, another one, or an end: Resolve (with the cause), Wait (the device is unreachable), or
- * the NOC queue. Three starting points fill it in. The form compiles to the routine tree the server
+ * the NOC queue. The starting points fill it in. The form compiles to the routine tree the server
  * validates (`engine/noc/playbook.py`: read-only commands only, every branch reaching an end); a tree
  * the form cannot draw — written by an agent or through the API — is edited as JSON instead.
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
-import { post, failureText } from "../../../core/api.js";
+import { get, post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
 import { severityTone } from "../../../widgets/widgets.js";
 import {
-  ACTIONS, BARE, BLANK, SEVERITIES, TEMPLATES, TESTS, TIER_WORD, compile, fromRoutine, task,
+  ACTIONS, BARE, BLANK, MEASURES, SEVERITIES, TEMPLATES, TESTS, TIER_WORD, compile, fromRoutine, limited, task,
 } from "./routinedoc.js";
 import { PluginStep } from "./routineplugin.js";
+import { Numbers, OTDR, TraceStep } from "./routinemeasure.js";
+
+/** The guide's examples, one press each: read when the JSON editor opens. */
+class Examples extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { examples: {} };
+  }
+
+  componentDidMount() {
+    get("/api/noc/playbooks/guide").then(({ examples }) => this.setState({ examples }), () => null);
+  }
+
+  render({ onPick }, { examples }) {
+    return html`<div class="rt-examples">${Object.entries(examples).map(([key, doc]) => html`<button key=${key} type="button"
+      class="rt-chip" onClick=${() => onPick(doc)}>${doc.name}</button>`)}</div>`;
+  }
+}
 
 export class RoutineForm extends Component {
   constructor(props) {
@@ -32,7 +50,12 @@ export class RoutineForm extends Component {
 
   set(patch) { this.setState({ st: { ...this.state.st, ...patch }, error: null }); }
 
-  setTask(i, patch) { this.set({ tasks: this.state.st.tasks.map((t, j) => (j === i ? { ...t, ...patch } : t)) }); }
+  /** One step changed; a test on limits goes with the last limit there was to test. */
+  setTask(i, patch) {
+    const next = { ...this.state.st.tasks[i], ...patch };
+    if (next.test === "within" && !limited(next)) next.test = "ok";
+    this.set({ tasks: this.state.st.tasks.map((t, j) => (j === i ? next : t)) });
+  }
 
   /** ADR #533: the draft checked as a write would be, nothing stored — and, when valid, its contract.
    * ADR #539: the server keeps the draft it checked; the form's next check replaces that one draft. */
@@ -73,8 +96,8 @@ export class RoutineForm extends Component {
   }
 
   render({ routine, labels, onCancel }, { st, json, busy, error }) {
-    const goto = (i) => [["next", i + 1 < st.tasks.length ? `Task ${i + 2}` : "NOC queue"],
-      ...st.tasks.map((_, j) => [`t${j}`, `Task ${j + 1}`]).filter(([k]) => k !== `t${i}` && k !== `t${i + 1}`),
+    const goto = (i) => [["next", i + 1 < st.tasks.length ? `Step ${i + 2}` : "NOC queue"],
+      ...st.tasks.map((_, j) => [`t${j}`, `Step ${j + 1}`]).filter(([k]) => k !== `t${i}` && k !== `t${i + 1}`),
       ["resolve", "Resolve"], ["wait", "Wait — unreachable"], ["noc", "NOC queue"]];
     return html`<form class="rt-form" onSubmit=${(e) => this.save(e)} autocomplete="off">
       <header class="rt-form-head"><h2>${routine ? `Edit “${routine.name}”${routine.restoring ? ` from v${routine.restoring}` : ""}` : "New routine"}</h2>
@@ -100,14 +123,17 @@ export class RoutineForm extends Component {
       </section>
 
       ${json != null ? html`<section class="panel-block rt-sec"><h3><span class="rt-n">2</span> The routine, as JSON</h3>
-          <p class="muted">Inputs, saved values, value tests, other routines and reports are written here — the
-            guide (<code>GET /api/noc/playbooks/guide</code>) has every key and four examples.</p>
+          <p class="muted">Inputs, values kept as text, other routines and reports are written here. The
+            guide (<code>GET /api/noc/playbooks/guide</code>) has every key and the examples.</p>
+          <${Examples} onPick=${(document) => this.setState({ json: JSON.stringify(document, null, 2), st: { ...st, name: st.name || document.name } })} />
           <textarea class="rt-json mono" rows="18" value=${json} onInput=${(e) => this.setState({ json: e.currentTarget.value })}></textarea>
         </section>` : html`
       <section class="panel-block rt-sec"><h3><span class="rt-n">2</span> When it runs</h3>
         <div class="rt-grid">
           <label class="pe-field"><span>Vendors</span><input value=${st.vendors} placeholder="ciena, huawei"
             onInput=${(e) => this.set({ vendors: e.currentTarget.value })} /></label>
+          <label class="pe-field"><span>Interfaces (how their name starts)</span><input value=${st.interfaces} placeholder="Optics, Ots"
+            onInput=${(e) => this.set({ interfaces: e.currentTarget.value })} /></label>
           <label class="pe-field"><span>Trap OIDs (a prefix matches its subtree)</span><input value=${st.oids} placeholder="1.3.6.1.4.1.1271"
             onInput=${(e) => this.set({ oids: e.currentTarget.value })} /></label>
         </div>
@@ -119,21 +145,23 @@ export class RoutineForm extends Component {
       <section class="panel-block rt-sec"><h3><span class="rt-n">3</span> Steps</h3>
         <ol class="rt-tasks">${st.tasks.map((t, i) => html`<li key=${i} class="rt-task">
           <div class="rt-task-head"><span class="rt-task-n">${i + 1}</span>
-            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value, arg: "", inputs: {} })}>
+            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value, arg: "", inputs: {}, numbers: [], otdr: OTDR, test: "ok" })}>
               ${ACTIONS.map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
             ${t.action === "plugin" ? html`<${PluginStep} key=${st.customer} customer=${st.customer} task=${t}
-              onChange=${(patch) => this.setTask(i, patch)} />` : BARE.has(t.action) ? html`<span class="muted">${t.action === "reach" ? "a TCP connection to its credential's port"
+              onChange=${(patch) => this.setTask(i, patch)} />` : t.action === "otdr" ? null : BARE.has(t.action) ? html`<span class="muted">${t.action === "reach" ? "a TCP connection to its credential's port"
               : "from the appliance, to the alarm's element"}</span>` : html`<input class="mono" required
               aria-label=${t.action === "ssh" ? "Command" : "OIDs"} value=${t.arg}
-              placeholder=${t.action === "ssh" ? "show alarm active" : "1.3.6.1.2.1.2.2.1.8.{entity}"}
+              placeholder=${t.action === "ssh" ? "show alarm active" : "1.3.6.1.2.1.2.2.1.8.{index}"}
               onInput=${(e) => this.setTask(i, { arg: e.currentTarget.value })} />`}
             ${st.tasks.length > 1 ? html`<button type="button" class="btn-ghost" aria-label=${`Remove step ${i + 1}`}
               onClick=${() => this.set({ tasks: st.tasks.filter((_, j) => j !== i) })}><${Icon} name="cross" /></button>` : null}
           </div>
+          ${t.action === "otdr" ? html`<${TraceStep} otdr=${t.otdr} onChange=${(otdr) => this.setTask(i, { otdr })} />` : null}
+          ${MEASURES.has(t.action) ? html`<${Numbers} rows=${t.numbers} action=${t.action} onChange=${(numbers) => this.setTask(i, { numbers })} />` : null}
           <div class="rt-task-rule"><span>If</span>
             <select aria-label="Test" value=${t.test} onChange=${(e) => this.setTask(i, { test: e.currentTarget.value })}>
-              ${TESTS.map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
-            ${t.test === "ok" ? null : html`<input required aria-label="Text" value=${t.text} placeholder="LOS"
+              ${TESTS.filter(([k]) => k !== "within" || st.tasks.slice(0, i + 1).some(limited)).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
+            ${t.test === "ok" || t.test === "within" ? null : html`<input required aria-label="Text" value=${t.text} placeholder="LOS"
               onInput=${(e) => this.setTask(i, { text: e.currentTarget.value })} />`}
             <span>then</span><select aria-label="Then" value=${t.then} onChange=${(e) => this.setTask(i, { then: e.currentTarget.value })}>
               ${goto(i).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
@@ -143,7 +171,9 @@ export class RoutineForm extends Component {
         </li>`)}</ol>
         <button type="button" class="tap" onClick=${() => this.set({ tasks: [...st.tasks, task()] })}><${Icon} name="playbook" /> Add a step</button>
         <p class="hint">Read-only commands only: the appliance refuses any that changes the device. A plugin does what an admin let it.
-          ${" "}<code>{ip}</code> and <code>{entity}</code> stand for the alarm's element and port.</p>
+          </p>
+        <dl class="rt-values" aria-label="The alarm's own values"><dt>{ip}</dt><dd>its element</dd><dt>{port}</dt><dd>0/0/0/1</dd>
+          <dt>{interface}</dt><dd>Optics0/0/0/1</dd><dt>{index}</dt><dd>its ifIndex</dd></dl>
       </section>
 
       <section class="panel-block rt-sec"><h3><span class="rt-n">4</span> How it ends</h3>
@@ -170,8 +200,8 @@ export class RoutineForm extends Component {
           onInput=${(e) => this.setState({ note: e.currentTarget.value })} />
         <small class="muted">Kept with this version, so the next reader knows what it learned (and from which case).</small></label>` : null}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
-      ${this.state.checked ? html`<p class="ok-note" role="status"><${Icon} name="check" /> Valid — inputs:
-        ${Object.keys(this.state.checked.contract.inputs).join(", ") || "none"}; answers:
+      ${this.state.checked ? html`<p class="ok-note" role="status"><${Icon} name="check" /> Valid — inputs:${" "}
+        ${Object.keys(this.state.checked.contract.inputs).join(", ") || "none"}; answers:${" "}
         ${this.state.checked.contract.results.map((r) => r.result).join(", ")}.</p>` : null}
       ${this.state.checked && (this.state.checked.warnings || []).length ? html`<ul class="hint" role="status">
         ${this.state.checked.warnings.map((w, i) => html`<li key=${i}>${w}</li>`)}</ul>` : null}

@@ -12,8 +12,9 @@ keeps the routines (list, read, write, switch); this one is what an agent does *
 * `POST …/playbooks/{id}/run` — run one now and read back its result, summary and values: on a
   case (its element is ``{ip}``, its customer's credentials) or with its inputs alone (no case:
   only credentials that are no customer's, or the routine's own customer's). **Nothing is
-  applied**: the leaf is advice. One run at a time per case (per caller without one), at most
-  :data:`MAX_ON_DEMAND` at once.
+  applied**: the leaf is advice, and with a case a line on its feed. ``wait: false`` lets it run
+  on without the request (ADR #596). One run at a time per case (per caller without one), at
+  most :data:`MAX_ON_DEMAND` at once.
 
 The two literal paths are registered before `…/{playbook_id}` (`app.py`), which would otherwise
 read `check` and `guide` as ids.
@@ -21,8 +22,10 @@ read `check` and `guide` as ids.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
+from collections.abc import Awaitable, Mapping
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -34,7 +37,14 @@ from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.cases import RoutineCheckIn, RoutineRunIn
 from netcorenoc.api.noc.noc_gate import require_lead
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import playbook, routine_eval, routine_guide, runbook
+from netcorenoc.engine.noc import (
+    case_ops,
+    playbook,
+    routine_advice,
+    routine_eval,
+    routine_guide,
+    runbook,
+)
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.playbook import PlaybookError
 from netcorenoc.engine.noc.routine_walk import base_values
@@ -44,6 +54,10 @@ from netcorenoc.engine.plugins import use as plugin_use
 #: most at once, so a burst of asks never becomes a burst of sessions on the customers' devices.
 _ON_DEMAND: set[str] = set()
 MAX_ON_DEMAND = 8
+#: Held here, or the loop may drop a task nobody waits for.
+_RUNNING: set[asyncio.Task[dict[str, Any]]] = set()
+#: ADR #596: the longest a run nobody waits for may take; a routine's own `timeout_s` is shorter.
+MAX_ALONE_S = 1800
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -53,6 +67,55 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     route = DeclaredRoutes(app)
     access = RoutineAccess(ctx)
     drafts = RoutineDrafts(ctx, access)
+
+    async def answered(
+        request: Request,
+        principal: auth.Principal,
+        key: str,
+        row: Mapping[str, Any],
+        walk: Awaitable[dict[str, Any]],
+        *,
+        sid: int | None,
+        invoker: Actor,
+        inputs: Mapping[str, str],
+        alone: bool,
+    ) -> dict[str, Any]:
+        """The run to its end: its answer, its row closed and its audit row written — also when
+        whoever asked is gone, so a case never shows a run that nothing is running."""
+        try:
+            report = await walk
+            trace = report.pop("trace")
+            async with write_txn():
+                now = time.time()
+                await store.noc_run_end(
+                    report["run_id"],
+                    now,
+                    "advised",
+                    json.dumps(trace, separators=(",", ":"))[:60000],
+                )
+                if alone and invoker.kind == "agent" and sid is not None:
+                    await case_ops.wake_holder(store, sid, now)  # it asked, and went on
+                await audit_row(
+                    request,
+                    principal,
+                    "noc.playbook.run",
+                    "ok",
+                    object_type="noc_case" if sid is not None else "noc_playbook",
+                    object_id=str(sid if sid is not None else row["id"]),
+                    # The same exact identity as each check's `noc.exec` row (the engine's `ref`).
+                    actor=invoker.ref,
+                    details={
+                        "playbook": row["id"],
+                        "version": row["version"],
+                        "outcome": "advised",
+                        "result": report["result"],
+                        "inputs": inputs,
+                        "steps": len(trace),
+                    },
+                )
+            return report
+        finally:
+            _ON_DEMAND.discard(key)
 
     @route.get("/api/noc/playbooks/guide", operation_id="noc_routine_guide")
     async def routine_guide_view(
@@ -116,9 +179,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
         Give `situation_id` to run it on a case — `{ip}` is the case's element and the case's
         customer's credentials are used — and/or its `inputs` (its `contract`, from
-        `noc_list_playbooks`). Without a case only its own customer's credentials, or those that
-        are no customer's, are used. ping and trace need no credential. Each check is a line on
-        the case's feed (with a case) and an audit row under the caller. **Nothing is applied**:
+        `noc_list_playbooks`). ``wait`` false, on a case: it answers at once and runs on; its
+        conclusion is a post on the case's feed. Without a case only its own customer's
+        credentials, or those that are no customer's, are used. ping and trace need no credential.
+        Each check is a line on the case's feed (with a case) and an audit row under the caller.
+        **Nothing is applied**:
         the end (resolve, wait, queue, report) is advice you act on. A routine above the
         caller's tier, or another customer's, is refused."""
         await require_lead(ctx, request, principal)
@@ -140,6 +205,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 )
             customer = facts.get("organization_id")
         document = json.loads(row["document"])
+        facts = playbook.located(document, facts)
         try:
             inputs = routine_eval.inputs(
                 document.get("inputs") or {}, body.inputs, base_values(facts)
@@ -168,6 +234,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 headers={"Retry-After": "30"},
             )
         _ON_DEMAND.add(key)
+        started = False
         try:
             # The run is opened and closed here, each in the transaction helper; the walk between
             # them is the engine's, outside any transaction, since it waits on devices (ADR #462).
@@ -175,41 +242,39 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 run_id = await store.noc_run_start(
                     int(row["id"]), int(row["version"]), sid, time.time(), invoker.name[:120]
                 )
-            report = await runbook.advise(
-                store,
-                row,
-                sid,
-                run_id,
-                facts,
-                invoker,
-                inputs=inputs,
-                customers=customers,
-                load=load,
-                use=plugin_use.step,
-            )
-            trace = report.pop("trace")
-            async with write_txn():
-                await store.noc_run_end(
-                    run_id, time.time(), "advised", json.dumps(trace, separators=(",", ":"))[:60000]
-                )
-                await audit_row(
+            alone = sid is not None and not body.wait
+            running = asyncio.create_task(
+                answered(
                     request,
                     principal,
-                    "noc.playbook.run",
-                    "ok",
-                    object_type="noc_case" if sid is not None else "noc_playbook",
-                    object_id=str(sid if sid is not None else row["id"]),
-                    # The same exact identity as each check's `noc.exec` row (the engine's `ref`).
-                    actor=invoker.ref,
-                    details={
-                        "playbook": row["id"],
-                        "version": row["version"],
-                        "outcome": "advised",
-                        "result": report["result"],
-                        "inputs": inputs,
-                        "steps": len(trace),
-                    },
+                    key,
+                    row,
+                    runbook.advise(
+                        store,
+                        row,
+                        sid,
+                        run_id,
+                        facts,
+                        invoker,
+                        inputs=inputs,
+                        customers=customers,
+                        load=load,
+                        use=plugin_use.step,
+                        longest_s=MAX_ALONE_S if alone else routine_advice.ON_DEMAND_S,
+                    ),
+                    sid=sid,
+                    invoker=invoker,
+                    inputs=inputs,
+                    alone=alone,
                 )
-            return report
+            )
+            started = True
         finally:
-            _ON_DEMAND.discard(key)
+            if not started:
+                _ON_DEMAND.discard(key)
+        _RUNNING.add(running)
+        running.add_done_callback(_RUNNING.discard)
+        if alone:
+            name = {"id": row["id"], "name": row["name"], "version": row["version"]}
+            return {"run_id": run_id, "routine": name, "running": True}
+        return await asyncio.shield(running)

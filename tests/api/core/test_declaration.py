@@ -40,8 +40,10 @@ from netcorenoc.crosscutting.rbac import account_map as _account_map
 from netcorenoc.crosscutting.rbac import noc_map as _noc_map
 from netcorenoc.crosscutting.rbac import route_map as _route_map  # noqa: F401  (rbac.route_map)
 from netcorenoc.crosscutting.rbac import settings_map as _settings_map
+from netcorenoc.engine.noc import casefiles
 from netcorenoc.store import Store
 from scopeutil import NARROW, activate_scope
+from sor import sor
 
 import authutil
 import paths
@@ -808,7 +810,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
     # ADRs #588-#592: 557 -> 565 — the console's review: seven UI modules (`dialog`, `disclosure`,
     # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
-    assert len(served) == 565, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #594-#596: 565 -> 575 — what a check brought to a case (a file, its trace, the readings),
+    # six UI modules (the trace, its picture, the evidence, numbers, the run, a step's), a sheet.
+    assert len(served) == 575, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -822,7 +826,7 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
     # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
-    assert len(api_pairs) == 286, (
+    assert len(api_pairs) == 289, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1082,7 +1086,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # stylesheet, and two modules cut out of others to be shared (`files`, `zones`).
     # ADRs #588-#592: 557 -> 565 — the console's review: seven UI modules (`dialog`, `disclosure`,
     # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
-    assert len(served) == 565, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #594-#596: 565 -> 575 — what a check brought to a case (a file, its trace, the readings),
+    # six UI modules (the trace, its picture, the evidence, numbers, the run, a step's), a sheet.
+    assert len(served) == 575, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1096,7 +1102,7 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
     # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
-    assert len(api_pairs) == 286, (
+    assert len(api_pairs) == 289, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1508,7 +1514,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # names a customer or a case, and one the caller cannot see is a 404 (targeted).
     # ADR #584: 110 -> 111. A case's ticket names its case (targeted).
     # ADR #587: 111 -> 116. A customer's service level and its outages name a customer (targeted).
-    assert len(SCOPED) == 116, SCOPED
+    # ADRs #594, #595: 116 -> 119. A case's readings, a file on it and its trace (targeted).
+    assert len(SCOPED) == 119, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1766,6 +1773,10 @@ SCOPED_TARGETED = [
     ("POST", "/api/noc/cases/{sid}/plugins"),
     # ADR #584: its ticket in its customer's own desk.
     ("POST", "/api/noc/cases/{sid}/tickets"),
+    # ADRs #594, #595: what a check brought to one case.
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"),
+    ("GET", "/api/noc/cases/{sid}/readings"),
     # ADR #473: every route naming one customer — its book, a contact, a document, a circuit —
     # 404s on a customer none of whose elements the caller can see, as on one that does not exist.
     # Ending one (ADR #477) is an admin's act, `admin_only`, and so not in this list.
@@ -1798,6 +1809,9 @@ async def test_scoped_routes_404_an_out_of_scope_target(
     out_of_scope_ne = await _out_of_scope_ids(store, engine, queue)
     if route[1].startswith("/api/noc/cases"):
         await _open_every_situation(store)  # so the case exists and the 404 is the scope's
+        file_id = await _a_file_on(store, out_of_scope_ne["situation"])
+    else:
+        file_id = 0
     book = await _out_of_scope_customer(store, out_of_scope_ne["ne"])
     await activate_scope(store, NARROW)
     method, path = route
@@ -1848,6 +1862,7 @@ async def test_scoped_routes_404_an_out_of_scope_target(
         .replace("{outage_id}", str(book["outage"]))
         .replace("{plugin_id}", str(book["plugin"]))
         .replace("{broker_id}", str(out_of_scope_ne["broker"]))
+        .replace("{file_id}", str(file_id))
     )
     if path == "/api/noc/customers/{customer_id}/docs":
         concrete += "?name=guard.txt"  # the file's name is a required query parameter
@@ -2041,6 +2056,17 @@ async def _open_every_situation(store: Store) -> None:
             await store.noc_case_open(int(row["id"]), BASE + 10)  # ADR #480: the button
         await store.commit()
     await case_loop.tick(store)
+
+
+async def _a_file_on(store: Store, sid: int) -> int:
+    """ADR #595: a trace on that case, so that the 404 is the scope's and not an absent file's."""
+    found = casefiles.of("span.sor", sor())
+    author = {"ref": "user:0", "name": "guard", "kind": "person", "role": "admin"}
+    async with store.lock:
+        post = await store.noc_post(sid, author, visibility="all", kind="event", body="x", now=BASE)
+        file_id = await store.noc_add_case_file(sid, post, found, BASE)
+        await store.commit()
+    return file_id
 
 
 async def _mention_on_every_case(store: Store) -> None:

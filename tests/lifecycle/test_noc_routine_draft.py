@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.engine.noc import routine_draft, routine_guide
+from netcorenoc.engine.noc import routine_draft, routine_examples
 from netcorenoc.engine.noc.playbook import MAX_DOCUMENT
 from netcorenoc.engine.noc.routine_draft import DraftError, draft_text, merge_patch
 
@@ -44,7 +44,7 @@ def test_the_merge_is_rfc_7396s(original: Any, patch: Any, result: Any) -> None:
 
 
 def test_one_steps_command_is_changed_without_sending_the_routine() -> None:
-    tree = copy.deepcopy(routine_guide.ZAYO_PORT)
+    tree = copy.deepcopy(routine_examples.ZAYO_PORT)
     command = "xcvrs show xcvr {xcvr} detail"
     merged = merge_patch(tree, {"steps": {"read": {"do": {"ssh": {"command": command}}}}})
     assert merged["steps"]["read"]["do"]["ssh"]["command"] == command

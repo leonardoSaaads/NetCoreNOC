@@ -122,7 +122,7 @@ async def tick(
             if row["resolution"] == "merged":
                 await case_ops.auto_resolve(store, sid, at, "merged", "its situation was merged")
                 counts["resolved"] += 1
-            elif case["status"] in cases.UNOWNED:
+            elif case["owner_ref"] is None:  # a routine may have set it to wait: nobody to ask
                 await case_ops.auto_resolve(store, sid, at, "cleared", why)
                 counts["resolved"] += 1
             else:

@@ -84,7 +84,7 @@ export function Happening({ data, rangeS, error, retry }) {
   if (series.vendor) {
     bands.push({ key: "vendor", label: "vendor scale", level: 1, values: series.vendor });
   }
-  return html`<${StackedArea} title="Active alarms, by severity" bands=${bands} labels=${labels}
+  return html`<${StackedArea} title="Active alarms, by severity" bands=${bands} current=${data && data.now} labels=${labels}
     source=${data ? "most active at once" : "reading…"}
     span=${data ? `per ${spanText(data.bucket_s)}` : null}
     note=${TIMEZONE} />`;

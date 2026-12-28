@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.api.agents import agent_openai, agent_view, mcp_tools
+from netcorenoc.api.agents import agent_context, agent_openai, agent_view, mcp_tools
 from netcorenoc.api.agents.agent_context import (
     CLEAR_AT_LEAST,
     DEFERRED,
@@ -30,7 +30,7 @@ from netcorenoc.api.agents.agent_context import (
     Toolset,
 )
 from netcorenoc.api.app import openapi_document
-from netcorenoc.engine.noc import agent_loop, agents
+from netcorenoc.engine.noc import agent_loop, agents, routine_guide
 from netcorenoc.store import Store
 
 import authutil
@@ -242,7 +242,12 @@ async def test_a_run_is_told_to_finish_then_stopped_and_its_cache_reads_kept(
     assert steps.count("budget") == 1
 
 
-async def test_a_group_is_loaded_and_old_answers_cleared(store: Store) -> None:
+async def test_a_group_is_loaded_and_old_answers_cleared(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two guides reach the threshold and one does not, however long the guide grows.
+    size = len(json.dumps(routine_guide.guide()))
+    monkeypatch.setattr(agent_context, "CLEAR_AT_LEAST", size * 3 // 2)
     load = (LOAD_TOOLS, {"groups": ["routines"]})
     guide: tuple[str, dict[str, Any]] = ("noc_routine_guide", {})
     me: tuple[str, dict[str, Any]] = ("noc_me", {})

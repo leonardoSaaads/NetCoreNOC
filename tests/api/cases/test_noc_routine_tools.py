@@ -14,7 +14,7 @@ import pytest
 import test_noc_automation as automation
 import test_noc_routines as routines
 
-from netcorenoc.engine.noc import executor, probes, routine_guide
+from netcorenoc.engine.noc import executor, probes, routine_examples
 from netcorenoc.store import Store
 
 import authutil
@@ -24,7 +24,7 @@ SHOW = "XCVR 32\n  AdminState : UP\n  LinkStatus : DOWN\n  Rx Power   -40.0 dBm\
 
 
 def _zayo(host: str = "127.0.0.1") -> dict[str, Any]:
-    doc = copy.deepcopy(routine_guide.ZAYO_PORT)
+    doc = copy.deepcopy(routine_examples.ZAYO_PORT)
     doc["inputs"]["host"]["default"] = host
     return doc
 

@@ -2,7 +2,7 @@
 
 An agent holds a lease; the executor holds the credential. It is handed the credential's row and
 its opened fields by its caller — the API, after checking the lease, or the playbook runner — and
-it does exactly one of three things:
+it does exactly one of four things:
 
 * **ssh** — one read-only command (`commands.check`) over SSH. ``exec`` mode runs it on an exec
   channel; ``shell`` mode, for CLIs that only answer an interactive session, types it into one and
@@ -12,6 +12,8 @@ it does exactly one of three things:
   extra; without it SSH answers "unavailable" and the rest works.
 * **snmp_get** — up to twenty OIDs, read with the credential (v1/v2c community or v3 USM). A GET
   changes nothing on a device by construction.
+* **fetch** — one file by SFTP, and only an OTDR trace or a picture (`casefiles.py`, ADR #595):
+  the bytes decide, and any other file's are dropped.
 * **reach** — is the host there: an ICMP echo through the system's `ping` when it exists and may
   be used, otherwise a TCP connection to the credential's port. The method is in the answer.
 
@@ -27,13 +29,14 @@ import ipaddress
 import shutil
 import socket
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from netcorenoc.engine.noc import commands
+from netcorenoc.engine.noc import casefiles, commands
 
-__all__ = ["MAX_OUTPUT", "TIMEOUT_S", "Outcome", "available", "reach", "snmp_get", "ssh"]
+__all__ = ["MAX_OUTPUT", "TIMEOUT_S", "Outcome", "available", "fetch", "reach", "snmp_get", "ssh"]
 
 MAX_OUTPUT = 64 * 1024
 TIMEOUT_S = 20.0
@@ -53,6 +56,8 @@ class Outcome:
     truncated: bool = False
     host_key: str | None = None
     values: tuple[tuple[str, str], ...] = ()
+    #: What it brought for the case: a trace, a picture (ADR #595).
+    files: tuple[casefiles.CaseFile, ...] = ()
 
 
 def available() -> bool:
@@ -82,6 +87,55 @@ def _ms(start: float) -> float:
     return round((time.monotonic() - start) * 1000.0, 1)
 
 
+@asynccontextmanager
+async def _login(
+    row: Mapping[str, Any], fields: Mapping[str, str], pinned: str | None
+) -> AsyncIterator[tuple[Any, str | None]]:
+    """A connection with the credential in ``fields``, and the host key when it was not pinned."""
+    import asyncssh
+
+    known: Any = None
+    if pinned:
+        known = ([asyncssh.import_public_key(pinned)], [], [])
+    keys = None
+    if fields.get("private_key"):
+        keys = [
+            asyncssh.import_private_key(fields["private_key"], fields.get("passphrase") or None)
+        ]
+    conn = await asyncssh.connect(
+        str(row["host"]),
+        int(row["port"]),
+        username=fields.get("username") or None,
+        password=fields.get("password") or None,
+        client_keys=keys,
+        known_hosts=known,
+        agent_path=None,
+        config=[],
+    )
+    async with conn:
+        seen = None
+        if not pinned and (server_key := conn.get_server_host_key()) is not None:
+            seen = server_key.export_public_key("openssh").decode().strip()
+        yield conn, seen
+
+
+def _failure(exc: Exception, timeout: float) -> str:
+    """Why a session did not do what it was opened for, in one line."""
+    import asyncssh
+
+    if isinstance(exc, asyncssh.HostKeyNotVerifiable):
+        return "refused: the host key is not the one pinned"
+    if isinstance(exc, asyncssh.PermissionDenied):
+        return "refused: the credential was not accepted"
+    if isinstance(exc, TimeoutError):
+        return f"no answer within {timeout:g} s"
+    if isinstance(exc, asyncssh.SFTPNoSuchFile):
+        return "the device has no such file"
+    if isinstance(exc, asyncssh.SFTPPermissionDenied):
+        return "the device does not let this credential read that file"
+    return f"failed: {type(exc).__name__}"
+
+
 async def ssh(
     row: Mapping[str, Any],
     fields: Mapping[str, str],
@@ -94,50 +148,20 @@ async def ssh(
     """Run one read-only command over SSH with the credential in ``fields``."""
     start = time.monotonic()
     line = commands.check(command, str(row["access_level"]))
-    try:
-        import asyncssh
-    except ImportError:
+    if not available():
         return Outcome(False, "ssh", "", "unavailable: install the `noc` extra", _ms(start))
-    known: Any = None
-    if pinned:
-        known = ([asyncssh.import_public_key(pinned)], [], [])
-    keys = None
-    if fields.get("private_key"):
-        keys = [
-            asyncssh.import_private_key(fields["private_key"], fields.get("passphrase") or None)
-        ]
+    import asyncssh
+
     try:
-        async with asyncio.timeout(timeout):
-            conn = await asyncssh.connect(
-                str(row["host"]),
-                int(row["port"]),
-                username=fields.get("username") or None,
-                password=fields.get("password") or None,
-                client_keys=keys,
-                known_hosts=known,
-                agent_path=None,
-                config=[],
-            )
-            async with conn:
-                seen = None
-                if not pinned:
-                    server_key = conn.get_server_host_key()
-                    if server_key is not None:
-                        seen = server_key.export_public_key("openssh").decode().strip()
-                if mode == "shell":
-                    output, status = await _shell(conn, line)
-                else:
-                    result = await conn.run(line, check=False)
-                    output = _text(result.stdout) + _text(result.stderr)
-                    status = result.exit_status
-    except asyncssh.HostKeyNotVerifiable:
-        return Outcome(False, "ssh", "", "refused: the host key is not the one pinned", _ms(start))
-    except asyncssh.PermissionDenied:
-        return Outcome(False, "ssh", "", "refused: the credential was not accepted", _ms(start))
-    except TimeoutError:
-        return Outcome(False, "ssh", "", f"no answer within {timeout:g} s", _ms(start))
+        async with asyncio.timeout(timeout), _login(row, fields, pinned) as (conn, seen):
+            if mode == "shell":
+                output, status = await _shell(conn, line)
+            else:
+                result = await conn.run(line, check=False)
+                output = _text(result.stdout) + _text(result.stderr)
+                status = result.exit_status
     except (OSError, asyncssh.Error) as exc:
-        return Outcome(False, "ssh", "", f"failed: {type(exc).__name__}", _ms(start))
+        return Outcome(False, "ssh", "", _failure(exc, timeout), _ms(start))
     text, cut = _bounded(str(output))
     return Outcome(
         status in (0, None),
@@ -148,6 +172,48 @@ async def ssh(
         exit_status=status,
         truncated=cut,
         host_key=seen,
+    )
+
+
+async def fetch(
+    row: Mapping[str, Any],
+    fields: Mapping[str, str],
+    path: str,
+    *,
+    pinned: str | None,
+    timeout: float = TIMEOUT_S,
+) -> Outcome:
+    """Bring one OTDR trace or picture by SFTP (ADR #595). Read-only: the session opens the file
+    to read and nothing else; what is not a trace or a picture is refused and dropped here."""
+    start = time.monotonic()
+    wanted = casefiles.clean_path(path)
+    if not available():
+        return Outcome(False, "fetch", "", "unavailable: install the `noc` extra", _ms(start))
+    import asyncssh
+
+    try:
+        async with (
+            asyncio.timeout(timeout),
+            _login(row, fields, pinned) as (conn, seen),
+            conn.start_sftp_client() as sftp,
+            sftp.open(wanted, "rb") as remote,
+        ):
+            data = await remote.read(casefiles.MAX_BYTES + 1)
+    except (OSError, asyncssh.Error) as exc:
+        return Outcome(False, "fetch", "", _failure(exc, timeout), _ms(start))
+    try:
+        found = casefiles.of(wanted, bytes(data))
+    except casefiles.FileError as exc:
+        return Outcome(False, "fetch", "", str(exc), _ms(start), host_key=seen)
+    return Outcome(
+        True,
+        "fetch",
+        found.text,
+        f"{len(found.data)} bytes",
+        _ms(start),
+        host_key=seen,
+        values=found.values,
+        files=(found,),
     )
 
 

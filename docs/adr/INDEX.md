@@ -12,6 +12,14 @@ rules are in [`README.md`](README.md).
 - [591](0591-a-screen-uses-its-width-and-says-things-once.md) A screen uses its width and says things once
 - [592](0592-a-line-in-the-picture-can-be-followed.md) A line in the picture can be followed
 - [593](0593-devices-are-told-the-port-that-listens.md) Devices are told the port that listens
+- [594](0594-a-routine-reads-numbers-with-the-limits-they-keep.md) A routine reads numbers, with the limits they keep
+- [595](0595-the-otdr-trace-comes-to-the-case.md) The OTDR trace comes to the case
+- [596](0596-a-routine-asked-for-goes-on-by-itself.md) A routine asked for goes on by itself
+- [597](0597-clears-by-the-vendors-other-names.md) Clears, by the vendors' other names
+- [598](0598-a-routine-knows-where-the-alarm-is.md) A routine knows where the alarm is
+- [599](0599-one-trap-for-every-fault-is-one-alarm-for-each.md) One trap for every fault is one alarm for each
+- [600](0600-a-routine-says-which-interfaces-it-is-for.md) A routine says which interfaces it is for
+- [601](0601-the-noc-is-asked-once-whether-a-fault-is-over.md) The NOC is asked once whether a fault is over
 
 ## v0.33.0
 

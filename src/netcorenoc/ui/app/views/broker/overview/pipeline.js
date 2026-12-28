@@ -113,7 +113,8 @@ export class Pipeline extends Component {
             { name: "classified", tone: "quiet", values: series.classified_per_s || [] },
           ]} />
         <${Series} title="Backlog" unit="traps" labels=${labels} height=${64} source="peak per bucket"
-          series=${[{ name: "Backlog", tone: "warn", values: series.queue_depth || [] }]} />
+          series=${[{ name: "Backlog", tone: "warn", values: series.queue_depth || [],
+                     now: live ? live.backlog : null }]} />
       </div>
     </section>`;
   }

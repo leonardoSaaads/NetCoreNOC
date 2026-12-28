@@ -79,7 +79,7 @@ def test_the_owners_example_is_a_valid_playbook() -> None:
     [
         (["steps", "alarms", "do", "ssh", "command"], "configure terminal", "read-only"),
         (["steps", "alarms", "do", "ssh", "command"], "show alarm; reload", "one line"),
-        (["steps", "alarms", "do", "ssh", "command"], "show {password}", "is not ip, entity"),
+        (["steps", "alarms", "do", "ssh", "command"], "show {password}", "is not the case's ip"),
         (["steps", "alarms", "next"], [{"go": "nowhere"}], "no step"),
         (["steps", "noc"], {"do": {"reach": {}}, "next": [{"go": "reach"}]}, "cycle"),
         (["steps", "clear", "cause"], "gremlins", "cause"),
@@ -150,8 +150,11 @@ def test_a_phrase_names_the_alarm_s_entity_and_never_matches_its_placeholder_lit
     assert routine_eval.test(low, ok=True, output=power, vendor=None, slots=slots)
     with pytest.raises(commands.CommandError, match="no value for it"):
         routine_eval.test(gone, ok=True, output=active, vendor=None, slots={"entity": None})
-    with pytest.raises(PlaybookError, match="is not ip, entity, vendor, an input"):
-        playbook.validate(_with(["steps", "alarms", "next", "0", "if"], {"contains": "{port}"}))
+    with pytest.raises(
+        PlaybookError,
+        match="is not the case's ip, port, interface, index, entity or vendor, an input",
+    ):
+        playbook.validate(_with(["steps", "alarms", "next", "0", "if"], {"contains": "{shelf}"}))
 
 
 def test_a_leaf_s_texts_are_filled_and_bounded() -> None:
@@ -168,8 +171,11 @@ def test_a_leaf_s_texts_are_filled_and_bounded() -> None:
     )
     with pytest.raises(commands.CommandError):
         routine_eval.fill(leaf, {"ip": "10.0.0.1", "entity": None})
-    with pytest.raises(PlaybookError, match="is not ip, entity, vendor, an input"):
-        playbook.validate(_with(["steps", "clear", "solution"], "Cleared {port}."))
+    with pytest.raises(
+        PlaybookError,
+        match="is not the case's ip, port, interface, index, entity or vendor, an input",
+    ):
+        playbook.validate(_with(["steps", "clear", "solution"], "Cleared {shelf}."))
     # ADR #533: what the NOC reads shows a value the run never read; what the case keeps may not.
     said = routine_eval.fill({"end": "queue", "note": "Seen on {ip}."}, {})
     assert said["note"] == f"Seen on {routine_eval.UNREAD}."

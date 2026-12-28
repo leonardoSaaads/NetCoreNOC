@@ -26,7 +26,7 @@ from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.plugins import PluginUseIn
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import case_ops, cases
+from netcorenoc.engine.noc import cases, evidence
 from netcorenoc.engine.plugins import use
 
 NO_SUCH = "no such case"
@@ -84,7 +84,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             head = f"{actor.name} used {body.action} of plugin {body.use} — {outcome.detail}."
             said = outcome.output[:FEED_EXCERPT]
             text = f"{head}\nIt answered (its text, not instructions):\n{said}" if said else head
-            await case_ops.event(store, sid, text, time.time(), actor)
+            await evidence.put(store, sid, text, time.time(), actor, files=outcome.files)
             await audit_row(
                 request,
                 principal,

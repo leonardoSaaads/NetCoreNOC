@@ -64,6 +64,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/plane.css",
         "/styles/noc/secrets.css",
         "/styles/noc/cases.css",
+        "/styles/noc/evidence.css",  # ADR #595
         "/styles/noc/overview.css",
         "/styles/noc/routines.css",
         "/styles/noc/agents.css",
@@ -193,6 +194,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/widgets/info.js",
         "/app/charts/layout.js",
         "/app/charts/netgraph.js",
+        "/app/charts/otdr.js",
         "/app/views/broker/network/element.js",
         "/app/views/broker/network/oidtree.js",
         "/app/views/broker/network/importbox.js",
@@ -268,12 +270,14 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/secrets/nocgrants.js",
         # Cases (ADRs #459-#461): the queue, the KPIs and one case's parts.
         "/app/views/noc/cases/cases.js",
+        "/app/views/noc/cases/otdrpicture.js",
         "/app/views/noc/overview/nockpis.js",
         "/app/views/noc/cases/caseclock.js",
         "/app/views/noc/cases/caseform.js",
         "/app/views/noc/cases/caseacts.js",
         "/app/views/noc/cases/casefeed.js",
         "/app/views/noc/cases/caseemail.js",
+        "/app/views/noc/cases/caseevidence.js",
         "/app/views/noc/cases/casedetail.js",
         "/app/views/noc/routines/routines.js",
         # ADR #468: the agents, the organization, the roster, a case's milestones and assignment.
@@ -289,6 +293,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/agentruns.js",
         "/app/views/noc/agents/agentadmin.js",
         "/app/views/noc/cases/casemilestones.js",
+        "/app/views/noc/cases/casereadings.js",
+        "/app/views/noc/cases/caserun.js",
         "/app/views/noc/cases/caseassign.js",
         "/app/views/noc/cases/casetickets.js",  # ADR #584
         # ADR #470: the NOC's overview, the caller's NOC grants, the AI providers' marks.
@@ -322,6 +328,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/overview/firstrun.js",
         "/app/views/noc/routines/routineform.js",
+        "/app/views/noc/routines/routinemeasure.js",
         "/app/views/noc/routines/routineplugin.js",
         "/app/views/noc/routines/routinerun.js",
         "/app/views/noc/routines/routinetree.js",

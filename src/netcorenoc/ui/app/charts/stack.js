@@ -49,14 +49,17 @@ function band(lower, upper, top) {
 
 /**
  * `bands`: `[{ key, label, level, values }]` in stacking order (bottom first). `labels`: one per
- * bucket. The total is the sum of the bands at each bucket; the header reads its last value.
+ * bucket. The total is the sum of the bands at each bucket. `current`: `{key: n}`, what is active now;
+ * the header reads it, and the last bucket only without it: a bucket holds its peak, and says twelve
+ * for five minutes after the last alarm cleared.
  */
-export function StackedArea({ title, bands, labels = [], source, span, note }) {
+export function StackedArea({ title, bands, current, labels = [], source, span, note }) {
   const shown = (bands || []).filter((b) => (b.values || []).some((v) => v > 0));
   const n = Math.max(0, ...(bands || []).map((b) => (b.values || []).length));
   const totals = Array.from({ length: n }, (_, i) =>
     (bands || []).reduce((sum, b) => sum + Number((b.values || [])[i] || 0), 0));
-  const now = n ? totals[n - 1] : null;
+  const last = (b) => Number(current ? current[b.key] || 0 : (b.values || [])[n - 1] || 0);
+  const now = n ? (bands || []).reduce((sum, b) => sum + last(b), 0) : null;
   const top = niceTop(Math.max(1, ...totals));
   let lower = new Array(n).fill(0);
   const layers = shown.map((b) => {
@@ -65,7 +68,7 @@ export function StackedArea({ title, bands, labels = [], source, span, note }) {
     lower = upper;
     return layer;
   });
-  const worst = shown.slice(0, 2).map((b) => `${count(b.values[n - 1] || 0)} ${b.label}`);
+  const worst = shown.filter((b) => !current || last(b)).slice(0, 2).map((b) => `${count(last(b))} ${b.label}`);
   const aria = `${title}. Now ${now == null ? "not measured" : count(now)} active` +
     `${worst.length ? `: ${worst.join(", ")}` : ""}.`;
   const slot = 100 / Math.max(1, n);

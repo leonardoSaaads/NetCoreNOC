@@ -9,11 +9,21 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
-**The console, screen by screen**: less text, one place for what is set, and nothing left half drawn. No migration, no
-setting renamed; every old address still opens its screen.
+**The optical network, measured in the case**: a routine reads power, OSNR and error rate, and brings the OTDR trace
+by itself. **The console, screen by screen**: less text, one place for what is set, and nothing left half drawn.
+Migrations 0067 and 0068 add two tables and a column at boot; no setting is renamed and every old address still opens its screen.
 
 ### Added
 
+- **The OTDR trace comes to the case.** For a fibre cut, a routine starts the scan on the equipment, waits for it,
+  brings the file and draws it on the feed, with the distance to the break. *Picture* saves it as an image, *SOR file*
+  is the original. A plugin may bring one from a fibre monitoring system, or a PNG or JPEG (#595).
+- **Routines that measure**: numbers with their unit and the limits you write, one test for *every number is within
+  limits*, and **Measurements** on the case, with how each one moved. Two templates for Cisco: *Optical channel* and
+  *OTDR trace* (#594).
+- **A routine knows the port**: `{port}`, `{interface}` and `{index}` go into its commands (#598), and **Interfaces**
+  says whether it is for the span or for the channel (#600).
+- **Refresh**, on a case, reads all of it again and keeps what you were typing (#596).
 - **Config**, beside Broker and NOC in the top bar: people, vault access, the appliance's settings, each broker's own,
   the AI providers, the audit log and quarantine. A viewer, who can change none of it, does not see it (#590).
 - **A × on every line of the bell**, and *Clear all*. A mention also leaves with its case, or after 14 days; a warning
@@ -22,6 +32,9 @@ setting renamed; every old address still opens its screen.
 
 ### Changed
 
+- **A routine you ask for goes on by itself**: the case says which one is running, and its conclusion is a line on the
+  feed with the numbers, those out of their limits first. It held the page before, and a long one was lost (#596).
+- **An agent is told what the routines already measured** when it takes a case (#594).
 - **Merging or moving in a situation is one window**: the most likely situations first and why, then a drawing of what
   joins what. How sure you are is *Unsure*, *Likely* or *Certain* (#588).
 - **The bell says a warning in a few words** and links to the screen that fixes it. Its number counts what is new to
@@ -36,6 +49,19 @@ setting renamed; every old address still opens its screen.
 
 ### Fixed
 
+- **Clears that cleared nothing**, by the names vendors use: Nokia's *RaisedNotif* and *ClearedNotif*, Cisco's
+  *Asserted* and *Cleared*, and others. The pairs known from the start went from 1 445 to 2 974 (#597).
+- **Two faults on one port of a Cisco optical device were one alarm**, and the clear of either ended both. Such an
+  alarm that is active during the upgrade is cleared by hand, once (#599).
+- **A routine for one severity did not run** when the first alarm of the situation was milder than the worst (#598).
+- **A routine in a situation with equipment of two customers** goes to the case's customer's only (#600).
+- **An agent confirming that a fault was over was woken again every half minute**, with a new measurement and new
+  tokens each time, until it resolved the case. The NOC is asked once; a case taken back to wait for its RCA stays
+  waiting, and one that a routine set to wait, with no owner, resolves by itself (#601).
+- **The Overview said "Now 12 active" with none active**: it read the most active at once in the last five minutes.
+  The elements with the most alarms no longer list those that have none.
+- A case that a routine left waiting took the routine's name for its title.
+- A restart in the middle of a routine left its case saying nothing; it now says to run it again (#596).
 - *Clear all* no longer drops to a second line when the confidence reaches 100 %.
 - A situation with more than a thousand alarms drew them all, a page 56 000 px tall: fifty are drawn, and the rest on
   request (#588).

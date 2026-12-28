@@ -22,7 +22,7 @@ from typing import Any, ClassVar
 import pytest
 
 from netcorenoc.api.agents import agent_openai
-from netcorenoc.engine.noc import agent_loop, agents, kinds, llm_http, providers, routine_guide
+from netcorenoc.engine.noc import agent_loop, agents, kinds, llm_http, providers, routine_examples
 from netcorenoc.engine.noc.llm_http import ProviderCallError
 from netcorenoc.store import Store
 
@@ -500,7 +500,7 @@ async def test_a_free_form_object_is_asked_for_as_json_text_and_read_back(store:
         assert (await admin.post(f"/api/noc/agents/{aid}/invoke", json={})).status_code == 200
     finally:
         await admin.aclose()
-    model = _Writer(json.dumps(routine_guide.ZAYO_PORT))
+    model = _Writer(json.dumps(routine_examples.ZAYO_PORT))
     runner = agent_openai.openai_runner(app, store, chat=model)
     running: dict[int, asyncio.Task[None]] = {}
     assert await agent_loop.start_ready(store, running, None, runner) == 1

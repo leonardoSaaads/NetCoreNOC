@@ -121,7 +121,8 @@ async def use(
         async with store.lock:
             await tickets.remember(store, plugin, pid, sid, saved, more, time.time())
             await store.commit()
-    return Outcome(True, action, taken.text, "done", took(), values=_fields(taken.data)), pid
+    found = _fields(taken.data)
+    return Outcome(True, action, taken.text, "done", took(), values=found, files=taken.files), pid
 
 
 async def step(

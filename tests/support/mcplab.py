@@ -16,7 +16,13 @@ from typing import Any
 import uvicorn
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import (
+    CallToolResult,
+    EmbeddedResource,
+    ImageContent,
+    TextContent,
+    ToolAnnotations,
+)
 
 MODERN = b"2026-07-28"
 KEY = "mcp-key-0123456789"
@@ -40,6 +46,14 @@ class Lab:
             description="Restarts the broker.",
             annotations=ToolAnnotations(destructive_hint=True),
         )
+
+    def pictures(self, *parts: ImageContent | EmbeddedResource) -> None:
+        """A tool that answers with ``parts``: what an OTDR's own server would."""
+
+        def otdr_trace() -> CallToolResult:
+            return CallToolResult(content=[TextContent(type="text", text="measured"), *parts])
+
+        self.server.add_tool(otdr_trace, name="otdr_trace", description="Measures the fibre.")
 
     def describe(self, text: str) -> None:
         """What `broker_status` says it does from now on."""

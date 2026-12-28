@@ -240,6 +240,7 @@ def create_app(
     cases.cases.register(app, ctx)
     noc.noc_overview.register(app, ctx)  # ADR #470
     cases.case_feed.register(app, ctx)
+    cases.case_files.register(app, ctx)  # ADRs #594, #595: what a check brought to a case
     cases.case_email.register(app, ctx)  # ADR #500: email from the case's feed
     customers.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
     noc.noc_exec.register(app, ctx)  # ADR #462: the executor

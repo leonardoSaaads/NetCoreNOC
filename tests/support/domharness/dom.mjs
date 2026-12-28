@@ -391,7 +391,7 @@ const HANDLER_EVENTS = [
   "mouseenter", "mouseleave",
   // v0.23.0: the network graph zooms with the wheel and pans with pointer events (#394), and the
   // Entities screen reads its evidence when a `<details>` opens (#395).
-  "wheel", "pointerdown", "pointermove", "pointerup", "pointercancel", "toggle",
+  "wheel", "pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "toggle",
   // v0.25.0: a profile photo falls back to initials when it fails to load (ADR #402).
   "error",
   // ADR #477: an admin drags an agent onto its new manager in the organization chart, and the

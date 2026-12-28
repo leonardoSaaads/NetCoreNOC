@@ -70,6 +70,17 @@ class NocFeedMixin(StoreBase):
         )
         return [{**dict(r), "readers": list(r["readers"])} for r in await cur.fetchall()]
 
+    async def noc_newest_post(self, situation_id: int, *, internal: bool) -> int:
+        """The newest post's id — of those a reader outside the NOC may be shown, when not
+        ``internal``: a page that has it open reads the feed again when it moves (ADR #596)."""
+        cur = await self.conn.execute(
+            "SELECT id FROM noc_case_post WHERE situation_id = ? AND (? OR visibility <> "
+            "'internal') ORDER BY id DESC LIMIT 1",
+            (situation_id, internal),
+        )
+        row = await cur.fetchone()
+        return int(row[0]) if row else 0
+
     async def noc_people(self) -> list[dict[str, Any]]:
         """Every enabled account a `specified` post may name: id and username only."""
         cur = await self.conn.execute(

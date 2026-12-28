@@ -279,6 +279,15 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ),
     ("GET", "/api/noc/cases/{sid}/feed"): Entry(CASES, "A case's feed, as far as you may read it"),
     ("POST", "/api/noc/cases/{sid}/feed"): Entry(CASES, "Post on a case's feed"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}"): Entry(
+        CASES, "A file a check brought: an OTDR trace or a picture"
+    ),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): Entry(
+        CASES, "An OTDR trace as its curve and events"
+    ),
+    ("GET", "/api/noc/cases/{sid}/readings"): Entry(
+        CASES, "The newest of each number read, with its limits"
+    ),
     ("POST", "/api/noc/cases/{sid}/customer-update"): Entry(
         CASES, "Send the customer update to the customer"
     ),

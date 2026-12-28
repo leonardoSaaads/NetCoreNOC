@@ -8,9 +8,10 @@ Storage only. What a playbook may say is `engine/noc/playbook.py`; how one runs 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+from netcorenoc.ingest.vocabulary import ports
 from netcorenoc.store.core.base import StoreBase
 
 _PLAYBOOK = (
@@ -19,6 +20,26 @@ _PLAYBOOK = (
     # ADR #492: the customer a routine is for, by name; NULL for every customer.
     "(SELECT o.name FROM organization o WHERE o.id = organization_id) AS customer"
 )
+
+
+#: The most alarms of a situation a routine looks among for where it works.
+PLACES = 200
+
+
+def _places(alarms: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Where each alarm is: its element's address and vendor, its part and its port — which is
+    another alarm's of the same element when its own trap names none (ADR #598)."""
+    element = {
+        a["ne_id"]: ports.of([b for b in alarms if b["ne_id"] == a["ne_id"]]) for a in alarms
+    }
+    found = []
+    for alarm in alarms:
+        own = ports.of([alarm])
+        where = own if own["interface"] else element[alarm["ne_id"]]
+        # An element with no part learned yet is its own entity: its port says more.
+        part = alarm["entity"] or where["interface"]
+        found.append({"ip": alarm["ip"], "vendor": alarm["vendor"], "entity": part, **where})
+    return found
 
 
 class NocPlaybookMixin(StoreBase):
@@ -217,14 +238,25 @@ class NocPlaybookMixin(StoreBase):
         assert row is not None
         return int(row[0])
 
+    async def noc_runs_open(self, sid: int) -> list[dict[str, Any]]:
+        """The routines on a case right now: what it is, who asked, since when (ADR #596)."""
+        cur = await self.conn.execute(
+            "SELECT r.id, p.name, r.started_by, r.started_at FROM noc_playbook_run r "
+            "JOIN noc_playbook p ON p.id = r.playbook_id "
+            "WHERE r.situation_id = ? AND r.ended_at IS NULL ORDER BY r.id",
+            (sid,),
+        )
+        return [dict(r) for r in await cur.fetchall()]
+
     async def noc_run_end(self, run_id: int, now: float, outcome: str, trace: str) -> None:
         await self.conn.execute(
             "UPDATE noc_playbook_run SET ended_at = ?, outcome = ?, trace = ? WHERE id = ?",
             (now, outcome, trace, run_id),
         )
 
-    async def noc_runs_abandoned(self, now: float) -> list[int]:
-        """Close every run a restart interrupted; returns their cases still in `auto`."""
+    async def noc_runs_abandoned(self, now: float) -> dict[int, bool]:
+        """Close every run a restart interrupted; returns their live cases, each with whether it
+        is still in `auto` — else somebody asked for the run and waits for it (ADR #596)."""
         cur = await self.conn.execute(
             "UPDATE noc_playbook_run SET ended_at = ?, outcome = 'error' WHERE ended_at IS NULL "
             "RETURNING situation_id",
@@ -233,17 +265,21 @@ class NocPlaybookMixin(StoreBase):
         # A run asked for with no case (ADR #533) has none to send back to the queue.
         sids = sorted({int(r[0]) for r in await cur.fetchall() if r[0] is not None})
         if not sids:
-            return []
+            return {}
         cur = await self.conn.execute(
-            "SELECT situation_id FROM noc_case WHERE status = 'auto' AND situation_id = ANY(?) "
-            "ORDER BY situation_id",
+            "SELECT situation_id, status = 'auto' FROM noc_case WHERE situation_id = ANY(?) "
+            "AND status NOT IN ('resolved', 'closed') ORDER BY situation_id",
             (sids,),
         )
-        return [int(r[0]) for r in await cur.fetchall()]
+        return {int(r[0]): bool(r[1]) for r in await cur.fetchall()}
 
     async def noc_situation_facts(self, situation_id: int) -> dict[str, Any]:
         """What a playbook matches on and fills in: the members' vendors and trap OIDs, the
-        severity, and the root alarm's element address, vendor and entity key."""
+        severity the Broker shows — the worst of its alarms', as its case's priority (ADR #598:
+        the situation's own is empty until a person or autonomy sets it) — and the root alarm's
+        element address, vendor, entity key and port. ``places`` is the same of each alarm, the
+        root's first (ADR #600), only on elements of the root's own customer: a routine never
+        reaches another's."""
         cur = await self.conn.execute(
             "SELECT DISTINCT n.vendor, c.oid FROM situation_alarm sa "
             "JOIN alarm a ON a.id = sa.alarm_id JOIN ne n ON n.id = a.ne_id "
@@ -253,24 +289,40 @@ class NocPlaybookMixin(StoreBase):
         )
         rows = [dict(r) for r in await cur.fetchall()]
         cur = await self.conn.execute(
-            "SELECT s.severity, host(n.ip) AS ip, n.vendor, e.key AS entity, "
+            "SELECT a.id AS alarm_id, a.ne_id, "
             # ADR #492: the customer the root element is in, which a routine for one matches on.
             "COALESCE(n.organization_id, (SELECT id FROM organization WHERE is_default "
             "ORDER BY id LIMIT 1)) AS organization_id FROM situation s "
             "LEFT JOIN alarm a ON a.id = COALESCE(s.root_alarm_id, (SELECT MIN(alarm_id) "
             "FROM situation_alarm WHERE situation_id = s.id)) LEFT JOIN ne n ON n.id = a.ne_id "
-            "LEFT JOIN entity e ON e.id = a.entity_id WHERE s.id = ?",
+            "WHERE s.id = ?",
             (situation_id,),
         )
-        head = await cur.fetchone()
+        head = dict(await cur.fetchone() or {})
+        cur = await self.conn.execute(
+            "SELECT a.ne_id, host(n.ip) AS ip, n.vendor, NULLIF(e.key, host(n.ip)) AS entity, "
+            "a.instance, a.varbinds FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
+            "JOIN ne n ON n.id = a.ne_id LEFT JOIN entity e ON e.id = a.entity_id "
+            "WHERE sa.situation_id = ? AND COALESCE(n.organization_id, (SELECT id FROM "
+            "organization WHERE is_default ORDER BY id LIMIT 1)) = ? "
+            "ORDER BY a.id <> ?, a.ne_id <> ?, a.first_seen, a.id LIMIT ?",
+            (
+                situation_id,
+                head.get("organization_id"),
+                head.get("alarm_id"),
+                head.get("ne_id"),
+                PLACES,
+            ),
+        )
+        places = _places([dict(r) for r in await cur.fetchall()])
+        nowhere = dict.fromkeys(("ip", "vendor", "entity", "interface", "port", "index"))
         return {
             "vendors": sorted({str(r["vendor"]) for r in rows if r["vendor"]}),
             "trap_oids": sorted({str(r["oid"]) for r in rows}),
-            "severity": head["severity"] if head else None,
-            "ip": head["ip"] if head else None,
-            "vendor": head["vendor"] if head else None,
-            "entity": head["entity"] if head else None,
-            "organization_id": head["organization_id"] if head else None,
+            "severity": await self.noc_case_severity(situation_id),  # type: ignore[attr-defined]
+            **(places[0] if places else nowhere),
+            "places": places,
+            "organization_id": head.get("organization_id"),
         }
 
     async def noc_secret_for(

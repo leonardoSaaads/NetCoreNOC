@@ -493,3 +493,6 @@ yaml_implicit_resolvers  # unused variable (netcorenoc/engine/plugins/yamldoc.py
 # ADR #581: the two methods urllib calls by name to open a connection.
 _.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol
 _.https_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol
+case_file  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #595
+case_trace  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #595
+case_readings  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #594

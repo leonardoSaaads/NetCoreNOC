@@ -21,7 +21,8 @@ Shape (`validate` is the authority; `docs/console.md` shows it whole)::
     {"name": "...", "description": "what it checks, when to call it",
      "inputs": {"host": {"type": "host", "description": "...", "default": "{ip}"},
                 "xcvr": {"type": "text", "description": "...", "required": true}},
-     "match": {"vendors": [...], "trap_oids": [...], "severities": [...]},   # optional: on its own
+     # optional: on its own
+     "match": {"vendors": [...], "interfaces": [...], "trap_oids": [...], "severities": [...]},
      "timeout_s": 300, "start": "xcvr",
      "steps": {
         "xcvr": {"do": {"ssh": {"host": "{host}", "command": "xcvrs show xcvr {xcvr}"}},
@@ -48,17 +49,20 @@ from typing import Any
 
 from netcorenoc.engine.noc import routine_steps
 from netcorenoc.engine.noc.routine_eval import BUILT_IN
+from netcorenoc.engine.noc.routine_names import (
+    NAME,
+    Names,
+    PlaybookError,
+    keys,
+    strings,
+    text,
+)
+from netcorenoc.engine.noc.routine_saves import limited
 from netcorenoc.engine.noc.routine_steps import (
     ACTIONS,
     ENDS,
     INPUT_TYPES,
-    NAME,
-    Names,
-    PlaybookError,
     inputs_of,
-    keys,
-    strings,
-    text,
 )
 
 __all__ = [
@@ -71,6 +75,7 @@ __all__ = [
     "callees",
     "canonical",
     "contract",
+    "located",
     "matches",
     "runs_alone",
     "validate",
@@ -126,7 +131,8 @@ def validate(document: Any) -> dict[str, Any]:
     clash = sorted(saved & (set(inputs) | set(BUILT_IN)))
     if clash or not all(NAME.match(v) for v in saved):
         raise PlaybookError(f"save: {(clash or sorted(saved))[0]!r} — a new lower-case name")
-    names = Names(set(inputs), saved, acts)
+    judged = {n for s in steps.values() if isinstance(s, dict) for n in limited(s.get("save"))}
+    names = Names(set(inputs), saved, acts, frozenset(judged))
     graph = {name: routine_steps.step(name, raw, names, set(steps)) for name, raw in steps.items()}
     _acyclic(graph, doc["start"])
     if len(canonical(doc).encode()) > MAX_DOCUMENT:
@@ -135,10 +141,11 @@ def validate(document: Any) -> dict[str, Any]:
 
 
 def _match(spec: Any) -> None:
-    match = keys("match", spec, {"vendors", "trap_oids", "severities"})
+    match = keys("match", spec, {"vendors", "interfaces", "trap_oids", "severities"})
     if not match:
-        raise PlaybookError("match: at least one of vendors, trap_oids, severities")
+        raise PlaybookError("match: at least one of vendors, interfaces, trap_oids, severities")
     strings("match.vendors", match.get("vendors", []), most=20, longest=64)
+    strings("match.interfaces", match.get("interfaces", []), most=20, longest=64)
     oids = strings("match.trap_oids", match.get("trap_oids", []), most=50, longest=200)
     if not all(re.fullmatch(r"\.?\d+(\.\d+)*", o) for o in oids):
         raise PlaybookError("match.trap_oids: numeric OIDs (a prefix matches its subtree)")
@@ -177,7 +184,7 @@ def runs_alone(document: Mapping[str, Any]) -> bool:
 
 
 def matches(document: Mapping[str, Any], facts: Mapping[str, Any]) -> bool:
-    """Does a situation, described by ``facts`` (vendors, trap_oids, severity), match? A routine
+    """Does a situation, described by ``facts`` (vendors, trap_oids, severity, places), match? One
     with no `match` matches every case of its customer when asked for, and none on its own."""
     match = document.get("match") or {}
     vendors = {v.lower() for v in match.get("vendors", [])}
@@ -188,7 +195,30 @@ def matches(document: Mapping[str, Any], facts: Mapping[str, Any]) -> bool:
     if prefixes and not any(o == p or o.startswith(p + ".") for o in oids for p in prefixes):
         return False
     severities = set(match.get("severities", []))
-    return not (severities and facts.get("severity") not in severities)
+    if severities and facts.get("severity") not in severities:
+        return False
+    return not match.get("interfaces") or _place(match, facts) is not None
+
+
+def _place(match: Mapping[str, Any], facts: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The first of the situation's alarms, the root's first, that is where the match says."""
+    vendors = {v.lower() for v in match.get("vendors", [])}
+    kinds = tuple(i.lower() for i in match.get("interfaces", []))
+    for place in facts.get("places", ()):
+        if vendors and str(place.get("vendor")).lower() not in vendors:
+            continue
+        if not kinds or str(place.get("interface") or "").lower().startswith(kinds):
+            return dict(place)
+    return None
+
+
+def located(document: Mapping[str, Any], facts: Mapping[str, Any]) -> dict[str, Any]:
+    """``facts`` with the element and the port this routine works on (ADR #600): the first alarm
+    of the vendor and on the kind of interface it is for, the probable root's when it says
+    neither. One for `Optics` reads the transponder, though the root is the line that lost light."""
+    match = document.get("match") or {}
+    asks = match.get("vendors") or match.get("interfaces")
+    return {**facts, **((_place(match, facts) if asks else None) or {})}
 
 
 def callees(document: Mapping[str, Any]) -> list[int]:

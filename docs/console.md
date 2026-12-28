@@ -102,7 +102,8 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   (*With NOC Tier N*, or *With the NOC team*), owner, opened, the take clock.
 * **The status path** — *Pending assignment → Working → Pending → Validate resolution → Resolved →
   Closed*, the handbook's — with the step it is on, how long it has been there, and what that step
-  asks of the NOC.
+  asks of the NOC. When its alarms clear, a case that someone holds goes to *Validate resolution*
+  once: taken to be confirmed, or set to wait for its RCA, it stays where they put it (ADR #601).
 * **Milestones**, beside the work: the **take** (critical 25 min, major 1 h, minor 2 h, from
   entering the queue), the **customer update** (30 min from the take), **restore service**
   (critical 4 h, major 24 h, minor 72 h, from the event to *validate* or *resolved*; it **pauses**
@@ -122,6 +123,10 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **Circuits down** (ADR #587), where the customer's service level is on ([`operate.md`](operate.md)): the
   circuits this fault put down, each from its first alarm until the case is restored, by itself. *Change*
   corrects the times, or says how much does not count and why.
+* **Measurements** (ADR #594): what the routines read on the devices, optical power, OSNR, error rate, the
+  distance to the end of the fibre, each with the limit it should keep and how it moved while the case was open.
+* **Refresh**, the round arrow beside the actions (ADR #596), reads the whole case again, in place: what you were
+  typing stays.
 * **Feed**, **Customer update** and **In the queue** (each time it entered the queue, with its
   clocks) are the record's three tabs.
 
@@ -161,6 +166,11 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **Automated** means a playbook is checking the case (ADR #463): each of its steps, and the
   device's answer, appears in the feed as an internal event under the playbook's name. Taking the
   case stops it — the person wins.
+* **Run a routine**, beside *Send email*, runs one on this case now. It goes on without you: the case says which is
+  running and for how long, and its conclusion is a line on the feed, the numbers out of their limits first (ADR #596).
+* **An OTDR trace on the feed** (ADR #595) is drawn from the equipment's own file: where the fibre ends, what it
+  loses, each event in a table, and the value under the pointer. *Picture* saves it as an image to send to a carrier,
+  *SOR file* is the original, for any OTDR program.
 * **Routines are written by a lead or an agent** (ADR #492) — in the console's guided form or
   through the API — for one customer or for every customer, with a tier: a tier-1 agent never sees
   a tier-2 routine. One is active as soon as it is stored and acts only through read-only commands
@@ -179,10 +189,21 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   is the step's answer — a tree of reusable checks, at most three deep and never one already on
   the way. A `report` end returns a result code and a summary for whoever asked. *Check* validates
   a draft as a write would, nothing stored as a routine, and lists under the form what is valid but almost
-  surely not meant (a test on an SSH step's status line for what the device answered); agents read the same rules and four worked examples
+  surely not meant (a test on an SSH step's status line for what the device answered); agents read the same rules and six worked examples
   from `noc_routine_guide` before they write one, and `noc_check_playbook` before they store it —
   the tree once, then only what changes, on the draft the check keeps (#539).
   A run asked for with no case uses only credentials of the routine's customer, or of none.
+* **A routine measures** (ADR #594). In the form, a step that runs a command may read numbers from the answer: the
+  words the number comes after, its name, its unit and the limits it should keep, which are yours to write. *Every
+  number is within limits* is then one test. Two templates, both for Cisco: *Optical channel* (power, OSNR, error
+  rate before and after correction) and *OTDR trace*.
+* **It knows where the alarm is** (ADR #598): `{ip}`, `{port}` (`0/0/0/1`), `{interface}` (`Optics0/0/0/1`),
+  `{index}` (the `ifIndex`) and `{entity}` go into a command. **Interfaces**, in *When it runs*, is how the
+  interface's name starts: a routine for `Ots` runs on the span and one for `Optics` on the channel, though both are
+  in one situation (ADR #600).
+* **It brings a file into the case** (ADR #595): an OTDR trace (`.sor`), a PNG or a JPEG, by SFTP with the device's
+  credential, or as the answer of a plugin. Nothing else is kept. A scan takes its time, so a step may **ask again
+  until** the equipment says it is done.
 
 ## NOC — Customers
 

@@ -66,7 +66,7 @@ export function Severity({ census }) {
     row(UNPLACED, unplaced),
   ];
   return html`<div class="severity-band">
-    <h2 class=${cx("severity-head", !graded && "severity-ungraded")}>
+    <h2 class=${cx("severity-head", !graded ? "severity-ungraded" : raw(0) === 0 && "severity-clear")}>
       <span class="severity-now">${known ? count(raw(0)) : "—"}</span>${" "}
       <span class="severity-word">critical</span>${" "}
       <span class="severity-of">of ${known ? plural(active, "active alarm") : "an unread count"}</span>

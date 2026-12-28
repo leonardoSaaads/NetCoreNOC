@@ -31,6 +31,8 @@ from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from netcorenoc.crosscutting.net import outbound
+from netcorenoc.engine.noc import casefiles
+from netcorenoc.engine.noc.casefiles import CaseFile
 from netcorenoc.engine.plugins import settings, template
 from netcorenoc.engine.plugins.model import Reading, Request
 
@@ -82,6 +84,8 @@ class Taken:
     data: Any = None
     text: str = ""
     ignored: bool = False
+    #: A trace or a picture it answered with, for the case (ADR #595).
+    files: tuple[CaseFile, ...] = ()
 
 
 @lru_cache(maxsize=1024)
@@ -329,11 +333,22 @@ def send(
         }
     try:
         answer = outbound.request(
-            request.method, url, body=body, headers=said, public_only=not inside
+            request.method,
+            url,
+            body=body,
+            headers=said,
+            public_only=not inside,
+            longer=casefiles.allowed,
         )
     except outbound.OutboundError as exc:
         raise CallError(redact(str(exc), secrets)) from None
-    data, text = _read(answer)
+    files: tuple[CaseFile, ...] = ()
+    if answer.ok and casefiles.looks(answer.body):
+        try:
+            files = (casefiles.of(urlsplit(url).path, answer.body),)
+        except casefiles.FileError as exc:
+            raise CallError(str(exc), again=False) from None
+    data, text = _read(answer) if not files else (dict(files[0].values), files[0].text)
     host = urlsplit(url).hostname or "it"
     try:
         yes = judge(answer.status, data, reading, secrets, host)
@@ -341,4 +356,4 @@ def send(
         if refused.after is None:
             refused.after = answer.retry_after
         raise
-    return Taken(data, redact(text, secrets), ignored=not yes)
+    return Taken(data, redact(text, secrets), ignored=not yes, files=files)

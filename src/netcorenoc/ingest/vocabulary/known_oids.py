@@ -165,14 +165,15 @@ def port_name(instance: str, varbinds: Any) -> str | None:
     """The name a trap gave the interface its ``instance`` (an ifIndex) points at — `ether5` for
     `5` — from its own ifName, else ifDescr, varbind (RFC 2863), or None. ``varbinds`` is the
     alarm's stored list of ``{oid, value}``, or its JSON text. An operator reads `ether5`; `5` they
-    look up (ADR #476)."""
+    look up (ADR #476). The kind of fault beside the place is not part of it (ADR #599)."""
+    instance, kind, _ = instance.partition(trappack.KIND_MARK)
     if isinstance(varbinds, str):
         try:
             varbinds = json.loads(varbinds)
         except ValueError:
             return None
     if not instance.isdigit() or not isinstance(varbinds, list):
-        return None
+        return instance if kind and not instance.isdigit() else None
     wanted = [
         prefix + instance
         for want in ("ifName", "ifDescr")
@@ -279,11 +280,13 @@ def standard_severity(varbinds: list[dict[str, Any]]) -> tuple[str, int, str] | 
         raw = vb.get("value")
         if not isinstance(raw, str):
             continue
-        rank = severity_rank(raw)
+        oid = str(vb.get("oid", ""))
+        word = trappack.column_severity(oid, raw) or raw  # ADR #597: a number its MIB spells
+        rank = severity_rank(word)
         if rank is None:
             continue
         if best is None or rank < best[1]:
-            best = (raw.strip().lower(), rank, str(vb.get("oid", "")))
+            best = (word.strip().lower(), rank, oid)
     return best
 
 

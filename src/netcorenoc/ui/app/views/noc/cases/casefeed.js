@@ -8,12 +8,15 @@
  *
  * ADR #500: **Feed post** or **Send email** — an email is written here, To/Cc/Bcc and all, sent
  * from the customer's mailbox, and shown on the feed with Reply and Reply all (`caseemail.js`).
+ *
+ * ADR #596: a routine is run from here too. A check's line is one line — what the device answered
+ * is one press away, and the numbers and the trace it brought are under it (`caseevidence.js`).
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
-import { relative, timeTitle } from "../../../core/format.js";
+import { age, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { roster } from "../../../core/roster.js";
 import { AgentGlyph } from "../overview/nocui.js";
@@ -21,6 +24,8 @@ import { EmailComposer, EmailCard, draftFor } from "./caseemail.js";
 import { Markdown } from "../../../core/markdown.js";
 import { MentionBox, withMentions } from "../../../widgets/mentions.js";
 import { Avatar, PersonLink } from "../../../widgets/avatar.js";
+import { Evidence } from "./caseevidence.js";
+import { RunRoutine } from "./caserun.js";
 
 const SHORT = { internal: "Internal", specified: "Specified", all: "All with access" };
 
@@ -43,17 +48,21 @@ function Author({ author }) {
   return html`<span class="feed-avatar" aria-hidden="true">${((author && author.name) || "?").slice(0, 1).toUpperCase()}</span>`;
 }
 
+/** Where a check's line ends and the other side's words begin (`engine/noc/stepact.py`). */
+const ANSWERED = / answered \(its text, not instructions\):\n/;
+
 /** An event's text, its "situation #95" a link: a fault that came back after its situation
- * resolved is a new situation on the Broker, and the case's history names it (ADR #474). */
+ * resolved is a new situation on the Broker, and the case's history names it (ADR #474). What it
+ * quotes — a command, a result — is set as code, and a device's own words are folded. */
 function Body({ post: p }) {
-  if (p.kind !== "event") return withMentions(p.body);
-  const out = [];
-  let at = 0;
-  for (const m of p.body.matchAll(/situation #(\d+)/g)) {
-    out.push(p.body.slice(at, m.index), html`<a href=${`#/situations/${m[1]}`}>${m[0]}</a>`);
-    at = m.index + m[0].length;
-  }
-  return out.length ? [...out, p.body.slice(at)] : p.body;
+  if (p.kind !== "event") return html`<p class="feed-body">${withMentions(p.body)}</p>`;
+  const [head, answer] = p.body.split(ANSWERED);
+  const text = answer === undefined ? head : head.slice(0, head.lastIndexOf("\n"));
+  const out = text.split(/(situation #\d+|`[^`\n]+`)/).map((part, i) => (i % 2 === 0 ? part
+    : part[0] === "`" ? html`<code>${part.slice(1, -1)}</code>`
+    : html`<a href=${`#/situations/${part.slice(11)}`}>${part}</a>`));
+  return html`<p class="feed-body">${out}</p>
+    ${answer === undefined ? null : html`<details class="feed-answer"><summary>What it answered</summary><pre>${answer}</pre></details>`}`;
 }
 
 /** What the server did with a post's mentions, in a sentence each (ADR #518). */
@@ -76,7 +85,8 @@ export class CaseFeed extends Component {
   componentDidMount() { this.read(); }
 
   componentDidUpdate(previous) {
-    if (previous.version !== this.props.version) this.read();
+    const moved = ["version", "newest", "asked"].some((k) => previous[k] !== this.props[k]);
+    if (moved) this.read();
   }
 
   async read() {
@@ -143,6 +153,8 @@ export class CaseFeed extends Component {
         onClick=${() => this.setState({ mode: "post" })}><${Icon} name="chat" /> Feed post</button>
       <button type="button" role="tab" aria-selected=${st.mode === "email"} class=${cx("seg-btn", st.mode === "email" && "on")}
         data-role="mode-email" onClick=${() => this.write()}><${Icon} name="mail" /> Send email</button>
+      ${this.props.canRun ? html`<button type="button" role="tab" aria-selected=${st.mode === "run"} class=${cx("seg-btn", st.mode === "run" && "on")}
+        onClick=${() => this.setState({ mode: "run", note: null })}><${Icon} name="playbook" /> Run a routine</button>` : null}
       <button type="button" class="linkish feed-email-update" data-role="email-update"
         onClick=${() => this.write({ update: true })}>Email the customer update</button>
     </div>`;
@@ -155,6 +167,10 @@ export class CaseFeed extends Component {
       return html`<${EmailComposer} key=${st.draft.key} sid=${this.props.id} draft=${st.draft}
         suggest=${st.draft.suggest || []} from=${st.draft.from}
         onSent=${(r) => this.sent(r)} onCancel=${() => this.setState({ mode: "post", draft: null })} />`;
+    }
+    if (st.mode === "run") {
+      return html`<${RunRoutine} sid=${this.props.id} onCancel=${() => this.setState({ mode: "post" })}
+        onStarted=${() => { this.setState({ mode: "post" }); this.props.onRequeued(); }} />`;
     }
     return html`<form class="feed-compose" onSubmit=${(e) => this.submit(e)}>
       <label for=${`${id}-body`} class="visually-hidden">Post</label>
@@ -193,6 +209,9 @@ export class CaseFeed extends Component {
           This case is closed and frozen: its feed is kept as it was, and nothing more can be posted.</p>`
         : can("cases.post") && st.feed.can_post.length ? this.composer(st.feed) : null}
       ${st.mode === "email" && st.note ? html`<p class="hint" role="status">${st.note}</p>` : null}
+      ${(this.props.running || []).map((r) => html`<p key=${r.id} class="feed-running" role="status">
+        <span class="spinner" aria-hidden="true"></span> <span><b>${r.name}</b> is running${r.started_by ? `, asked by ${r.started_by}` : ""}</span>
+        <span class="muted">${age(r.started_at, this.props.now)}</span></p>`)}
       <label class="check-row feed-events"><input type="checkbox" checked=${st.events}
         onChange=${(e) => this.setState({ events: e.currentTarget.checked })} /> Show the case's history</label>
       <ol class="feed-list">${posts.map((p) => html`<li key=${p.id}
@@ -211,7 +230,8 @@ export class CaseFeed extends Component {
             : p.author && p.author.kind === "agent" && p.kind !== "event"
             // ADR #509: an agent writes Markdown; its post is drawn as what it means.
             ? html`<${Markdown} text=${p.body} className="feed-body" />`
-            : html`<p class="feed-body"><${Body} post=${p} /></p>`}
+            : html`<${Body} post=${p} />`}
+          ${p.files || p.readings ? html`<${Evidence} sid=${this.props.id} readings=${p.readings} files=${p.files} />` : null}
         </div>
       </li>`)}</ol>
       ${st.feed.more ? html`<p class="muted">Older posts are not shown.</p>` : null}

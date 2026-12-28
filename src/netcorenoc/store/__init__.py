@@ -80,6 +80,7 @@ from netcorenoc.store.noc.agents import NocAgentMixin
 from netcorenoc.store.noc.cases import NocCaseMixin
 from netcorenoc.store.noc.circuits import NocCircuitMixin
 from netcorenoc.store.noc.customers import NocCustomerMixin
+from netcorenoc.store.noc.evidence import NocEvidenceMixin
 from netcorenoc.store.noc.feed import NocFeedMixin
 from netcorenoc.store.noc.hearing import NocHearingMixin
 from netcorenoc.store.noc.mail import NocMailMixin
@@ -137,6 +138,7 @@ class Store(
     NocHearingMixin,
     NocOverviewMixin,
     NocFeedMixin,
+    NocEvidenceMixin,
     NocPlaybookMixin,
     NocAgentMixin,
     NocRoutingMixin,

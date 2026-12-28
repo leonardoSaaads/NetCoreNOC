@@ -207,6 +207,9 @@ class RoutineRunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     situation_id: int | None = Field(default=None, ge=1)
+    #: ADR #596: false answers at once and lets it run on the case, as long as the routine allows:
+    #: what it reads and concludes is on the case's feed. A measurement can take minutes.
+    wait: bool = True
     #: The routine's inputs, by name (its `contract`); a missing one takes its default.
     inputs: dict[str, str | int | float] = Field(default_factory=dict, max_length=10)
 

@@ -276,7 +276,9 @@ looks for the ticket before the one that opens it.
 ## In routines and with agents
 
 In a routine, a step may be **Use a plugin**: choose the action and what it takes. `{ip}` and the routine's
-other inputs work there, and the answer is read by the steps after it as any other.
+other inputs work there, and the answer is read by the steps after it as any other. An answer that is an OTDR trace, a
+PNG or a JPEG goes into the case, and is drawn there: that is how a fibre monitoring system (EXFO, VIAVI) or an
+element manager with an API gives its trace, with no SSH at all.
 
 The NOC's agents have two tools for the case they are on: `noc_list_plugins` says what its customer's plugins
 can do, and `noc_use_plugin` does one. They are the actions an admin ticked when trusting the plugin, and those

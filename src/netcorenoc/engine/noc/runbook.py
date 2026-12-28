@@ -35,7 +35,9 @@ from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.engine.noc import case_ops, playbook, routine_eval
-from netcorenoc.engine.noc.routine_walk import Loader, Run, advise, base_values, walk
+from netcorenoc.engine.noc.readings import told
+from netcorenoc.engine.noc.routine_advice import advise
+from netcorenoc.engine.noc.routine_walk import Loader, Run, base_values, walk
 from netcorenoc.engine.noc.stepact import Use
 
 if TYPE_CHECKING:
@@ -118,6 +120,7 @@ async def run_case(
         facts = await store.noc_situation_facts(sid)
         await store.commit()
     doc = json.loads(chosen["document"])
+    facts = playbook.located(doc, facts)
     org = facts.get("organization_id")
     run = Run(
         sid,
@@ -166,7 +169,7 @@ async def _finish(
 ) -> str:
     assert run.sid is not None
     sid, actor, kind = run.sid, run.actor, str(leaf["end"])
-    closed = False
+    closed, measured = False, told(run.readings)
     async with store.lock:
         at = now()
         case = await store.noc_case(sid)
@@ -196,7 +199,7 @@ async def _finish(
                 status=str(leaf["status"]),
                 update=leaf["update"],
                 wait_s=int(leaf.get("next_update_in_s", 3600)),
-                note=str(leaf.get("note", "")),
+                note=f"{measured} {leaf.get('note', '')}".strip(),
             )
             outcome = "pending" if done else "queue"
         else:
@@ -207,6 +210,8 @@ async def _finish(
                 "report": f"Automated checks found `{leaf.get('result')}`: {leaf.get('summary')}"
                 + (f" Next: {leaf['recommend']}" if leaf.get("recommend") else ""),
             }.get(kind, str(leaf.get("note", "")))
+            if kind != "report":  # which says its numbers in its own words
+                note = f"{measured} {note}".strip()
             await case_ops.requeue(store, sid, "automation", at, note=note)
             outcome = kind if kind in ("timeout", "error") else "queue"
         trace = json.dumps(run.trace, separators=(",", ":"))[:60000]
@@ -238,8 +243,13 @@ async def run_loop(store: Store, broker: Broker, use: Use | None = None) -> None
     """The supervised loop: every `auto` case gets a run, one at a time per case."""
     async with store.lock:
         at = time.time()
-        for sid in await store.noc_runs_abandoned(at):
-            await case_ops.requeue(store, sid, "automation", at, note="Interrupted by a restart.")
+        for sid, was_auto in (await store.noc_runs_abandoned(at)).items():
+            if was_auto:
+                note = "Interrupted by a restart."
+                await case_ops.requeue(store, sid, "automation", at, note=note)
+            else:
+                text = "A restart interrupted the routine that was running: run it again."
+                await case_ops.event(store, sid, text, at)
         await store.commit()
     running: dict[int, asyncio.Task[str]] = {}
     while True:

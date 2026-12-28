@@ -127,8 +127,8 @@ Three details decide how they behave in practice:
   network element but a different entity ⇒ 0.8, otherwise the learned NE×NE affinity. Before any
   entity is subdivided this is numerically identical to plain device affinity.
 
-Raise/clear pairs are learned from strict alternation — `linkDown`/`linkUp` is pre-seeded, the rest
-is observed — including at the varbind level for single-OID state traps. A fully cleared situation
+Raise/clear pairs are learned from strict alternation — `linkDown`/`linkUp` and the about 3 000 pairs that the
+vendors' own MIBs name (#475, #597) are pre-seeded, the rest is observed — including at the varbind level for single-OID state traps. A fully cleared situation
 closes and reinforces the matrices.
 
 ## Cold start, honestly

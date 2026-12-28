@@ -619,3 +619,22 @@ def _severity_rows(result: dict[str, Any]) -> list[dict[str, Any]]:
         if chart["label"] and chart["label"].startswith("Active alarms by severity"):
             return list(chart["bars"])
     return []
+
+
+@dom_test
+async def test_the_backlogs_chart_reads_what_waits_now_as_its_tile_does(
+    routes: dict[str, Any],
+) -> None:
+    """A bucket holds the PEAK of what waited: beside a tile that said 0, it said "Latest 6"."""
+    path = "/api/resources?range_s=7200&buckets=24"
+    peaks = {**routes["admin"][path]["json"], "series": {"queue_depth": [0] * 23 + [6]}}
+    stats = _pipeline_stats(100, 16, 0.0)
+    stats["classification"]["backlog"] = 0
+    result = domdriver.run_scenario(
+        "health",
+        {
+            "routes": {**routes["admin"], path: {"status": 200, "json": peaks}},
+            "samples": [stats],
+        },
+    )
+    assert result["samples"][0]["chartLatest"]["Backlog"] == "Now 0 traps"

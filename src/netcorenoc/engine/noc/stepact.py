@@ -11,7 +11,10 @@ asks for act through it. **Each action runs outside the lock** (`executor.py`, #
 * ``ssh`` and ``snmp_get`` use the vault's credential for the host — one whose agent access a
   custodian switched on, **of the run's customer or of none** (a routine on Acme's case never
   logs in with Globex's credential), and whose access level is the least that suffices — opened in
-  this process and never written anywhere.
+  this process and never written anywhere;
+* ``fetch`` (ADR #595) brings an OTDR trace or a picture with the host's SFTP credential, or its
+  SSH one: most equipment serves both on one account, some keeps its files behind a port of their
+  own.
 
 Every action is an audit row (`noc.exec`) under whoever acted: a credential's act names the
 credential, a probe the host.
@@ -25,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.sealing import secretbox
-from netcorenoc.engine.noc import commands, executor, kinds, probes
+from netcorenoc.engine.noc import casefiles, commands, executor, kinds, probes
 from netcorenoc.engine.noc.case_ops import Actor
 
 if TYPE_CHECKING:
@@ -40,9 +43,12 @@ Use = Callable[["Store", int, Mapping[str, Any], int | None, Actor], Awaitable[e
 #: The most of a device's answer one feed event carries; the rest is counted, not shown.
 FEED_EXCERPT = 3000
 _SSH = ("ssh_password", "ssh_key")
+_SFTP = ("sftp",)
 _SNMP = ("snmp_community", "snmp_v3")
 #: The longest a trace may take inside a routine, whatever time is left.
 TRACE_S = 90.0
+#: The longest a file may take to arrive: a trace is small, and some management links are slow.
+FETCH_S = 60.0
 
 
 async def credential(
@@ -147,9 +153,14 @@ async def act(
         if action == "ssh":
             line = str(args["command"])
             least = commands.READ_VERBS.get(line.split()[0].lower(), "view_only")
-        found = await credential(store, host, _SSH if action == "ssh" else _SNMP, least, customers)
+        if action == "fetch":
+            casefiles.clean_path(str(args["path"]))
+        kinds_for = {"ssh": _SSH, "fetch": _SFTP}.get(action, _SNMP)
+        found = await credential(store, host, kinds_for, least, customers)
+        if found is None and action == "fetch":
+            found = await credential(store, host, _SSH, least, customers)
         if found is None:
-            kind = "SSH" if action == "ssh" else "SNMP"
+            kind = {"ssh": "SSH", "fetch": "SFTP or SSH"}.get(action, "SNMP")
             detail = f"no {kind} credential agents may use for {host} at {least} or above"
             return executor.Outcome(False, action, "", detail, 0.0)
         row, fields = found
@@ -162,9 +173,14 @@ async def act(
                 mode=str(args.get("mode", "exec")),
                 timeout=min(left, executor.TIMEOUT_S),
             )
+        elif action == "fetch":
+            pinned = row.get("host_key")
+            outcome = await executor.fetch(
+                row, fields, args["path"], pinned=pinned, timeout=min(left, FETCH_S)
+            )
         else:
             outcome = await executor.snmp_get(row, fields, args["oids"], timeout=min(left, 5.0))
-    except commands.CommandError as exc:
+    except (commands.CommandError, casefiles.FileError) as exc:
         return executor.Outcome(False, action, "", f"refused: {exc}", 0.0)
     await _audit(store, actor, sid, action, outcome, secret=row)
     return outcome
@@ -180,6 +196,7 @@ def event_text(step: str, do: Mapping[str, Any], outcome: executor.Outcome, host
         "trace": "trace the path",
         "ssh": f"`{args.get('command', '')}`",
         "snmp_get": f"SNMP GET {', '.join(args.get('oids', []))}",
+        "fetch": f"bring `{args.get('path', '')}`",
         "routine": f"routine #{args.get('id')}",
         "plugin": f"`{args.get('action', '')}`",
     }[action]

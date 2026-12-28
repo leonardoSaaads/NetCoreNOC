@@ -246,6 +246,8 @@
 /* When the appliance has graded nothing the headline is a dash, and a dash in alarm red reads as
    an alarm. It takes the muted colour every other unmeasured figure in this console takes. */
 .severity-ungraded .severity-now { color: var(--fg-muted); }
+/* Nor is none an alarm: red is kept for when there is one. */
+.severity-clear .severity-now { color: var(--fg); }
 .severity-word { font-size: var(--fs-lg); color: var(--fg); }
 .severity-of { font-size: var(--fs-sm); font-weight: 400; color: var(--fg-muted); }
 /* The refusal, when the appliance has placed nothing. It is a `warnbox` and not a `hint` on

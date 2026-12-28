@@ -28,7 +28,7 @@ import socket
 import ssl
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -203,11 +203,14 @@ def request(
     timeout: float = TIMEOUT_S,
     plain_anywhere: bool = False,
     public_only: bool = False,
+    longer: Callable[[bytes], int] | None = None,
 ) -> Answer:
-    """The answer to one request, whatever its status; :class:`OutboundError` when none came."""
+    """The answer to one request, whatever its status; :class:`OutboundError` when none came. An
+    answer is at most :data:`MAX_BYTES`, or what ``longer`` allows on reading its first ones: a
+    picture is larger than a sentence (ADR #595)."""
     if not well_formed(url):
         raise OutboundError("that is not an http(s) address")
-    host = urlsplit(url).netloc
+    host, most = urlsplit(url).netloc, MAX_BYTES
     if public_only and not url.startswith("https:"):
         raise OutboundError(f"{host} is asked for without https, which is for this network alone")
     if public_only and where(host) == "inside":
@@ -220,6 +223,9 @@ def request(
         try:
             with opener.open(req, timeout=timeout) as got:  # nosec B310 - checked above
                 status, answered, raw = int(got.status), got.headers, got.read(MAX_BYTES + 1)
+                if longer is not None and len(raw) > MAX_BYTES:
+                    most = max(most, longer(raw[:64]))
+                    raw += got.read(most + 1 - len(raw))
         except urllib.error.HTTPError as exc:
             status, answered, raw = exc.code, exc.headers, exc.read(MAX_BYTES + 1)
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
@@ -234,6 +240,6 @@ def request(
         raise OutboundError(f"{host} did not answer: {reason}") from exc
     if 300 <= status < 400:
         raise OutboundError(f"{host} answered with a redirect, which is not followed")
-    if len(raw) > MAX_BYTES:
-        raise OutboundError(f"{host} answered more than {MAX_BYTES // 1024} KiB")
+    if len(raw) > most:
+        raise OutboundError(f"{host} answered more than {most // 1024} KiB")
     return Answer(status, {k.lower(): v for k, v in answered.items()}, raw)

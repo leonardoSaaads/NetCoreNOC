@@ -7,10 +7,10 @@ one either merges two faults (one recovery clears both) or splits one (its clear
 
 from __future__ import annotations
 
-from netcorenoc.ingest.vocabulary import known_oids
+from netcorenoc.ingest.vocabulary import known_oids, trappack
 from netcorenoc.ingest.wire.events import Varbind
 
-__all__ = ["MAX_INSTANCE_CHARS", "ROW_INDEXED_ENTRIES", "instance_of", "row_index"]
+__all__ = ["MAX_INSTANCE_CHARS", "ROW_INDEXED_ENTRIES", "instance_of", "of_kind", "row_index"]
 
 MAX_INSTANCE_CHARS = 120
 _SKIP = (known_oids.SYS_UPTIME_OID, known_oids.SNMP_TRAP_OID)
@@ -41,7 +41,24 @@ def row_index(oid: str) -> str | None:
     return None
 
 
+def of_kind(place: str, varbinds: list[Varbind]) -> str:
+    """``place``, and the kind of fault when the trap is one that reports every kind (ADR #599).
+
+    An IOS XR line card says loss of signal and signal degrade of one port with the same
+    `ceAlarmAsserted`, told apart by the alarm's type alone: as one alarm, the first to clear
+    cleared both.
+    """
+    kind = next((vb.value for vb in varbinds if vb.oid.startswith(trappack.KIND_COLUMNS)), "")
+    said = f"{trappack.KIND_MARK}{kind[:20]}" if kind else ""
+    return place[: MAX_INSTANCE_CHARS - len(said)] + said
+
+
 def instance_of(varbinds: list[Varbind]) -> str:
+    """Where the trap says the fault is (`_place`), and its kind when one trap reports all."""
+    return of_kind(_place(varbinds), varbinds)
+
+
+def _place(varbinds: list[Varbind]) -> str:
     """Instance heuristic: ifIndex when present, else the row of a table that names its rows by
     index (a BGP peer, an OSPF neighbour: `row_index`, ADR #543), else the first payload
     varbind value that is neither an X.733 severity word nor a scalar's number.

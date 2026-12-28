@@ -9,6 +9,7 @@ resolved and its traps cleared — and, when the device says otherwise, the case
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -18,7 +19,8 @@ import httpx
 import pytest
 
 from netcorenoc.api.cases import case_close
-from netcorenoc.engine.noc import case_loop, playbook, runbook
+from netcorenoc.engine.noc import case_loop, case_ops, playbook, routine_walk, runbook
+from netcorenoc.ingest.wire.events import Varbind
 from netcorenoc.store import Store
 
 import authutil
@@ -261,3 +263,131 @@ async def test_a_conclusion_that_cannot_be_applied_sends_the_case_to_the_noc(sto
         runs = await store.noc_runs(situation_id=sid)
     assert case is not None and case["status"] == "queue" and case["resolution"] is None
     assert [r["outcome"] for r in runs] == ["error"]
+
+
+async def test_a_routine_is_matched_on_what_the_traps_say_and_knows_the_port(store: Store) -> None:
+    """ADR #598. A situation has no severity of its own until a person or autonomy sets one: a
+    routine for critical faults never ran on traps alone, though the case was shown critical. And
+    the port, which the trap names, was the element's own address in its commands."""
+    now = time.time()
+    port = [
+        Varbind(oid="1.3.6.1.2.1.2.2.1.1.40", kind="int", value="40"),
+        Varbind(oid="1.3.6.1.2.1.2.2.1.2.40", kind="str", value="Optics0/0/0/1"),
+    ]
+    async with store.lock:
+        sid = await store.create_situation(now, None)
+        for oid, instance, varbinds in (
+            ("1.3.6.1.4.1.9.9.138.2.0.1", "1040", []),  # it comes first and names no port
+            ("1.3.6.1.6.3.1.1.5.3", "40", port),
+        ):
+            event = util.event("127.0.0.1", oid, instance, now, varbinds)
+            await store.add_alarm_to_situation(sid, (await store.ingest(event)).alarm_id)
+        await store.commit()
+    async with store.reading():
+        facts = await store.noc_situation_facts(sid)
+    assert facts["severity"] == "major", "linkDown's, as the Broker shows it"
+    assert playbook.matches({"match": {"severities": ["major"]}}, facts)
+    assert not playbook.matches({"match": {"severities": ["critical"]}}, facts)
+    assert routine_walk.base_values(facts) == {
+        "ip": "127.0.0.1",
+        "entity": "Optics0/0/0/1",
+        "port": "0/0/0/1",
+        "interface": "Optics0/0/0/1",
+        "index": "40",
+    }
+
+
+async def test_a_routine_works_on_the_alarm_it_is_for_and_never_on_another_customers(
+    store: Store,
+) -> None:
+    """ADR #600. A line amplifier was the root and the routine for the transponder ran its commands
+    on it. It works on the first alarm of its vendor and interface — of the root's own customer."""
+    now, sent = time.time(), []
+    named = {"line": "Ots0/0/0/0", "transponder": "Optics0/0/0/1", "stranger": "Optics0/0/0/9"}
+    async with store.lock:
+        sid = await store.create_situation(now, None)
+        for index, interface in enumerate(named.values(), 1):
+            name = Varbind(oid=f"1.3.6.1.2.1.2.2.1.2.{index}", kind="str", value=interface)
+            trap = "1.3.6.1.6.3.1.1.5.3"
+            sent.append(
+                await store.ingest(
+                    util.event(f"127.0.0.{index}", trap, str(index), now + index, [name])
+                )
+            )
+            await store.add_alarm_to_situation(sid, sent[-1].alarm_id)
+        other = await store.create_organization("Other", "other", now)
+        await store.set_ne_organization(await store.device_id("127.0.0.3", now), other)
+        await store.commit()
+    async with store.reading():
+        facts = await store.noc_situation_facts(sid)
+    assert facts["interface"] == "Ots0/0/0/0", "the root's"
+    assert [p["interface"] for p in facts["places"]] == ["Ots0/0/0/0", "Optics0/0/0/1"]
+    for_optics = {"match": {"interfaces": ["optics"]}}
+    assert playbook.matches(for_optics, facts)
+    there = playbook.located(for_optics, facts)
+    assert (there["ip"], there["port"]) == ("127.0.0.2", "0/0/0/1")
+    assert playbook.located({"match": {"severities": ["major"]}}, facts)["ip"] == "127.0.0.1"
+    assert playbook.located({}, facts) == facts
+    assert not playbook.matches({"match": {"interfaces": ["Optics0/0/0/9"]}}, facts)
+    assert not playbook.matches({"match": {"interfaces": ["Optics"], "vendors": ["Nokia"]}}, facts)
+
+
+async def test_a_run_somebody_asked_for_says_a_restart_interrupted_it(store: Store) -> None:
+    """ADR #596: the case showed it running, then nothing. An `auto` case goes to the queue."""
+    engine, _queue, _app = await authutil.make_env(store)
+    asked, auto = await _open_case(store, "127.0.0.1"), await _open_case(store, "127.0.0.2")
+    await case_loop.tick(store)
+    async with store.lock:
+        now = time.time()
+        rid = await store.noc_create_playbook("Trace", "{}", None, now, "ana")
+        for sid in (asked, auto):
+            await store.noc_run_start(rid, 1, sid, now)
+        await store.noc_case_move(auto, "auto", now, "system")
+        await store.commit()
+    loop = asyncio.create_task(runbook.run_loop(store, case_close.automation_broker(store, engine)))
+
+    async def told() -> bool:
+        async with store.reading():
+            posts = [p["body"] for sid in (asked, auto) for p in await store.noc_posts(sid)]
+        return sum("nterrupted" in body for body in posts) == 2
+
+    try:
+        await util.eventually(told)
+    finally:
+        loop.cancel()
+        await asyncio.gather(loop, return_exceptions=True)
+    async with store.lock:
+        assert await store.noc_runs_abandoned(time.time()) == {}, "each run is closed"
+        assert {(await store.noc_case(s) or {})["status"] for s in (asked, auto)} == {"queue"}
+        assert any("run it again" in p["body"] for p in await store.noc_posts(asked))
+
+
+async def test_a_case_a_routine_leaves_waiting_keeps_the_name_people_know_it_by(
+    store: Store,
+) -> None:
+    """Seen in the lab: the case was renamed to the routine's own name. An update with no title
+    leaves the one it has, and gives a case with none the situation's."""
+    await authutil.make_env(store)
+    sid = await _open_case(store, "127.0.0.1")
+    update = dict.fromkeys(
+        ("description", "executive_summary", "current_analysis", "noc_next_step"), "No answer."
+    ) | {"customer_next_step": "Nothing for now."}
+    async with store.lock:
+        now = time.time()
+        await store.noc_case_move(sid, "auto", now, "system")
+        case = await store.noc_case(sid) or {}
+        assert case["title"] == "" and case["situation_name"]
+        assert await case_ops.auto_pend(
+            store,
+            case,
+            case_ops.SYSTEM,
+            now,
+            status="pending_connectivity",
+            update=update,
+            wait_s=600,
+        )
+        await store.commit()
+    async with store.reading():
+        waiting = await store.noc_case(sid) or {}
+    assert waiting["status"] == "pending_connectivity"
+    assert waiting["title"] == case["situation_name"]

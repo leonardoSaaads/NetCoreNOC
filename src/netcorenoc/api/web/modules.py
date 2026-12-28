@@ -23,6 +23,7 @@ UI_MODULES = (
     "app/charts/layout.js",
     "app/charts/modelcharts.js",
     "app/charts/netgraph.js",
+    "app/charts/otdr.js",
     "app/charts/stack.js",
     # app/core/
     "app/core/api.js",
@@ -197,10 +198,14 @@ UI_MODULES = (
     "app/views/noc/cases/caseclock.js",
     "app/views/noc/cases/casedetail.js",
     "app/views/noc/cases/caseemail.js",
+    "app/views/noc/cases/caseevidence.js",
     "app/views/noc/cases/casefeed.js",
     "app/views/noc/cases/caseform.js",
     "app/views/noc/cases/casemilestones.js",
+    "app/views/noc/cases/casereadings.js",
+    "app/views/noc/cases/caserun.js",
     "app/views/noc/cases/cases.js",
+    "app/views/noc/cases/otdrpicture.js",
     # app/views/noc/customers/
     "app/views/noc/customers/circuitedit.js",
     "app/views/noc/customers/circuits.js",
@@ -234,6 +239,7 @@ UI_MODULES = (
     # app/views/noc/routines/
     "app/views/noc/routines/routinedoc.js",
     "app/views/noc/routines/routineform.js",
+    "app/views/noc/routines/routinemeasure.js",
     "app/views/noc/routines/routineplugin.js",
     "app/views/noc/routines/routinerun.js",
     "app/views/noc/routines/routines.js",

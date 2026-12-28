@@ -12,17 +12,30 @@ Pure.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from typing import Any
 
-from netcorenoc.engine.noc import cases, commands, probes
-from netcorenoc.engine.noc.routine_eval import BUILT_IN, COMMON_FIELDS, FIELDS, REF, references
+from netcorenoc.engine.noc import casefiles, cases, commands, probes
+from netcorenoc.engine.noc.routine_eval import BUILT_IN, CASE_VALUES, REF, references
+from netcorenoc.engine.noc.routine_names import (
+    NAME,
+    Names,
+    PlaybookError,
+    bounded,
+    keys,
+    number,
+    strings,
+    text,
+)
+from netcorenoc.engine.noc.routine_saves import saves
 
 __all__ = [
     "ACTIONS",
     "ENDS",
+    "EVERY_S",
+    "FOR_S",
     "INPUT_TYPES",
     "NAME",
+    "REPEATED",
     "Names",
     "PlaybookError",
     "inputs_of",
@@ -33,87 +46,22 @@ __all__ = [
 ]
 
 MAX_INPUTS = 10
-MAX_SAVES = 10
-ACTIONS = ("reach", "ping", "trace", "ssh", "snmp_get", "plugin", "routine")
-#: The actions whose answer has fields of its own naming: a routine's, a plugin's.
-_OPEN = ("plugin", "routine")
+ACTIONS = ("reach", "ping", "trace", "ssh", "snmp_get", "fetch", "plugin", "routine")
+#: The actions a step may repeat `until` its answer says so: they only read, so asking again does
+#: nothing twice.
+REPEATED = ("reach", "ping", "ssh", "snmp_get", "fetch")
+EVERY_S, FOR_S = (5, 300), (10, 1800)
 ENDS = ("resolve", "pending", "queue", "report")
 INPUT_TYPES = ("host", "text", "number")
-NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _PLUGIN = re.compile(r"[a-z][a-z0-9-]{0,39}")
 #: An action a plugin's document names, or a tool as its MCP server does.
 _PLUGIN_ACTION = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 _CONDITIONS = frozenset(
-    {"ok", "contains", "not_contains", "number_after", "above", "below", "vendor", "any"}
+    {"ok", "contains", "not_contains", "number_after", "above", "below", "vendor", "any", "within"}
 )
 _ON_VALUE = frozenset(
     {"is", "is_not", "is_one_of", "has", "is_set", "above_value", "below_value", "differs_from"}
 )
-_CAPTURES = ("after", "number_after", "line_with", "count", "field", "oid")
-
-
-class PlaybookError(ValueError):
-    """A routine this appliance will not store or run, with the path to what is wrong."""
-
-
-def keys(
-    where: str, value: Any, allowed: set[str], required: frozenset[str] | set[str] = frozenset()
-) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise PlaybookError(f"{where}: an object")
-    extra = sorted(set(value) - allowed)
-    if extra:
-        raise PlaybookError(f"{where}: unknown key {extra[0]!r}")
-    missing = sorted(required - set(value))
-    if missing:
-        raise PlaybookError(f"{where}: {missing[0]!r} is required")
-    return value
-
-
-def strings(where: str, value: Any, *, most: int, longest: int) -> list[str]:
-    if not isinstance(value, list) or len(value) > most:
-        raise PlaybookError(f"{where}: a list of at most {most}")
-    if not all(isinstance(v, str) and 0 < len(v) <= longest for v in value):
-        raise PlaybookError(f"{where}: each a non-empty text of at most {longest} characters")
-    return value
-
-
-def text(where: str, value: Any, longest: int) -> str:
-    if not isinstance(value, str) or len(value) > longest:
-        raise PlaybookError(f"{where}: a text of at most {longest} characters")
-    return value
-
-
-class Names:
-    """What a text in this routine may name: the case's values, its inputs, what its steps save,
-    and its steps' fields."""
-
-    def __init__(self, inputs: set[str], saved: set[str], steps: Mapping[str, str | None]):
-        self.plain = set(BUILT_IN) | inputs | saved
-        self.steps = steps  # step name → its action (None for an end)
-
-    def check(self, where: str, text: str) -> str:
-        try:
-            names = references(text)
-        except ValueError as exc:
-            raise PlaybookError(f"{where}: {exc}") from None
-        for name in names:
-            self.known(where, name)
-        return text
-
-    def known(self, where: str, name: str) -> None:
-        if "." not in name:
-            if name not in self.plain:
-                raise PlaybookError(
-                    f"{where}: {{{name}}} is not ip, entity, vendor, an input or a saved value"
-                )
-            return
-        step, field = name.split(".", 1)
-        action = self.steps.get(step)
-        if action is None:
-            raise PlaybookError(f"{where}: {{{name}}} — no step {step!r} that acts")
-        if action not in _OPEN and field not in FIELDS[action] | COMMON_FIELDS:
-            raise PlaybookError(f"{where}: a {action} step has no field {field!r}")
 
 
 def inputs_of(spec: Any) -> dict[str, dict[str, Any]]:
@@ -141,8 +89,10 @@ def inputs_of(spec: Any) -> dict[str, dict[str, Any]]:
                     named = references(text(f"{where}.default", default, 200))
                 except ValueError as exc:
                     raise PlaybookError(f"{where}.default: {exc}") from None
-                if set(named) - set(BUILT_IN):
-                    raise PlaybookError(f"{where}.default: it may name only ip, entity, vendor")
+                if set(named) - set(CASE_VALUES):
+                    raise PlaybookError(
+                        f"{where}.default: it may name only {', '.join(CASE_VALUES)}"
+                    )
     return inputs
 
 
@@ -159,16 +109,19 @@ def _condition(where: str, cond: Any, names: Names, *, nested: bool = False) -> 
             raise PlaybookError(f"{where}.any: one to eight tests")
         for i, sub in enumerate(tests):
             _condition(f"{where}.any[{i}]", sub, names, nested=True)
-    if "ok" in cond and not isinstance(cond["ok"], bool):
-        raise PlaybookError(f"{where}.ok: true or false")
+    for key in ("ok", "within"):
+        if key in cond and not isinstance(cond[key], bool):
+            raise PlaybookError(f"{where}.{key}: true or false")
+    if "within" in cond and not names.limited and "routine" not in names.steps.values():
+        raise PlaybookError(f"{where}.within: no value here has a `min` or a `max`")
     for key in ("contains", "not_contains", "number_after", "vendor", "has"):
         if key in cond and not (isinstance(cond[key], str) and 0 < len(cond[key]) <= 200):
             raise PlaybookError(f"{where}.{key}: a text of at most 200 characters")
         if key in cond and key != "vendor":
             names.check(f"{where}.{key}", cond[key])
     for key in ("above", "below", "by"):
-        if key in cond and (not isinstance(cond[key], int | float) or isinstance(cond[key], bool)):
-            raise PlaybookError(f"{where}.{key}: a number")
+        if key in cond:
+            number(f"{where}.{key}", cond[key])
     on_value = sorted(set(cond) & _ON_VALUE)
     if "value" in cond:
         if not (isinstance(cond["value"], str) and REF.fullmatch(cond["value"])):
@@ -176,7 +129,9 @@ def _condition(where: str, cond: Any, names: Names, *, nested: bool = False) -> 
         names.known(f"{where}.value", cond["value"])
         if "number_after" in cond:
             raise PlaybookError(f"{where}: number_after tests the answer, value a value: one")
-        if not on_value and not ({"above", "below"} & set(cond)):
+        if "within" in cond and cond["value"] not in names.limited:
+            raise PlaybookError(f"{where}.within: {cond['value']} has no `min` or `max`")
+        if not on_value and not ({"above", "below", "within"} & set(cond)):
             raise PlaybookError(f"{where}: what to test the value for (is, above, is_set, …)")
         for key in ("above_value", "below_value", "differs_from"):
             if key in cond:
@@ -214,12 +169,6 @@ def _command(where: str, command: Any, names: Names) -> None:
         raise PlaybookError(f"{where}: {exc}") from exc
 
 
-def _bounded(where: str, args: Mapping[str, Any], key: str, low: int, high: int) -> None:
-    value = args.get(key, low)
-    if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
-        raise PlaybookError(f"{where}.{key}: {low} to {high}")
-
-
 def _given(where: str, given: Any, names: Names, longest: int, named: re.Pattern[str]) -> None:
     """The inputs a step gives: texts, which may name a value, and numbers."""
     given = keys(where, given, set(given) if isinstance(given, dict) else set())
@@ -244,11 +193,11 @@ def _action(where: str, do: Any, names: Names) -> str:
         args = keys(at, args, host)
     elif action == "ping":
         args = keys(at, args, host | {"count"})
-        _bounded(at, args, "count", 1, probes.MAX_COUNT)
+        bounded(at, args, "count", 1, probes.MAX_COUNT)
     elif action == "trace":
         args = keys(at, args, host | {"max_hops", "probes"})
-        _bounded(at, args, "max_hops", 1, probes.MAX_HOPS)
-        _bounded(at, args, "probes", 1, probes.MAX_PROBES)
+        bounded(at, args, "max_hops", 1, probes.MAX_HOPS)
+        bounded(at, args, "probes", 1, probes.MAX_PROBES)
     elif action == "ssh":
         args = keys(at, args, host | {"command", "mode"}, {"command"})
         _command(f"{at}.command", args["command"], names)
@@ -259,6 +208,15 @@ def _action(where: str, do: Any, names: Names) -> str:
         oids = strings(f"{at}.oids", args["oids"], most=20, longest=200)
         if not oids or not all(re.fullmatch(r"\.?\d+(\.\d+){1,127}", o) for o in oids):
             raise PlaybookError(f"{at}.oids: numeric OIDs")
+    elif action == "fetch":
+        args = keys(at, args, host | {"path"}, {"path"})
+        if not names.check(f"{at}.path", text(f"{at}.path", args["path"], 250)):
+            raise PlaybookError(f"{at}.path: not empty")
+        if not references(args["path"]):  # one a value fills is checked when it runs
+            try:
+                casefiles.clean_path(args["path"])
+            except casefiles.FileError as exc:
+                raise PlaybookError(f"{at}.{exc}") from None
     elif action == "plugin":
         args = keys(at, args, {"use", "action", "inputs"}, {"use", "action"})
         if not (isinstance(args["use"], str) and _PLUGIN.fullmatch(args["use"])):
@@ -276,25 +234,17 @@ def _action(where: str, do: Any, names: Names) -> str:
     return action
 
 
-def _saves(where: str, save: Any, action: str, names: Names) -> None:
-    save = keys(where, save, set(save) if isinstance(save, dict) else set())
-    if not 1 <= len(save) <= MAX_SAVES:
-        raise PlaybookError(f"{where}: one to {MAX_SAVES} values")
-    for name, how in save.items():
-        at = f"{where}.{name}"
-        how = keys(at, how, set(_CAPTURES))
-        if len(how) != 1:
-            raise PlaybookError(f"{at}: exactly one of {', '.join(_CAPTURES)}")
-        ((kind, raw),) = how.items()
-        text(f"{at}.{kind}", raw, 200)
-        if not raw:
-            raise PlaybookError(f"{at}.{kind}: not empty")
-        if kind == "field" and action not in _OPEN and raw not in FIELDS[action] | COMMON_FIELDS:
-            raise PlaybookError(f"{at}.field: a {action} step has no field {raw!r}")
-        elif kind == "oid" and action != "snmp_get":
-            raise PlaybookError(f"{at}.oid: only an snmp_get step reads OIDs")
-        elif kind not in ("field", "oid"):
-            names.check(f"{at}.{kind}", raw)
+def _until(where: str, raw: Any, action: str | None, names: Names) -> None:
+    """Ask again until the answer says so: a measurement takes its time (ADR #594)."""
+    if action not in REPEATED:
+        raise PlaybookError(f"{where}: only a step that reads ({', '.join(REPEATED)}) asks again")
+    raw = keys(where, raw, {"if", "every_s", "for_s"}, {"if"})
+    _condition(f"{where}.if", raw["if"], names)
+    asked = [raw["if"], *raw["if"].get("any", ())]
+    if any({"value", "within"} & set(cond) for cond in asked):
+        raise PlaybookError(f"{where}.if: it tests the answer, not a value")
+    bounded(where, raw, "every_s", *EVERY_S)
+    bounded(where, raw, "for_s", *FOR_S)
 
 
 def step(name: str, raw: Any, names: Names, all_steps: set[str]) -> list[str]:
@@ -304,12 +254,14 @@ def step(name: str, raw: Any, names: Names, all_steps: set[str]) -> list[str]:
         raise PlaybookError(f"{where}: an object")
     if "end" in raw:
         return _end(where, raw, names)
-    found = keys(where, raw, {"do", "next", "note", "save"}, {"next"})
+    found = keys(where, raw, {"do", "until", "next", "note", "save"}, {"next"})
     action = _action(f"{where}.do", found["do"], names) if "do" in found else None
     if "save" in found:
         if action is None:
             raise PlaybookError(f"{where}.save: a step that does nothing has nothing to save")
-        _saves(f"{where}.save", found["save"], action, names)
+        saves(f"{where}.save", found["save"], action, names)
+    if "until" in found:
+        _until(f"{where}.until", found["until"], action, names)
     branches = found["next"]
     if not isinstance(branches, list) or not 1 <= len(branches) <= 8:
         raise PlaybookError(f"{where}.next: one to eight branches")

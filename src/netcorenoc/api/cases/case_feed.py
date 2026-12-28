@@ -14,7 +14,8 @@ everyone who may read the case — the customer included — and an event saying
 it is a step of its own since ADR #500 (`case_email.py`): Send email, or Reply all on the thread.
 
 An email on the feed (`kind` ``email``) carries its message — from, to, copies, subject and body,
-and its blind copies for who works cases — so a reader sees what was sent and Reply finds it.
+and its blind copies for who works cases — so a reader sees what was sent and Reply finds it. A
+check's line carries the readings it took and the files it brought (`case_files.py`).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.cases import case_mentions, people_view
 from netcorenoc.api.cases.case_email import mail_view
+from netcorenoc.api.cases.case_files import file_view, reading_view
 from netcorenoc.api.cases.case_view import actor_of, post_view, reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -86,6 +88,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         emails = [int(r["id"]) for r in page if r["kind"] == "email"]
         async with store.reading():
             mails = await store.noc_mails_for_posts(emails)
+            files = await store.noc_case_files([int(r["id"]) for r in page])
+            read = await store.noc_post_readings([int(r["id"]) for r in page])
             people = await store.list_users()
         names = {f"user:{u['id']}": str(u["display_name"]) for u in people if u["display_name"]}
         faces = {f"user:{u['id']}": str(u["avatar"]) for u in people if u["avatar"]}
@@ -94,6 +98,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             view = post_view(row, reader, names, faces)
             if int(row["id"]) in mails:  # ADR #500: the message the post shows
                 view["mail"] = mail_view(mails[int(row["id"])], works=reader.works)
+            if int(row["id"]) in files:  # ADR #595: the trace or picture brought with it
+                view["files"] = [file_view(f) for f in files[int(row["id"])]]
+            if int(row["id"]) in read:  # ADR #594: the numbers read with it
+                view["readings"] = [reading_view(r, reader) for r in read[int(row["id"])]]
             posts.append(view)
         return {
             "posts": posts,

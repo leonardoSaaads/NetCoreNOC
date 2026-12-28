@@ -57,6 +57,10 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/cases/{sid}/status"): "cases.work",
     ("POST", "/api/noc/cases/{sid}/resolve"): "cases.work",
     ("GET", "/api/noc/cases/{sid}/feed"): "cases.read",
+    # ADRs #594, #595: under the post each came with; the handler checks its visibility.
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}"): "cases.read",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "cases.read",
+    ("GET", "/api/noc/cases/{sid}/readings"): "cases.read",
     ("POST", "/api/noc/cases/{sid}/feed"): "cases.post",
     ("POST", "/api/noc/cases/{sid}/customer-update"): "cases.work",
     ("POST", "/api/noc/cases/{sid}/email"): "cases.work",  # ADR #500
@@ -190,6 +194,9 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("POST", "/api/noc/cases/{sid}/status"): "scoped",
     ("POST", "/api/noc/cases/{sid}/resolve"): "scoped",
     ("GET", "/api/noc/cases/{sid}/feed"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/readings"): "scoped",
     ("POST", "/api/noc/cases/{sid}/feed"): "scoped",
     ("POST", "/api/noc/cases/{sid}/customer-update"): "scoped",
     ("POST", "/api/noc/cases/{sid}/email"): "scoped",
