@@ -219,16 +219,18 @@ class Database:
                 side = Connection(raw, implicit=True)
                 token = _reader.set((self, side))
                 try:
-                    yield
+                    try:
+                        yield
+                    finally:
+                        _reader.reset(token)
+                    await side.commit()
                 except BaseException:
-                    _reader.reset(token)
-                    await handback.undo(raw, side.rollback)
+                    await handback.undo(raw, side.abandon)
                     if side.demoted:  # ADR #540: this pool is on a standby now; start afresh
                         await self.pool.expire_connections()
                     raise
-                _reader.reset(token)
-                await side.commit()
-                await side.everyone()  # the next block takes it as `session.prepare` left it
+                # The next block takes it as `session.prepare` left it, whatever became of this one.
+                await handback.undo(raw, side.everyone)
                 return
             transaction = raw.transaction(isolation="repeatable_read", readonly=True)
             try:

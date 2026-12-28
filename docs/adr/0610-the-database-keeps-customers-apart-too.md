@@ -13,6 +13,8 @@ Release: v0.34.0
 - **What it does not hold**: the network itself (elements, alarms, situations, cables, syslog) is kept apart by the
   application alone, since most of it has no customer until somebody says whose it is. The schema's owner is not
   subject to it: an install that runs with one role has the application's wall only, and is told so at start.
+- **What the server was told is never assumed.** After a rollback, a refused commit or a request cut short, the next
+  statement says it again, and a pooled connection goes back saying it is the appliance's.
 - **The setting is the session's**, so a transaction pooler would mix readers. The appliance already refuses one (ADR
   #575), and a backup that loses the setting is refused rather than written with rows missing.
 - **Measured** on 40 000 circuits and 200 000 posts: every circuit 30 ms where it was 8; two customers' 6.9 where it was

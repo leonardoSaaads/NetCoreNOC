@@ -68,7 +68,8 @@ class Connection:
         # this only keeps two tasks that read without it from colliding on the wire.
         self._busy = asyncio.Lock()
         self.calls = 0  # statements sent: with `_busy`, which one is on the wire (ADR #540)
-        # ADR #610: whose rows the server was last told of; None when a rollback may have undone it.
+        # ADR #610: whose rows the server was last told of; None when that is not known, as after a
+        # rollback, which may have undone it. Then it is told again: never assumed.
         self._told: str | None = whose.EVERY
 
     @property
@@ -91,9 +92,15 @@ class Connection:
 
     async def _tell(self, asked: str) -> None:
         """Tell the server whose rows the next statement is for, unless it knows (ADR #610)."""
-        if asked != self._told:
+        if asked == self._told:
+            return
+        self._told = None  # cut short, it may have been heard or not
+        try:
             await self.raw.execute("SELECT set_config($1, $2, false)", whose.SETTING, asked)
-            self._told = asked
+        except asyncpg.PostgresError:
+            self._failed = self._open  # as any statement: the next one undoes the transaction
+            raise
+        self._told = asked
 
     async def everyone(self) -> None:
         """Leave the session as a new one: for the appliance."""
@@ -187,7 +194,14 @@ class Connection:
             if self._open:
                 self._open = False
                 self.calls += 1
+                told, self._told = self._told, None  # refused, it takes back what was told in it
                 await self.raw.execute("COMMIT")
+                self._told = told
+
+    async def abandon(self) -> None:
+        """Undo what is open, and leave the session as a new one."""
+        await self.rollback()
+        await self.everyone()
 
     async def rollback(self) -> None:
         async with self._busy:

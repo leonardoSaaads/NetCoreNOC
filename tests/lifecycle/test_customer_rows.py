@@ -19,6 +19,7 @@ import plugenv
 import walls
 from netcorenoc.store import Store
 from netcorenoc.store.core import rows
+from netcorenoc.store.core.connection import Connection
 
 import authutil
 import pgtemp
@@ -248,6 +249,76 @@ async def test_two_tasks_on_one_connection_keep_their_own_limits(
         tasks.create_task(reads(None, whole))
         tasks.create_task(reads(set(), 0))
     assert await _count(store, "noc_circuit") == whole, "and this task kept its own"
+
+
+async def test_a_request_cut_short_leaves_the_pool_as_it_was(
+    estate: Estate, both: dict[str, dict[str, int]]
+) -> None:
+    """A page closed while its request was told whose it is: the connection goes back to the pool,
+    and the next to take it is an admin, who must see everybody's."""
+    store = estate.store
+    assert store._db.pool is not None
+    whole = await _count(store, "noc_circuit")
+    for _ in range(store._db.pool.get_max_size() + 1):
+        with pytest.raises(asyncio.CancelledError), rows.nobody():
+            async with store.side_write():
+                assert await _count(store, "noc_circuit") == 0
+                raise asyncio.CancelledError
+        async with store.reading():
+            assert await _count(store, "noc_circuit") == whole
+
+
+class _Cut:
+    """A server that does what it is told, and whose answer to one statement never arrives."""
+
+    def __init__(self, raw: asyncpg.Connection, at: str, instead: str | None = None) -> None:
+        self.raw, self.at, self.instead = raw, at, instead
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.raw, name)
+
+    async def execute(self, text: str, *args: Any) -> str:
+        cut = bool(self.at) and text.startswith(self.at)
+        done = await self.raw.execute(self.instead if cut and self.instead else text, *args)
+        if cut:
+            self.at = ""
+            raise asyncio.CancelledError
+        return str(done)
+
+
+async def test_what_the_server_was_told_is_not_taken_for_granted(
+    estate: Estate, both: dict[str, dict[str, int]]
+) -> None:
+    """Cut between the server's hearing it and our knowing, and a COMMIT that the server refused,
+    which takes back what was told inside it: the next statement tells it again."""
+    store, acme = estate.store, estate.customers["Acme"]
+    whole = await _count(store, "noc_circuit")
+    assert store._db.pool is not None
+    async with store._db.pool.acquire() as raw:
+        for first, then, expected in ((None, {acme}, whole), ({acme}, None, 1)):
+            conn = Connection(raw, implicit=True)
+            rows.limit(first)
+            await conn.execute("SELECT count(*) FROM noc_circuit")
+            conn.raw = _Cut(raw, "SELECT set_config")
+            rows.limit(then)
+            with pytest.raises(asyncio.CancelledError):
+                await conn.execute("SELECT count(*) FROM noc_circuit")
+            rows.limit(first)
+            cur = await conn.execute("SELECT count(*) FROM noc_circuit")
+            got = await cur.fetchone()
+            assert got is not None and got[0] == expected
+            await conn.everyone()
+
+        conn = Connection(raw, implicit=True)
+        conn.raw = _Cut(raw, "COMMIT", instead="ROLLBACK")
+        rows.limit({acme})
+        await conn.execute("UPDATE noc_circuit SET designation = designation")
+        with pytest.raises(asyncio.CancelledError):
+            await conn.commit()
+        cur = await conn.execute("SELECT count(*) FROM noc_circuit")
+        got = await cur.fetchone()
+        assert got is not None and got[0] == 1, "a refused COMMIT opened every customer's rows"
+        await conn.everyone()
 
 
 async def test_a_session_that_says_nothing_sees_nothing(
