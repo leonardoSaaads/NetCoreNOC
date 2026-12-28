@@ -14,8 +14,7 @@
 import { html, Component } from "../../../core/dom.js";
 import { post } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
-import { session } from "../../../core/session.js";
-import { StepUp } from "../../../signin/stepup.js";
+import { StepUp, enrolment } from "../../../signin/stepup.js";
 import { plural } from "../../../core/format.js";
 import { SetCard, SetRow, Value } from "./setrows.js";
 
@@ -34,8 +33,6 @@ export function StateChip({ state }) {
 }
 
 export const seconds = (s) => (s == null ? "—" : s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`);
-
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 /** ADR #542: the one act on the appliance's processes — stop this leader so that its standby
  * leads, after a question and a step-up — and the traps a standby handed over, waiting. */

@@ -156,8 +156,9 @@ Then either run the migrations as the owner before each upgrade —
 db migrate` — or give the appliance `NETCORENOC_DATABASE_OWNER_URL` as well, and it migrates and
 grants at start. The runtime role gets `SELECT, INSERT, UPDATE, DELETE` on the tables and nothing
 on the twelve append-only ones beyond reading and appending; it cannot run DDL, truncate, disable a
-trigger or delete an audit row (`prune_audit_log` prunes, and refuses the last day). Started with a
-role that owns the schema, the appliance works as before and logs that it does. **Compose
+trigger or delete an audit row (`prune_audit_log` prunes, and refuses the last day). It is also the role
+the database keeps customers apart for (ADR #610): PostgreSQL applies row policies to it and not to the
+owner. Started with a role that owns the schema, the appliance works as before and logs that it does. **Compose
 does this for you** (`db-migrate` and `netcorenoc_app`), **and so do the Helm chart and the installer
 on Kubernetes**, with a managed database too: given the owner's URL (on Supabase, `postgres`), the
 migration makes `netcorenoc_app` itself (`NETCORENOC_DB_RUNTIME_URL`, ADR #576).
@@ -287,7 +288,7 @@ make it a preference, and the guarantee is the product.
 
 ## What the trap receiver accepts (v0.30.0)
 
-**the broker → SNMP**, live — no restart. The default needs nothing: SNMPv1 and v2c traps are
+**the broker → Traps**, live — no restart. The default needs nothing: SNMPv1 and v2c traps are
 accepted whatever their community, and SNMPv3 traps from the users configured there.
 
 | Setting | Default | What it does, and what it costs |
@@ -296,7 +297,65 @@ accepted whatever their community, and SNMPv3 traps from the users configured th
 | Communities | any | *Only these communities* refuses every other v1/v2c trap. A community is sent in clear text by the protocol, so this filters mistakes, not attackers; for that, use the allowlist or SNMPv3 |
 | SNMPv3 users | none | Name, security level (noAuthNoPriv, authNoPriv, authPriv), authentication (MD5, SHA, SHA-224/256/384/512), privacy (DES, 3DES, AES-128/192/256 and Cisco's AES-192/256-C) and passphrases of 8+ characters. Accepted from every device configured with the user, or from one engine ID if pinned |
 | Replay protection | on | Refuses a v3 trap more than 150 s behind its sender's clock. Switch off for equipment whose engine boots counter resets on reboot |
-| Trap forwarders | none | Relays you run (addresses or networks, up to 64, one list for every broker, on the Default broker's SNMP screen). A trap whose UDP source is one of them is the device named in its `snmpTrapAddress.0`; from any other source that varbind is ignored, as it can be forged (ADR #546) |
+| Trap forwarders | none | Relays you run (addresses or networks, up to 64, one list for every broker, on the Default broker's Traps screen). A trap whose UDP source is one of them is the device named in its `snmpTrapAddress.0`; from any other source that varbind is ignored, as it can be forged (ADR #546) |
+
+## Whether a device is there, syslog, gNMI and wiring (v0.34.0)
+
+All on **the broker's own page**, live, and each broker's alone.
+
+| Setting | Default | What it does, and what it costs |
+|---|---|---|
+| Who answers | on, every 60 s, after 3 | Asks each element whether it is there (ICMP, then TCP 22, 443, 23, 80) and raises an alarm when one that used to answer stops (ADR #605). Behind a remote proxy, the proxy asks. Up to 20 000 addresses for each asker |
+| Syslog | off; *notice* and worse; 100 lines a second | Takes syslog over UDP **on the broker's own trap port** (ADR #606). A line that matches a message becomes an alarm; any other is kept beside its device. One device never takes more than half the quota, and its last quarter is for errors and worse |
+| Access | none | What the broker signs in to its devices with (below) |
+| gNMI | — | The steps for [gNMIc](https://gnmic.openconfig.net), which runs beside the devices and sends what they stream as traps (ADR #607). It asks the broker for its devices and their gNMI access, with a token shown once; its configuration is served at `/proxy/gnmic.yaml`; its address goes under *Trap forwarders* |
+| Wiring | off | Reads who is wired to whom, by LLDP (below) |
+
+**ICMP** uses the kernel's unprivileged socket, so it needs no capability. Docker allows it from the
+start. On a host of your own, or a Kubernetes node that does not, set it, or the TCP ports are the whole
+check:
+
+```sh
+sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
+```
+
+**Devices that send syslog only to port 514**: publish it onto the trap port. In Compose, uncomment the
+line marked `[syslog]`; in the chart, `traps.syslogPort: 514`.
+
+### Wiring
+
+*The broker → Wiring* reads the interfaces and the LLDP neighbours of each device, over SNMP, now and
+every six hours (ADR #608), with the broker's own access. Neighbours that are no element here are listed, so that they
+can be added. Two things are worth knowing:
+
+* a cable written by hand on an element's page is never changed by a reading;
+* a neighbour is joined only when exactly one element answers to its address, chassis or name.
+
+### Access: the broker's, and the NOC's
+
+They are two, and neither opens the other's (ADR #612):
+
+| | The broker's | The NOC's |
+|---|---|---|
+| Where | The broker → **Access** | The customer → **Access** |
+| Whose | The broker's admins | Custodians |
+| What | SNMPv1, v2c, v3 and gNMI: to read | SSH, SFTP, Telnet, SNMP, API, mail: to work |
+| Read back | Never | By a custodian, with a step-up |
+
+An access is for one device (`10.0.0.7`) or a network (`10.0.0.0/16`); the most particular is tried first. **Test**
+asks a device its name with it. Prefer SNMPv3 with SHA-256 and AES: a community, MD5 and DES are for equipment that has
+nothing else, and on the device the user or the community should be read-only. Behind a remote proxy, the proxy reads
+the devices, with accesses it keeps in memory only: it needs this version too.
+
+**Let the NOC read through the broker** (ADR #613). Two switches: *The broker → Access → Let the NOC read through this
+broker*, and *The customer → Access → From its brokers*. It is off until both are on, and either one ends it. The NOC
+gets what the device answered, never the access, and its own credential comes first. A customer with several brokers
+has a switch for each.
+
+**Circuits, live** (ADR #614). With both switches on, the ports that the customer's circuits pass are read every
+minute. *The customer → Circuits* says which are affected, at risk or up, and a circuit draws each port with its
+traffic, errors and optical power. A port that goes down without a trap raises the same alarm as the trap. With an SNMP
+access alone, and no switch, the broker also asks for each port in alarm until it is up, in case that trap was lost.
 
 The NOC's SSH acts — an agent's `POST /api/noc/exec` and a playbook's `ssh` steps — need the
 optional `asyncssh` package: `pip install "netcorenoc[noc]"`. The Docker image includes it; without it an SSH act answers "unavailable", and SNMP GET and reachability still
@@ -394,6 +453,14 @@ Three things about this table are load-bearing:
 python -m netcorenoc dataset stats     # rows, and the window you ACTUALLY have
 python -m netcorenoc dataset retention # the tiers as they resolve right now
 ```
+
+### A customer's closed cases
+
+*NOC → the customer → Records*, for that customer's admins (ADR #611). Off until somebody sets it: cases
+are kept for good. **Files** and **what was written** each have their own time, from 30 days to ten years
+after the case closes. What is left is the case's dates, priority, cause, resolution and outages. A case
+of two customers waits for both. What a shorter time erases today is counted before it is saved, and
+saving it asks for your password and a code.
 
 ## Capture is on by default
 

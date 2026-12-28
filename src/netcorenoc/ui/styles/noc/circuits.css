@@ -1,0 +1,81 @@
+/* ---------- A circuit as it is now (ADR #614) ----------
+ *
+ * One tone for each state, the same in the list, on the path and on its chips; the mark and the
+ * word are always beside it. Two inks for the two directions of a port, told apart by everyone
+ * (validated on both surfaces), named beside their value. */
+:root { --ink-0: #4a9eff; --ink-1: #d9822b; }
+:root[data-theme="light"] { --ink-0: #0b62d0; --ink-1: #b85c00; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --ink-0: #0b62d0; --ink-1: #b85c00; }
+}
+.now-ok { --now: var(--quiet); }
+.now-warn { --now: var(--warn); }
+.now-bad { --now: var(--alarm); }
+.now-off { --now: var(--fg-muted); }
+.ckt-now { display: inline-flex; align-items: center; gap: 5px; color: var(--now); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.ckt-row-why { display: block; max-width: 18rem; color: var(--fg-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.ckt-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
+.ckt-chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; font-size: var(--fs-sm); color: var(--fg-muted); }
+.ckt-chip b { color: var(--now, var(--fg)); font-variant-numeric: tabular-nums; }
+.ckt-chip.on { border-color: var(--now, var(--accent)); box-shadow: inset 0 0 0 1px var(--now, var(--accent)); color: var(--fg); }
+.cust-down { color: var(--alarm); }
+.ckt-live-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.ckt-live-head .ckt-now { font-size: var(--fs-md); }
+.ckt-why { flex: 1 1 16rem; min-width: 0; color: var(--fg); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ckt-hops { margin-left: auto; font-size: var(--fs-sm); }
+.ckt-hop.is-ok { border-left-color: var(--quiet); }
+.ckt-hop.is-bad { border-left-color: var(--alarm); background: color-mix(in srgb, var(--alarm) 9%, var(--bg-raised)); }
+.ckt-port { display: flex; flex-wrap: wrap; align-items: center; gap: 1px var(--space-2); width: 100%; min-height: 0; margin-top: 2px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--fs-xs); text-align: left; white-space: normal; }
+button.ckt-port:hover { border-color: var(--line-strong); background: var(--bg-hover); }
+.ckt-port.on { border-color: var(--accent); }
+.ckt-port > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--now, var(--fg-dim)); }
+.ckt-port.now-bad > i { border-radius: 2px; }
+.ckt-port.is-unread { border-style: dashed; }
+.ckt-port-fact { color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.ckt-port-fact i { font-style: normal; color: var(--fg-dim); }
+.ckt-past { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.ckt-past-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font-size: var(--fs-sm); }
+.ckt-past-head h4 { margin: 0; font-size: var(--fs-md); }
+.ckt-past-head .seg { margin: 0 0 0 auto; }
+.pc { position: relative; }
+.pc-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4) var(--space-5); }
+.pc-chart { margin: 0; min-width: 0; }
+.pc-chart figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); margin-bottom: var(--space-3); font-size: var(--fs-sm); color: var(--fg-muted); }
+.pc-chart figcaption > b { color: var(--fg); }
+.pc-key { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-key i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; vertical-align: middle; }
+.pc-key b { color: var(--fg); font-weight: 600; }
+.pc-ink-0 { background: var(--ink-0); }
+.pc-ink-1 { background: var(--ink-1); }
+.pc-plot { position: relative; height: 130px; margin-left: 40px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; cursor: crosshair; }
+.pc-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.pc-plot polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pc-plot polyline.is-dot { stroke-width: 6; }
+.pc-plot .otdr-level b { white-space: nowrap; }
+.pc-line-0 { stroke: var(--ink-0); }
+.pc-line-1 { stroke: var(--ink-1); }
+.pc-x { display: flex; justify-content: space-between; margin: 3px 0 0 40px; font-size: 10.5px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.pc-when, .pc-table { margin: var(--space-3) 0 0; font-size: var(--fs-sm); }
+/* Beside the table's name, so that the page does not move when the pointer comes. */
+.pc-when { position: absolute; right: 0; margin: 0; padding: 0 0 0 var(--space-3); font-variant-numeric: tabular-nums; transform: translateY(var(--space-3)); }
+.pc-table summary { cursor: pointer; color: var(--fg-muted); }
+.pc-table .table-scroll { max-height: 20rem; overflow-y: auto; margin-top: var(--space-2); }
+/* The customer's Access: the brokers that may lend their own (ADR #613). */
+.cust-brokers { margin: var(--space-4) 0; }
+.cust-broker-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-2); }
+.cust-broker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
+.cust-broker.on { border-color: color-mix(in srgb, var(--quiet) 55%, var(--line)); }
+.cust-broker .brk-tile-icon { grid-row: auto; }
+.cust-broker-text { display: grid; gap: 1px; min-width: 0; }
+.cust-broker-text a { color: var(--fg); }
+.cust-broker-said { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--fg-muted); }
+.cust-broker-said i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fg-dim); }
+.said-ok i { background: var(--quiet); }
+.said-warn i { background: var(--warn); }
+.said-ready i { background: var(--accent); }
+.cust-broker-fact { font-size: var(--fs-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cust-broker-fact b { color: var(--fg); }
+@media (max-width: 640px) {
+  .cust-broker { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cust-broker-fact { grid-row: 2; grid-column: 2 / -1; }
+}

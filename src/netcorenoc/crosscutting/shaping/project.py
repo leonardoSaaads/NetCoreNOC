@@ -71,12 +71,15 @@ def project_graph(snapshot: dict[str, Any], scope: Scope) -> dict[str, Any]:
     # an address would show one network's element on the other's map.
     nodes = [node for node in snapshot.get("nodes", []) if scope.allows_ne(_as_int(node.get("id")))]
     visible_ids = {_as_int(node.get("id")) for node in nodes}
-    edges = [
-        edge
-        for edge in snapshot.get("edges", [])
-        if _as_int(edge.get("a_id")) in visible_ids and _as_int(edge.get("b_id")) in visible_ids
-    ]
-    return {**snapshot, "nodes": nodes, "edges": edges}
+
+    def both(key: str) -> list[dict[str, Any]]:
+        return [
+            line
+            for line in snapshot.get(key, [])
+            if _as_int(line.get("a_id")) in visible_ids and _as_int(line.get("b_id")) in visible_ids
+        ]
+
+    return {**snapshot, "nodes": nodes, "edges": both("edges"), "cables": both("cables")}
 
 
 # v0.7.1 (F35 + F38): there is deliberately **no** `project_timeline` here any more. v0.7.0

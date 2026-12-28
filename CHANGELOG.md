@@ -7,16 +7,49 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
-## [Unreleased]
+## [0.34.0] - 2026-12-28 — "hear the silence, know whom it reaches"
 
-**The optical network, measured in the case**: a routine reads power, OSNR and error rate, and brings the OTDR trace
-by itself. **Any file in a case**: a log, a configuration, a capture, a BGP dump, a backup, brought by a routine or a
-plugin, or attached. **The console, screen by screen**: less text, one place for what is set, and nothing left half
-drawn. Migrations 0067, 0068 and 0069 add two tables and four columns at boot; no setting is renamed and every old
-address still opens its screen.
+**What sends no trap is heard too**: a device that is off, syslog, gNMI. **Whom a cut reaches**: the cables read from
+the devices or from NetBox, and the customers and circuits a case affects. **Each customer kept apart in the database
+too**, with its own retention and its own audit. **The optical network, measured in the case**: a routine reads power,
+OSNR and error rate, and brings the OTDR trace by itself. **Any file in a case**: a log, a configuration, a capture, a
+BGP dump, a backup. **The console, screen by screen**: less text, and one place for what is set. Migrations 0067 to
+0073 run at boot; no setting is renamed and every old address still opens its screen. Each item in full in
+[`docs/changelog/0.34.md`](docs/changelog/0.34.md); what an upgrade changes is in [`MIGRATION.md`](MIGRATION.md).
+
+**Before upgrading**: the appliance now asks each device every minute whether it is there (ICMP, then TCP 22, 443, 23
+and 80). It sent nothing by itself until now: tell whoever watches your network, or switch it off on the broker's page.
+A backup tool of your own must dump as the schema's owner
+([`operate.md`](docs/operate.md#8-backups-upgrades-and-checks)).
 
 ### Added
 
+- **A device that is off raises an alarm, with no trap.** Every element is asked whether it is there; one that used to
+  answer and stops becomes *Device not answering*, and clears when it returns. Behind a remote proxy, the proxy asks.
+  When a whole network goes quiet at once it waits twice as long before saying so (#605).
+- **Syslog**, on the broker's trap port and through its proxy, off until you turn it on. Each broker has its level and
+  its lines a second, and traps are never held back by it. Press a line that came to make it an alarm; no pattern to
+  write. A case shows what its devices logged around it (#606).
+- **A broker has its own access** to its devices, apart from the NOC's vault: SNMPv1, v2c, v3 and gNMI, for a device or
+  a network, to read and nothing else. Written once and never shown again. Behind a remote proxy it is the proxy that
+  reads, with the access in memory only (#612).
+- **The NOC may read through a customer's brokers**, when the broker's admin allows it and a custodian turns it on. It
+  gets the answer, never the credential, and either side ends it at once (#613).
+- **Circuits say how they are now**: affected, at risk or up, and why. The ports they pass are read every minute, with
+  their traffic, errors and optical power drawn for up to seven days. A port that goes down without a trap raises the
+  alarm the trap would have (#614).
+- **gNMI, through gNMIc**: the steps on the broker's page and a configuration file ready to use. The collector asks the
+  broker for its devices, so none is written in a file. A port or a BGP session that goes down is the same alarm as the
+  device's own trap (#607, #612).
+- **Wiring, read from the devices** by LLDP, or drawn by hand; the network graph shows it. **NetBox** as a plugin of
+  the customer: its names, cables and circuits, never written back. An SNMP credential may be for a whole network, and
+  an element nobody named goes by the name it gives itself (#608).
+- **Impact**, on a case: how many circuits and whose, which are only at risk because another way holds them, and why
+  each one is there. It counts apart the circuits it could not check (#609).
+- **Row-level security**: the database itself answers each reader with its customers' rows alone, behind the filter the
+  application already had (#610). It needs the two roles Compose, the chart and the installer set up.
+- **Records**, on the customer's page, for its admins: for how long its closed cases keep their files and what was
+  written, and the audit rows about that customer, to search and to export (#611).
 - **The OTDR trace comes to the case.** For a fibre cut, a routine starts the scan on the equipment, waits for it,
   brings the file and draws it on the feed, with the distance to the break. *Picture* saves it as an image, *SOR file*
   is the original. A plugin may bring one from a fibre monitoring system, or a PNG or JPEG (#595).
@@ -41,6 +74,8 @@ address still opens its screen.
 
 ### Changed
 
+- **The broker's *SNMP* page is called *Traps***, for what it does: which traps its devices may send. What the broker reads
+  them with is *Access*. Its address and its API are the same (#612).
 - **Passwords, SNMP communities, hashes and keys read `<hidden>`** in what a device answers and in a case's files, for
   people and agents alike, and are never stored. A routine names others with `hide` (#603).
 - **A routine you ask for goes on by itself**: the case says which one is running, and its conclusion is a line on the
@@ -56,6 +91,8 @@ address still opens its screen.
   each section of the settings (#591).
 - **Where it runs** is drawn with lines that can be followed from box to box, one lane each (#592).
 - **Devices that share a container's gateway address** are drawn, with the way out beside it, in place of a paragraph.
+- **An audit row says which customers it is about**, and its hash covers it. The chain of the rows before is unchanged
+  (#611).
 - **Learning** is one row of tabs, Corpus among them; the API reference is folded by group.
 
 ### Fixed

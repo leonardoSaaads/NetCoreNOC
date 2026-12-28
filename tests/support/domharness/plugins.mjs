@@ -37,7 +37,8 @@ export function pluginScenarios({ boot, proofOf }) {
         const named = all("label").find((l) => (l.getAttribute("for") || "") && text(l).startsWith(label));
         return (named && document.querySelector(`#${named.getAttribute("for")}`))
           || [...all("input"), ...all("select"), ...all("textarea")].findLast((n) => n.getAttribute("aria-label") === label)
-          || all("label").filter((l) => text(l).startsWith(label)).map((l) => l.querySelector("input")).findLast(Boolean);
+          || all("label").filter((l) => text(l).startsWith(label))
+            .map((l) => l.querySelector("input") || l.querySelector("textarea") || l.querySelector("select")).findLast(Boolean);
       };
       const seen = {};
       const steps = {
@@ -78,6 +79,7 @@ export function pluginScenarios({ boot, proofOf }) {
             options: all("option").map(text),
             buttons: all("button").map(text),
             pictures: all("img").length,
+            links: all(".view a").map((n) => n.getAttribute("href")),
           };
         },
       };

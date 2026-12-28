@@ -1,0 +1,125 @@
+# The syslog messages that are alarms without anybody setting anything up (ADR #606).
+#
+# `raise` and `clear` hold a message as the device writes it, with `{name}` where it names what is
+# down — one word — and `{*}` for anything at all. A message with no `clear` reports an event.
+# `trap` gives it the OID of the standard notification that says the same, so a device that sends
+# both raises one kind of alarm; one without `trap` gets an OID of this appliance by its `id`,
+# which is never used again for another message.
+#
+# Sources: Cisco IOS, IOS XE, IOS XR and NX-OS system message guides; Junos System Log Explorer;
+# Huawei VRP log reference; Nokia SR OS log events guide; the profiles of napalm-logs (Apache-2.0)
+# were read for which messages matter, and nothing of them is copied here.
+
+- id: 1
+  name: linkDown
+  trap: 1.3.6.1.6.3.1.1.5.3
+  severity: major
+  raise:
+    - "LINK-3-UPDOWN: Interface {port}, changed state to down"
+    - "IF_DOWN_LINK_FAILURE: Interface {port} is down"
+    - "SNMP_TRAP_LINK_DOWN: ifIndex {*}, ifAdminStatus up(1), ifOperStatus down(2), ifName {port}"
+    - "IFNET/2/linkDown_active{*}(ifName={port}, "
+    - "/IF_STATE{*}Interface {port} has turned into DOWN state"
+    - "linkDown-2004 [Interface {port}]"
+  clear:
+    - "LINK-3-UPDOWN: Interface {port}, changed state to up"
+    - "ETHPORT-5-IF_UP: Interface {port} is up"
+    - "SNMP_TRAP_LINK_UP: ifIndex {*}, ifOperStatus up(1), ifName {port}"
+    - "IFNET/2/linkDown_clear{*}(ifName={port}, "
+    - "/IF_STATE{*}Interface {port} has turned into UP state"
+    - "linkUp-2005 [Interface {port}]"
+
+- id: 2
+  name: Line protocol down
+  severity: major
+  raise:
+    - "LINEPROTO-5-UPDOWN: Line protocol on Interface {port}, changed state to down"
+  clear:
+    - "LINEPROTO-5-UPDOWN: Line protocol on Interface {port}, changed state to up"
+
+- id: 3
+  name: bgpBackwardTransition
+  trap: 1.3.6.1.2.1.15.7.2
+  severity: major
+  raise:
+    - "BGP-5-ADJCHANGE: neighbor {peer} Down"
+    - "BGP-5-ADJCHANGE: neighbor {peer} vpn {*} Down"
+    - "RPD_BGP_NEIGHBOR_STATE_CHANGED: BGP peer {peer} ({*} changed state from Established to "
+    - "BGP/3/STATE_CHG_UPDOWN{*}The status of the peer {peer} changed from ESTABLISHED to "
+    - "bgpBackwardTransition-2002 [Peer {*}: {peer}]"
+  clear:
+    - "BGP-5-ADJCHANGE: neighbor {peer} Up"
+    - "BGP-5-ADJCHANGE: neighbor {peer} vpn {*} Up"
+    - "RPD_BGP_NEIGHBOR_STATE_CHANGED: BGP peer {peer} ({*} to Established"
+    - "BGP/3/STATE_CHG_UPDOWN{*}The status of the peer {peer} changed from {*} to ESTABLISHED"
+    - "bgpEstablished-2001 [Peer {*}: {peer}]"
+
+- id: 4
+  name: OSPF neighbor down
+  severity: major
+  raise:
+    - "OSPF-5-ADJCHG: Process {*}, Nbr {peer} on {*} from FULL to "
+    - "RPD_OSPF_NBRDOWN: OSPF neighbor {peer} ("
+    - "NeighborAddress={peer}, {*}NeighborPreviousState=Full, "
+  clear:
+    - "OSPF-5-ADJCHG: Process {*}, Nbr {peer} on {*} to FULL"
+    - "RPD_OSPF_NBRUP: OSPF neighbor {peer} ("
+    - "NeighborAddress={peer}, {*}NeighborCurrentState=Full"
+
+- id: 5
+  name: IS-IS adjacency down
+  severity: major
+  raise:
+    - "CLNS-5-ADJCHANGE: ISIS: Adjacency to {peer} ({port}) Down"
+    - "ISIS-5-ADJCHANGE : Adjacency to {peer} ({port}) {*} Down"
+    - "RPD_ISIS_ADJDOWN: IS-IS lost {*} adjacency to {peer} on {port}, "
+  clear:
+    - "CLNS-5-ADJCHANGE: ISIS: Adjacency to {peer} ({port}) Up"
+    - "ISIS-5-ADJCHANGE : Adjacency to {peer} ({port}) {*} Up"
+    - "RPD_ISIS_ADJUP: IS-IS new {*} adjacency to {peer} on {port}"
+
+- id: 6
+  name: LDP session down
+  severity: major
+  raise:
+    - "LDP-5-NBRCHG: LDP Neighbor {peer} ({*}) is DOWN"
+    - "RPD_LDP_NBRDOWN: LDP neighbor {peer} ("
+  clear:
+    - "LDP-5-NBRCHG: LDP Neighbor {peer} ({*}) is UP"
+    - "RPD_LDP_NBRUP: LDP neighbor {peer} ("
+
+- id: 7
+  name: BFD session down
+  severity: major
+  raise:
+    - "BFDFSM-6-BFD_SESS_DOWN: BFD-SYSLOG: BFD session ld:{session} "
+    - "BFDD_TRAP_SHOP_STATE_DOWN: local discriminator: {session}, "
+  clear:
+    - "BFDFSM-6-BFD_SESS_UP: BFD-SYSLOG: BFD session ld:{session} "
+    - "BFDD_TRAP_SHOP_STATE_UP: local discriminator: {session}, "
+
+- id: 8
+  name: Chassis alarm
+  severity: major
+  raise:
+    - "Major alarm set, {what...}"
+  clear:
+    - "Major alarm cleared, {what...}"
+
+- id: 9
+  name: Power supply failed
+  severity: critical
+  raise:
+    - "PEM-3-PEMFAIL: The power supply in slot {slot} is switched off"
+    - "PLATFORM-2-PS_FAIL: Power supply {slot} failed"
+  clear:
+    - "PEM-6-PEMOK: The power supply in slot {slot} is functioning"
+    - "PLATFORM-5-PS_OK: Power supply {slot} ok"
+
+- id: 10
+  name: coldStart
+  trap: 1.3.6.1.6.3.1.1.5.1
+  severity: warning
+  raise:
+    - "SYS-5-RESTART: System restarted"
+    - "PLATFORM-5-SYSTEM_RESTART"

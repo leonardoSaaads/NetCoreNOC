@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.network import syslog
 
 __all__ = ["PRUNE_BATCH", "PRUNE_STEPS", "PruneCursor", "RetentionMixin"]
 
@@ -18,7 +19,15 @@ __all__ = ["PRUNE_BATCH", "PRUNE_STEPS", "PruneCursor", "RetentionMixin"]
 #: quarantined packets it deletes — so no statement of the sweep runs long.
 PRUNE_BATCH = 1000
 #: The sweep's steps, in order: a situation's alarms go free only once its links are gone.
-PRUNE_STEPS = ("situations", "alarms", "early_clears", "quarantine", "notifications")
+PRUNE_STEPS = (
+    "situations",
+    "alarms",
+    "early_clears",
+    "quarantine",
+    "notifications",
+    "syslog",
+    "syslog_most",
+)
 
 
 @dataclass
@@ -65,7 +74,7 @@ class RetentionMixin(StoreBase):
         while not cursor.done:  # in the caller's transaction; the appliance commits each batch
             for name, n in (await self.prune_batch(now - retention_s, cursor)).items():
                 counts[name] = counts.get(name, 0) + n
-        for name in ("early_clears", "notifications"):
+        for name in ("early_clears", "notifications", "syslog", "syslog_most"):
             counts.pop(name, None)
         return counts
 
@@ -81,6 +90,10 @@ class RetentionMixin(StoreBase):
         step = PRUNE_STEPS[cursor.step]
         if step == "situations":
             return {"situations": await self._prune_situations(cutoff, cursor, limit)}
+        if step == "syslog_most":  # ADR #606: a broker's newest lines, however long the retention
+            gone = await syslog.overflow(self.conn, limit)
+            cursor.step += gone < limit
+            return {step: gone}
         statement = {
             "alarms": "DELETE FROM alarm WHERE id IN (SELECT a.id FROM alarm a "
             "WHERE a.status='cleared' AND a.last_seen < ? AND NOT EXISTS "
@@ -96,6 +109,8 @@ class RetentionMixin(StoreBase):
             "notifications": "DELETE FROM noc_notification WHERE id IN "
             "(SELECT id FROM noc_notification "
             "WHERE COALESCE(read_at, created_at + interval '14 days') < ? LIMIT ?)",
+            "syslog": "DELETE FROM syslog_line WHERE id IN "
+            "(SELECT id FROM syslog_line WHERE last_at < ? ORDER BY last_at LIMIT ?)",
         }[step]
         cur = await self.conn.execute(statement, (cutoff, limit))
         if cur.rowcount < limit:

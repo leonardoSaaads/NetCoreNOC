@@ -324,8 +324,9 @@ def test_every_layer_has_at_least_one_module(layer: str) -> None:
 
 
 #: What a domain beside phase 1's six may import from `engine/`: the plugins act on the NOC's
-#: cases and lend its routines and agents what they do, so they read the NOC (ADR #579).
-BESIDE = {"noc": {"noc"}, "plugins": {"plugins", "noc"}}
+#: cases and lend its routines and agents what they do, so they read the NOC (ADR #579). What a
+#: broker finds out by asking, and the access it asks with, know no NOC (ADRs #605, #612).
+BESIDE = {"noc": {"noc"}, "plugins": {"plugins", "noc"}, "watch": {"watch"}}
 
 
 @pytest.mark.parametrize("domain", sorted(BESIDE))

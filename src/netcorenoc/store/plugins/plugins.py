@@ -19,8 +19,8 @@ from netcorenoc.store.core.base import StoreBase
 _ALL = (
     "id, ref, organization_id, place, handle, name, document, config, tools, released, inside, "
     "editors, digest, trusted_digest, trusted_at, trusted_by, enabled, enabled_at, cursor, "
-    "next_at, failures, error, error_at, used_at, version, created_at, created_by, updated_at, "
-    "updated_by, sealed, "
+    "next_at, failures, error, error_at, used_at, stock, version, created_at, created_by, "
+    "updated_at, updated_by, sealed, "
     "(SELECT o.name FROM organization o WHERE o.id = plugin.organization_id) AS customer"
 )
 #: What a change to a plugin may set, as the table names it.
@@ -34,8 +34,8 @@ _LIVE = "enabled AND trusted_digest = digest"
 
 def _read(row: Any) -> dict[str, Any]:
     out = dict(row)
-    for name in ("config", "tools"):
-        out[name] = json.loads(out[name])
+    for name in ("config", "tools", "stock"):
+        out[name] = json.loads(out[name]) if out[name] else None
     return out
 
 
@@ -180,12 +180,18 @@ class PluginMixin(StoreBase):
         return await cur.fetchone() is not None
 
     async def plugin_remove(self, customer_id: int, plugin_id: int) -> bool:
-        """With its secrets, everything it was going to say and all it said."""
+        """With its secrets, everything it was going to say, all it said and the cables it brought;
+        its circuits stay in the customer's book."""
         cur = await self.conn.execute(
             "DELETE FROM plugin WHERE organization_id = ? AND id = ? RETURNING id",
             (customer_id, plugin_id),
         )
-        return await cur.fetchone() is not None
+        if await cur.fetchone() is None:
+            return False
+        await self.conn.execute(
+            "DELETE FROM element_link WHERE source = ?", (f"plugin:{plugin_id}",)
+        )
+        return True
 
     # -- how it is doing -----------------------------------------------------------------------
 

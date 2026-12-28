@@ -43,10 +43,29 @@ class TrapEvent(BaseModel):
     #: ADR #525: the SNMP version it arrived in (``v1``, ``v2c``, ``v3``), so its broker's own
     #: policy can be applied once its broker is known; empty for an event the decoder did not build.
     snmp: str = ""
+    #: ADR #605: the appliance says it of an element it knows, so ``broker`` is that element's
+    #: whatever its address or port would be given today. Nothing that is received sets it.
+    own: bool = False
 
     @property
     def fingerprint(self) -> Fingerprint:
         return (self.device, self.trap_oid, self.instance)
+
+
+class SyslogLine(BaseModel):
+    """One syslog line a broker took in (ADR #606): an alarm where a rule reads one in it, else a
+    line kept for a while beside the element that wrote it."""
+
+    device: str
+    ts: float
+    severity: int = 5  #: RFC 5424: 0 emergency … 3 error, 4 warning, 5 notice … 7 debug
+    facility: int = 1
+    host: str = ""  #: the name the line gives itself, which only a trusted forwarder is believed on
+    program: str = ""
+    text: str = ""
+    port: int = 0  #: as a trap's
+    broker: int = 0
+    keep: bool = True  #: False once its broker turned out not to take it
 
 
 class QuarantinedPacket(BaseModel):

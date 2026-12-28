@@ -25,6 +25,7 @@ from netcorenoc.engine.noc import providers
 __all__ = [
     "ACCESS_LEVELS",
     "KINDS",
+    "NETWORK_KINDS",
     "CredentialError",
     "Field",
     "Kind",
@@ -232,15 +233,25 @@ ACCESS_LEVELS: dict[str, str] = {
     "root": "Root / admin — everything, including the device's own access",
 }
 
+#: The kinds whose address may be a network: a community or an SNMP user is a network's as a rule,
+#: and what it is sent to is an element of that customer's or a device a routine names.
+NETWORK_KINDS = ("snmp_community", "snmp_v3")
 _HOSTNAME = re.compile(
     r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$"
 )
 
 
-def clean_host(host: str) -> str:
-    """An address or a hostname, nothing else: no scheme, no path, no port, no spaces."""
+def clean_host(host: str, kind_id: str = "") -> str:
+    """An address or a hostname, nothing else: no scheme, no path, no port, no spaces. For SNMP
+    also a network, `10.0.0.0/16`: one community or user reads every device in it (ADR #608)."""
     host = host.strip()
+    if "/" in host and kind_id in NETWORK_KINDS:
+        try:
+            net = ipaddress.ip_network(host, strict=False)
+        except ValueError:
+            raise CredentialError("host: a network is written as 10.0.0.0/16") from None
+        return str(net if net.num_addresses > 1 else net.network_address)
     try:
         return str(ipaddress.ip_address(host))
     except ValueError:
@@ -321,6 +332,7 @@ def describe() -> dict[str, object]:
                 "versions": list(k.versions),
                 "one_of": list(k.one_of),
                 "group": k.group,
+                "network": k.id in NETWORK_KINDS,
                 "fields": [
                     {
                         "name": f.name,

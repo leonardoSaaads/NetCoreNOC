@@ -1,0 +1,91 @@
+# gNMI telemetry as the traps NetCoreNOC already reads (ADRs #607, #612).
+#
+# Run by gNMIc (https://gnmic.openconfig.net), beside your devices. The devices, and what to sign in
+# to them with, come from NetCoreNOC: nothing of either is written here. The broker's page, under
+# gNMI, gives this command with its values:
+#
+#   NETCORENOC_URL=https://noc.example.com NETCORENOC_TOKEN=ncg_... NETCORENOC=<broker or its proxy> \
+#     gnmic --config gnmic.yaml subscribe
+#
+# On that page, add this machine under "Trap forwarders" as well, so that an alarm is the device's.
+#
+# OpenConfig paths. A port that goes down and a BGP session that is lost become the same alarms as
+# the device's own SNMP traps, so a device that sends both raises one alarm, not two.
+
+encoding: json_ietf
+# The devices' certificates are checked against this authority, unless the access says otherwise.
+tls-ca: /etc/gnmic/ca.pem
+
+# Asked once a minute: a device added to the broker is subscribed to, one that left is dropped.
+loader:
+  type: http
+  url: ${NETCORENOC_URL}/api/brokers/gnmi/targets
+  token: ${NETCORENOC_TOKEN}
+  interval: 60s
+  timeout: 20s
+  # For a NetCoreNOC whose certificate is your own authority's:
+  # tls:
+  #   ca-file: /etc/gnmic/netcorenoc-ca.pem
+
+subscriptions:
+  ports:
+    paths:
+      - /interfaces/interface/state/ifindex
+      - /interfaces/interface/state/oper-status
+    stream-mode: on-change
+  bgp:
+    paths:
+      - /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/session-state
+    stream-mode: on-change
+
+outputs:
+  netcorenoc:
+    type: snmp
+    address: ${NETCORENOC}
+    port: 162 # the broker's own, if it has one
+    community: public
+    traps:
+      # linkDown and linkUp (IF-MIB), with the port's ifIndex and name.
+      - trigger:
+          path: /interfaces/interface/state/oper-status
+          oid: '"1.3.6.1.6.3.1.1.4.1.0"'
+          type: objectID
+          value: >-
+            if .values["/interfaces/interface/state/oper-status"] == "UP"
+            then "1.3.6.1.6.3.1.1.5.4" else "1.3.6.1.6.3.1.1.5.3" end
+        bindings:
+          - path: '"/interfaces/interface[name=\(.tags.interface_name)]/state/ifindex"'
+            oid: '"1.3.6.1.2.1.2.2.1.1.\(.values["/interfaces/interface/state/ifindex"])"'
+            type: int
+            value: .values["/interfaces/interface/state/ifindex"] | tostring | tonumber
+          - path: '"/interfaces/interface[name=\(.tags.interface_name)]/state/ifindex"'
+            oid: '"1.3.6.1.2.1.31.1.1.1.1.\(.values["/interfaces/interface/state/ifindex"])"'
+            type: octetString
+            value: .tags.interface_name
+          # The name once more, for a device that publishes no ifindex.
+          - path: '"/interfaces/interface[name=\(.tags.interface_name)]/state/oper-status"'
+            oid: '"1.3.6.1.2.1.2.2.1.2.0"'
+            type: octetString
+            value: .tags.interface_name
+          - path: '"/interfaces/interface[name=\(.tags.interface_name)]/state/oper-status"'
+            oid: '"1.3.6.1.6.3.18.1.3.0"'
+            type: ipAddress
+            value: .tags.target
+      # bgpBackwardTransNotification and bgpEstablishedNotification (BGP4-MIB), with the neighbour.
+      - trigger:
+          path: /network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/session-state
+          oid: '"1.3.6.1.6.3.1.1.4.1.0"'
+          type: objectID
+          value: >-
+            if (.values | to_entries[0].value) == "ESTABLISHED"
+            then "1.3.6.1.2.1.15.0.1" else "1.3.6.1.2.1.15.0.2" end
+        bindings:
+          - path: &session >-
+              "/network-instances/network-instance[name=\(.tags["network-instance_name"])]/protocols/protocol[identifier=\(.tags.protocol_identifier)][name=\(.tags.protocol_name)]/bgp/neighbors/neighbor[neighbor-address=\(.tags["neighbor_neighbor-address"])]/state/session-state"
+            oid: '"1.3.6.1.2.1.15.3.1.7"'
+            type: octetString
+            value: .tags["neighbor_neighbor-address"]
+          - path: *session
+            oid: '"1.3.6.1.6.3.18.1.3.0"'
+            type: ipAddress
+            value: .tags.target

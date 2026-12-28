@@ -4,7 +4,7 @@
  * The filters are the screen: a period (the last hour to the last month, or two dates), a person
  * (everyone who appears in the log, with how often), a section of the product (sign-in, people,
  * situations, models, settings, the NOC, the audit log itself, each with its count), an outcome
- * and a text. Rows open in place to show where the request came from and its details. "Load
+ * and a text. Rows open in place (`widgets/auditrows.js`). "Load
  * older" pages back with a cursor; "Download view" saves exactly the rows on screen as CSV, and the
  * whole chain still exports as NDJSON for an auditor.
  *
@@ -18,7 +18,8 @@
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
 import { csv, save } from "../../../core/files.js";
-import { absolute, count, relative, timeTitle } from "../../../core/format.js";
+import { absolute, count } from "../../../core/format.js";
+import { AuditRows, OutcomePicker } from "../../../widgets/auditrows.js";
 import { Icon } from "../../../widgets/icons.js";
 import { InfoTip } from "../../../widgets/info.js";
 import { can } from "../../../core/session.js";
@@ -27,7 +28,6 @@ import { Destructive } from "../../../widgets/destructive.js";
 const PAGE = 100;
 const PERIODS = [["1h", "1 h", 3600], ["24h", "24 h", 86400], ["7d", "7 days", 7 * 86400],
   ["30d", "30 days", 30 * 86400], ["all", "All", null], ["custom", "Dates", null]];
-const OUTCOMES = [["", "All"], ["ok", "OK"], ["denied", "Denied"], ["error", "Error"]];
 const SECTION_ICON = { "sign-in": "lock", people: "users", situations: "situations", models: "promotion",
   settings: "settings", noc: "headset", audit: "audit" };
 /** The section an action is filed under, from the words the server listed for each. */
@@ -44,14 +44,10 @@ const COLUMNS = ["id", "time_utc", "actor", "role", "source_ip", "action", "obje
 const view = (rows) => csv(COLUMNS, rows.map((r) => [r.id, new Date(r.ts * 1000).toISOString(), r.actor,
   r.role, r.source_ip, r.action, r.object_type, r.object_id, r.outcome, r.details]));
 
-function pretty(details) {
-  try { return JSON.stringify(JSON.parse(details || "{}"), null, 2); } catch { return String(details || ""); }
-}
-
 export class Audit extends Component {
   constructor(props) {
     super(props);
-    this.state = { facets: null, rows: null, error: null, busy: false, more: false, open: null,
+    this.state = { facets: null, rows: null, error: null, busy: false, more: false,
       period: "7d", from: "", to: "", actor: "", section: "", outcome: "", q: "" };
     this.typing = null;
   }
@@ -106,7 +102,7 @@ export class Audit extends Component {
     catch (error) { this.setState({ error }); }
   }
 
-  render(_props, { facets, rows, error, busy, more, open, period, from, to, actor, section, outcome, q }) {
+  render(_props, { facets, rows, error, busy, more, period, from, to, actor, section, outcome, q }) {
     const sections = (facets && facets.sections) || [];
     const denied = (rows || []).filter((r) => r.outcome !== "ok").length;
     return html`<div class="auditv2">
@@ -137,11 +133,7 @@ export class Audit extends Component {
           <option value="">Everyone</option>
           ${((facets && facets.actors) || []).map((a) => html`<option key=${a.actor} value=${a.actor}>${a.actor} (${a.count})</option>`)}
         </select>
-        <div class="seg" role="radiogroup" aria-label="Outcome">
-          ${OUTCOMES.map(([key, label]) => html`<button type="button" key=${key || "all"} role="radio"
-            aria-checked=${outcome === key} class=${cx("seg-btn", outcome === key && "on", key && `seg-${key}`)}
-            onClick=${() => this.set({ outcome: key })}>${label}</button>`)}
-        </div>
+        <${OutcomePicker} value=${outcome} onPick=${(picked) => this.set({ outcome: picked })} />
         <label class="audit-search"><${Icon} name="search" /><input type="search" placeholder="Action, person or object"
           aria-label="Search" value=${q} onInput=${(e) => this.search(e.currentTarget.value)} /></label>
       </div>
@@ -159,30 +151,7 @@ export class Audit extends Component {
         ? html`<div class="audit-empty"><${Icon} name="search" /> Nothing matches these filters.</div>`
         : html`<p class="audit-summary muted">${count(rows.length)} ${rows.length === 1 ? "entry" : "entries"}
             ${more ? " so far" : ""}${denied ? html` · <span class="warn-text">${denied} not OK</span>` : ""}</p>
-          <ol class="audit-rows">
-            ${rows.map((r) => {
-              const sec = sectionOf(r.action, sections);
-              const isOpen = open === r.id;
-              return html`<li key=${r.id} class=${cx("audit-row", r.outcome !== "ok" && "is-bad", isOpen && "is-open")}>
-                <button type="button" class="audit-line" aria-expanded=${isOpen}
-                  onClick=${() => this.setState({ open: isOpen ? null : r.id })}>
-                  <span class="audit-when" title=${timeTitle(r.ts)}>${relative(r.ts)}</span>
-                  <span class="audit-who"><span class="audit-initial" aria-hidden="true">${String(r.actor || "?").slice(0, 2).toUpperCase()}</span>
-                    <span>${r.actor}${r.role ? html` <small class="muted">${r.role}</small>` : null}</span></span>
-                  <span class="audit-what"><${Icon} name=${SECTION_ICON[sec] || "audit"} /><code class="mono">${r.action}</code></span>
-                  <span class="audit-obj muted">${r.object_type ? `${r.object_type}${r.object_id ? `/${r.object_id}` : ""}` : "—"}</span>
-                  <span class=${`outcome outcome-${r.outcome}`}>${r.outcome}</span>
-                  <span class="audit-caret" aria-hidden="true"><${Icon} name="chevron" /></span>
-                </button>
-                ${isOpen ? html`<div class="audit-detail">
-                  <dl><div><dt>When</dt><dd>${absolute(r.ts)}</dd></div>
-                    <div><dt>From</dt><dd class="mono">${r.source_ip || "—"}</dd></div>
-                    <div><dt>Row</dt><dd class="mono">#${r.id}</dd></div></dl>
-                  <pre class="mono">${pretty(r.details)}</pre>
-                </div>` : null}
-              </li>`;
-            })}
-          </ol>
+          <${AuditRows} rows=${rows} iconOf=${(r) => SECTION_ICON[sectionOf(r.action, sections)] || "audit"} />
           ${more ? html`<button type="button" class="audit-more" disabled=${busy} onClick=${() => this.load(false)}>
             ${busy ? "Reading…" : "Load older"}</button>` : null}`}
 

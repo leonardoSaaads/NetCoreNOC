@@ -269,6 +269,7 @@ class IngestProcess(BrokerPortsMixin):
             "spool": str(self.spool_dir),
             "spool_max": self.spool_max,
             "ports": [[fd, port] for fd, port in extra],
+            "syslog": dict(self.syslog),
         }
         proc = subprocess.Popen(  # nosec B603 - this interpreter, this package's module, no shell
             [sys.executable, "-m", "netcorenoc.ingest.pipeline.worker"],
@@ -398,4 +399,6 @@ def _spool_state(value: object) -> dict[str, Any]:
         raise ValueError("the spool state is not an object")
     state: dict[str, Any] = {name: whole(value[name]) for name in _STATE_NUMBERS}
     state["error"] = string(value["error"])
+    lines = value.get("syslog") or {}
+    state["syslog"] = {int(broker): [whole(n) for n in counts] for broker, counts in lines.items()}
     return state

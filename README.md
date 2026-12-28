@@ -30,9 +30,10 @@
 
 * **Broker**: point your equipment's traps at it. It discovers devices and alarm types, groups related
   alarms into **situations**, names the probable root cause and shows *why* each alarm was grouped.
-  No MIBs, no inventory, no topology files.
+  No MIBs, no inventory, no topology files. A device that is off sends nothing, so it is asked; syslog
+  and gNMI (through gNMIc) come in too, when you want them.
 * **NOC**: confirm a situation's grouping, press *Start working this*, and it becomes a **case**,
-  with a queue, clocks and a customer update. Each **customer** keeps its book — instructions,
+  with a queue, clocks, a customer update and **whose circuits it reaches**. Each **customer** keeps its book — instructions,
   circuits, documents, its equipment's credentials and its email. **AI agents** (any
   OpenAI-compatible model, a local Ollama or Claude) take the case, read the customer's devices with
   read-only commands (SSH, SNMP, secure Telnet) and email the customer update; the customer's reply
@@ -86,7 +87,7 @@ branch points to: [`deploy/install`](deploy/install/README.md),
 **By hand** — the same, step by step: [`docs/install.md`](docs/install.md). Kubernetes:
 
 ```sh
-helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.33.0 \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.34.0 \
   -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
@@ -103,7 +104,7 @@ Then, either way:
    up two-factor sign-in: scan the QR code with an authenticator app, keep the recovery codes, type
    the code.
 2. Point the devices' **SNMP trap destination** at the trap address, UDP **162** (Kubernetes:
-   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **the broker → SNMP**). For
+   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **the broker → Traps**). For
    a remote network, a **broker proxy** resends what a failover would lose.
 3. Watch **Situations**.
 

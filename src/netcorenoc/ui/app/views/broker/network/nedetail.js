@@ -20,6 +20,9 @@ import { StackedArea } from "../../../charts/stack.js";
 import { SCALE, UNPLACED, count, plural, percent, relative, score, timeTitle } from "../../../core/format.js";
 import { clock } from "../../../charts/chartdata.js";
 import { can } from "../../../core/session.js";
+import { ReachLine } from "./reach.js";
+import { Cables } from "./cables.js";
+import { DeviceLog } from "../../../widgets/devicelog.js";
 import { Destructive } from "../../../widgets/destructive.js";
 
 const DAY = 86400;
@@ -64,7 +67,8 @@ export class ElementDetail extends Component {
     // slim line under it — a half-width column holding one sentence was the empty space reported.
     const none = Boolean(parts && !parts.total);
     return html`<div class="nedetail">
-      ${element ? html`<${About} element=${element} onChanged=${onChanged} />` : null}
+      ${element ? html`<${ReachLine} element=${element} onChanged=${onChanged} />
+        <${About} element=${element} onChanged=${onChanged} />` : null}
       <div class=${none ? "nedetail-grid nedetail-one" : "nedetail-grid"}>
         <div class="nedetail-trend">
           ${errors.trend ? html`<p class="hint">Could not read its alarm history.</p>` : null}
@@ -99,6 +103,8 @@ export class ElementDetail extends Component {
         <span><b>No components yet</b>${" "}<span class="muted">Ports and slots appear once its traps
           name them often enough to tell apart.</span></span>
       </div>` : null}
+      <${Cables} neId=${neId} />
+      ${can("syslog.read") ? html`<${DeviceLog} from=${`/api/elements/${neId}/syslog`} title="Its log" />` : null}
       <nav class="nedetail-acts" aria-label="Open this element in">
         <a class="tap" href=${`#/graph?ne=${neId}`}><${Icon} name="graph" /> Graph</a>
         <a class="tap" href=${`#/timeline?ne=${neId}&win=${DAY}`}><${Icon} name="timeline" /> Timeline</a>

@@ -12,6 +12,9 @@ asks for act through it. **Each action runs outside the lock** (`executor.py`, #
   custodian switched on, **of the run's customer or of none** (a routine on Acme's case never
   logs in with Globex's credential), and whose access level is the least that suffices — opened in
   this process and never written anywhere;
+* and where the vault has no SNMP credential for the host, ``snmp_get`` is asked of the **broker**
+  that watches it, when both sides agreed to that (ADR #613): the broker reads with an access of its
+  own and hands over what the device said — the access itself is never seen here;
 * ``fetch`` (ADRs #595, #602) brings a file with the host's SFTP credential, or its SSH one: most
   equipment serves both on one account, some keeps its files behind a port of their own.
 
@@ -26,28 +29,46 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import casefiles, commands, executor, filelines, kinds, probes
 from netcorenoc.engine.noc.case_ops import Actor
+from netcorenoc.ingest.wire.snmpread import Values
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
 
-__all__ = ["FEED_EXCERPT", "Use", "act", "credential", "event_text"]
+__all__ = ["FEED_EXCERPT", "Lend", "Loan", "Use", "act", "credential", "event_text"]
 
 #: How a step uses a plugin of the run's customer (ADR #583), which this domain may not import:
 #: ``(store, customer, {use, action, inputs}, case, actor)``. It audits itself.
 Use = Callable[["Store", int, Mapping[str, Any], int | None, Actor], Awaitable[executor.Outcome]]
 
+
+@dataclass(frozen=True)
+class Loan:
+    """What a broker read for the NOC with its own access: the objects, or why there are none."""
+
+    broker_id: int
+    broker: str
+    values: Values
+    error: str = ""
+
+
+#: ``(host, customers, oids, within)``: read it through the broker that watches it (ADR #613). None
+#: when no broker of these customers lends itself for that device. This domain may not import it.
+Lend = Callable[[str, Sequence[int], Sequence[str], float], Awaitable[Loan | None]]
+
 #: The most of a device's answer one feed event carries; the rest is counted, not shown.
 FEED_EXCERPT = 3000
 _SSH = ("ssh_password", "ssh_key")
 _SFTP = ("sftp",)
-_SNMP = ("snmp_community", "snmp_v3")
+_SNMP = kinds.NETWORK_KINDS
+#: The longest a reading through a broker may take: behind a proxy it waits for the proxy's call.
+LENT_S = 45.0
 #: The longest a trace may take inside a routine, whatever time is left.
 TRACE_S = 90.0
 #: The longest a file or a kept answer may take to arrive: some management links are slow.
@@ -73,7 +94,8 @@ async def credential(
         str(row["protocol_version"]),
         str(row["access_level"]),
     )
-    return row, secretbox.current().open(binding, str(row["sealed"]))
+    fields = secretbox.current().open(binding, str(row["sealed"]))
+    return {**row, "host": host}, fields  # a network's credential (ADR #608) reads this device
 
 
 async def _audit(
@@ -85,7 +107,13 @@ async def _audit(
     *,
     secret: Mapping[str, Any] | None = None,
     host: str = "",
+    broker_id: int | None = None,
 ) -> None:
+    what, which = "host", host
+    if secret is not None:
+        what, which = "noc_secret", str(secret["id"])
+    elif broker_id is not None:  # its broker's access read it (ADR #613)
+        what, which = "broker", str(broker_id)
     async with store.lock:
         if secret is not None and outcome.host_key is not None:
             await store.noc_set_host_key(int(secret["id"]), outcome.host_key, time.time())
@@ -97,16 +125,19 @@ async def _audit(
             source_ip=None,
             action="noc.exec",
             outcome="ok" if outcome.ok else "error",
-            object_type="noc_secret" if secret is not None else "host",
-            object_id=str(secret["id"]) if secret is not None else host,
+            object_type=what,
+            object_id=which,
             details={
                 "action": action,
+                "host": host,
                 "situation": sid,
                 "ok": outcome.ok,
                 "ms": outcome.duration_ms,
                 "bytes": len(outcome.output),
                 "detail": outcome.detail[:200],
             },
+            # On a case it is the case's customers' to know of, whoever's the credential is.
+            customers=None if sid is None else await store.audit_whose("noc_case", str(sid)),
         )
         await store.commit()
 
@@ -121,6 +152,7 @@ async def act(
     *,
     customers: Sequence[int] | None = None,
     use: Use | None = None,
+    lend: Lend | None = None,
     keep: casefiles.Keep | None = None,
 ) -> executor.Outcome:
     """One step's action on ``host``, audited as `noc.exec` under `actor`. ``customers``: whose
@@ -169,6 +201,15 @@ async def act(
         found = await credential(store, host, kinds_for, least, customers)
         if found is None and action == "fetch":
             found = await credential(store, host, _SSH, least, customers)
+        if found is None and action == "snmp_get" and lend is not None and customers:
+            start = time.monotonic()
+            loan = await lend(host, customers, executor.wanted(args["oids"]), min(left, LENT_S))
+            if loan is not None:
+                outcome = executor.snmp_answer(args["oids"], loan.values, loan.error, start)
+                await _audit(
+                    store, actor, sid, action, outcome, host=host, broker_id=loan.broker_id
+                )
+                return outcome
         if found is None:
             kind = {"ssh": "SSH", "fetch": "SFTP or SSH"}.get(action, "SNMP")
             detail = f"no {kind} credential agents may use for {host} at {least} or above"
@@ -193,7 +234,7 @@ async def act(
             outcome = await executor.snmp_get(row, fields, args["oids"], timeout=min(left, 5.0))
     except (commands.CommandError, casefiles.FileError) as exc:
         return executor.Outcome(False, action, "", f"refused: {exc}", 0.0)
-    await _audit(store, actor, sid, action, outcome, secret=row)
+    await _audit(store, actor, sid, action, outcome, secret=row, host=host)
     return outcome
 
 

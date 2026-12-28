@@ -24,6 +24,12 @@ __all__ = ["digest", "facts", "hosts", "offers", "state", "trusted"]
 
 #: What a value tells whoever receives it, as the question says it. A name that carries nothing of
 #: the case by itself — its key, a message's number on the other side — is not in it.
+#: What reading an inventory brings into the console, for the person who trusts it.
+_STOCKS = {
+    "devices": "The names of its devices, for elements that have none",
+    "links": "The cables between them",
+    "circuits": "Its circuits, into this customer's book",
+}
 _LEARNT = {
     "case.id": "its number",
     "case.title": "its title",
@@ -124,6 +130,9 @@ def facts(manifest: Manifest) -> dict[str, Any]:
         "learns": learns,
         "writes": manifest.hear is not None,
         "follows": manifest.ticket is not None,
+        "stocks": []
+        if manifest.inventory is None
+        else [words for name, words in _STOCKS.items() if name in manifest.inventory.lists],
         "mcp": manifest.mcp is not None,
     }
 

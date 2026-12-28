@@ -36,7 +36,9 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
-from netcorenoc.engine.noc import casefiles, commands, hiding
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import casefiles, commands
+from netcorenoc.ingest.wire import snmpread, usm
 
 __all__ = [
     "MAX_OUTPUT",
@@ -288,30 +290,39 @@ async def _shell(conn: Any, line: str, most: int) -> tuple[str, int | None]:
     return "".join(chunks), None
 
 
-_AUTH = {
-    "MD5": "usmHMACMD5AuthProtocol",
-    "SHA": "usmHMACSHAAuthProtocol",
-    "SHA-224": "usmHMAC128SHA224AuthProtocol",
-    "SHA-256": "usmHMAC192SHA256AuthProtocol",
-    "SHA-384": "usmHMAC256SHA384AuthProtocol",
-    "SHA-512": "usmHMAC384SHA512AuthProtocol",
-}
-_PRIV = {
-    "none": "usmNoPrivProtocol",
-    "DES": "usmDESPrivProtocol",
-    "3DES": "usm3DESEDEPrivProtocol",
-    "AES-128": "usmAesCfb128Protocol",
-    "AES-192": "usmAesCfb192Protocol",
-    "AES-256": "usmAesCfb256Protocol",
-}
-
-
 def _oid(text: str) -> str:
     oid = text.strip().lstrip(".")
     parts = oid.split(".")
     if not 2 <= len(parts) <= 128 or not all(p.isdigit() and len(p) <= 10 for p in parts):
         raise commands.CommandError(f"oids: {text!r} is not a numeric OID")
     return oid
+
+
+def wanted(oids: Sequence[str]) -> list[str]:
+    """The objects to read, each checked to be one."""
+    if not 1 <= len(oids) <= MAX_OIDS:
+        raise commands.CommandError(f"oids: between 1 and {MAX_OIDS}")
+    return [_oid(oid) for oid in oids]
+
+
+def _printed(value: snmpread.Value | None) -> str:
+    """An object's value as a person reads it; octets that are not text, in hexadecimal."""
+    if value is None:
+        return "the device has no such object"
+    if not isinstance(value, bytes):
+        return str(value)
+    text = value.decode("utf-8", "replace").rstrip("\x00")
+    plain = "\ufffd" not in text and all(c.isprintable() or c in "\r\n\t" for c in text)
+    return text if plain else f"0x{value.hex()}"
+
+
+def snmp_answer(oids: Sequence[str], found: snmpread.Values, error: str, start: float) -> Outcome:
+    """What reading ``oids`` came to, whoever read them."""
+    if error:
+        return Outcome(False, "snmp_get", "", error, _ms(start))
+    values = tuple((oid, _printed(found.get(oid))) for oid in wanted(oids))
+    text, cut = _bounded("\n".join(f"{name} = {value}" for name, value in values))
+    return Outcome(True, "snmp_get", text, "read", _ms(start), truncated=cut, values=values)
 
 
 async def snmp_get(
@@ -322,43 +333,22 @@ async def snmp_get(
     timeout: float = 5.0,
 ) -> Outcome:
     """Read ``oids`` with the credential: GET only, which changes nothing on the device."""
-    start = time.monotonic()
-    if not 1 <= len(oids) <= MAX_OIDS:
-        raise commands.CommandError(f"oids: between 1 and {MAX_OIDS}")
-    wanted = [_oid(o) for o in oids]
-    from pysnmp.hlapi.v3arch import asyncio as hlapi
-
-    if row["kind"] == "snmp_v3":
-        auth: Any = hlapi.UsmUserData(
-            fields["username"],
-            authKey=fields.get("auth_key"),
-            privKey=fields.get("priv_key") or None,
-            authProtocol=getattr(hlapi, _AUTH[fields["auth_protocol"]]),
-            privProtocol=getattr(hlapi, _PRIV[fields.get("priv_protocol") or "none"]),
-        )
-    else:
-        model = 0 if row["protocol_version"] == "v1" else 1
-        auth = hlapi.CommunityData(fields["community"], mpModel=model)
+    start, asked = time.monotonic(), wanted(oids)
+    access = snmpread.Access.of(str(row["protocol_version"]), fields)
     try:
-        target = await hlapi.UdpTransportTarget.create(
-            (str(row["host"]), int(row["port"])), timeout=timeout, retries=1
+        found = await asyncio.to_thread(
+            snmpread.read,
+            str(row["host"]),
+            int(row["port"]),
+            access,
+            usm.cipher,
+            get=asked,
+            within=2 * timeout,
+            timeout=timeout,
         )
-        error, status, _index, binds = await hlapi.get_cmd(
-            hlapi.SnmpEngine(),
-            auth,
-            target,
-            hlapi.ContextData(),
-            *(hlapi.ObjectType(hlapi.ObjectIdentity(o)) for o in wanted),
-        )
-    except (OSError, ValueError) as exc:
-        return Outcome(False, "snmp_get", "", f"failed: {type(exc).__name__}", _ms(start))
-    if error:
-        return Outcome(False, "snmp_get", "", f"no answer: {error}", _ms(start))
-    if status:
-        return Outcome(False, "snmp_get", "", f"error: {status.prettyPrint()}", _ms(start))
-    values = tuple((str(name), value.prettyPrint()) for name, value in binds)
-    text, cut = _bounded("\n".join(f"{name} = {value}" for name, value in values))
-    return Outcome(True, "snmp_get", text, "read", _ms(start), truncated=cut, values=values)
+    except snmpread.SnmpError as exc:
+        return snmp_answer(oids, {}, str(exc), start)
+    return snmp_answer(oids, found, "", start)
 
 
 async def reach(host: str, port: int, *, timeout: float = 3.0) -> Outcome:

@@ -3,7 +3,8 @@
  * The list searches every field, attribute, hop and note — a port (`1/9/1`), an ODF position, a
  * provider's reference — as an agent's `noc_find_circuits` does. One circuit (`#/customers/{id}/
  * circuits/{circuit}`) draws its path as the signal runs it: from the A end, site by site, each
- * site's hops (client port, line port, ODF, cross-connect) with their coordinates, to the Z end.
+ * site's hops (client port, line port, ODF, cross-connect) with their coordinates, to the Z end,
+ * and how each is now (`circuitlive.js`, ADR #614).
  * Its notes are what the NOC learned about it (`note_circuits`, agents first); the circuit itself
  * is the customer's, changed by people (`edit_circuits`), one at a time or a whole sheet at once.
  */
@@ -16,8 +17,11 @@ import { plural, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { NotOpened } from "../../../widgets/widgets.js";
 import { CircuitForm, CircuitImport } from "./circuitedit.js";
+import { CircuitLive, StateFilter, StateMark } from "./circuitlive.js";
 
-const PAGE = 100;
+const PAGE = 100, EVERY_MS = 30000;
+/** Who wrote a circuit down: a person here, the customer's sheet, or a plugin (`plugin:7`). */
+const SOURCE = { manual: "entered here", import: "from the customer's sheet", plugin: "from the customer's inventory" };
 const FACTS = [["bandwidth", "Bandwidth"], ["service", "Service"], ["owner", "Owner"],
   ["provider", "Front-ending party"], ["rfs_date", "Ready for service"], ["cease_date", "Ceased"]];
 
@@ -25,33 +29,6 @@ function Status({ status }) {
   if (!status) return html`<span class="muted">—</span>`;
   const tone = /active|in service|up/i.test(status) ? "ok" : /test|plan|pend/i.test(status) ? "warn" : "off";
   return html`<span class=${cx("ckt-status", `ckt-${tone}`)}>${status}</span>`;
-}
-
-/** The hops grouped by site, in the order the signal meets them. */
-export function bySite(path) {
-  const out = [];
-  for (const hop of path || []) {
-    const last = out[out.length - 1];
-    if (last && last.site === hop.site) last.hops.push(hop);
-    else out.push({ site: hop.site, hops: [hop] });
-  }
-  return out;
-}
-
-function Path({ circuit }) {
-  const sites = bySite(circuit.path);
-  if (!sites.length) return html`<p class="book-empty">No path recorded for this circuit.</p>`;
-  return html`<ol class="ckt-path" aria-label="The circuit's path, from the A end to the Z end">
-    <li class="ckt-end"><span class="ckt-end-mark">A</span><b>${circuit.a_end || "A end"}</b></li>
-    ${sites.map((s, i) => html`<li class="ckt-site" key=${`${s.site}-${i}`}>
-      <h4><${Icon} name="building" /> ${s.site || "Site"}</h4>
-      <ul>${s.hops.map((h, j) => html`<li key=${j} class="ckt-hop">
-        <span class="ckt-seg">${h.segment || "—"}</span>
-        <span class="ckt-coord">${Object.entries(h.fields).map(([k, v]) => html`<span key=${k}><i>${k}</i> <b>${v}</b></span>`)}</span>
-      </li>`)}</ul>
-    </li>`)}
-    <li class="ckt-end"><span class="ckt-end-mark">Z</span><b>${circuit.z_end || "Z end"}</b></li>
-  </ol>`;
 }
 
 class CircuitDetail extends Component {
@@ -117,7 +94,7 @@ class CircuitDetail extends Component {
       <header class="ckt-head">
         <span class="record-icon"><${Icon} name="circuit" /></span>
         <div class="record-title">
-          <p class="record-kind">Circuit · ${k.source === "import" ? "from the customer's sheet" : "entered here"}</p>
+          <p class="record-kind">Circuit · ${SOURCE[k.source.split(":")[0]]}</p>
           <h2 id="ckt-heading" class="mono">${k.designation}</h2>
           <p class="ckt-ends">${k.a_end || "?"} <span aria-hidden="true">⇄</span><span class="visually-hidden"> to </span> ${k.z_end || "?"}</p>
         </div>
@@ -133,12 +110,9 @@ class CircuitDetail extends Component {
         </span>` : null}
       </header>
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
+      <${CircuitLive} c=${c} circuit=${k} />
       <dl class="highlights">${FACTS.map(([name, label]) => html`<div key=${name}><dt>${label}</dt>
         <dd>${k[name] || html`<span class="muted">—</span>`}</dd></div>`)}</dl>
-      <section class="panel-block" aria-label="Path">
-        <h3 class="book-sub">Path <span class="muted">— ${plural(k.path.length, "hop")}</span></h3>
-        <${Path} circuit=${k} />
-      </section>
       <div class="ckt-lower">
         <section class="panel-block" aria-label="Notes">
           <h3 class="book-sub"><${Icon} name="sparkle" /> NOC notes</h3>
@@ -163,20 +137,30 @@ class CircuitDetail extends Component {
 export class Circuits extends Component {
   constructor(props) {
     super(props);
-    this.state = { list: null, q: "", status: "", offset: 0, error: null, mode: null };
+    this.state = { list: null, q: "", status: "", state: props.query?.get("state") || "", offset: 0, error: null, mode: null };
   }
 
-  componentDidMount() { if (!this.props.circuitId) this.search(); }
+  componentDidMount() {
+    if (!this.props.circuitId) this.search();
+    // How they are now is what the list is for: it is read again while somebody looks at it.
+    this.timer = setInterval(() => {
+      if (!this.props.circuitId && !this.state.mode && !globalThis.document?.hidden) this.search(this.state.offset);
+    }, EVERY_MS);
+  }
+
+  componentWillUnmount() { clearInterval(this.timer); }
 
   componentDidUpdate(previous) {
+    const asked = this.props.query?.get("state") || "";
+    if ((previous.query?.get("state") || "") !== asked) this.setState({ state: asked }, () => this.search());
     if (previous.circuitId && !this.props.circuitId && !this.state.list) this.search();
   }
 
   may() { return can("cases.work") && (this.props.c.actions || []).includes("edit_circuits"); }
 
   async search(offset = 0) {
-    const { q, status } = this.state;
-    const query = new URLSearchParams({ q, status, limit: String(PAGE), offset: String(offset) });
+    const { q, status, state } = this.state;
+    const query = new URLSearchParams({ q, status, ...(state ? { state } : {}), limit: String(PAGE), offset: String(offset) });
     try {
       this.setState({ list: await get(`/api/noc/customers/${this.props.c.id}/circuits?${query}`), offset, error: null });
     } catch (error) {
@@ -200,7 +184,7 @@ export class Circuits extends Component {
     }
   }
 
-  render({ c, circuitId, navigate, onChanged }, { list, q, status, offset, error, mode, removing, busy }) {
+  render({ c, circuitId, navigate, onChanged }, { list, q, status, state, offset, error, mode, removing, busy }) {
     if (circuitId) {
       return html`<${CircuitDetail} key=${circuitId} c=${c} id=${circuitId} onChanged=${onChanged}
         onOpen=${(id) => this.open(id)} onBack=${() => navigate(`#/customers/${c.id}/circuits`)} />`;
@@ -226,15 +210,18 @@ export class Circuits extends Component {
       ${mode === "add" ? html`<${CircuitForm} c=${c} onDone=${(k) => { this.changed(); this.open(k.id); }}
         onCancel=${() => this.setState({ mode: null })} />` : null}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
+      ${list && list.states ? html`<${StateFilter} states=${list.states} picked=${state}
+        onPick=${(picked) => this.setState({ state: picked }, () => this.search())} />` : null}
       ${!list ? html`<p class="muted">Reading the circuits…</p>` : list.total ? html`<div class="table-scroll">
         <table class="ckt-table">
           <caption class="visually-hidden">${c.name}'s circuits</caption>
-          <thead><tr><th scope="col">Circuit</th><th scope="col">A end → Z end</th><th scope="col">Bandwidth</th>
+          <thead><tr><th scope="col">Now</th><th scope="col">Circuit</th><th scope="col">A end → Z end</th>
             <th scope="col">Service</th><th scope="col">Status</th><th scope="col">Owner · party</th><th scope="col">AI agents</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody>${list.circuits.map((k) => html`<tr key=${k.id}>
+            <td><${StateMark} state=${k.state} />${k.why && k.state !== "up" ? html`<small class="ckt-row-why">${k.why}</small>` : null}</td>
             <td><a class="mono" href=${`#/customers/${c.id}/circuits/${k.id}`}>${k.designation}</a>${k.has_notes
               ? html` <span class="ckt-noted" title="The NOC has notes on it"><${Icon} name="sparkle" /></span>` : null}</td>
-            <td>${k.a_end} → ${k.z_end}</td><td>${k.bandwidth}</td><td>${k.service}</td>
+            <td>${k.a_end} → ${k.z_end}</td><td>${[k.bandwidth, k.service].filter(Boolean).join(" · ") || html`<span class="muted">—</span>`}</td>
             <td><${Status} status=${k.status} /></td>
             <td>${[k.owner, k.provider].filter(Boolean).join(" · ") || html`<span class="muted">—</span>`}</td>
             <td><${AgentRelease} customer=${c.id} kind="circuit" item=${k} may=${can("cases.work")} /></td>
@@ -249,7 +236,7 @@ export class Circuits extends Component {
         <p class="hint">${plural(list.total, "circuit")}${list.total > PAGE ? `, ${offset + 1}–${Math.min(offset + PAGE, list.total)} shown` : ""}.
           ${offset > 0 ? html`<button type="button" class="linkish" onClick=${() => this.search(offset - PAGE)}>Previous</button>` : null}
           ${offset + PAGE < list.total ? html`<button type="button" class="linkish" onClick=${() => this.search(offset + PAGE)}>Next</button>` : null}</p>`
-        : html`<p class="book-empty">${q || status ? "No circuit matches." : "No circuits yet."}${this.may() && !q ? " Import the customer's sheet, or add one." : ""}</p>`}
+        : html`<p class="book-empty">${q || status || state ? "No circuit matches." : "No circuits yet."}${this.may() && !q ? " Import the customer's sheet, or add one." : ""}</p>`}
     </div>`;
   }
 }

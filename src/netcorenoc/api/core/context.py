@@ -44,8 +44,13 @@ from netcorenoc.engine.dataset import capture
 
 if TYPE_CHECKING:
     from netcorenoc.crosscutting.process.runtime import RuntimeConfig
+    from netcorenoc.engine.noc.stepact import Lend
     from netcorenoc.engine.operate.availability import Availability
     from netcorenoc.engine.operate.pods import Pods
+    from netcorenoc.engine.watch.ports import Ports
+    from netcorenoc.engine.watch.reader import Reader
+    from netcorenoc.engine.watch.silence import Watch
+    from netcorenoc.engine.watch.wiring import Wiring
     from netcorenoc.main import Engine
     from netcorenoc.store import Store
 
@@ -81,6 +86,16 @@ class AppContext:
     availability: Availability
     #: ADR #542: the leader's pods — role labels, size — and what it found (none off Kubernetes).
     pods: Pods
+    #: ADR #605: which elements answer, and the alarms of those that stopped.
+    watch: Watch
+    #: ADR #608: who is wired to whom, read from the devices.
+    wiring: Wiring
+    #: ADR #612: reading a broker's devices with its own access.
+    reader: Reader
+    #: ADR #614: the ports that circuits pass.
+    ports: Ports
+    #: ADR #613: how the NOC reads a device through its broker, where both sides agreed.
+    lend: Lend
     #: ADR #482: wrong authenticator codes, counted apart from passwords — a right password does
     #: not reset it, so knowing the password buys no extra guesses at the code.
     code_throttle: LoginThrottle = field(default_factory=LoginThrottle)

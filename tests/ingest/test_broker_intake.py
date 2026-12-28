@@ -21,7 +21,7 @@ import test_ingest_process as harness
 
 from netcorenoc.engine.operate import routing
 from netcorenoc.ingest.pipeline import process, records
-from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.events import SyslogLine, TrapEvent
 
 pytestmark = pytest.mark.skipif(not process.supported(), reason="POSIX descriptor inheritance")
 
@@ -53,6 +53,36 @@ async def test_a_brokers_own_port_is_spooled_with_its_port(tmp_path: Path) -> No
         events = [e for e in decoded if isinstance(e, TrapEvent)]
         assert sorted(e.port for e in events) == [0, own]
         assert ingest.restarts == 0, "taking a port is not a failure"
+    finally:
+        sender.close()
+        ingest.close()
+        await ingest.wait_closed()
+
+
+async def test_syslog_shares_the_trap_port_and_enters_only_when_asked_for(tmp_path: Path) -> None:
+    """ADR #606: one port, told apart by the first byte. Refused lines never reach the disk; the
+    ingest process says what it did with each."""
+    ingest, sender, standard, _heads = await harness._started(tmp_path)
+    line = b"<187>1: %LINK-3-UPDOWN: Interface Gi0/1, changed state to down"
+    try:
+        sender.sendto(line, ("127.0.0.1", standard))
+        sender.sendto(harness._wire(1), ("127.0.0.1", standard))
+        assert len(await harness._collect(tmp_path, 1)) == 1, "the trap alone"
+        ingest.take_syslog({"default": [1, True, 5, 100.0]})
+        await asyncio.sleep(0.5)
+        sender.sendto(line, ("127.0.0.1", standard))
+        sender.sendto(b"<191>debug", ("127.0.0.1", standard))
+        got = await harness._collect(tmp_path, 2)
+        assert len(got) == 2
+        decoded = await ingest.decoder.decode(got)
+        (said,) = [e for e in decoded if isinstance(e, SyslogLine)]
+        assert (said.device, said.severity) == ("127.0.0.1", 3)
+        assert "LINK-3-UPDOWN" in said.text
+        for _ in range(100):
+            if ingest.spool.get("syslog", {}).get(1) == [1, 1, 1, 0]:
+                break
+            await asyncio.sleep(0.05)
+        assert ingest.spool["syslog"] == {1: [1, 1, 1, 0]}, "taken, off, below the level, quota"
     finally:
         sender.close()
         ingest.close()

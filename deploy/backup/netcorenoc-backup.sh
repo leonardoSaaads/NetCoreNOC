@@ -141,12 +141,19 @@ dump() {
     stamp=$1
     out="$BACKUP_DIR/dump/netcorenoc-$stamp.dump"
     started=$(date -u +%s)
-    if pg_dump -Fc --no-password -f "$out.partial" 2>&1 && pg_restore --list "$out.partial" >/dev/null 2>&1; then
+    # The customers' records are shown to a session that says it is for every customer, and to
+    # pg_dump only when told that it is subject to that (docs/security.md): asked first, so a server
+    # that did not take the setting can never give a dump that lacks them.
+    export PGOPTIONS="-c netcorenoc.customers=*"
+    whole=$(psql -X -q -At -c "SELECT current_setting('netcorenoc.customers', true)" 2>&1)
+    if [ "$whole" = "*" ] && pg_dump -Fc --enable-row-security --no-password -f "$out.partial" 2>&1 && pg_restore --list "$out.partial" >/dev/null 2>&1; then
         mv "$out.partial" "$out"
+        unset PGOPTIONS
         record backup pg_dump "$started" "$(date -u +%s)" true "$(size_of "$out")" "$(basename "$out"), listed back"
         log "logical dump $(basename "$out")"
     else
         rm -f "$out.partial"
+        unset PGOPTIONS
         record backup pg_dump "$started" "$(date -u +%s)" false "" "pg_dump failed"
         log "logical dump FAILED"
         return 1

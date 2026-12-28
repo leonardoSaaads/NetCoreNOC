@@ -229,14 +229,15 @@ export class CaseFeed extends Component {
     return html`<section class="case-feed" aria-label="Feed">
       ${this.modes()}
       ${st.feed.frozen ? html`<p class="hint feed-frozen" role="status"><${Icon} name="lock" />
-          This case is closed and frozen: its feed is kept as it was, and nothing more can be posted.</p>`
+          ${this.props.erased ? "This case is closed, and what was posted in it was erased."
+            : "This case is closed and frozen: its feed is kept as it was, and nothing more can be posted."}</p>`
         : can("cases.post") && st.feed.can_post.length ? this.composer(st.feed) : null}
       ${st.mode === "email" && st.note ? html`<p class="hint" role="status">${st.note}</p>` : null}
       ${(this.props.running || []).map((r) => html`<p key=${r.id} class="feed-running" role="status">
         <span class="spinner" aria-hidden="true"></span> <span><b>${r.name}</b> is running${r.started_by ? `, asked by ${r.started_by}` : ""}</span>
         <span class="muted">${age(r.started_at, this.props.now)}</span></p>`)}
-      <label class="check-row feed-events"><input type="checkbox" checked=${st.events}
-        onChange=${(e) => this.setState({ events: e.currentTarget.checked })} /> Show the case's history</label>
+      ${this.props.erased ? null : html`<label class="check-row feed-events"><input type="checkbox" checked=${st.events}
+        onChange=${(e) => this.setState({ events: e.currentTarget.checked })} /> Show the case's history</label>`}
       <ol class="feed-list">${posts.map((p) => html`<li key=${p.id}
           class=${cx("feed-item", p.kind === "event" ? "feed-event" : `feed-${p.visibility}`)}>
         <${Author} author=${p.author} />

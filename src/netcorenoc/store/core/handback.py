@@ -19,7 +19,8 @@ async def release(raw: asyncpg.Connection) -> bool:
     """What the pool does to a connection coming back: undo a transaction a cancelled block left
     open, and nothing else. asyncpg's default also sends ``RESET ALL``, ``UNLISTEN *``, ``CLOSE
     ALL`` and an advisory unlock — a round trip on every console request for state no block here
-    ever sets (readers and side writes set no session settings, listen to nothing, lock nothing).
+    ever leaves (readers and side writes listen to nothing and lock nothing, and whose rows a side
+    write was for is put back with :func:`undo`).
     True when it was reset, and so has lost the store's settings (`session.prepare`)."""
     if not raw.is_in_transaction():
         return False
@@ -28,7 +29,8 @@ async def release(raw: asyncpg.Connection) -> bool:
 
 
 async def undo(raw: asyncpg.Connection, rollback: Callable[[], Awaitable[None]]) -> None:
-    """End a pooled block's transaction even while its task is being cancelled.
+    """End a pooled block's transaction, or put its session right, even while its task is being
+    cancelled.
 
     A console request whose client hangs up — the live-events stream above all — is cancelled by
     Starlette through an anyio task group. Two things then defeated the plain ``ROLLBACK`` (round

@@ -27,6 +27,7 @@ export const CATEGORIES = [
     ["situation.move", "Move alarms"], ["situation.merge", "Merge"],
     ["situation.split", "Split"], ["situation.promote", "Promote"],
     ["alarm.acknowledge", "Acknowledge alarms"], ["alarm.clear", "Clear alarms"],
+    ["syslog.read", "Read device logs"],
     ["feedback.write", "Confirm groupings"], ["label.write", "Name and grade"],
   ]],
   ["Monitoring", [
@@ -59,6 +60,7 @@ export const CATEGORIES = [
     ["cases.post", "Post on a case"], ["cases.manage", "Manage any case"],
     ["playbooks.read", "View routines"], ["playbooks.write", "Edit routines"],
     ["plugins.read", "View plugins"], ["plugins.write", "Edit plugins"], ["plugins.trust", "Trust a plugin"],
+    ["records.manage", "Customer records"],
   ]],
   ["Agents", [
     ["agents.read", "View agents"], ["agents.run", "Run an agent"], ["agents.manage", "Hire and set up agents"],

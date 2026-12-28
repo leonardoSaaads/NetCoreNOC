@@ -17,6 +17,7 @@ import { count, relative, timeTitle } from "../../../core/format.js";
 import { INTAKE, brokerIcon, partHref, partsFor, refreshBrokers } from "../../../core/brokers.js";
 import { BrokerReady, TrapAddress } from "./brokerready.js";
 import { BrokerAdmin } from "./brokeradmin.js";
+import { BrokerSignals } from "./brokersignals.js";
 import { ProxyHealth, ProxyInstall } from "./proxysetup.js";
 
 const STATUS = {
@@ -102,7 +103,7 @@ export class BrokerHome extends Loader {
             ${fact("building", "Customer", html`<a href=${`#/customers/${b.organization_id}`}>${b.customer}</a>`)}
             ${(b.networks || []).length ? fact("network", "Ranges", html`<span class="mono">${b.networks.join(", ")}</span>`) : null}
           </dl>`}
-        ${b.intake === "port" && !editing ? html`<${TrapAddress} port=${b.udp_port} />` : null}
+        ${b.intake === "port" && !admin ? html`<${TrapAddress} port=${b.udp_port} />` : null}
         ${b.source_rewritten ? html`<${SharedAddress} address=${b.source_rewritten} customer=${b.organization_id} />` : null}
         ${error ? html`<p class="err" role="alert">${error.message || String(error)}</p>` : null}
       </section>
@@ -113,6 +114,7 @@ export class BrokerHome extends Loader {
           <summary><${Icon} name="download" /> Install or update the proxy</summary>
           <${ProxyInstall} /></details>` : null}
       </section>` : null}
+      ${admin ? html`<${BrokerSignals} broker=${b} />` : null}
       <nav class="brk-tiles" aria-label=${`${b.name}'s screens`}>
         ${partsFor().map(([part, label, icon]) => html`<a key=${part} class="brk-tile" href=${partHref(b.id, part)}>
           <span class="brk-tile-icon"><${Icon} name=${icon} /></span><b>${label}</b></a>`)}

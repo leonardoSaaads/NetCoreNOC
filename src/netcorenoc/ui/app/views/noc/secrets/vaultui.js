@@ -70,12 +70,3 @@ export function AccessCards({ levels, value, onChange, name }) {
     })}
   </div>`;
 }
-
-/** A switch: a button that says what it is and whether it is on, never the colour alone. */
-export function Toggle({ on, label, onToggle, disabled, hint }) {
-  return html`<button type="button" role="switch" aria-checked=${on ? "true" : "false"}
-      class=${cx("toggle", on && "on")} disabled=${disabled} title=${hint || label} onClick=${onToggle}>
-    <span class="toggle-track" aria-hidden="true"><span class="toggle-knob"></span></span>
-    <span class="toggle-label">${label}</span>
-  </button>`;
-}

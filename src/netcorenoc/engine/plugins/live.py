@@ -117,6 +117,7 @@ class Live:
         values: Mapping[str, Any],
         message: str = "",
         brings: str = "",
+        asked: str = "",
     ) -> Taken:
         """One request, signed in when its document says how. A token refused is asked for once
         more, and what was refused with it is sent again."""
@@ -124,7 +125,14 @@ class Live:
         def sent(token: str) -> Taken:
             given, secrets = {**values, TOKEN: token}, [*self.secrets.values(), token]
             return call.send(
-                request, reading, given, secrets, inside=self.inside, message=message, brings=brings
+                request,
+                reading,
+                given,
+                secrets,
+                inside=self.inside,
+                message=message,
+                brings=brings,
+                asked=asked,
             )
 
         token = self._token(values)
@@ -307,6 +315,10 @@ class Live:
         if all(note.at is not None for note in found):
             found.sort(key=lambda note: note.at or 0.0)
         return found
+
+    def ask(self, request: Request, reading: Reading, asked: str = "") -> Any:
+        """The data one request of its document brings; ``asked`` as in `call.send`."""
+        return self._send(request, reading, self._values({}), asked=asked).data
 
     def choices(self, name: str) -> tuple[list[tuple[str, str]], str]:
         """What a field accepts, as ``(value, words)``, and what to say when there is nothing."""

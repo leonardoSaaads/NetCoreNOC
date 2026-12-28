@@ -11,7 +11,8 @@ import time
 
 import pytest
 
-from netcorenoc.engine.noc import casefiles, filelines, filetypes, hiding
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import casefiles, filelines, filetypes
 from netcorenoc.engine.noc.casefiles import FileError, Keep
 
 SECRET = "Hunter2Hunter2"

@@ -16,7 +16,8 @@ import pytest
 
 import equipment
 from equipment import run
-from netcorenoc.engine.noc import casefiles, hiding, routine_examples
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import casefiles, routine_examples
 from netcorenoc.engine.plugins.manifest import parse
 from netcorenoc.engine.plugins.yamldoc import DocumentError
 from plugenv import Estate

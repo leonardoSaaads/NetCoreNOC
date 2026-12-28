@@ -251,7 +251,7 @@ snmptrap -v 1 -c public 127.0.0.1:1162 1.3.6.1.4.1.8072.2.3 127.0.0.1 2 0 '' \
 its address and port. Every trap then comes from your machine's own address, so it appears as one
 device.
 
-An **SNMPv3** trap needs the user configured on **the broker → SNMP** first (its form prints this
+An **SNMPv3** trap needs the user configured on **the broker → Traps** first (its form prints this
 command with your choices), then:
 
 ```sh

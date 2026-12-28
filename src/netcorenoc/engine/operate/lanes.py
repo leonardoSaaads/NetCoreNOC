@@ -36,7 +36,8 @@ from netcorenoc.engine.model import league as league_model
 from netcorenoc.engine.operate import routing
 from netcorenoc.engine.operate.scorer_lifecycle import ScorerLifecycleMixin
 from netcorenoc.engine.operate.snmp_gate import SnmpGate
-from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.engine.operate.syslog_gate import SyslogGate
+from netcorenoc.ingest.wire.events import SyslogLine, TrapEvent
 
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
     from netcorenoc.ingest.wire.receiver import QueueItem
@@ -91,6 +92,7 @@ class Lanes:
         self.names: dict[int, str] = {routing.DEFAULT_BROKER: "Default"}
         self.default = self._new(routing.DEFAULT_BROKER)
         self.snmp = SnmpGate()  # ADR #525: each broker's own SNMP policy
+        self.syslog = SyslogGate()  # ADR #606: what each broker takes of syslog, and its messages
 
     def _new(self, broker_id: int) -> Lane:
         lane = Lane(broker_id, self.store, self.latency_us)
@@ -109,14 +111,20 @@ class Lanes:
         lane = self.by_id.get(broker_id)
         return self.default if lane is None else lane
 
-    def resolve(self, event: TrapEvent) -> int:
-        """Which broker a trap belongs to: its port, its proxy, or its source's longest range."""
-        broker = self.routing.resolve(event.device, event.port, event.broker)
+    def resolve(self, event: TrapEvent | SyslogLine) -> int:
+        """Which broker a trap belongs to: its port, its proxy, or its source's longest range; and
+        the element's own when it is the appliance that speaks of it (ADR #605)."""
+        if isinstance(event, TrapEvent) and event.own:
+            broker = event.broker
+        else:
+            broker = self.routing.resolve(event.device, event.port, event.broker)
         return broker if broker in self.by_id else routing.DEFAULT_BROKER
 
     def admit(self, item: QueueItem) -> QueueItem:
         """A trap its broker's own SNMP policy accepts, or the quarantine entry it becomes
-        (ADR #525). Anything else passes as it came."""
+        (ADR #525); the alarm a syslog line is, or the line (ADR #606)."""
+        if isinstance(item, SyslogLine):
+            return self.syslog.admit(self.resolve(item), item)
         return self.snmp.admit(self.resolve(item), item) if isinstance(item, TrapEvent) else item
 
     # -- across every lane: cheap, and each id lives in exactly one lane --------------------------
@@ -159,6 +167,7 @@ class Lanes:
         for broker_id in sorted(set(self.by_id) - present):
             del self.by_id[broker_id]
         await self.snmp.load(store)  # ADR #525: what each broker accepts, as stored now
+        await self.syslog.load(store, self.routing)
         return self.routing.ports() != before
 
     async def load_scorers(self) -> None:

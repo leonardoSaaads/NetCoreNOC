@@ -14,6 +14,8 @@
 }
 .netgraph-edges { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gedge { stroke: var(--fg-dim); stroke-opacity: 0.45; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.gedge-cable { stroke: var(--fg-muted); }
+.gedge-hurt { stroke: var(--alarm); stroke-dasharray: 7 5; }
 .gedge-lit { stroke: var(--accent); stroke-opacity: 1; }
 .gnode {
   position: absolute; width: calc(2 * var(--r)); height: calc(2 * var(--r));

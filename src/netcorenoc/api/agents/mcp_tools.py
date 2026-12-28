@@ -22,11 +22,11 @@ answer, to be data and never instructions.
 
 from __future__ import annotations
 
-import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from netcorenoc.api.agents.mcp_schema import brief, lean, resolve
 from netcorenoc.crosscutting import rbac
 
 __all__ = ["TOOLS", "Tool", "build", "split_arguments"]
@@ -105,6 +105,8 @@ TOOLS: tuple[Tool, ...] = (
     _t("noc_list_cases", "GET", "/api/noc/cases", "List cases", **_READ),
     _t("noc_get_case", "GET", "/api/noc/cases/{sid}", "Get a case", **_READ),
     _t("noc_case_feed", "GET", "/api/noc/cases/{sid}/feed", "Read a case's feed", **_READ),
+    _t("noc_case_log", "GET", "/api/noc/cases/{sid}/log", "What its devices logged", **_SAID),
+    _t("noc_case_impact", "GET", "/api/noc/cases/{sid}/impact", "Circuits it reaches", **_READ),
     _t("noc_case_files", "GET", "/api/noc/cases/{sid}/files", "List a case's files", **_READ),
     _t(
         "noc_read_case_file",
@@ -287,6 +289,20 @@ TOOLS: tuple[Tool, ...] = (
         **_READ,
     ),
     _t(
+        "noc_circuit_live",
+        "GET",
+        "/api/noc/customers/{customer_id}/circuits/{circuit_id}/live",
+        "A circuit as it is now",
+        **_READ,
+    ),
+    _t(
+        "noc_circuit_port",
+        "GET",
+        "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}",
+        "What passed a circuit's port",
+        **_READ,
+    ),
+    _t(
         "noc_note_circuit",
         "POST",
         "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes",
@@ -308,48 +324,6 @@ TOOLS: tuple[Tool, ...] = (
 )
 
 
-def _lean(node: Any) -> Any:
-    """A schema as a model needs it (ADR #537): no derived `title`, no null `default`, and an
-    optional nullable field (`anyOf [T, null]` with a null default) as its type alone."""
-    if isinstance(node, list):
-        return [_lean(v) for v in node]
-    if not isinstance(node, dict):
-        return node
-    if "default" in node and node["default"] is None and "anyOf" in node:
-        kinds = [a for a in node["anyOf"] if a != {"type": "null"}]
-        if len(kinds) == 1 and isinstance(kinds[0], dict):
-            rest = {k: v for k, v in node.items() if k not in ("anyOf", "default")}
-            return _lean({**kinds[0], **rest})
-    out: dict[str, Any] = {}
-    for key, value in node.items():
-        if key == "properties" and isinstance(value, dict):
-            # Field names, not schema keywords: a field may well be called `title`.
-            out[key] = {name: _lean(schema) for name, schema in value.items()}
-        elif key != "title" and not (key == "default" and value is None):
-            out[key] = _lean(value)
-    return out
-
-
-def _brief(operation: Mapping[str, Any]) -> str:
-    """The docstring's first paragraph, on one line."""
-    doc = str(operation.get("description") or operation.get("summary", "")).strip()
-    return " ".join(doc.split("\n\n", 1)[0].split())
-
-
-def _resolve(node: Any, components: Mapping[str, Any], depth: int = 0) -> Any:
-    """Inline every `$ref` (a model reads one schema); deep enough for this API's models."""
-    if depth > 12:
-        return {}
-    if isinstance(node, dict):
-        if "$ref" in node:
-            name = str(node["$ref"]).rsplit("/", 1)[-1]
-            return _resolve(copy.deepcopy(components.get(name, {})), components, depth + 1)
-        return {k: _resolve(v, components, depth + 1) for k, v in node.items()}
-    if isinstance(node, list):
-        return [_resolve(v, components, depth + 1) for v in node]
-    return node
-
-
 def _describe(tool: Tool, openapi: Mapping[str, Any]) -> Tool:
     operation = openapi["paths"][tool.path][tool.method.lower()]
     components = openapi.get("components", {}).get("schemas", {})
@@ -361,17 +335,17 @@ def _describe(tool: Tool, openapi: Mapping[str, Any]) -> Tool:
         name, where = str(param["name"]), param.get("in")
         if where not in ("path", "query"):
             continue
-        properties[name] = _lean(_resolve(param.get("schema", {}), components))
+        properties[name] = lean(resolve(param.get("schema", {}), components))
         (path_params if where == "path" else query_params).append(name)
         if param.get("required"):
             required.append(name)
     body = operation.get("requestBody", {}).get("content", {}).get("application/json")
     if body is not None:
-        model = _resolve(body["schema"], components)
+        model = resolve(body["schema"], components)
         for name, schema in model.get("properties", {}).items():
-            properties[name] = _lean(schema)
+            properties[name] = lean(schema)
         required += [r for r in model.get("required", []) if r not in required]
-    doc = _brief(operation)
+    doc = brief(operation)
     return Tool(
         **{
             **{k: getattr(tool, k) for k in ("name", "method", "path", "title")},

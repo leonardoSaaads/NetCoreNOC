@@ -12,6 +12,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
+from netcorenoc.store.core import rows
 from netcorenoc.store.core.base import StoreBase
 
 #: The checks kept per credential, newest first: enough for the light and a short history.
@@ -188,10 +189,13 @@ class NocVaultMixin(StoreBase):
 
     async def noc_history(self, secret_id: int, limit: int = 50) -> list[dict[str, Any]]:
         """The audit rows about one credential, newest first: who created, changed, revealed,
-        leased and used it. Read from the chain itself, so it cannot disagree with the log."""
-        cur = await self.conn.execute(
-            "SELECT id, ts, actor, role, action, outcome, details FROM audit_log "
-            "WHERE object_type='noc_secret' AND object_id=? ORDER BY id DESC LIMIT ?",
-            (str(secret_id), limit),
-        )
+        leased and used it. Read from the chain itself, so it cannot disagree with the log; and
+        whole, for the caller has been let see this credential: a row from before 0072 says
+        nothing of whose it is."""
+        with rows.appliance():
+            cur = await self.conn.execute(
+                "SELECT id, ts, actor, role, action, outcome, details FROM audit_log "
+                "WHERE object_type='noc_secret' AND object_id=? ORDER BY id DESC LIMIT ?",
+                (str(secret_id), limit),
+            )
         return [{**dict(r), "details": json.loads(r["details"])} for r in await cur.fetchall()]

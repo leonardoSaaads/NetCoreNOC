@@ -68,6 +68,9 @@ spec:
     {{- include "netcorenoc.leader" . | nindent 4 }}
   ports:
     - {name: traps, port: {{ .Values.traps.service.port }}, targetPort: traps, protocol: UDP}
+    {{- with .Values.traps.syslogPort }}
+    - {name: syslog, port: {{ . }}, targetPort: traps, protocol: UDP}
+    {{- end }}
     {{- range .Values.traps.brokerPorts }}
     - {name: {{ .name | trunc 15 }}, port: {{ .port }}, targetPort: {{ .port }}, protocol: UDP}
     {{- end }}

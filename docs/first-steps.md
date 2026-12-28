@@ -130,7 +130,7 @@ forge a trap from a device's address. NSA's "Reducing the Risk of SNMP Abuse" an
 TA17-156A give the same advice, and this is how it applies here:
 
 1. **Use SNMPv3 with authPriv** (authentication and encryption) where the devices support it. In
-   the console, open the broker's **SNMP** screen, add the devices' SNMPv3 user, and switch v1 and
+   the console, open the broker's **Traps** screen, add the devices' SNMPv3 user, and switch v1 and
    v2c off once every device sends v3. A trap from an unknown user is set aside in Quarantine.
 2. **Keep traps on the inside.** Send them from a management network, never across the Internet.
    For a remote site, install a **broker proxy** there (the broker's page gives the command). It receives the traps

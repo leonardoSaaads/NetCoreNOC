@@ -8,7 +8,7 @@
 import { html, Component } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
-import { Toggle } from "../secrets/vaultui.js";
+import { Toggle } from "../../../widgets/toggle.js";
 import { PluginFields } from "./pluginfields.js";
 import { api, sentence } from "./pluginui.js";
 

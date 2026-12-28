@@ -27,6 +27,8 @@ import pytest
 import fakedesk
 from netcorenoc.crosscutting.net import outbound
 
+import fakenetbox
+
 BOT_TOKEN = "123456789:" + "A" * 35
 SLACK_TOKEN = "xoxb-" + "1" * 24
 PAGER_KEY = "0123456789abcdef0123456789abcdef"
@@ -55,6 +57,7 @@ class FakeChat:
         #: PagerDuty: dedup key -> the actions it received, in order.
         self.incidents: dict[str, list[dict[str, Any]]] = {}
         self.desks = fakedesk.Desks()
+        self.netbox = fakenetbox.NetBox()
         self.hooks: list[tuple[dict[str, str], dict[str, Any]]] = []
         self._answers: deque[Reply] = deque()
         self._losing = -1
@@ -164,6 +167,8 @@ class FakeChat:
             return self._slack(headers.get("Authorization", ""), rest.rsplit("/", 1)[1], body)
         if host.startswith("events."):
             return self._pagerduty(body)
+        if (said := self.netbox.answer(method, host, rest, headers)) is not None:
+            return said
         if (said := self.desks.answer(method, host, rest, headers, body)) is not None:
             return said
         self.hooks.append(({k.lower(): v for k, v in headers.items()}, body))

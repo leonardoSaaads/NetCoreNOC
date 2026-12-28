@@ -16,7 +16,8 @@ import { api, download, sentence } from "./pluginui.js";
 
 const CHECK_AFTER_MS = 500;
 const GROUPS = [["events", "Events", "on:"], ["values", "Values", "{case.title}"], ["filters", "Filters", "{case.title|html}"],
-  ["field_types", "Kinds of field", "type:"], ["files", "Files of a case", "type: file"], ["places", "Tabs", "for:"]];
+  ["field_types", "Kinds of field", "type:"], ["files", "Files of a case", "type: file"],
+  ["inventory", "Inventory", "inventory:"], ["places", "Tabs", "for:"]];
 /** What a word becomes in the text it is put in. */
 const AS = { values: (name) => `{${name}}`, filters: (name) => `|${name}`, events: (name) => `${name}:` };
 

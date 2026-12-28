@@ -71,6 +71,8 @@ class Run:
     stack: tuple[int, ...] = ()
     load: Loader | None = None
     use: stepact.Use | None = None
+    #: ADR #613: how it reads a device through its broker, where both sides agreed.
+    lend: stepact.Lend | None = None
     prefix: str = ""
     deadline: float = 0.0
     #: Every reading taken, in order, and the files brought by a run with no case to keep them:
@@ -269,6 +271,7 @@ async def _acted(
             max(1.0, run.deadline - time.monotonic()),
             customers=run.customers,
             use=run.use,
+            lend=run.lend,
             keep=_kept_as(step, run.values),
         )
         if wait is None or routine_eval.test(

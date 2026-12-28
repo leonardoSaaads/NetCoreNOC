@@ -38,6 +38,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/proxy/netcorenoc-proxy.service",
         "/proxy/proxy.conf",
         "/proxy/Dockerfile",
+        "/proxy/gnmic.yaml",  # gNMIc's configuration, with no address or secret in it (ADR #607)
         "/",  # the single-page UI
         "/openapi.json",  # a redirect to the schema, which asks for an identity (ADR #535)
         "/styles/core/tokens.css",
@@ -71,6 +72,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/customers.css",
         "/styles/noc/plugins.css",
         "/styles/noc/sla.css",
+        "/styles/noc/circuits.css",
         "/styles/core/marks.css",
         "/styles/broker/first-run.css",
         "/styles/broker/learning-screens.css",
@@ -78,6 +80,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/ollama.css",
         "/styles/broker/brokers.css",
         "/styles/broker/proxy.css",
+        "/styles/broker/access.css",
         "/.well-known/security.txt",  # RFC 9116
         # v0.13.0: the console is an ES module graph (ADR #175). Every module is listed
         # individually, and that verbosity is the point: each line is the reviewable claim
@@ -91,6 +94,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/core/format.js",
         "/app/core/markdown.js",
         "/app/widgets/dialog.js",
+        "/app/widgets/devicelog.js",
         "/app/widgets/mailwizard.js",
         "/app/signin/mssignin.js",
         # v0.16.6: the chart vocabulary and the arithmetic behind it (DECISIONS #305, #307).
@@ -192,9 +196,11 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/widgets/mentions.js",  # ADR #518
         "/app/shell/health.js",
         "/app/widgets/info.js",
+        "/app/widgets/toggle.js",
         "/app/charts/layout.js",
         "/app/charts/netgraph.js",
         "/app/charts/otdr.js",
+        "/app/charts/portchart.js",
         "/app/views/broker/network/element.js",
         "/app/views/broker/network/oidtree.js",
         "/app/views/broker/network/importbox.js",
@@ -206,7 +212,10 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/network/tlfilters.js",
         "/app/views/broker/situations/sequence.js",
         "/app/views/broker/network/nedetail.js",
+        "/app/views/broker/network/reach.js",
+        "/app/views/broker/network/cables.js",
         "/app/widgets/avatar.js",
+        "/app/widgets/auditrows.js",
         "/app/views/admin/people/access.js",
         "/app/views/admin/people/capgrid.js",
         "/app/views/admin/people/people.js",
@@ -312,6 +321,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/aiproviders.js",
         "/app/views/noc/secrets/credlist.js",
         "/app/views/noc/customers/custaccess.js",
+        "/app/views/noc/customers/custbrokers.js",
         "/app/views/noc/customers/custmail.js",
         # ADR #579: a customer's plugins.
         "/app/views/noc/plugins/plugin.js",
@@ -320,10 +330,12 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/plugins/pluginform.js",
         "/app/views/noc/plugins/pluginimage.js",
         "/app/views/noc/plugins/pluginlog.js",
+        "/app/views/noc/plugins/pluginstock.js",
         "/app/views/noc/plugins/pluginshelf.js",
         "/app/views/noc/plugins/plugintrust.js",
         "/app/views/noc/plugins/pluginui.js",
         "/app/views/noc/customers/custroutines.js",
+        "/app/views/noc/customers/custrecords.js",
         "/app/views/noc/customers/custhead.js",
         "/app/views/noc/agents/agentrun.js",
         # ADR #477: what a local Ollama has, and moving an agent in the chart.
@@ -348,6 +360,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/customers/custcontacts.js",
         "/app/views/noc/customers/custdocs.js",
         "/app/views/noc/customers/circuits.js",
+        "/app/views/noc/customers/circuitlive.js",
         "/app/views/noc/customers/circuitedit.js",
         # ADR #587: a customer's service level, a case's circuits, and what they share.
         "/app/views/noc/customers/sla.js",
@@ -355,6 +368,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/customers/slareport.js",
         "/app/views/noc/customers/outageform.js",
         "/app/views/noc/cases/casecircuits.js",
+        "/app/views/noc/cases/caseimpact.js",
         "/app/widgets/zones.js",
         "/app/core/files.js",
         # ADR #494: the brokers, and the work area's heading.
@@ -362,7 +376,13 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/shell/heading.js",
         "/app/views/broker/brokers/brokers.js",
         "/app/views/broker/brokers/brokerhome.js",
+        "/app/views/broker/brokers/brokeraccess.js",
+        "/app/views/broker/brokers/brokeraccessform.js",
         "/app/views/broker/brokers/brokeradmin.js",
+        "/app/views/broker/brokers/brokersignals.js",
+        "/app/views/broker/brokers/brokersyslog.js",
+        "/app/views/broker/brokers/brokergnmi.js",
+        "/app/views/broker/brokers/brokerwiring.js",
         "/app/views/broker/brokers/proxysetup.js",
         "/app/views/broker/brokers/brokerlearn.js",
         "/app/views/broker/brokers/brokerpick.js",

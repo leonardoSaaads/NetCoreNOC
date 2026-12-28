@@ -40,9 +40,10 @@ from multiprocessing.connection import Connection
 from typing import Any
 
 from netcorenoc.ingest.pipeline import records
-from netcorenoc.ingest.wire import snmpconf
+from netcorenoc.ingest.wire import forwarders, snmpconf, sysline
 from netcorenoc.ingest.wire.events import TrapEvent
 from netcorenoc.ingest.wire.receiver import QueueItem, TrapReceiver
+from netcorenoc.ingest.wire.sysgate import is_syslog
 
 __all__ = ["DECODE_TIMEOUT_S", "Decoder", "DecoderError", "Result", "local", "main"]
 
@@ -99,6 +100,11 @@ def _decode_batch(receiver: TrapReceiver, sink: _Sink, payloads: list[bytes]) ->
             source, port, ts, datagram = records.unraw(payload)
         except ValueError as exc:
             out.append(str(exc))
+            continue
+        if is_syslog(datagram):  # ADR #606
+            line = forwarders.relay_line(sysline.read(source, datagram, ts), receiver.accepts)
+            line = line.model_copy(update={"port": local, "broker": broker})
+            out.append(records.as_list(line))
             continue
         receiver.datagram_received(datagram, (source, port), ts)
         if not sink:

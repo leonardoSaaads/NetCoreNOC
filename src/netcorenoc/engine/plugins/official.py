@@ -23,6 +23,7 @@ _ORDER = (
     "servicenow",
     "tmf621",
     "pagerduty",
+    "netbox",
     "webhook",
     "rest-api",
     "mcp-server",

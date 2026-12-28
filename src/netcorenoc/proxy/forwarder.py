@@ -45,16 +45,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from netcorenoc.ingest.pipeline import rawrecord, spool
+from netcorenoc.ingest.pipeline import spool
 from netcorenoc.proxy.config import (
     ProxyConfig,
-    allowed,
     check_server,
     parse_allowlist,
-    plain_source,
 )
 from netcorenoc.proxy.credential import stamp
 from netcorenoc.proxy.link import Link, explain, probe_body
+from netcorenoc.proxy.orders import Orders
+from netcorenoc.proxy.reads import Reads
+from netcorenoc.proxy.receiving import PROBE_MAGIC, Receiving
 
 __all__ = [
     "BACKOFF_S",
@@ -84,8 +85,6 @@ BATCH_RECORDS = 500
 BATCH_CHARS = 600_000
 STREAM_FILE = "stream"
 CURSOR_FILE = "cursor"
-#: A datagram that starts with this is the proxy's own test of its listener, never a trap.
-PROBE_MAGIC = b"NETCORENOC-PROXY-PROBE "
 
 #: ``post(body) -> (status, answer)``: one batch to the server. Injected by a test.
 Post = Callable[[bytes], tuple[int, dict[str, object]]]
@@ -110,7 +109,7 @@ def _write(path: Path, text: str) -> None:
     os.replace(temp, path)
 
 
-class Forwarder:
+class Forwarder(Receiving):
     """The proxy's two halves over one spool: `receive` (one thread) and `forward` (another)."""
 
     def __init__(self, config: ProxyConfig, post: Post | None = None) -> None:
@@ -123,6 +122,11 @@ class Forwarder:
             self.stream = secrets.token_hex(16)
             _write(stream_path, self.stream)
         self.cursor = int(_read(config.spool_dir / CURSOR_FILE) or 0)
+        self.orders = Orders(config.spool_dir)  # ADR #605: what the server asks of this proxy
+        self.syslog = self.orders.syslog
+        # ADR #612: reading devices for the broker. What it signs in with comes in the answers, and
+        # `check_server` has already refused a server that is not reached over HTTPS.
+        self.reads = Reads()
         self.writer = spool.SpoolWriter(config.spool_dir, config.max_bytes)
         self.reader = spool.SpoolReader(config.spool_dir, self.cursor)
         self.networks = parse_allowlist(config.allowlist)
@@ -146,64 +150,6 @@ class Forwarder:
         self.last_error: str | None = None
         self.last_error_at: float | None = None
         self.stop = threading.Event()
-
-    # -- receiving ------------------------------------------------------------------------------
-
-    def admit(self, datagrams: list[tuple[bytes, str, int]]) -> None:
-        """Spool what arrived, raw, durable on return. Thread-confined: the receiving thread."""
-        now = time.time()
-        payloads = []
-        for data, sender, port in datagrams:
-            source = plain_source(sender)
-            if data.startswith(PROBE_MAGIC):
-                self.probes += 1
-                log.info("listener test received from %s", source)
-            elif not allowed(self.networks, source):
-                self.denied += 1
-                log.debug("refused a trap from %s: not in allowed_sources", source)
-            else:
-                payloads.append(rawrecord.raw(source, port, now, data))
-                self.sources.pop(source, None)
-                self.sources[source] = now
-                if len(self.sources) > 16:
-                    del self.sources[next(iter(self.sources))]
-        if not payloads:
-            return
-        try:
-            self.writer.append(payloads)
-            self.received += len(payloads)
-        except spool.SpoolFullError:
-            if not self.dropped:
-                log.error(
-                    "the buffer is full (spool_max_mb): new traps are dropped until it drains"
-                )
-            self.dropped += len(payloads)
-
-    def receive(self, sock: socket.socket) -> None:
-        """Read the socket until stopped, spooling each burst in one group commit."""
-        sock.settimeout(0.5)
-        last_measure = time.monotonic()
-        while not self.stop.is_set():
-            try:
-                data, (source, port, *_rest) = sock.recvfrom(65535)
-            except TimeoutError:
-                continue
-            except ConnectionResetError:  # Windows: an ICMP unreachable for a reply we never sent
-                continue
-            burst = [(data, source, port)]
-            sock.setblocking(False)
-            try:
-                while len(burst) < 256:
-                    data, (source, port, *_rest) = sock.recvfrom(65535)
-                    burst.append((data, source, port))
-            except (BlockingIOError, ConnectionResetError):
-                pass
-            finally:
-                sock.settimeout(0.5)
-            self.admit(burst)
-            if time.monotonic() - last_measure > 5.0:
-                self.writer.refresh_usage()  # the forwarding thread deletes what was sent
-                last_measure = time.monotonic()
 
     # -- forwarding -----------------------------------------------------------------------------
 
@@ -276,6 +222,7 @@ class Forwarder:
             )
         elif status != 200 or answer.get("accepted") != batch[-1][0]:
             raise ConnectionError(explain(status, answer))
+        self.orders.take(answer, {})
         del self.pending[: len(batch)]
         self.limit = BATCH_RECORDS
         self.cursor = batch[-1][0]
@@ -288,9 +235,18 @@ class Forwarder:
 
     def heartbeat(self) -> None:
         """An empty batch after the last one sent: alive, with its backlog and its drops."""
-        status, answer = self.post(self._body([], **self._report()))
+        told = self.orders.body()
+        if told:  # a server that speaks of orders speaks of readings
+            told["reads"] = self.reads.body()
+        status, answer = self.post(self._body([], **self._report(), **told))
+        if status == 422 and told:
+            self.orders.forget()
+            self.reads.forget()  # a server older than this proxy: it is asked nothing new
+            status, answer = self.post(self._body([], **self._report()))
         if status != 200:
             raise ConnectionError(explain(status, answer))
+        self.orders.take(answer, told)
+        self.reads.take(answer)
 
     def probe(self, probe_id: str) -> tuple[int, dict[str, object]]:
         """An empty batch carrying ``probe_id``: the whole path to the server, without a trap. The
@@ -310,10 +266,14 @@ class Forwarder:
                 status_at = time.monotonic()
             try:
                 sent = self.send_once()
-                if sent:
-                    quiet_since, self.last_ok_at = time.monotonic(), time.time()
-                elif time.monotonic() - quiet_since >= HEARTBEAT_S:
+                if (
+                    self.orders.due()
+                    or self.reads.due()
+                    or (not sent and time.monotonic() - quiet_since >= HEARTBEAT_S)
+                ):
                     self.heartbeat()
+                    quiet_since, self.last_ok_at = time.monotonic(), time.time()
+                elif sent:
                     quiet_since, self.last_ok_at = time.monotonic(), time.time()
             except (ConnectionError, OSError) as exc:
                 self.failures += 1
@@ -395,5 +355,6 @@ class Forwarder:
 
     def close(self) -> None:
         self.stop.set()
+        self.reads.close()
         self.writer.close()
         self.reader.close()

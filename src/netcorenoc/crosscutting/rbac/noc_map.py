@@ -66,6 +66,8 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "cases.work",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "cases.read",
     ("GET", "/api/noc/cases/{sid}/readings"): "cases.read",
+    ("GET", "/api/noc/cases/{sid}/log"): "cases.work",  # ADR #606: a device's own words
+    ("GET", "/api/noc/cases/{sid}/impact"): "cases.read",  # ADR #609
     ("POST", "/api/noc/cases/{sid}/feed"): "cases.post",
     ("POST", "/api/noc/cases/{sid}/customer-update"): "cases.work",
     ("POST", "/api/noc/cases/{sid}/email"): "cases.work",  # ADR #500
@@ -125,6 +127,12 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}/file"): "cases.read",
     ("POST", "/api/noc/customers/{customer_id}/docs/{doc_id}/delete"): "cases.work",
     ("GET", "/api/noc/circuits"): "cases.read",
+    ("GET", "/api/noc/circuits/state"): "cases.read",  # ADR #614: how they are now
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/live"): "cases.read",
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}"): "cases.read",
+    # ADR #613: reading through the customer's brokers; turning it on is a custodian's (the gate).
+    ("GET", "/api/noc/customers/{customer_id}/brokers"): "secrets.read",
+    ("POST", "/api/noc/customers/{customer_id}/brokers/{broker_id}"): "secrets.write",
     ("GET", "/api/noc/customers/{customer_id}/circuits"): "cases.read",
     ("POST", "/api/noc/customers/{customer_id}/circuits/import"): "cases.work",
     ("POST", "/api/noc/customers/{customer_id}/circuits"): "cases.work",
@@ -207,6 +215,8 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "scoped",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "scoped",
     ("GET", "/api/noc/cases/{sid}/readings"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/log"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/impact"): "scoped",
     ("POST", "/api/noc/cases/{sid}/feed"): "scoped",
     ("POST", "/api/noc/cases/{sid}/customer-update"): "scoped",
     ("POST", "/api/noc/cases/{sid}/email"): "scoped",
@@ -288,6 +298,11 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}/file"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/docs/{doc_id}/delete"): "scoped",
     ("GET", "/api/noc/circuits"): "scoped",
+    ("GET", "/api/noc/circuits/state"): "scoped",
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/live"): "scoped",
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}"): "scoped",
+    ("GET", "/api/noc/customers/{customer_id}/brokers"): "scoped",
+    ("POST", "/api/noc/customers/{customer_id}/brokers/{broker_id}"): "scoped",
     ("GET", "/api/noc/customers/{customer_id}/circuits"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/circuits/import"): "scoped",
     ("POST", "/api/noc/customers/{customer_id}/circuits"): "scoped",

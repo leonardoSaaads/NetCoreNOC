@@ -20,6 +20,8 @@ import hashlib
 
 import asyncpg
 
+from netcorenoc.store.core import rows
+
 __all__ = ["SHARED", "lock_key", "name", "prepare", "settings", "shared"]
 
 SHARED = (
@@ -37,6 +39,7 @@ def name(*, reader: bool) -> str:
 def settings(schema: str, *, reader: bool, read_timeout_s: float, fence_s: float) -> dict[str, str]:
     """The settings of a reader, or of the writer (``fence_s`` is the appliance's alone)."""
     values = {"application_name": name(reader=reader), "search_path": schema, "timezone": "UTC"}
+    values[rows.SETTING] = rows.EVERY  # ADR #610: the appliance's; a request narrows its statements
     if reader:  # a console read that runs away is cancelled, never left holding a snapshot
         values["statement_timeout"] = str(int(read_timeout_s * 1000))
         values["idle_in_transaction_session_timeout"] = str(int(read_timeout_s * 2000))

@@ -180,6 +180,12 @@ def test_the_catalogue_refuses_unknown_fields_and_missing_secrets_by_name_only()
             kinds.clean_host(host)
     assert kinds.clean_host(" Router-1.Example.NET. ") == "router-1.example.net"
     assert kinds.clean_host("2001:db8::1") == "2001:db8::1"
+    # ADR #608: SNMP's may be a network's, written as one; no other kind's may.
+    assert kinds.clean_host("10.1.2.3/16", "snmp_community") == "10.1.0.0/16"
+    assert kinds.clean_host("10.1.2.3/32", "snmp_v3") == "10.1.2.3"
+    for bad, of in (("10.0.0.0/16", "ssh_password"), ("10.0.0.0/99", "snmp_v3")):
+        with pytest.raises(kinds.CredentialError, match="host"):
+            kinds.clean_host(bad, of)
 
 
 def test_the_light_is_green_yellow_red_or_grey_and_always_says_why() -> None:

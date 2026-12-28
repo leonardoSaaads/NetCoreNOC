@@ -256,6 +256,28 @@ def test_backup_copies_a_consistent_database_and_never_overwrites(
 ) -> None:
     _use(monkeypatch, db_url)
     asyncio.run(_seed(db_url, ["login.ok", "logout"]))
+
+    async def circuits(url: str, add: int = 0) -> int:
+        """How many circuits the appliance finds there, over every customer (ADR #610)."""
+        store = Store(url)
+        await store.open()
+        try:
+            for n in range(add):
+                org = await store.create_organization(f"Customer {n}", f"customer-{n}", 1.0)
+                await store.conn.execute(
+                    "INSERT INTO noc_circuit (organization_id, designation, created_at, "
+                    "created_by, updated_at, updated_by) VALUES (?, 'C', now(), 'x', now(), 'x')",
+                    (org,),
+                )
+            await store.commit()
+            cur = await store.conn.execute("SELECT count(*) FROM noc_circuit")
+            row = await cur.fetchone()
+            assert row is not None
+            return int(row[0])
+        finally:
+            await store.close()
+
+    assert asyncio.run(circuits(db_url, add=2)) == 2
     target = tmp_path / "netcorenoc.dump"
     assert cli.main(["backup", str(target)]) == 0
     out = capsys.readouterr().out
@@ -267,7 +289,25 @@ def test_backup_copies_a_consistent_database_and_never_overwrites(
     _use(monkeypatch, restored)
     assert cli.main(["audit", "verify"]) == 0, "the copy carries the audit chain intact"
     assert "audit chain OK: 2 entries verified" in capsys.readouterr().out
+    assert asyncio.run(circuits(restored)) == 2, "and every customer's records"
     assert cli.main(["backup", str(target)]) == 2, "an existing file is never overwritten"
+
+
+def test_a_backup_that_would_lack_the_customers_records_is_not_made(
+    db_url: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR #610: a pooler that drops what a session says would give a dump that looks whole."""
+    from netcorenoc.store.cli import database
+
+    _use(monkeypatch, db_url)
+    asyncio.run(_seed(db_url, ["login.ok"]))
+    monkeypatch.setattr(database, "with_setting", lambda url, _name, _value: url)
+    target = tmp_path / "netcorenoc.dump"
+    assert cli.main(["backup", str(target)]) == 2
+    assert "direct connection" in capsys.readouterr().err and not target.exists()
 
 
 def test_the_server_entry_point_answers_help_instead_of_starting(

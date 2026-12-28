@@ -144,6 +144,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     "bytes": len(outcome.output),
                     "situation": body.situation_id,
                 },
+                # A credential every customer shares, used on one's case, is that one's to know of.
+                customers=None
+                if body.situation_id is None
+                else await store.audit_whose("noc_case", str(body.situation_id)),
             )
         return {
             "ok": outcome.ok,

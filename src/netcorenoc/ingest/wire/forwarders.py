@@ -4,7 +4,8 @@ A trap's device is the address it came from, never an address it claims (DECISIO
 claim in the PDU is spoofable. Between a device and this appliance, though, a trap may pass through
 an SNMP forwarder — an aggregator, `snmptrapd` forwarding, another NMS — and RFC 3584 §3.1 has the
 forwarder name the original agent in ``snmpTrapAddress.0``. From a forwarder the admin listed in
-the broker → SNMP (and only from one), that name is the device; from anyone else it stays a varbind.
+the broker → Traps (and only from one), that name is the device; from anyone else it stays a
+varbind.
 
 A load balancer that rewrites source addresses (SNAT) is no forwarder: it adds nothing to the PDU,
 and the device's address is gone before the trap arrives. Availability warns about that case
@@ -17,9 +18,9 @@ from __future__ import annotations
 import ipaddress
 
 from netcorenoc.ingest.wire import snmpconf
-from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.events import SyslogLine, TrapEvent
 
-__all__ = ["SNMP_TRAP_ADDRESS_OID", "relay"]
+__all__ = ["SNMP_TRAP_ADDRESS_OID", "relay", "relay_line"]
 
 SNMP_TRAP_ADDRESS_OID = "1.3.6.1.6.3.18.1.3.0"
 
@@ -32,6 +33,18 @@ def relay(item: TrapEvent, policy: snmpconf.SnmpPolicy) -> TrapEvent:
     if named is None or named == item.device or not _trusted(item.device, policy):
         return item
     return item.model_copy(update={"device": named})
+
+
+def relay_line(line: SyslogLine, policy: snmpconf.SnmpPolicy) -> SyslogLine:
+    """A syslog line as the device it relays (ADR #606): from a trusted forwarder — a central
+    rsyslog — the host the line names is the device, when it is an address."""
+    if not policy.forwarders or not line.host or not _trusted(line.device, policy):
+        return line
+    try:
+        named = str(ipaddress.ip_address(line.host))
+    except ValueError:
+        return line
+    return line.model_copy(update={"device": named})
 
 
 def _trusted(source: str, policy: snmpconf.SnmpPolicy) -> bool:

@@ -8,11 +8,15 @@ Storage only. What a playbook may say is `engine/noc/playbook.py`; how one runs 
 
 from __future__ import annotations
 
+import contextlib
+import ipaddress
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from netcorenoc.ingest.vocabulary import ports
+from netcorenoc.store.core import rows
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import COVERS
 
 _PLAYBOOK = (
     "id, name, document, version, enabled, source_case, created_at, created_by, updated_at, "
@@ -24,6 +28,13 @@ _PLAYBOOK = (
 
 #: The most alarms of a situation a routine looks among for where it works.
 PLACES = 200
+
+
+def _ip(host: str) -> str | None:
+    """The address, when that is what it is and not a name."""
+    with contextlib.suppress(ValueError):
+        return str(ipaddress.ip_address(host))
+    return None
 
 
 def _places(alarms: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -249,10 +260,11 @@ class NocPlaybookMixin(StoreBase):
         return [dict(r) for r in await cur.fetchall()]
 
     async def noc_run_end(self, run_id: int, now: float, outcome: str, trace: str) -> None:
-        await self.conn.execute(
-            "UPDATE noc_playbook_run SET ended_at = ?, outcome = ?, trace = ? WHERE id = ?",
-            (now, outcome, trace, run_id),
-        )
+        with rows.appliance():  # its case may have been merged into another meanwhile
+            await self.conn.execute(
+                "UPDATE noc_playbook_run SET ended_at = ?, outcome = ?, trace = ? WHERE id = ?",
+                (now, outcome, trace, run_id),
+            )
 
     async def noc_runs_abandoned(self, now: float) -> dict[int, bool]:
         """Close every run a restart interrupted; returns their live cases, each with whether it
@@ -336,7 +348,8 @@ class NocPlaybookMixin(StoreBase):
         ``least`` — sealed, for the executor's caller to open in process. The **least** access
         level that suffices comes first: a read-only command is never sent with root. With
         ``customers`` (ADR #533), only one of those customers' credentials, or one of no
-        customer's: a routine on one customer's case never logs in with another's."""
+        customer's: a routine on one customer's case never logs in with another's. The device's
+        own comes before its network's (ADR #608), and the smaller network before the larger."""
         rank = (
             "CASE access_level WHEN 'view_only' THEN 0 WHEN 'diagnostic' THEN 1 "
             "WHEN 'operator' THEN 2 ELSE 3 END"
@@ -344,10 +357,12 @@ class NocPlaybookMixin(StoreBase):
         floor = {"view_only": 0, "diagnostic": 1, "operator": 2, "root": 3}[least]
         cur = await self.conn.execute(
             "SELECT id, ref, name, kind, access_level, host, port, protocol_version, version, "
-            "sealed, host_key FROM noc_secret WHERE host = ? AND agent_access AND kind = ANY(?) "
+            f"sealed, host_key FROM noc_secret s WHERE {COVERS.format(ip='?::inet', name='?')} "
+            "AND agent_access AND kind = ANY(?) "
             "AND (?::boolean OR organization_id IS NULL OR organization_id = ANY(?)) "
-            f"AND {rank} >= ? ORDER BY {rank}, id LIMIT 1",  # nosec B608 - a literal
-            (host, sorted(kinds), customers is None, list(customers or []), floor),
+            f"AND {rank} >= ? ORDER BY CASE WHEN host LIKE '%/%' "  # nosec B608 - literals
+            f"THEN masklen(host::cidr) ELSE 129 END DESC, {rank}, id LIMIT 1",
+            (_ip(host), host, sorted(kinds), customers is None, list(customers or []), floor),
         )
         row = await cur.fetchone()
         return dict(row) if row else None

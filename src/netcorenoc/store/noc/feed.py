@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from netcorenoc.store.core import rows
 from netcorenoc.store.core.base import StoreBase
 
 #: The bell shows a mention this long (ADR #589); its case keeps it for good.
@@ -28,22 +29,23 @@ class NocFeedMixin(StoreBase):
         now: float,
     ) -> int:
         """One post. ``author`` carries ref, name, kind and role (role ``None`` for the system)."""
-        cur = await self.conn.execute(
-            "INSERT INTO noc_case_post (situation_id, author_ref, author_name, author_kind, "
-            "author_role, visibility, kind, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "RETURNING id",
-            (
-                situation_id,
-                author["ref"],
-                author["name"],
-                author["kind"],
-                author.get("role"),
-                visibility,
-                kind,
-                body,
-                now,
-            ),
-        )
+        with rows.appliance():  # a merge or a move writes in a case that has nobody left in it
+            cur = await self.conn.execute(
+                "INSERT INTO noc_case_post (situation_id, author_ref, author_name, author_kind, "
+                "author_role, visibility, kind, body, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                (
+                    situation_id,
+                    author["ref"],
+                    author["name"],
+                    author["kind"],
+                    author.get("role"),
+                    visibility,
+                    kind,
+                    body,
+                    now,
+                ),
+            )
         row = await cur.fetchone()
         assert row is not None
         post_id = int(row[0])

@@ -20,7 +20,7 @@
  * job is the ranking the drawing cannot give exactly.
  */
 
-import { html, Component } from "../../../core/dom.js";
+import { html, Component, cx } from "../../../core/dom.js";
 import { Empty, DataTable, SectionHeading } from "../../../widgets/widgets.js";
 import { count, plural, score } from "../../../core/format.js";
 import * as store from "../../../core/store.js";
@@ -36,7 +36,7 @@ function name(node) { return node.label || node.ip; }
 export class GraphView extends Component {
   constructor(props) {
     super(props);
-    this.state = { live: store.get(), all: false, focus: null, query: "", miss: false };
+    this.state = { live: store.get(), all: false, focus: null, query: "", miss: false, lines: null };
     this.onKey = this.onKey.bind(this);
   }
 
@@ -97,6 +97,9 @@ export class GraphView extends Component {
     const selected = this.selected();
     const known = graph.nodes.some((node) => node.id === selected);
     const { focus, query, miss } = this.state;
+    // ADR #608: the cables, once some are known; what was learned is one press away.
+    const wired = graph.cables && graph.cables.length ? this.state.lines !== "learned" : false;
+    const edges = wired ? graph.cables : graph.edges;
     return html`<div class="graphview">
       <div class="graph-bar">
         <form class="graph-find" role="search" onSubmit=${(e) => { e.preventDefault(); this.find(graph.nodes, query); }}>
@@ -109,18 +112,25 @@ export class GraphView extends Component {
           <button type="submit" class="tap">Find</button>
           ${miss ? html`<span class="hint" role="status">No element matches.</span>` : null}
         </form>
+        ${graph.cables && graph.cables.length ? html`<div class="seg" role="radiogroup" aria-label="Lines">
+          ${[["cables", "Cables"], ["learned", "Learned"]].map(([key, label]) => {
+            const on = wired === (key === "cables");
+            return html`<button key=${key} type="button" role="radio" aria-checked=${on} class=${cx("seg-btn", on && "on")}
+              onClick=${() => this.setState({ lines: key })}>${label}</button>`;
+          })}</div>` : null}
         <span class="muted">${plural(graph.nodes.length, "element")}${" · "}${
-          plural(graph.edges.length, "learned relationship")}</span>
+          wired ? plural(edges.reduce((n, c) => n + c.n, 0), "cable") : plural(edges.length, "learned relationship")}</span>
         <${InfoTip} label="How to read the graph">
-          A line is a learned affinity: how often two elements' alarms appeared together. It is
-          thicker and darker the stronger it is. A dot grows with the element's active alarms and
-          is ringed from ${URGENT_AT_TEXT}. Elements with no learned relationship sit in the band
+          Cables are read from the devices, or written on an element; one in red joins two elements
+          in alarm. A learned line is an affinity:
+          how often two elements' alarms appeared together, thicker the stronger it is. A dot grows with the element's active alarms and
+          is ringed from ${URGENT_AT_TEXT}. Elements joined to none sit in the band
           at the bottom. Scroll or pinch to zoom, drag to move, double-click to zoom in; + and −
           and 0 work on the keyboard.
         <//>
       </div>
       <div class=${known ? "graph-split" : "graph-solo"}>
-        <${NetGraph} nodes=${graph.nodes} edges=${graph.edges} selected=${known ? selected : null}
+        <${NetGraph} nodes=${graph.nodes} edges=${edges} wired=${wired} selected=${known ? selected : null}
                      focus=${focus} onSelect=${(id) => this.select(id)} />
         ${known
           ? html`<div class="elpanel-wrap"><${ElementPanel} neId=${selected}

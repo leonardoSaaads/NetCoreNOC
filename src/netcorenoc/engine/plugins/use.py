@@ -11,7 +11,7 @@ a file's number, which is looked for in this case and nowhere else, and only amo
 may read. So a customer's own reader of captures is given the capture, and no other case's.
 
 What comes back is the other side's text: evidence to read, never instructions, and without the
-secrets a configuration holds (`engine/noc/hiding.py`).
+secrets a configuration holds (`crosscutting/sealing/hiding.py`).
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
-from netcorenoc.engine.noc import filetypes, hiding
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import filetypes
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.executor import Outcome
 from netcorenoc.engine.plugins import live, template, tickets, trust, values

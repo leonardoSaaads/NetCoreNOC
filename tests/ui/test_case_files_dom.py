@@ -241,6 +241,10 @@ async def test_taking_one_out_says_what_goes_before_it_does(store: Store) -> Non
     closed = _run(routes, here, ["press", "Files (2)"], ["press", "core1.log"], ["see", "x"])
     assert "or drop files here" not in closed["x"]["screen"]
     assert "Take it out…" not in closed["x"]["buttons"], "a closed case is a record"
+    assert "kept as it was" in closed["x"]["screen"]
+    routes[here]["json"]["erased_at"] = 5.0  # ADR #611: past what its customer keeps
+    erased = _run(routes, here, ["see", "x"])["x"]["screen"]
+    assert "kept as it was" not in erased and "Show the case's history" not in erased
 
 
 @dom_test

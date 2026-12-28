@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from functools import cache
 from importlib import resources
 
+from netcorenoc.ingest.vocabulary import own, syslogpack
+
 #: The categories, in the order they are tried — the first that matches a notification's name
 #: wins. Each is `(severity, pattern)`, matched case-insensitively against the name with its
 #: camel-case split into words, so `hwBoardFail` is read as `hw board fail`.
@@ -159,6 +161,9 @@ def pack() -> Pack:
     for row in _read("trappack.tsv.gz"):
         oid, name, module, vendor, severity = (row + [""] * 5)[:5]
         notifications[oid] = Entry(oid, name, module, vendor, severity or None)
+    # ADRs #605, #606: the ones it raises itself, and the ones it reads in syslog.
+    for oid, name, severity in (*own.notifications(), *syslogpack.notifications()):
+        notifications[oid] = Entry(oid, name, "NetCoreNOC", "", severity)
     return Pack(notifications)
 
 

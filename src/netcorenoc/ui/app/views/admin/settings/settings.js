@@ -2,7 +2,7 @@
  *
  * `sections.js` names them, the sidebar lists them and this opens the one the address asks for:
  * the appliance itself (`system.js`), its identity provider (`sso.js`), its mailbox (`email.js`)
- * and, since models, SNMP and availability are each broker's own, the way to every broker's
+ * and, since models, traps and availability are each broker's own, the way to every broker's
  * (`networks.js`). The addresses these had as tabs still open them, and those of the tabs that
  * became each broker's (`?tab=correlation|autonomy|search|snmp`) open that broker's screen.
  *

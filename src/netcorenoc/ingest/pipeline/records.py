@@ -19,6 +19,8 @@ returns and the main process **validates field by field** (:func:`decode`) befor
 * ``["t", device, trap_oid, instance, ts, community_tag, [[oid, kind, value], ...]]`` — a trap,
   with ``port, broker`` appended when either is set (ADR #494), and then its SNMP version
   (``v1``/``v2c``/``v3``, ADR #525) when the decoder built it;
+* ``["l", device, ts, severity, facility, host, program, text, port, broker, keep]`` — a syslog line
+  (ADR #606);
 * ``["q", source, raw_b64, reason, ts, sha256, length, first8, sanitized]`` — a quarantined packet.
 
 A spool record may also be an event (it starts with ``[``): what a test or a replay writes.
@@ -38,7 +40,7 @@ import struct
 from typing import Any
 
 from netcorenoc.ingest.pipeline import rawrecord
-from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import QuarantinedPacket, SyslogLine, TrapEvent, Varbind
 from netcorenoc.ingest.wire.receiver import QueueItem
 
 __all__ = [
@@ -145,6 +147,8 @@ def as_list(item: QueueItem) -> list[Any]:
         if item.snmp:  # ADR #525: the version, for its broker's own SNMP policy
             out.append(item.snmp)
         return out
+    if isinstance(item, SyslogLine):
+        return ["l", *(getattr(item, name) for name in _LINE)]
     return [
         "q",
         item.source,
@@ -156,6 +160,20 @@ def as_list(item: QueueItem) -> list[Any]:
         item.first8,
         item.sanitized,
     ]
+
+
+_LINE = (
+    "device",
+    "ts",
+    "severity",
+    "facility",
+    "host",
+    "program",
+    "text",
+    "port",
+    "broker",
+    "keep",
+)
 
 
 def encode(item: QueueItem) -> bytes:
@@ -229,6 +247,22 @@ def decode(item: object) -> QueueItem:
             port=_port(item[7]) if len(item) >= 9 else 0,
             broker=_broker(item[8]) if len(item) >= 9 else 0,
             snmp=_version(item[9]) if len(item) == 10 else "",
+        )
+    if item[0] == "l" and len(item) == 1 + len(_LINE):
+        device, ts, severity, facility, host, program, text, port, broker, keep = item[1:]
+        if not isinstance(keep, bool) or not 0 <= whole(severity) <= 7:
+            raise ValueError("a syslog line with no valid severity")
+        return SyslogLine.model_construct(
+            device=string(device),
+            ts=number(ts),
+            severity=severity,
+            facility=whole(facility),
+            host=string(host),
+            program=string(program),
+            text=string(text),
+            port=_port(port),
+            broker=_broker(broker),
+            keep=keep,
         )
     if item[0] == "q" and len(item) == 9:
         if not isinstance(item[8], bool):

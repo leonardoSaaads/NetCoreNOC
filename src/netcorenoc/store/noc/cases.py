@@ -16,8 +16,9 @@ from netcorenoc.store.noc.whose import CUSTOMERS
 
 #: The case row as every read returns it, with the situation's own facts beside it.
 _CASE = (
-    "c.situation_id, c.status, c.priority, c.title, c.description, c.executive_summary, "
-    "c.current_analysis, c.noc_next_step, c.customer_next_step, c.next_update_at, c.owner_ref, "
+    "c.situation_id, c.erased_at, c.status, c.priority, c.title, c.description, "
+    "c.executive_summary, c.current_analysis, c.noc_next_step, c.customer_next_step, "
+    "c.next_update_at, c.owner_ref, "
     "c.owner_name, c.owner_kind, c.opened_at, c.status_at, c.cause, c.solution, c.resolution, "
     "c.resolved_at, c.resolved_by, c.alarms_cleared, c.version, c.created_at, c.updated_at, "
     "c.updated_by, c.priority_by, c.restored_at, c.agent_id, c.assigned_at, c.tier, "

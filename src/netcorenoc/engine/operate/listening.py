@@ -28,7 +28,12 @@ async def loop(engine: Engine, transport: Any) -> None:
     if not isinstance(transport, IngestProcess):
         return  # the in-process receiver has one socket and no spool: no broker ports, no proxies
     engine.proxy_spool, engine.handoff_spool = transport.append, transport.handoff
+    syslog = engine.lanes.syslog
     while True:
+        if syslog.edge != transport.syslog:  # ADR #606: what the socket lets in of syslog
+            transport.take_syslog(syslog.edge)
+        for broker_id, counts in transport.spool.get("syslog", {}).items():
+            syslog.told(broker_id, counts)
         wanted = engine.lanes.routing.ports()
         if wanted != transport.ports or transport.port_errors:
             await transport.listen(wanted)

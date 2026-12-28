@@ -1677,7 +1677,8 @@ def test_f39_every_mutating_handler_uses_the_transaction_helper() -> None:
                     for write in ("INSERT", "UPDATE ", "DELETE ", "audit_row(", "commit()")
                 ), "the preview route started writing; it needs write_txn() after all"
                 continue
-            if route == "/api/noc/playbooks/check":
+            if route in ("/api/noc/playbooks/check", "/api/brokers/{broker_id}/syslog/try"):
+                # ADR #606: so is a syslog message, against the lines already kept.
                 # ADR #533: a draft routine checked exactly as a write would check it, and nothing
                 # stored — a POST only because the draft is a body. Held to the preview's rule.
                 assert not any(

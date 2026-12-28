@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException, Request, Response
 
 from netcorenoc.api.core import advisor_gate
+from netcorenoc.api.core.denied import DENIED_ACTION as DENIED_ACTION
 from netcorenoc.api.core.governance_cache import GovernancePolicies
 from netcorenoc.api.core.ratelimit import (
     PREVIEW_RATE_CAPACITY as PREVIEW_RATE_CAPACITY,
@@ -38,6 +39,7 @@ from netcorenoc.api.core.ratelimit import RateLimiter as RateLimiter
 from netcorenoc.crosscutting import rbac, shaping
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.identity import auth
+from netcorenoc.store.core import rows
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -57,42 +59,20 @@ SECURITY_HEADERS = {
 BOOTSTRAP_ALLOWED = frozenset(
     {("POST", "/api/logout"), ("GET", "/api/me"), ("POST", "/api/password")}
 )
-# Presentation layer for the audited-denied set: each capability in
-# ``rbac.AUDITED_DENIED_PERMISSIONS`` (the single source) maps to the catalog action logged on a
-# denied (403) attempt. The keys equal that set — asserted below and by
-# ``tests/security/test_rbac.py::test_f8_audited_denied_single_source`` (F8).
-DENIED_ACTION = {
-    "quarantine.read": "quarantine.read",
-    "audit.read": "audit.read",
-    "audit.export": "audit.export",
-    "audit.prune": "prune.manual",
-    "users.manage": "user.update",
-    "tokens.manage": "token.create",
-    "config.read": "config.change",  # a denied config *access* is logged under the config action
-    "config.write": "config.change",  # (F21, v0.6.0) below: a logic change, under its own action
-    "scorer.preview": "scorer.preview",
-    "scorer.write": "scorer.config.update",
-    # v0.7.0 (F27): an attempted privilege change, under the policy action it tried to perform.
-    "rbac.read": "rbac.policy.update",
-    "rbac.write": "rbac.policy.update",
-    "scope.read": "scope.policy.update",
-    "scope.write": "scope.policy.update",
-    "secrets.read": "noc.secret.read",
-    "secrets.write": "noc.secret.update",
-    "secrets.reveal": "noc.secret.reveal",
-    "secrets.grants": "noc.grant.change",
-    "agents.manage": "noc.agent.update",
-}
-# Fail fast at import if the presentation mapping drifts from the authorization source of truth.
-assert set(DENIED_ACTION) == set(rbac.AUDITED_DENIED_PERMISSIONS), (
-    "DENIED_ACTION keys must equal rbac.AUDITED_DENIED_PERMISSIONS (single source of truth)"
-)
-
 #: ADR #508: which plane the request being served is in — the NOC's for every `/api/noc/` route —
 #: set by `security` with the route, read by `scope_for`. A person may reach a customer's NOC and
 #: none of its brokers, or the reverse, so one route decides which of their two scopes applies, in
 #: one place no route can forget.
 _PLANE: ContextVar[str] = ContextVar("netcorenoc_plane", default="broker")
+
+
+#: The scope just resolved, and for whom: `security` asks before every route, and the route asks
+#: again. An answer this young is the same answer; the live-events stream, which goes on for hours,
+#: resolves it afresh each time.
+_SEEN: ContextVar[tuple[str | None, shaping.ScopePolicy, float, shaping.Scope] | None] = ContextVar(
+    "netcorenoc_scope", default=None
+)
+_YOUNG_S = 1.0
 
 
 def limited_admin(principal: auth.Principal, policy: shaping.ScopePolicy | None) -> bool:
@@ -145,7 +125,8 @@ class Perimeter:
     async def security_headers(
         self, request: Request, call_next: Callable[..., Awaitable[Response]]
     ) -> Response:
-        response = await call_next(request)
+        with rows.nobody():  # ADR #610: until `security` knows who asks, no customer's rows
+            response = await call_next(request)
         for header, value in SECURITY_HEADERS.items():
             response.headers.setdefault(header, value)
         # v0.25.0 (ADR #402): a profile photo is the one API answer a browser should keep. Its URL
@@ -168,7 +149,13 @@ class Perimeter:
         object_type: str | None = None,
         object_id: str | None = None,
         details: dict[str, Any] | None = None,
+        customers: Collection[int] | None = None,
     ) -> None:
+        """One audit row for this request. Whose it is follows from its object (ADR #611); on a
+        customer's own route the customer is said by the path, whatever the object."""
+        path = request.path_params.get("customer_id")
+        if customers is None and object_type != "organization" and path is not None:
+            customers = await self._store.audit_whose("organization", str(path))
         await audit.write_event(
             self._store,
             ts=time.time(),
@@ -180,6 +167,7 @@ class Perimeter:
             object_type=object_type,
             object_id=object_id,
             details=details,
+            customers=customers,
         )
 
     @contextlib.asynccontextmanager
@@ -326,6 +314,8 @@ class Perimeter:
         if (method, path) in advisor_gate.REFUSED:
             await advisor_gate.refuse(self._store, principal)  # ADR #519
         request.state.principal = principal
+        _SEEN.set(None)
+        await self.scope_for(principal)  # ADR #610: before any handler reads a customer's row
         return principal
 
     async def scope_for(self, principal: auth.Principal) -> shaping.Scope:
@@ -337,7 +327,9 @@ class Perimeter:
         """
         scope = await self.full_scope_for(principal)
         # ADR #508: a `/api/noc/` route is decided by the NOC plane's own view of this principal.
-        return scope.for_noc() if _PLANE.get() == "noc" else scope
+        scope = scope.for_noc() if _PLANE.get() == "noc" else scope
+        rows.limit(None if scope.unrestricted else scope.orgs)  # and the database holds to it
+        return scope
 
     async def full_scope_for(self, principal: auth.Principal) -> shaping.Scope:
         """Both planes' views of this principal, whichever route is being served (`/api/me`).
@@ -351,9 +343,14 @@ class Perimeter:
             return shaping.UNRESTRICTED
         if policy.malformed:
             return shaping.DENY_ALL  # fail closed; the admin who must fix it is never scoped
+        now, seen = time.monotonic(), _SEEN.get()
+        if seen and seen[:2] == (principal.ref, policy) and now - seen[2] < _YOUNG_S:
+            return seen[3]
         async with self._store.reading():
             nes = await self._store.list_ne_for_scope()
-        return shaping.visible_nes(principal.role, principal.ref, policy, nes)
+        scope = shaping.visible_nes(principal.role, principal.ref, policy, nes)
+        _SEEN.set((principal.ref, policy, now, scope))
+        return scope
 
     async def situation_in_scope(self, sid: int, scope: shaping.Scope) -> bool:
         """Is any member alarm of this situation in scope? The write-side membership test.

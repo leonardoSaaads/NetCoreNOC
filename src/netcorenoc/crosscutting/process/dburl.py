@@ -6,9 +6,9 @@ functions by identity, so every caller's import is unchanged.
 
 from __future__ import annotations
 
-from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-__all__ = ["redact_url", "split_password"]
+__all__ = ["redact_url", "split_password", "with_setting"]
 
 
 def _without_query_password(query: str) -> tuple[str, str | None]:
@@ -18,7 +18,8 @@ def _without_query_password(query: str) -> tuple[str, str | None]:
     found = [value for key, value in pairs if key == "password"]
     if not found:
         return query, None
-    return urlencode([(key, value) for key, value in pairs if key != "password"]), found[-1]
+    kept = [(key, value) for key, value in pairs if key != "password"]
+    return urlencode(kept, quote_via=quote), found[-1]  # libpq reads a "+" as a plus
 
 
 def split_password(url: str) -> tuple[str, str | None]:
@@ -33,6 +34,18 @@ def split_password(url: str) -> tuple[str, str | None]:
     host = parts.netloc.rsplit("@", 1)[-1]
     user = f"{parts.username}@" if parts.username else ""
     return urlunsplit((parts.scheme, f"{user}{host}", parts.path, query, parts.fragment)), password
+
+
+def with_setting(url: str, name: str, value: str) -> str:
+    """``url`` opening its session with ``name`` set: what a client tool of PostgreSQL's reads as
+    ``options``, beside any it already carries."""
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    said = [v for k, v in query if k == "options"]
+    kept = [(k, v) for k, v in query if k != "options"]
+    kept.append(("options", " ".join([*said, f"-c {name}={value}"])))
+    # `quote`, not `quote_plus`: libpq reads a "+" as a plus.
+    return urlunsplit(parts._replace(query=urlencode(kept, quote_via=quote)))
 
 
 def redact_url(url: str) -> str:

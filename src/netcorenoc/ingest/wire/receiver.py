@@ -25,7 +25,7 @@ from pysnmp.proto import api
 
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.ingest.wire import ber, forwarders, usm
-from netcorenoc.ingest.wire.events import QuarantinedPacket, TrapEvent, Varbind
+from netcorenoc.ingest.wire.events import QuarantinedPacket, SyslogLine, TrapEvent, Varbind
 from netcorenoc.ingest.wire.instance import instance_of
 from netcorenoc.ingest.wire.snmpconf import DEFAULT_POLICY, SnmpPolicy
 
@@ -43,7 +43,7 @@ _GENERIC_TRAP_OIDS = {n: f"{SNMP_TRAPS_PREFIX}.{n + 1}" for n in range(6)}
 SNMP_TRAP_ADDRESS_OID = "1.3.6.1.6.3.18.1.3.0"  # snmpTrapAddress.0 (the v1 agent-address)
 SNMP_TRAP_ENTERPRISE_OID = "1.3.6.1.6.3.1.1.4.3.0"  # snmpTrapEnterprise.0
 
-QueueItem = TrapEvent | QuarantinedPacket
+QueueItem = TrapEvent | QuarantinedPacket | SyslogLine
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
@@ -337,7 +337,7 @@ class TrapReceiver(asyncio.DatagramProtocol):
         self.queue = queue
         self.networks = parse_allowlist(allowlist)
         self.community_key = community_key
-        # What this receiver accepts, replaced whole from the broker's SNMP screen (an attribute
+        # What this receiver accepts, replaced whole from the broker's Traps screen (an attribute
         # assignment the event loop sees on the next datagram); never mutated in place, so no
         # datagram reads half of one. Named `accepts`, not `policy`: that word belongs to access
         # control, which the datagram path must never touch
@@ -348,7 +348,7 @@ class TrapReceiver(asyncio.DatagramProtocol):
         self.reasons: dict[str, int] = {}
 
     def _refused(self, reason: str) -> None:
-        """Count a quarantine by its reason, for the SNMP settings screen. Bounded."""
+        """Count a quarantine by its reason, for the broker's Traps screen. Bounded."""
         if reason in self.reasons or len(self.reasons) < MAX_REASONS:
             self.reasons[reason] = self.reasons.get(reason, 0) + 1
 

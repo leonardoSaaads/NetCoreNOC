@@ -24,6 +24,7 @@ from netcorenoc.api.models.plugins import (
 )
 from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.plugins import live, official, settings, template, trust, values
+from netcorenoc.engine.plugins.manifest import parse
 
 
 def register(app: FastAPI, ctx: AppContext) -> None:
@@ -197,10 +198,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         request: Request,
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
-        """Put something it could not deliver back in its queue, from where it stopped."""
+        """Put something it could not deliver back in its queue, from where it stopped; or, with no
+        delivery, read its inventory now instead of at its next hour."""
         row = await desk.found(customer_id, plugin_id, principal)
         async with write_txn():
-            if not await store.outbox_again(plugin_id, body.delivery_id, time.time()):
+            if body.delivery_id is None:
+                if parse(str(row["document"])).inventory is None or trust.state(row) == "off":
+                    refuse(409, "it has no inventory to read now")
+                await store.plugin_stock_again(plugin_id)
+            elif not await store.outbox_again(plugin_id, body.delivery_id, time.time()):
                 refuse(409, "that one is not one it gave up on")
             await desk.audited(
                 request,

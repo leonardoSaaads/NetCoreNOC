@@ -6,13 +6,10 @@
 
 import { html, Component } from "../../../core/dom.js";
 import { post, del, failureText } from "../../../core/api.js";
-import { session } from "../../../core/session.js";
 import { plural, relative, timeTitle } from "../../../core/format.js";
 import { CopyButton } from "../../../widgets/copy.js";
-import { StepUp } from "../../../signin/stepup.js";
+import { StepUp, enrolment } from "../../../signin/stepup.js";
 import { SetCard, SetRow } from "./setrows.js";
-
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 /** An address to paste at the provider. */
 export function CopyLine({ label, value }) {

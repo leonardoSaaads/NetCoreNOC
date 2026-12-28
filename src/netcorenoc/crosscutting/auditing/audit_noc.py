@@ -21,6 +21,7 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         "noc.secret.read",
         "noc.secret.agents",
         "noc.grant.change",
+        "noc.broker.use",  # ADR #613: a custodian has the NOC read through a broker, or stops it
         "noc.lease.issue",
         "noc.lease.use",
         "noc.lease.revoke",
@@ -29,6 +30,12 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         # who posted on its feed — under the actor's name, person or agent. The case loop's own
         # moves are events in the case feed, not audit rows: nobody chose them.
         "noc.case.open",
+        # ADR #611: how long a customer's closed cases are kept: who said so and what was erased;
+        # and who read or took away its part of this log.
+        "noc.records.keep",
+        "noc.records.erase",
+        "noc.records.read",
+        "noc.records.export",
         # ADR #481: who changed a customer's email settings or sent it a test message.
         "noc.customer.mail",
         "noc.case.take",
@@ -105,5 +112,6 @@ NOC_ACTIONS: frozenset[str] = frozenset(
         "noc.plugin.again",
         "noc.plugin.use",
         "noc.plugin.ticket",
+        "noc.plugin.inventory",
     }
 )

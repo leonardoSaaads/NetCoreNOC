@@ -259,6 +259,9 @@ traps:
     # e.g. metallb.io/address-pool: noc-traps
     #      service.beta.kubernetes.io/aws-load-balancer-scheme: internal
     annotations: {}
+  # Syslog arrives on the trap port (ADR #606). For devices that send only to 514, publish it too:
+  # 514 here leads to the same port. 0: not published.
+  syslogPort: 0
   # Brokers on their own UDP ports (Brokers → Add a broker → its port): each is published on the
   # same Service.
   brokerPorts: []
@@ -385,7 +388,10 @@ networkPolicy:
   # Local). Empty: any, and the appliance's allowlist decides.
   trapSources: []
   egress:
-    restrict: false               # true: DNS, the database, the API server and extra below only
+    # true: DNS, the database, the API server and extra below only. The devices are then asked whether
+    # they are there (ADR #605), read and reached only if extra lets the pods out to them:
+    #   extra: [{to: [{ipBlock: {cidr: 10.0.0.0/8}}]}]    # no ports: ICMP is asked first
+    restrict: false
     extra: []                     # NetworkPolicyEgressRule objects
 
 # -- A local Ollama outside the cluster, for the AI agents (ADR #550). A pod has no

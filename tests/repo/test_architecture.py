@@ -413,6 +413,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/charts/modelcharts.js"),
     ("GET", "/app/charts/netgraph.js"),
     ("GET", "/app/charts/otdr.js"),
+    ("GET", "/app/charts/portchart.js"),
     ("GET", "/app/charts/stack.js"),
     ("GET", "/app/core/api.js"),
     ("GET", "/app/core/brokers.js"),
@@ -481,7 +482,13 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/admin/settings/ssoguides.js"),
     ("GET", "/app/views/admin/settings/ssoscim.js"),
     ("GET", "/app/views/admin/settings/system.js"),
+    ("GET", "/app/views/broker/brokers/brokeraccess.js"),
+    ("GET", "/app/views/broker/brokers/brokeraccessform.js"),
     ("GET", "/app/views/broker/brokers/brokeradmin.js"),
+    ("GET", "/app/views/broker/brokers/brokersignals.js"),
+    ("GET", "/app/views/broker/brokers/brokersyslog.js"),
+    ("GET", "/app/views/broker/brokers/brokergnmi.js"),
+    ("GET", "/app/views/broker/brokers/brokerwiring.js"),
     ("GET", "/app/views/broker/brokers/brokeravail.js"),
     ("GET", "/app/views/broker/brokers/brokerhome.js"),
     ("GET", "/app/views/broker/brokers/brokerlearn.js"),
@@ -523,6 +530,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/broker/network/importbox.js"),
     ("GET", "/app/views/broker/network/marks.js"),
     ("GET", "/app/views/broker/network/nedetail.js"),
+    ("GET", "/app/views/broker/network/reach.js"),
+    ("GET", "/app/views/broker/network/cables.js"),
     ("GET", "/app/views/broker/network/oidtree.js"),
     ("GET", "/app/views/broker/network/quarantine.js"),
     ("GET", "/app/views/broker/network/timeline.js"),
@@ -568,6 +577,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/cases/caseacts.js"),
     ("GET", "/app/views/noc/cases/caseassign.js"),
     ("GET", "/app/views/noc/cases/casecircuits.js"),
+    ("GET", "/app/views/noc/cases/caseimpact.js"),
     ("GET", "/app/views/noc/cases/casetickets.js"),
     ("GET", "/app/views/noc/cases/caseclock.js"),
     ("GET", "/app/views/noc/cases/casedetail.js"),
@@ -581,7 +591,9 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/cases/cases.js"),
     ("GET", "/app/views/noc/customers/circuitedit.js"),
     ("GET", "/app/views/noc/customers/circuits.js"),
+    ("GET", "/app/views/noc/customers/circuitlive.js"),
     ("GET", "/app/views/noc/customers/custaccess.js"),
+    ("GET", "/app/views/noc/customers/custbrokers.js"),
     ("GET", "/app/views/noc/customers/custbook.js"),
     ("GET", "/app/views/noc/customers/custcontacts.js"),
     ("GET", "/app/views/noc/customers/custdocs.js"),
@@ -589,6 +601,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/customers/custmail.js"),
     ("GET", "/app/views/noc/customers/customers.js"),
     ("GET", "/app/views/noc/customers/custroutines.js"),
+    ("GET", "/app/views/noc/customers/custrecords.js"),
     ("GET", "/app/views/noc/customers/outageform.js"),
     ("GET", "/app/views/noc/customers/sla.js"),
     ("GET", "/app/views/noc/customers/slaform.js"),
@@ -610,6 +623,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/plugins/pluginform.js"),
     ("GET", "/app/views/noc/plugins/pluginimage.js"),
     ("GET", "/app/views/noc/plugins/pluginlog.js"),
+    ("GET", "/app/views/noc/plugins/pluginstock.js"),
     ("GET", "/app/views/noc/plugins/pluginshelf.js"),
     ("GET", "/app/views/noc/plugins/plugintrust.js"),
     ("GET", "/app/views/noc/plugins/pluginui.js"),
@@ -628,13 +642,16 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/secrets/secrets.js"),
     ("GET", "/app/views/noc/secrets/vaultui.js"),
     ("GET", "/app/widgets/avatar.js"),
+    ("GET", "/app/widgets/auditrows.js"),
     ("GET", "/app/widgets/brands.js"),
     ("GET", "/app/widgets/copy.js"),
     ("GET", "/app/widgets/destructive.js"),
     ("GET", "/app/widgets/dialog.js"),
+    ("GET", "/app/widgets/devicelog.js"),
     ("GET", "/app/widgets/fold.js"),
     ("GET", "/app/widgets/icons.js"),
     ("GET", "/app/widgets/info.js"),
+    ("GET", "/app/widgets/toggle.js"),
     ("GET", "/app/widgets/mailwizard.js"),
     ("GET", "/app/widgets/mentions.js"),
     ("GET", "/app/widgets/widgets.js"),
@@ -672,6 +689,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/noc/customers.css"),
     ("GET", "/styles/noc/plugins.css"),
     ("GET", "/styles/noc/sla.css"),
+    ("GET", "/styles/noc/circuits.css"),
     ("GET", "/styles/core/marks.css"),
     ("GET", "/styles/broker/first-run.css"),
     ("GET", "/styles/broker/learning-screens.css"),
@@ -679,6 +697,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/styles/noc/ollama.css"),
     ("GET", "/styles/broker/brokers.css"),
     ("GET", "/styles/broker/proxy.css"),
+    ("GET", "/styles/broker/access.css"),
     ("GET", "/favicon.svg"),
     ("GET", "/login-bg.svg"),
     ("GET", "/sso-done.html"),
@@ -795,6 +814,9 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/elements/{ne_id}"),
     ("GET", "/api/inventory"),
     ("GET", "/api/elements/{ne_id}/components"),
+    # ADR #608: a cable written by hand, below an element's own id.
+    ("POST", "/api/elements/{ne_id}/cables"),
+    ("DELETE", "/api/elements/{ne_id}/cables/{cable_id}"),
     ("GET", "/api/notices"),
     ("POST", "/api/notices/snooze"),
     ("DELETE", "/api/notices/snooze/{digest}"),
@@ -862,6 +884,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"),
     ("GET", "/api/noc/cases/{sid}/readings"),
+    ("GET", "/api/noc/cases/{sid}/log"),  # ADR #606
+    ("GET", "/api/noc/cases/{sid}/impact"),  # ADR #609
     ("POST", "/api/noc/cases/{sid}/files"),
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"),
     ("POST", "/api/noc/cases/{sid}/email"),
@@ -908,6 +932,9 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/customers/{customer_id}/docs/{doc_id}/file"),
     ("POST", "/api/noc/customers/{customer_id}/docs/{doc_id}/delete"),
     ("POST", "/api/noc/customers/{customer_id}/release"),
+    ("GET", "/api/noc/circuits/state"),
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/live"),
+    ("GET", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/ports/{port_id}"),
     ("GET", "/api/noc/circuits"),
     ("GET", "/api/noc/customers/{customer_id}/circuits"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/import"),
@@ -916,11 +943,18 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/notes"),
     ("POST", "/api/noc/customers/{customer_id}/circuits/{circuit_id}/delete"),
+    ("GET", "/api/noc/customers/{customer_id}/brokers"),
+    ("POST", "/api/noc/customers/{customer_id}/brokers/{broker_id}"),
     ("GET", "/api/noc/customers/{customer_id}/sla"),
     ("POST", "/api/noc/customers/{customer_id}/sla"),
     ("POST", "/api/noc/customers/{customer_id}/outages"),
     ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}"),
     ("POST", "/api/noc/customers/{customer_id}/outages/{outage_id}/delete"),
+    # ADR #611: how long a customer's closed cases are kept, and its part of the audit log.
+    ("GET", "/api/noc/customers/{customer_id}/records"),
+    ("POST", "/api/noc/customers/{customer_id}/records"),
+    ("GET", "/api/noc/customers/{customer_id}/audit"),
+    ("GET", "/api/noc/customers/{customer_id}/audit/export"),
     ("GET", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail"),
     ("POST", "/api/noc/customers/{customer_id}/mail/test"),
@@ -942,6 +976,8 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/cases/{sid}/plugins"),
     ("POST", "/api/noc/cases/{sid}/tickets"),
     ("POST", "/api/brokers/ingest"),
+    ("GET", "/api/brokers/gnmi/targets"),
+    ("POST", "/api/brokers/{broker_id}/collector"),
     ("GET", "/api/brokers"),
     ("GET", "/api/brokers/{broker_id}"),
     ("POST", "/api/brokers"),
@@ -953,6 +989,22 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/brokers/{broker_id}/snmp"),
     ("POST", "/api/brokers/{broker_id}/snmp"),
     ("POST", "/api/brokers/{broker_id}/snmp/follow"),
+    # ADRs #605, #606: how a broker hears its devices — who answers, and their syslog.
+    ("GET", "/api/brokers/{broker_id}/signals"),
+    ("POST", "/api/brokers/{broker_id}/signals"),
+    ("POST", "/api/elements/{ne_id}/watch"),
+    ("GET", "/api/brokers/{broker_id}/syslog"),
+    ("POST", "/api/brokers/{broker_id}/syslog/try"),
+    ("POST", "/api/brokers/{broker_id}/syslog/messages"),
+    ("DELETE", "/api/brokers/{broker_id}/syslog/messages/{message_id}"),
+    ("GET", "/api/elements/{ne_id}/syslog"),
+    ("GET", "/api/situations/{sid}/syslog"),
+    ("GET", "/api/brokers/{broker_id}/access"),
+    ("POST", "/api/brokers/{broker_id}/access"),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}"),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}/delete"),
+    ("POST", "/api/brokers/{broker_id}/access/{access_id}/test"),
+    ("POST", "/api/brokers/{broker_id}/share"),
     ("GET", "/proxy/netcorenoc-proxy.pyz"),
     ("GET", "/proxy/SHA256SUMS"),
     ("GET", "/proxy/README.md"),
@@ -962,6 +1014,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/proxy/netcorenoc-proxy.service"),
     ("GET", "/proxy/proxy.conf"),
     ("GET", "/proxy/Dockerfile"),
+    ("GET", "/proxy/gnmic.yaml"),  # ADR #607
     # ADR #540: availability — its checks, thresholds and records, a broker's silence alert, and
     # the metrics an outside Prometheus scrapes. Appended, before the MCP door, which stays last.
     ("GET", "/api/availability"),
@@ -1164,7 +1217,9 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #587: a customer's service level and its outages, literals below a customer's id — 286.
     # ADRs #594, #595: a case's readings and its files, concrete segments below a case's id — 289.
     # ADR #602: a case's files listed, attached, read in part, compared and taken out — 294.
-    assert len(live) == 294, (
+    # ADRs #605-#609: how a broker hears its devices and what they log, a cable by hand, a case's
+    # impact, all below an id — 307. ADR #611: a customer's records and its audit rows — 311.
+    assert len(live) == 324, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1702,7 +1757,7 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     assert pins.is_source(ordinary), "an ordinary module must be included"
     built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
     assert not pins.is_source(built), "build output is not src"
-    assert __version__ == "0.33.0", "the version this release carries"
+    assert __version__ == "0.34.0", "the version this release carries"
 
 
 def test_no_runtime_path_is_derived_by_counting_parents() -> None:

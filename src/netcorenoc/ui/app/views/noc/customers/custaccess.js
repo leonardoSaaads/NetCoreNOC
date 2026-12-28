@@ -12,6 +12,9 @@
  * its Communications tab, which keeps its own login (in the same vault); a mail credential is neither listed
  * nor offered here. Above the list, one line says what is kept and what no agent ever sees.
  *
+ * Above them, the customer's **brokers** that may lend their own way in (`custbrokers.js`): the two
+ * accesses are kept apart, and this one is used without being seen.
+ *
  * What none of those kinds reaches — a REST API, a device no protocol here speaks to — is a plugin
  * (ADR #579): offered where somebody looks for it, among the kinds, and kept below. The plugins are
  * shown to whoever may read them, custodian or not: they hold no credential of the vault.
@@ -26,6 +29,7 @@ import { Icon } from "../../../widgets/icons.js";
 import { SecretDetail } from "../secrets/secretdetail.js";
 import { SecretForm } from "../secrets/secretform.js";
 import { CredentialTable } from "../secrets/credlist.js";
+import { FromBrokers } from "./custbrokers.js";
 import { PluginShelf } from "../plugins/pluginshelf.js";
 
 /** The catalogue a customer's credential is chosen from: what reaches its hosts (not AI, not mail). */
@@ -47,8 +51,8 @@ export class CustomerAccess extends Component {
     }
   }
 
-  render({ c, navigate }, { adding }) {
-    return html`${this.credentials()}<${PluginShelf} c=${c} place="access" navigate=${navigate} adding=${adding}
+  render({ c, navigate }, { adding, open }) {
+    return html`${open ? null : html`<${FromBrokers} c=${c} />`}${this.credentials()}<${PluginShelf} c=${c} place="access" navigate=${navigate} adding=${adding}
       onClosed=${() => this.setState({ adding: false })} />`;
   }
 

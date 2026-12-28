@@ -11,7 +11,7 @@ role for Zabbix.
                        └ keeps them while the link is down
 ```
 
-* **One command, one file.** The proxy is `netcorenoc-proxy.pyz`, about 40 KB, built from the
+* **One command, one file.** The proxy is `netcorenoc-proxy.pyz`, about 60 KB, built from the
   appliance's own code. It needs Python 3.10 or newer, or Docker: not the appliance, its database
   or its SNMP libraries.
 * **Nothing is lost while the link is down.** Every trap is written to the proxy's disk (its
@@ -20,6 +20,9 @@ role for Zabbix.
 * **Outbound only.** The proxy opens HTTPS connections to the server; nothing connects to the
   proxy except the devices, on UDP 162. The token travels only to the server you configured, and
   only over HTTPS.
+* **It reads the site's devices when asked** (from v0.34.0). The broker's own SNMP access reaches it with
+  each reading, over HTTPS, and stays in memory: never on its disk, in its log or in `status`. Allow it
+  UDP 161 to the devices.
 * **You can see it work.** The proxy writes a log, `netcorenoc-proxy status` shows its counters,
   and `netcorenoc-proxy test` checks every step to the server. The broker's page shows when the
   proxy last connected, from which host, how many traps are waiting on its disk, and the last
@@ -341,6 +344,9 @@ The table covers what `test` reports, and what to do.
   send, to report that it is alive. The report
   carries the traps waiting on its disk, the traps it dropped and its host name. This is how the
   broker's page tells a quiet network from a proxy that is down.
+* **Read.** The answer to a call may name objects to read of a device, and the broker's access to read
+  them with. The proxy reads them over SNMP (GET, GETNEXT and GETBULK: it has no SET), tells what came
+  with its next call, and drops the access. While there are readings, it calls every ten seconds.
 * **No parsing.** The proxy forwards the datagrams as received. The appliance decodes them with its
   own SNMP policy and catalogue, so no configuration can differ between the two.
 * **The token.** Only its SHA-256 is kept on the appliance, which compares it in constant time. A

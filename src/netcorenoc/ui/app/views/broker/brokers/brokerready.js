@@ -16,9 +16,9 @@ import { ProxyPath } from "./proxypath.js";
 
 const POLL_MS = 3000;
 
-/** Where a broker with its own port takes its traps: host:port, copied with one click. */
-export function TrapAddress({ port }) {
-  const { host, ask } = trapTarget(port);
+/** Where a broker takes its traps, at its own port or the appliance's: host:port, copied with one click. */
+export function TrapAddress({ port: own }) {
+  const { host, port, ask } = trapTarget(own);
   return html`<div class="brk-dest"><${Icon} name="router" /> <span>Send its devices' SNMP traps to</span>
     ${ask ? html`<span>UDP ${port} at the EXTERNAL-IP of</span> <code class="mono">${ask}</code>`
       : html`<code class="mono">${host}:${port}</code> <span class="muted">UDP</span>`}

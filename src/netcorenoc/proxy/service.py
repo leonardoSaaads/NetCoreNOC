@@ -86,6 +86,9 @@ def run(config: ProxyConfig) -> int:
     signal.signal(signal.SIGTERM, lambda *_: forwarder.stop.set())
     sender = threading.Thread(target=forwarder.forward, name="proxy-forward", daemon=True)
     sender.start()
+    threading.Thread(
+        target=forwarder.orders.run, args=(forwarder.stop,), name="proxy-watch", daemon=True
+    ).start()
     try:
         forwarder.receive(sock)
     except KeyboardInterrupt:
