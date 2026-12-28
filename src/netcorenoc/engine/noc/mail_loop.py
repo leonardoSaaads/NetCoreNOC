@@ -3,7 +3,7 @@
 **Sending** (:func:`send_case_email`, ADR #500) is an email written on the case's feed: its own
 To, Cc and Bcc, a subject with the case's tag, threaded under the message it answers — through the
 customer's SMTP credential, opened from the vault inside the appliance, or else the appliance's
-server (Settings → Email). The message is kept whole, and a post shows it on the feed.
+server (Config → Email). The message is kept whole, and a post shows it on the feed.
 
 **Reading** (:func:`tick`, every :data:`LOOK_EVERY_S` from :func:`mail_loop`) takes each
 customer's new messages from its IMAP mailbox — by UID, read or not (ADR #549) — and, for each:
@@ -16,7 +16,7 @@ customer's new messages from its IMAP mailbox — by UID, read or not (ADR #549)
   the agent with the fewest cases at its tier — the balance the owner asked for. A case being
   worked stays with its owner, and an agent holding it is woken to read the reply.
 
-**The appliance's own inbox** (Settings → Email, ADR #549) is read too, when it names an IMAP
+**The appliance's own inbox** (Config → Email, ADR #549) is read too, when it names an IMAP
 server: a reply to an update that left through the appliance's server lands there. It serves every
 customer and is often a person's mailbox, so only a message that names a case is fetched
 (`custmail.names_a_case`), and only one from an address a customer of that case registered is
@@ -280,7 +280,7 @@ async def _route(store: Store, reply: custmail.Reply) -> int | None:
 
 
 async def _appliance(store: Store, counts: dict[str, int], now: float | None) -> None:
-    """Read Settings → Email's inbox once, when it names an IMAP server (ADR #549)."""
+    """Read Config → Email's inbox once, when it names an IMAP server (ADR #549)."""
     async with store.reading():
         sender = mail.from_document(await store.get_meta(mail.META_KEY))
         config = mailread.from_document(await store.get_meta(mailread.META_KEY))

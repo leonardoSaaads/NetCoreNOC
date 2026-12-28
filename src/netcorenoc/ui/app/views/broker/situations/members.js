@@ -49,15 +49,35 @@
  * measurement beside it.
  */
 
-import { html } from "../../../core/dom.js";
+import { html, Component } from "../../../core/dom.js";
 import { SeverityBadge, SeverityCell, DataTable, cell } from "../../../widgets/widgets.js";
-import { alarmName, classVendor, deviceName, plural } from "../../../core/format.js";
+import { alarmName, classVendor, count, deviceName, plural } from "../../../core/format.js";
 import { DeclareNe, DeclareClass, DeclareSeverity } from "../network/declare.js";
 import { SurfacedMark } from "../maintenance/mwmarker.js";
 import { can } from "../../../core/session.js";
 
-export function Members({
-  alarms, editable, marked, onMark, onMarkAll, onClear, onDeclared, onAck,
+/** Rows drawn at once (ADR #588): one storm's situation held 1 458 alarms, a page 56 000 px tall. */
+const STEP = 50;
+
+/** The table, `STEP` rows at a time. The select-all still takes every alarm, drawn or not. */
+export class Members extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { shown: STEP };
+  }
+
+  render(props, { shown }) {
+    const { alarms } = props;
+    const left = alarms.length - shown;
+    return html`<${Table} ...${props} shown=${shown} />
+      ${left > 0 ? html`<p class="more-rows"><button type="button" class="btn-ghost"
+          onClick=${() => this.setState({ shown: shown + STEP * 2 })}>Show ${Math.min(left, STEP * 2)} more</button>
+        <button type="button" class="linkish" onClick=${() => this.setState({ shown: alarms.length })}>All ${count(alarms.length)}</button></p>` : null}`;
+  }
+}
+
+function Table({
+  alarms, editable, marked, onMark, onMarkAll, onClear, onDeclared, onAck, shown,
 }) {
   const markable = alarms.map((a) => a.id);
   const allMarked = markable.length > 0 && markable.every((id) => marked.has(id));
@@ -70,10 +90,9 @@ export function Members({
           // one column an operator interacts with was a wasted 28 px.
           label: html`<input type="checkbox" checked=${allMarked}
             aria-label=${allMarked
-              ? `Unmark all ${alarms.length} members`
-              : `Mark all ${alarms.length} members as not belonging`}
+              ? `Unselect all ${alarms.length} alarms` : `Select all ${alarms.length} alarms`}
             onChange=${(e) => onMarkAll(e.target.checked)} />`,
-          title: "tick the members that do NOT belong; this header ticks or clears every row",
+          title: "Select alarms to move them elsewhere or to clear them",
         }]
       : []),
     { key: "device", label: "device" },
@@ -88,7 +107,7 @@ export function Members({
                 + "edited by clicking them" }]
       : []),
   ];
-  const rows = alarms.map((a, index) => ({
+  const rows = alarms.slice(0, shown).map((a, index) => ({
     key: a.id,
     cells: {
       // The accessible name is POSITIONAL, not the device and class names.
@@ -100,7 +119,7 @@ export function Members({
       // and "inert" is not the same as "appropriate to read aloud". Position is also simply
       // clearer than a 200-character name.
       mark: html`<td><input type="checkbox" checked=${marked.has(a.id)}
-        aria-label=${`Mark member ${index + 1} of ${alarms.length} as not belonging`}
+        aria-label=${`Select alarm ${index + 1} of ${alarms.length}`}
         onChange=${(e) => onMark(a.id, e.target.checked)} /></td>`,
       // **The value is the control** (v0.20.0). An editor clicks the device name to name the
       // element, the class to name the kind of trap, the severity to declare one. A viewer, who

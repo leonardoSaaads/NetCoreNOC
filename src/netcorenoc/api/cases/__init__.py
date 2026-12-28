@@ -8,8 +8,10 @@ the line that registers a route module also says which domain it belongs to.
 from netcorenoc.api.cases import (
     attention,
     case_agents,
+    case_attach,
     case_email,
     case_feed,
+    case_files,
     case_plugins,
     case_tickets,
     cases,
@@ -20,8 +22,10 @@ from netcorenoc.api.cases import (
 __all__ = [
     "attention",
     "case_agents",
+    "case_attach",
     "case_email",
     "case_feed",
+    "case_files",
     "case_plugins",
     "case_tickets",
     "cases",

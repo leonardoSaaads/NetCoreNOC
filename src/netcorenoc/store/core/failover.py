@@ -230,7 +230,7 @@ class Follower:
     """The URL's hosts, and which of them the writer is on (ADR #540).
 
     A reconnect that lands on another host than before is a **switch** — a failover or a planned
-    switchover — counted and timed for Settings → Availability and ``/api/metrics``."""
+    switchover — counted and timed for Config → Availability and ``/api/metrics``."""
 
     def __init__(self, dsn: str, *, connect_timeout_s: float, tcp_user_timeout_s: float) -> None:
         self.targets = targets(dsn)
@@ -325,7 +325,7 @@ class Follower:
             raw.terminate()
 
     def status(self) -> dict[str, Any]:
-        """What Settings → Availability shows of it: no credentials, only host names."""
+        """What Config → Availability shows of it: no credentials, only host names."""
         return {
             "hosts": [t.label for t in self.targets],
             "server": self.server,

@@ -45,14 +45,14 @@ function ranges(text) {
 export class BrokerWizard extends Component {
   constructor(props) {
     super(props);
-    this.state = { intake: "port", name: "", customer: null, customers: [],
+    this.state = { intake: INTAKE[props.intake] ? props.intake : "port", name: "", customer: null, customers: [],
       description: "", port: String(nextPort()), networks: "", busy: false, error: null, made: null };
   }
 
   async componentDidMount() {
     try {
       const orgs = await get("/api/organizations");
-      this.setState({ customers: orgs.organizations || [], customer: orgs.default_organization_id });
+      this.setState({ customers: orgs.organizations || [], customer: this.props.customer || orgs.default_organization_id });
     } catch (error) {
       this.setState({ error });
     }

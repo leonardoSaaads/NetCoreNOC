@@ -20,8 +20,6 @@ import { BrandMark } from "../../../widgets/brands.js";
 import { AgentDetail } from "./agentdetail.js";
 import { AgentForm } from "./agentform.js";
 import { KeyOnce, McpConnect } from "./agentkey.js";
-import { AiProviders } from "./aiproviders.js";
-import { SecretDetail } from "../secrets/secretdetail.js";
 
 const FILTERS = [["all", "All"], ["running", "Running"], ["idle", "Idle"], ["paused", "Paused"],
   ["error", "Error"]];
@@ -53,6 +51,18 @@ export class Agents extends Loader {
     return FILTERS.some(([id]) => id === asked) ? asked : "all";
   }
 
+  /** The AI providers were a tab here until ADR #590; that address opens their screen. */
+  componentDidMount() {
+    if (super.componentDidMount) super.componentDidMount();
+    const { query, navigate } = this.props;
+    if (!query || query.get("tab") !== "providers" || this.selected()) return;
+    const rest = new URLSearchParams(String(query));
+    rest.delete("tab");
+    const href = `#/providers${String(rest) ? `?${rest}` : ""}`;
+    if (globalThis.location && globalThis.location.replace) globalThis.location.replace(href);
+    else navigate(href);
+  }
+
   hiring() { return Boolean(this.props.query && this.props.query.get("hire") === "1") && can("agents.manage"); }
 
   view(data) {
@@ -73,16 +83,7 @@ export class Agents extends Loader {
         onCancel=${() => this.props.navigate("#/agents")}
         onSaved=${(answer) => { this.setState({ hired: answer }); this.refresh(); }} />`;
     }
-    const providers = this.props.query && this.props.query.get("tab") === "providers";
-    return html`<div class="agents-page">
-      <div class="seg agents-tabs" role="tablist" aria-label="Agents">
-        <button type="button" role="tab" aria-selected=${!providers} class=${cx("seg-btn", !providers && "on")}
-          onClick=${() => this.props.navigate("#/agents")}><${Icon} name="bot" /> Agents</button>
-        <button type="button" role="tab" aria-selected=${providers} class=${cx("seg-btn", providers && "on")}
-          onClick=${() => this.props.navigate("#/agents?tab=providers")}><${Icon} name="sparkle" /> AI providers</button>
-      </div>
-      ${providers ? html`<${Providers} query=${this.props.query} navigate=${this.props.navigate} />` : this.list(data)}
-    </div>`;
+    return this.list(data);
   }
 
   list(data) {
@@ -159,45 +160,5 @@ export class Agents extends Loader {
             <span class="muted"> of ${money(budget)}</span>` : null}
       </span>
     </a>`;
-  }
-}
-
-/** The AI providers' keys the agents think with (ADRs #471, #481): moved here from the vault's
- *  screen, since they are what an agent runs on, not what reaches equipment. Who stores and reads
- *  them is still the vault's rule — a custodian, behind a step-up. */
-class Providers extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { data: null, error: null };
-  }
-
-  componentDidMount() { this.load(); }
-
-  async load() {
-    try {
-      this.setState({ data: await get("/api/noc/secrets"), error: null });
-    } catch (error) {
-      this.setState({ error: error.message });
-    }
-  }
-
-  selected() { return Number(this.props.query && this.props.query.get("key")) || null; }
-
-  open(id) { this.props.navigate(id ? `#/agents?tab=providers&key=${id}` : "#/agents?tab=providers"); }
-
-  render(_, { data, error }) {
-    if (error) return html`<p class="err" role="alert">${error}</p>`;
-    if (!data) return html`<p class="muted">Reading the AI providers…</p>`;
-    if (!data.custodian) {
-      return html`<${Empty} icon="bot" title="Only the vault's custodians connect AI providers" will=${data.explanation} />`;
-    }
-    const selected = this.selected();
-    return html`<div class="agents-providers">
-      <${AiProviders} data=${data} connect=${this.props.query && this.props.query.get("connect")} selected=${selected} onOpen=${(id) => this.open(id)}
-        onChanged=${() => this.load()} />
-      ${selected ? html`<${SecretDetail} key=${selected} id=${selected} catalogue=${data.catalogue}
-        secondFactor=${data.second_factor} onClose=${() => this.open(null)}
-        onChanged=${() => this.load()} onDeleted=${() => { this.open(null); this.load(); }} />` : null}
-    </div>`;
   }
 }

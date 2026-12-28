@@ -1,4 +1,4 @@
-/* The pieces Settings → System is built from (ADR #526), in the manner of Paperclip's settings.
+/* The pieces Config → General is built from (ADR #526), in the manner of Paperclip's settings.
  *
  * One idea per row: what the setting is and its cost in one line on the left, its control — or its
  * value, when it is a fact — on the right. Rows sit in titled cards, and each card carries a tag
@@ -21,15 +21,6 @@ export const TAGS = {
   structural: ["fact", "Always true"],
   restart: ["restart", "Needs a restart"],
 };
-
-/** A section's heading: its name, one line, and the actions on its right. */
-export function SetHead({ icon, title, note, children }) {
-  return html`<header class="set-head">
-    <span class="set-head-icon" aria-hidden="true"><${Icon} name=${icon} /></span>
-    <div class="set-head-text"><h3>${title}</h3>${note ? html`<p>${note}</p>` : null}</div>
-    ${children ? html`<div class="set-head-acts">${children}</div>` : null}
-  </header>`;
-}
 
 /** A titled card of rows; `tag` is a key of `TAGS`, `tone` "danger" for the destructive card. */
 export function SetCard({ id, title, note, tag, tone, children }) {

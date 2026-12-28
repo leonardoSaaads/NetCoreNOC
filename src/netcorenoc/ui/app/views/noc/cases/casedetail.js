@@ -13,6 +13,7 @@ import { get, post } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
 import { age, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { NotOpened } from "../../../widgets/widgets.js";
 import { Avatar, PersonLink } from "../../../widgets/avatar.js";
 import { Clock, Priority, span } from "./caseclock.js";
 import { CaseForm } from "./caseform.js";
@@ -22,6 +23,8 @@ import { Milestones } from "./casemilestones.js";
 import { Assignment, MoveForm } from "./caseassign.js";
 import { CaseTickets } from "./casetickets.js";
 import { CaseCircuits } from "./casecircuits.js";
+import { Measurements } from "./casereadings.js";
+import { CaseFiles } from "../files/casefiles.js";
 
 const PATH = [
   ["queue", "Pending assignment"], ["working", "Working"], ["pending", "Pending"],
@@ -48,6 +51,8 @@ function guidance(c) {
     return "The NOC cannot reach its device yet; the restore clock is paused. It returns to its agent the "
       + "moment a credential for the device is switched on for agents (Secrets), at its next update, or when someone posts.";
   }
+  // ADR #601: taken to be confirmed, it is worked, and what is left to do is the same.
+  const over = c.situation && c.situation.status === "resolved";
   return {
     queue: `Take it${take ? ` within ${span(take.target_s)} of entering the queue` : ""}: the take is the NOC's first promise.`,
     working: "Fill the customer update within 30 minutes of the take, and say when the next one comes.",
@@ -55,7 +60,7 @@ function guidance(c) {
     validate: "Its alarms cleared. Confirm the service is restored, then resolve it.",
     resolved: "It closes in a day. A new alarm there is a new situation.",
     closed: "Closed: frozen as the record of what happened.",
-  }[c.super_state] || "";
+  }[over && c.super_state === "working" ? "validate" : c.super_state] || "";
 }
 
 function StatusPath({ c, now }) {
@@ -78,12 +83,12 @@ export class CaseDetail extends Component {
   constructor(props) {
     super(props);
     this.state = { c: null, error: null, mode: null, busy: false, note: null, tab: "feed",
-      now: Date.now() / 1000 };
+      now: Date.now() / 1000, readAt: 0, asked: 0, reading: false };
   }
 
   componentDidMount() {
     this.read();
-    this.poll = setInterval(() => { if (!this.state.mode) this.read(); }, REFRESH_MS);
+    this.poll = setInterval(() => this.read(), REFRESH_MS);
     this.tick = setInterval(() => this.setState({ now: Date.now() / 1000 }), 1000);
   }
 
@@ -91,12 +96,23 @@ export class CaseDetail extends Component {
 
   async read() {
     try {
-      this.setState({ c: await get(`/api/noc/cases/${this.props.id}`), error: null,
-        now: Date.now() / 1000 });
+      const c = await get(`/api/noc/cases/${this.props.id}`);
+      this.setState({ c, error: null, now: Date.now() / 1000, readAt: Date.now() / 1000 });
     } catch (error) {
       this.setState({ error: error.message });
     }
   }
+
+  /** ADR #596: the whole case read again because somebody asked — its feed and numbers with it. */
+  async refresh() {
+    this.setState({ reading: true, asked: this.state.asked + 1 });
+    await this.read();
+    this.setState({ reading: false });
+  }
+
+  /** A form keeps the case as it was when it opened: the page goes on being read beside it, and
+   * what somebody else changed meanwhile is still a collision the server answers, not a silence. */
+  open(mode) { this.setState({ mode, held: this.state.c }); }
 
   done(c) {
     this.setState({ c, mode: null, busy: false, note: null });
@@ -122,12 +138,15 @@ export class CaseDetail extends Component {
         onClick=${() => this.act(() => post(`/api/noc/cases/${c.id}/take`, {}))}>${!c.owner ? "Take" : c.owner.you ? "Resume work"
           : "Take it over"}</button>` : null}
       ${has("pend") ? html`<button type="button" disabled=${busy}
-        onClick=${() => this.setState({ mode: "pend" })}>Set pending…</button>` : null}
+        onClick=${() => this.open("pend")}>Set pending…</button>` : null}
       ${has("resolve") ? html`<button type="button" disabled=${busy}
-        onClick=${() => this.setState({ mode: "resolve" })}>Resolve…</button>` : null}
+        onClick=${() => this.open("resolve")}>Resolve…</button>` : null}
       ${has("release") ? html`<button type="button" disabled=${busy}
         onClick=${() => this.act(() => post(`/api/noc/cases/${c.id}/release`, { note: "" }))}>Back to the queue</button>` : null}
       ${!worked ? html`<span class="muted">${idle(c)}</span>` : null}
+      <button type="button" class=${cx("case-refresh", this.state.reading && "on")} disabled=${this.state.reading}
+        aria-label="Refresh this case" title=${`Refresh — read ${relative(this.state.readAt)}`}
+        onClick=${() => this.refresh()}><${Icon} name="refresh" /></button>
     </div>`;
   }
 
@@ -162,14 +181,17 @@ export class CaseDetail extends Component {
   main(c, catalogue) {
     const { tab } = this.state;
     const edit = can("cases.work") && c.actions.includes("edit");
-    const tabs = [["feed", "Feed"], ["update", "Customer update"], ["history", `In the queue (${(c.cycles || []).length})`]];
+    const tabs = [["feed", "Feed"], ["files", `Files (${c.files || 0})`], ["update", "Customer update"], ["history", `In the queue (${(c.cycles || []).length})`]];
     return html`<section class="record-main">
       <div class="tabs-line" role="tablist" aria-label="The case">
         ${tabs.map(([id, label]) => html`<button type="button" role="tab" key=${id}
           aria-selected=${tab === id} class=${cx("tab-line", tab === id && "on")}
           onClick=${() => this.setState({ tab: id })}>${label}</button>`)}
       </div>
-      ${tab === "feed" ? html`<${CaseFeed} id=${c.id} version=${c.version} onRequeued=${() => this.read()} />` : null}
+      ${tab === "feed" ? html`<${CaseFeed} id=${c.id} version=${c.version} newest=${c.newest_post} files=${c.files} asked=${this.state.asked}
+        running=${c.running} canRun=${c.actions.includes("run")} now=${this.state.now} onRequeued=${() => this.read()} />` : null}
+      ${tab === "files" ? html`<${CaseFiles} sid=${c.id} version=${`${c.newest_post}/${c.files}`} asked=${this.state.asked}
+        frozen=${c.frozen} onChanged=${() => this.read()} />` : null}
       ${tab === "update" ? html`<div class="case-update">
         ${edit && c.missing.length ? html`<p class="hint">Still to fill before it can wait on
           someone: ${c.missing.map((m) => (catalogue.fields[m] ? catalogue.fields[m].label : "Next update")).join(", ")}.</p>` : null}
@@ -185,7 +207,8 @@ export class CaseDetail extends Component {
     const s = c.situation;
     return html`<aside class="record-side">
       <${Milestones} c=${c} now=${now} />
-      <${Assignment} c=${c} onMode=${(mode) => this.setState({ mode })} />
+      <${Measurements} sid=${c.id} newest=${c.newest_post} asked=${this.state.asked} />
+      <${Assignment} c=${c} onMode=${(mode) => this.open(mode)} />
       <${CaseTickets} c=${c} onChanged=${(desks) => this.setState({ c: { ...this.state.c, desks } })} />
       <${CaseCircuits} c=${c} onChanged=${(sla) => this.setState({ c: { ...this.state.c, sla } })} />
       ${(c.organizations || []).some((o) => o.customer) ? html`<section class="panel-block" aria-label="Its customers">
@@ -207,9 +230,8 @@ export class CaseDetail extends Component {
     </aside>`;
   }
 
-  render({ catalogue, onBack }, { c, error, mode, note, now }) {
-    if (error) return html`<div><button type="button" class="linkish" onClick=${onBack}>← Cases</button>
-      <p class="err" role="alert">${error}</p></div>`;
+  render({ catalogue, onBack }, { c, error, mode, note, now, held }) {
+    if (error && !c) return html`<${NotOpened} icon="cases" error=${error} list="All cases" onBack=${onBack} />`;
     if (!c) return html`<p class="muted">Opening the case…</p>`;
     const close = () => this.setState({ mode: null });
     return html`<article class="case-detail" aria-labelledby=${`case-${c.id}-heading`}>
@@ -228,13 +250,13 @@ export class CaseDetail extends Component {
       ${c.frozen ? html`<p class="frozen-banner" role="status"><${Icon} name="lock" />
         <span><b>Closed — kept as it was.</b> Nothing more can be posted, sent or changed on this
         case; it stays here, and in the database, as the record of what happened.</span></p>` : null}
-      ${note ? html`<p class="err" role="alert">${note}</p>` : null}
-      ${mode === "pend" ? html`<${PendForm} c=${c} pending=${catalogue.pending} targets=${catalogue.targets}
+      ${note || error ? html`<p class="err" role="alert">${note || error}</p>` : null}
+      ${mode === "pend" ? html`<${PendForm} c=${held} pending=${catalogue.pending} targets=${catalogue.targets}
         statuses=${catalogue.statuses} fields=${catalogue.fields} onDone=${(x) => this.done(x)}
         onCancel=${close} />` : null}
-      ${mode === "resolve" ? html`<${ResolveForm} c=${c} causes=${catalogue.causes}
+      ${mode === "resolve" ? html`<${ResolveForm} c=${held} causes=${catalogue.causes}
         onDone=${(x) => this.done(x.id ? x : c)} onCancel=${close} />` : null}
-      <${MoveForm} mode=${mode} c=${c} onDone=${(x) => this.done(x)} onCancel=${close} />
+      <${MoveForm} mode=${mode} c=${held || c} onDone=${(x) => this.done(x)} onCancel=${close} />
       <div class="record-body">
         ${this.main(c, catalogue)}
         ${this.side(c, now)}

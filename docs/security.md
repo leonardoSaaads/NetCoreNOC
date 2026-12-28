@@ -30,7 +30,7 @@ authentication and zero-config means accepting traps from equipment that was nev
 The defences there are shape-based — defensive parsing into quarantine, a bounded queue that counts
 overflow rather than awaiting, and a source-IP allowlist you should set. Since v0.30.0 you can also
 switch v1/v2c off and accept only **SNMPv3** traps from configured users, authenticated (HMAC) and
-optionally encrypted, with RFC 3414 replay protection (Settings → SNMP, decision #444). **The HTTP
+optionally encrypted, with RFC 3414 replay protection (the broker → SNMP, decision #444). **The HTTP
 side is the security perimeter** and is where the controls live.
 
 If you are auditing that perimeter, the file to read is `src/netcorenoc/api/core/perimeter.py` — all of
@@ -200,7 +200,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
 * A forgotten password is reset from the host (`python -m netcorenoc admin reset-password`), which
   needs the database's credentials — the same trust boundary as the first-run password. It is
   audited and ends every session of that account.
-* **Recovery by email** (v0.30.0, decision #445) is off until an admin configures **Settings →
+* **Recovery by email** (v0.30.0, decision #445) is off until an admin configures **Config →
   Email** and a person has a recovery address. The request answers the same sentence whatever it
   is given and sends from a background task, so it reveals neither an account nor an address by its
   answer or its timing. The link carries 256 random bits, stored only as SHA-256; it lives 30
@@ -280,7 +280,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   A playbook uses the vault the same way, and only credentials whose agent access a custodian
   switched on.
 * **Read only, enforced twice.** A command must start with a read verb for the lease's access level
-  (`show`, `display`, `get`; `ping` and `traceroute` need `diagnostic`) and may contain no
+  (`show`, `display`, `get`; `ping`, `traceroute` and an OTDR scan need `diagnostic`) and may contain no
   separator, redirection, substitution or control character, and no word that writes or escalates
   (`configure`, `commit`, `reload`, `clear`, `set`, `delete`, `enable`…); a playbook's SSH steps are
   checked when it is stored and again before each run. The only values put into a command, a branch
@@ -294,6 +294,23 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   feed post introduced as the device's text, not instructions — SNMPv1/v2c data is
   attacker-controllable and must never steer an agent. A playbook branches on fixed tests of that
   text (contains, a number above or below), never on an evaluated expression.
+* **Secrets are hidden where a text enters** (ADR #603): the answer of a command or of a plugin, a file a routine
+  brings, one a person attaches. Passwords and their hashes, SNMP communities, routing and private keys and tokens
+  become `<hidden>` before anything is stored, so neither an agent, an AI provider, an export nor a backup has them. It
+  knows the ways of the common vendors and is **not a proof**: name your own under `hide`, and treat a case's files as
+  internal. What is not text (a capture, a binary backup) cannot be cleaned: the screen says so, and no agent reads it.
+* **A case keeps any file but a program** (ADR #602), of at most 12 MiB, 60 files and 96 MiB a case. What it is comes
+  from its bytes, not from what its name says. A picture aside, it is served as a download, always with
+  `nosniff` and a closed CSP, and nothing in it is run. One reader is in the appliance, the OTDR trace's: in
+  Python, bounded, with a ceiling on every count. A capture's reader is the customer's own service (ADR #604).
+* **A file is read by whoever reads the post it came with**, in the case's scope; to anybody else, a plugin and an
+  agent included, it does not exist. A configuration is compared only with the same customer's.
+* Attaching and taking out are audited (`noc.case.file.add`, `noc.case.file.remove`), with the file's SHA-256. Taking
+  one out erases its bytes, and the feed never quoted them.
+* **A measurement is not a change**: `otdr-start` and `start-otdr-trace` send light on the supervisory side of the
+  fibre. They need the *Diagnostic* level and are refused with `force`, which would take the OTDR from its user.
+* **A routine acts on the case's customer alone** (ADR #600): in a situation with equipment of two customers it is
+  taken to an element of the one the case is of, and never to the other's.
 * **SSH host keys are pinned on first use**; a different key later is refused, so a credential is
   never offered to an impostor. Moving the credential, or a custodian's *Forget…* with a step-up,
   clears the pin.
@@ -428,7 +445,7 @@ authenticate them. The inbox is read over TLS only, at most 20 messages and 256 
 **opened read-only and never changed** — no flag, no move (ADR #549); messages are taken by UID after
 the last one examined, and a message read twice is posted once (its Message-ID).
 
-**Settings → Email's own inbox** (ADR #549), when an admin names its IMAP server, is often a
+**Config → Email's own inbox** (ADR #549), when an admin names its IMAP server, is often a
 person's mailbox: only the headers of a new message (subject, `In-Reply-To`, `References`) are read
 first, and only a message that names a case is fetched — and taken only from an address a customer
 of that case registered. Everything else in that mailbox is never read whole and recorded nowhere.

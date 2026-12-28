@@ -10,13 +10,11 @@
  * a text node, never markup — and leaves the rest of the text as it was.
  *
  * **The bell.** `watchMentions` reads `/api/me/mentions` every 20 seconds while something listens
- * (the bell does, always), and `MentionList` lists them in the bell's panel, unread first; opening
- * one marks it read.
+ * (the bell does, always), and `markRead` tells it one was opened or put away.
  */
 
 import { html, Component, cx } from "../core/dom.js";
 import { get, post } from "../core/api.js";
-import { relative, timeTitle } from "../core/format.js";
 
 export const MENTION = /@\[([^\]\n]{1,80})\]\((user|agent):(\d{1,9})\)/g;
 /** `@` then what is typed after it, at the caret: the start of a mention being written. */
@@ -148,19 +146,4 @@ export function watchMentions(listener) {
 export async function markRead(ids) {
   try { await post("/api/me/mentions/read", { ids }); } catch { /* the next read shows it */ }
   await poll();
-}
-
-/** The bell's mentions: unread first, each a link to its case. */
-export function MentionList({ inbox: box }) {
-  if (!box.mentions.length) return null;
-  return html`<div class="mention-inbox">
-    <div class="mention-inbox-head"><b>Mentions</b>
-      ${box.unread ? html`<button type="button" class="tap" onClick=${() => markRead(null)}>Mark all read</button>` : null}
-    </div>
-    <ul class="notice-list">${box.mentions.map((m) => html`<li key=${m.id} class=${cx(!m.read && "mention-unread")}>
-      <a class="mention-link" href=${`#/cases/${m.situation_id}`} onClick=${() => !m.read && markRead([m.id])}>
-        ${m.text}</a>
-      <span class="muted" title=${timeTitle(m.created_at)}>${relative(m.created_at)}</span>
-    </li>`)}</ul>
-  </div>`;
 }

@@ -300,7 +300,7 @@ async def test_settings_explains_models_and_offers_automatic_or_pinned(
         )
         assert "settings-intro" in page["dump"], f"the {view} tab does not say what it is for"
     system = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/settings"})
-    assert "settings-intro" in system["dump"] or "sys-" in system["dump"]
+    assert ".set-stack" in system["dump"]
     for gone in ("Site training", "Models compete"):
         assert gone not in system["dump"], f"{gone} is still in the global Settings"
 
@@ -327,8 +327,18 @@ async def test_labelling_shows_the_proposals_and_no_readiness_floor(
     store: Store, leagued: league.League
 ) -> None:
     routes = await _routes(store)
-    # ADR #484: `#/labelling` opens Learning on its "To judge" tab — the diagram, then the queue.
-    page = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/labelling"})
+    # ADRs #484, #590: `#/labelling` and `#/corpus` open their tab of the broker's Learning.
+    old = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/corpus"})
+    assert old["hash"] == "#/brokers/1/learning?view=corpus"
+    corpus = domdriver.run_scenario("render", {"routes": routes, "navigate": old["hash"]})
+    assert "alarm snapshots captured" in corpus["dump"]
+    old = domdriver.run_scenario("render", {"routes": routes, "navigate": "#/labelling"})
+    # Inside a broker the console lists that broker's situations: here, the only network's.
+    routes["/api/situations?limit=50&broker_id=1"] = routes["/api/situations?limit=50"]
+    for reading in ("/api/stats", "/api/graph"):
+        routes[f"{reading}?broker_id=1"] = routes[reading]
+    page = domdriver.run_scenario("render", {"routes": routes, "navigate": old["hash"]})
+    assert page["dump"].count('"To judge"') == 1, "one row of tabs, not two with one name"
     dump = page["dump"]
     for text in (
         "How your judgements teach the models",

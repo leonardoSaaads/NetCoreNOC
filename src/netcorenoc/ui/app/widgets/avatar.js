@@ -17,6 +17,7 @@
 
 import { html, Component, cx } from "../core/dom.js";
 import { api } from "../core/api.js";
+import { taken } from "../core/files.js";
 import { Icon } from "./icons.js";
 
 const SIDE = 192;
@@ -124,8 +125,7 @@ export class PhotoPicker extends Component {
   }
 
   async pick(event) {
-    const file = event.currentTarget.files && event.currentTarget.files[0];
-    event.currentTarget.value = "";
+    const [file] = taken(event);
     if (!file) return;
     this.setState({ busy: true, error: null });
     try {

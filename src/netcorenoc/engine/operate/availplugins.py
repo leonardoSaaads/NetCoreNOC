@@ -1,7 +1,7 @@
 """The customers' plugins, watched: one that reaches nobody is said before the night it matters.
 
 A pager nobody can reach looks exactly like a quiet night. So a plugin that has been failing for a
-few minutes is a warning on the bell and in Settings → Availability, with the other side's own
+few minutes is a warning on the bell and in Config → Availability, with the other side's own
 reason; a shorter failure is what the retries are for.
 """
 

@@ -31,6 +31,8 @@ from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
 from netcorenoc.crosscutting.net import outbound
+from netcorenoc.engine.noc import casefiles
+from netcorenoc.engine.noc.casefiles import CaseFile
 from netcorenoc.engine.plugins import settings, template
 from netcorenoc.engine.plugins.model import Reading, Request
 
@@ -82,6 +84,8 @@ class Taken:
     data: Any = None
     text: str = ""
     ignored: bool = False
+    #: What it answered with that is a file, for the case (ADRs #595, #604).
+    files: tuple[CaseFile, ...] = ()
 
 
 @lru_cache(maxsize=1024)
@@ -224,7 +228,7 @@ def sign(secret: str, message: str, at: int, body: bytes) -> str:
     return "v1," + base64.b64encode(mac.digest()).decode("ascii")
 
 
-def _parts(form: Mapping[str, str], files: Mapping[str, str]) -> tuple[bytes, str]:
+def _parts(form: Mapping[str, str], files: Mapping[str, Any]) -> tuple[bytes, str]:
     """A form with files in it (``multipart/form-data``)."""
     mark = "netcorenoc" + entropy.token_hex(16)
     out = [
@@ -232,11 +236,14 @@ def _parts(form: Mapping[str, str], files: Mapping[str, str]) -> tuple[bytes, st
         for name, value in form.items()
     ]
     for name, stored in files.items():
-        kind, raw = settings.image(stored)
-        ending = kind.partition("/")[2]
+        if isinstance(stored, template.Sent):  # its name is letters, digits and `. _ -`
+            kind, raw, called = "application/octet-stream", stored.data, str(stored)
+        else:
+            kind, raw = settings.image(stored)
+            called = f"{name}.{kind.partition('/')[2]}"
         out.append(
             f'--{mark}\r\nContent-Disposition: form-data; name="{name}"; '
-            f'filename="{name}.{ending}"\r\nContent-Type: {kind}\r\n\r\n'.encode()
+            f'filename="{called}"\r\nContent-Type: {kind}\r\n\r\n'.encode()
             + raw
             + b"\r\n"
         )
@@ -248,13 +255,16 @@ def encoded(request: Request, values: template.Values) -> tuple[bytes | None, st
     if request.form is not None or request.files:
         given = _kept(request.form or {}, values)
         form = {key: template.fill(text, values) for key, text in given.items()}
-        files = {n: str(values.get(f) or "") for n, f in request.files.items()}
+        files = {n: values.get(f) or "" for n, f in request.files.items()}
         if any(files.values()):
             return _parts(form, {n: v for n, v in files.items() if v})
         return urlencode(form).encode(), "application/x-www-form-urlencoded"
     if request.json is not None:
         body = json.dumps(filled(request.json, values), ensure_ascii=False, separators=(",", ":"))
         return body.encode(), "application/json; charset=utf-8"
+    if request.file:
+        whole = values.get(request.file)
+        return whole.data if isinstance(whole, template.Sent) else b"", "application/octet-stream"
     if request.text is not None:
         return template.fill(request.text, values).encode(), "text/plain; charset=utf-8"
     return None, ""
@@ -310,9 +320,11 @@ def send(
     *,
     inside: bool,
     message: str = "",
+    brings: str = "",
 ) -> Taken:
     """Make ``request`` and read its answer. ``inside``: somebody who may allowed it to reach this
-    network's own addresses. ``message`` is what a signed request is known by, on every attempt."""
+    network's own addresses. ``message`` is what a signed request is known by, on every attempt.
+    ``brings``: the answer is a file, and this is its name."""
     secrets = list(secrets)
     url = target(request, values)
     body, kind = encoded(request, values)
@@ -329,11 +341,22 @@ def send(
         }
     try:
         answer = outbound.request(
-            request.method, url, body=body, headers=said, public_only=not inside
+            request.method,
+            url,
+            body=body,
+            headers=said,
+            public_only=not inside,
+            longer=casefiles.allowed if not brings else lambda _first: casefiles.MAX_BYTES,
         )
     except outbound.OutboundError as exc:
         raise CallError(redact(str(exc), secrets)) from None
-    data, text = _read(answer)
+    files: tuple[CaseFile, ...] = ()
+    if answer.ok and (brings or casefiles.looks(answer.body)):
+        try:
+            files = (casefiles.of(brings or urlsplit(url).path, answer.body),)
+        except casefiles.FileError as exc:
+            raise CallError(str(exc), again=False) from None
+    data, text = _read(answer) if not files else (dict(files[0].values), files[0].text)
     host = urlsplit(url).hostname or "it"
     try:
         yes = judge(answer.status, data, reading, secrets, host)
@@ -341,4 +364,4 @@ def send(
         if refused.after is None:
             refused.after = answer.retry_after
         raise
-    return Taken(data, redact(text, secrets), ignored=not yes)
+    return Taken(data, redact(text, secrets), ignored=not yes, files=files)

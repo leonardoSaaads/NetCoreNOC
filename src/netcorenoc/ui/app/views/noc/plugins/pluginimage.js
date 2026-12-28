@@ -6,6 +6,7 @@
  */
 
 import { html, Component } from "../../../core/dom.js";
+import { taken } from "../../../core/files.js";
 import { Icon } from "../../../widgets/icons.js";
 
 const ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
@@ -78,7 +79,7 @@ export class ImageField extends Component {
       ${disabled ? null : html`<div class="plg-image-acts">
         <label class="plg-file"><${Icon} name="image" /> ${value ? "Change" : "Choose a picture"}
           <input id=${id} type="file" class="visually-hidden" accept=${ACCEPT}
-            onChange=${(e) => { this.choose(e.currentTarget.files[0]); e.currentTarget.value = ""; }} /></label>
+            onChange=${(e) => this.choose(taken(e)[0])} /></label>
         ${value ? html`<button type="button" class="linkish" onClick=${() => onChange(null)}>Remove</button>` : null}</div>`}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
     </div>`;

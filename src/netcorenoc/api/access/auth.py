@@ -10,7 +10,7 @@ scope).
 
 ADR #551: the forced first change also asks for the person's **own recovery address** when the
 account has none — required of an admin, who otherwise has nobody to send a reset link to them.
-It is never the appliance's sender (Settings → Email), which only sends.
+It is never the appliance's sender (Config → Email), which only sends.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from netcorenoc.crosscutting.mailing import mail
 #: ADR #551: why an admin's first sign-in will not finish without an address of their own.
 RECOVERY_NEEDED = (
     "your own recovery email is needed: an admin who loses this password has nobody to send a "
-    "reset link to them (it is not the appliance's sender in Settings → Email)"
+    "reset link to them (it is not the appliance's sender in Config → Email)"
 )
 
 

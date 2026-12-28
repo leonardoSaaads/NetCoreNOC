@@ -83,7 +83,7 @@ Point each device's **SNMPv2c or v1 trap destination** at the appliance (UDP 162
 `NETCORENOC_TRAP_PORT`). Nothing is configured on this side: devices and trap types appear as their
 traps arrive. Set `NETCORENOC_ALLOWLIST` to your equipment's networks so nothing else is accepted.
 
-**SNMPv3** needs one thing on this side: the user, under **Settings → SNMP** (name, security level,
+**SNMPv3** needs one thing on this side: the user, under **the broker → SNMP** (name, security level,
 protocols, passphrases). The form prints the Cisco IOS lines and a Net-SNMP test command for it.
 One user serves every device configured with it; the appliance localizes the keys to each device's
 engine ID itself.
@@ -135,13 +135,15 @@ local traffic, so every simulated device would look like one.
 
 ## 4. How alarms repeat, clear and come back
 
-An **alarm** is one device + trap type + instance (usually the port or object the trap names).
+An **alarm** is one device + trap type + instance (usually the port or object the trap names). Where a vendor has one
+trap for every fault, as Cisco's `ceAlarmAsserted`, the kind of fault is part of the instance: a loss of signal and a
+degraded signal on one port are two alarms, and each ends with its own clear (ADR #599).
 These rules decide what a new trap does to it:
 
 | What arrives | What happens |
 |---|---|
 | The same trap again, while the alarm is active | **A repeat.** The count goes up; the situation stays as it is. A device re-sending every few minutes is one alarm in one situation |
-| A clear: `linkUp` for a `linkDown`, a trap whose severity says `cleared`, or a clear the appliance learned from your traffic | The alarm **clears**. Its situation is kept 5 minutes in case it bounces, then resolves as *every alarm cleared* |
+| A clear: `linkUp` for a `linkDown`, a trap whose severity says `cleared`, the clear that the vendor's MIB names for that fault, or one the appliance learned from your traffic | The alarm **clears**. Its situation is kept 5 minutes in case it bounces, then resolves as *every alarm cleared* |
 | The trap again after its clear | The alarm is active again. Within those 5 minutes it rejoins the same situation |
 | The trap again after **more than an hour of silence**, with no clear in between, when it is the only thing still active in its situation | **A new occurrence**: the clear was probably lost. The old situation resolves (*it went quiet*) and the trap opens a **new situation**. The window is `NETCORENOC_REARM_S` (3600 s; `0` turns this off) |
 | The trap again after an operator **closed** its situation, without a clear | **A new occurrence** too: the fault is still being reported, so it opens a new situation |
@@ -183,14 +185,14 @@ cleared — check for that situation before calling the job done. Details:
 ## 7. Which model decides
 
 Seven trained models compete; a judge re-ranks them every few minutes and the best one decides.
-**Settings → Correlation** shows which one is running. An admin can **pin** a model (a reason is
+**the broker → Learning → Models** shows which one is running. An admin can **pin** a model (a reason is
 required and audited) or fall back to the built-in formula. The startup log names the deciding model:
 
 ```
 grouping decided by random_forest:d2cdd3cd10c7; a repeat silent over 3600s is a new occurrence
 ```
 
-**Judge** shows how each model measures. **Settings → Autonomy** lets a model act without a person
+**Judge** shows how each model measures. **the broker → Learning → Autonomy** lets a model act without a person
 (start with *naming* or *severity*); it switches itself off when it disagrees with operators too
 often, and **Stop autonomy** in the top bar stops it at once.
 
@@ -198,7 +200,7 @@ often, and **Stop autonomy** in the top bar stops it at once.
 
 **Compose backs the database up for you** (ADR #540): the `backup` service streams WAL as it is
 written and takes a base backup and a dump each night, so a restore can stop at any moment, not
-only last night. **Settings → System → Availability** says whether the newest backup, the last
+only last night. **Config → Availability** says whether the newest backup, the last
 rehearsed restore, an outside monitor and the database's failover are where they should be, and
 the banner says when one is not. [`runbook.md`](runbook.md) is the procedure: watching from
 outside, point-in-time restore, the quarterly drill, the HA pair, upgrades and rotation. What
@@ -305,9 +307,38 @@ elements in it from each element's page; then fill its book: **Instructions**, *
   Telnet for equipment with nothing else) or an API, then **Let agents use it** (a custodian confirms
   with their password); and its mail server — an SMTP and an IMAP credential;
 * **Communications** — its email: the recipients of the customer update, the sender, which of its credentials
-  sends (or the appliance's server, Settings → Email) and which inbox is read for replies. And its own
+  sends (or the appliance's server, Config → Email) and which inbox is read for replies. And its own
   chats and tools, as plugins;
 * **Routines** — its troubleshooting, and the plugins that reach what SSH and SNMP do not.
+
+**The OTDR trace in the case, by itself** (ADR #595). For a fibre cut, a routine starts the scan on the line card,
+waits for it, brings the trace and draws it on the case with the distance to the break. To set it up:
+
+1. the element's credential under **Access**: SSH, at **Diagnostic** (a scan is a measurement, and *View only* does
+   not allow one), with **Let agents use it**. If the equipment serves files elsewhere, an SFTP credential too;
+2. **Routines → New routine**, the template *OTDR trace*. It is written for a Cisco NCS 1010; for
+   other equipment change the three commands, or use the customer's fibre monitoring system as a plugin;
+3. *When it runs*: critical, on interfaces that start with `Ots`. It then runs on every case of that kind, before
+   anybody opens it, and by hand from **Run a routine**.
+
+**The log, the configuration, a capture: the same way** (ADR #602). The template *Log and configuration* keeps both
+as files of the case; change its commands and phrases, or add steps. As a document:
+
+```json
+{"name": "Evidence of a BGP fault", "start": "log",
+ "match": {"severities": ["critical"]},
+ "steps": {
+  "log": {"do": {"ssh": {"command": "show logging last 2000"}},
+          "keep": {"as": "{ip}.log", "mark": ["{interface}", "BGP"], "hide": ["customer id"]},
+          "next": [{"go": "capture"}]},
+  "capture": {"do": {"fetch": {"path": "/harddisk:/export/bgp.pcapng"}}, "next": [{"go": "end"}]},
+  "end": {"end": "queue", "note": "The evidence is in the case."}}}
+```
+
+* ask for the last lines of a log: an answer over 12 MB keeps its first part, and the fault is at the end;
+* `hide` is for what this customer's equipment writes in its own way; passwords are hidden anyway (ADR #603);
+* to **read** a capture or a BGP dump on the screen, give the customer a plugin that takes a file
+  ([`plugins.md`](plugins.md#files-of-a-case)).
 
 A sent customer update is then emailed to the customer, its subject tagged with the case; the
 customer's reply lands on the case's feed, and a case waiting on the customer goes back to the
@@ -335,7 +366,7 @@ Latency, loss and traffic are not measured: no trap carries them.
 
 AI agents are optional. The NOC's **Overview** lists what is missing, each item a link:
 
-1. **Agents → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)
+1. **Config → AI providers**: connect a model — any OpenAI-compatible API, a local Ollama (no key)
    or Claude. From the Compose container a local Ollama is `host.docker.internal`, port 11434;
    start Ollama with `OLLAMA_HOST=0.0.0.0` and let the bridge `netcorenoc0` through the host's
    firewall — Connect Ollama says which of the two is missing (ADR #550, docs/troubleshoot.md).
@@ -360,8 +391,8 @@ open each and choose its customer with **Change…**.
 | Serve HTTPS | `NETCORENOC_TLS_CERT` / `NETCORENOC_TLS_KEY`, or a TLS reverse proxy — [`security.md`](security.md) |
 | One account per person | **People & access**: `viewer` (read), `editor` (work situations), `admin` (everything). A visibility scope narrows what someone sees, but it is **not tenant isolation** — [`security.md`](security.md) |
 | A second admin | so a forgotten password never locks the team out |
-| Password recovery by email | **Settings → Email** and a recovery address per person |
-| Accept only what you expect | **Settings → SNMP**: switch off unused versions, list communities, or require SNMPv3 users |
+| Password recovery by email | **Config → Email** and a recovery address per person |
+| Accept only what you expect | **the broker → SNMP**: switch off unused versions, list communities, or require SNMPv3 users |
 | Programs use service tokens | **People & access → Service tokens**; the value is shown once |
 | Back up the database and both key files | section 8 above |
 | Cannot use port 162 | `NETCORENOC_TRAP_PORT=1162` in `.env`, then `docker compose up -d` — [`install.md`](install.md) |

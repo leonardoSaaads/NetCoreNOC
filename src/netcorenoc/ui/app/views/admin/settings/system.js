@@ -1,25 +1,22 @@
-/* Settings → System: the appliance itself, one question per section (ADR #516, redrawn by #526).
- *
- * Five sections, chosen on the left and kept in the address (`?tab=system&section=`):
+/* The appliance itself, one section an address (ADRs #516, #526, #590; `sections.js` names them):
  *
  *   * **General** — what an admin sets and what it costs: the trap sources, how long history is
  *     kept, the classification time. Each value says where it comes from (a badge: the environment's
  *     default, or saved here), and the three-column table (draft §7.1) is one click away;
+ *   * **Availability** — where it runs, drawn, the checks with the button that puts each right,
+ *     backups and drills (ADR #540, #556, `availability.js`);
  *   * **Data retention** — how long the labelled corpus lives: the one control that destroys, with
  *     its preview (`retention.js`);
+ *   * **Environment** — what is read at start-up, so a change there needs a restart (draft §7.3);
  *   * **Guarantees** — what is enforced and cannot be loosened: facts, never disabled inputs
- *     (draft §6.1, `facts.js`);
- *   * **Restart** — what is read at start-up, so a change there needs one (draft §7.3).
- *   * **Availability** — where it runs, drawn, the checks with the button that puts each right,
- *     backups and drills (ADR #540, #556, `availability.js`). It and Environment take the whole
- *     width (ADR #556); the forms keep a readable line.
+ *     (draft §6.1, `facts.js`).
  *
  * As Paperclip's settings do: rows of *name and one line of cost* beside *the control*, in cards
  * tagged with what you may do with them, and one save bar that appears only while something
  * differs. A lowering that deletes is not saved by that bar: it opens the preview first.
  */
 
-import { html, Component, cx } from "../../../core/dom.js";
+import { html, Component } from "../../../core/dom.js";
 import { post, readAll, failureText } from "../../../core/api.js";
 import { Loading, Failed, Partial, DataTable } from "../../../widgets/widgets.js";
 import { can } from "../../../core/session.js";
@@ -28,35 +25,16 @@ import { Icon } from "../../../widgets/icons.js";
 import { DatasetRetention } from "./retention.js";
 import { Guarantees, RestartRequired } from "./facts.js";
 import { AvailabilitySettings } from "./availability.js";
-import { LeaveGuard, reportDirty, SaveBar, SetCard, SetHead, SetRow, Source, UnitInput, Value }
-  from "./setrows.js";
-
-const SECTIONS = [
-  ["general", "General", "settings", "Applies at once — no restart. Every change is audited."],
-  ["retention", "Data retention", "corpus", "How long the labelled corpus is kept."],
-  ["guarantees", "Guarantees", "shield", "What is enforced, and cannot be loosened."],
-  ["restart", "Environment", "bolt", "Every variable and where it came from, and the container's limits (ADR #541)."],
-  ["availability", "Availability", "pulse", "Where it runs, and what to fix so it can be recovered."],
-];
-
-/** ADR #556: the sections that are pictures and tables take the whole width; forms keep a
- * line length a reader can follow. */
-const WIDE = new Set(["availability", "restart"]);
+import { reportDirty, SaveBar, SetCard, SetRow, Source, UnitInput, Value } from "./setrows.js";
 
 export class SystemSettings extends Component {
   constructor(props) {
     super(props);
-    this.state = { status: "loading", results: null, error: null, section: null, held: null };
+    this.state = { status: "loading", results: null, error: null };
     this.reload = this.reload.bind(this);
-    // A section with unsaved changes is not left by a click, nor by closing the tab, unnoticed.
-    this.dirty = false;
-    this.onDirty = (dirty) => { this.dirty = dirty; if (!dirty && this.state.held) this.setState({ held: null }); };
-    this.warn = (e) => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } };
   }
 
-  componentDidMount() { this.reload(); window.addEventListener("beforeunload", this.warn); }
-
-  componentWillUnmount() { window.removeEventListener("beforeunload", this.warn); }
+  componentDidMount() { this.reload(); }
 
   async reload() {
     try {
@@ -75,46 +53,21 @@ export class SystemSettings extends Component {
     }
   }
 
-  open(key, force = false) {
-    if (this.dirty && !force) { this.setState({ held: key }); return; }
-    this.dirty = false;
-    this.setState({ held: null });
-    if (this.props.navigate) this.props.navigate(`#/settings?tab=system&section=${key}`);
-    else this.setState({ section: key });
-  }
-
-  render({ query }, { status, results, error, section, held }) {
+  render({ section, onDirty }, { status, results, error }) {
     if (status === "loading") return html`<${Loading} label="Reading configuration" />`;
     if (status === "error") {
       return html`<${Failed} error=${error} retry=${this.reload} what="the configuration" />`;
     }
     const config = results.config.value;
     const scorer = results.scorer.ok ? results.scorer.value : null;
-    const shown = SECTIONS.filter(([key]) => key !== "retention" || (results.retention.ok && can("config.write")));
-    const asked = (query && query.get("section")) || section || "general";
-    const current = shown.find(([key]) => key === asked) || shown[0];
-    const [key, label, icon, note] = current;
-    return html`<div class="sys">
-      <nav class="sys-nav" aria-label="System sections">${shown.map(([k, l, i]) => html`<button
-          type="button" key=${k} class=${cx("sys-nav-item", key === k && "on")}
-          aria-current=${key === k ? "page" : null} onClick=${() => this.open(k)}>
-          <${Icon} name=${i} /><span>${l}</span></button>`)}
-      </nav>
-      <div class=${cx("sys-body", WIDE.has(key) && "sys-body-wide")}>
-        <${SetHead} icon=${icon} title=${label} note=${note} />
-        ${held && held !== key ? html`<${LeaveGuard} from=${label}
-            to=${(shown.find(([k]) => k === held) || [held, held])[1]}
-            onStay=${() => this.setState({ held: null })} onLeave=${() => this.open(held, true)} />` : null}
-        <${Partial} results=${results} />
-        ${key === "general" ? html`<${General} config=${config} onDirty=${this.onDirty}
-            writable=${can("config.write")} onSaved=${this.reload} />`
-          : key === "retention" ? html`<${DatasetRetention} data=${results.retention.value}
-              onDirty=${this.onDirty} onSaved=${this.reload} />`
-            : key === "guarantees" ? html`<${Guarantees} scorer=${scorer} />`
-              : key === "availability" ? html`<${AvailabilitySettings} onDirty=${this.onDirty} />`
-                : html`<${RestartRequired} config=${config} />`}
-      </div>
-    </div>`;
+    return html`<${Partial} results=${results} />
+      ${section === "retention" && results.retention.ok ? html`<${DatasetRetention} data=${results.retention.value}
+          onDirty=${onDirty} onSaved=${this.reload} />`
+        : section === "guarantees" ? html`<${Guarantees} scorer=${scorer} />`
+          : section === "availability" ? html`<${AvailabilitySettings} onDirty=${onDirty} />`
+            : section === "environment" ? html`<${RestartRequired} config=${config} />`
+              : html`<${General} config=${config} onDirty=${onDirty}
+                  writable=${can("config.write")} onSaved=${this.reload} />`}`;
   }
 }
 
@@ -191,6 +144,7 @@ class General extends Component {
       ${writable ? null : html`<p class="set-note" role="note"><${Icon} name="eye" /> You can read these
         settings, not change them: your account holds${" "}<code>config.read</code> without${" "}<code>config.write</code>.</p>`}
 
+      <div class="set-cols"><div class="set-col">
       <${SetCard} id="set-intake" title="Trap intake" tag="mechanism">
         <${SetRow} label="Accepted sources" htmlFor=${writable ? "cfgAllow" : null}
           help="The networks allowed to send traps, as CIDR ranges. Empty accepts every source."
@@ -215,6 +169,7 @@ class General extends Component {
             history. This cannot be undone.</p>
         <//>
       <//>
+      </div>
 
       ${config.kpi ? html`<${SetCard} id="set-kpi" title="Classification time" tag="mechanism"
           note="Measured per trap, from its arrival. It never discards: a late trap is still classified.">
@@ -229,6 +184,7 @@ class General extends Component {
           ${field("cfgKpiLimit", "kpi_limit_s", "seconds", { min: "1", max: "86400", label: "Limit in seconds" })}
         <//>
       <//>` : null}
+      </div>
 
       <details class="set-more">
         <summary><${Icon} name="info" /> Where each value comes from</summary>

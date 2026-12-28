@@ -1,4 +1,4 @@
-/* Settings → System → Availability, the appliance's own processes (ADR #542): split from
+/* Config → Availability, the appliance's own processes (ADR #542): split from
  * `availability.js` at the module graph's byte ceiling. The seam is the subject: that file asks
  * whether the appliance could be recovered, this one who runs it and on what. ADR #556 draws the
  * instances in the picture (`availtopo.js`); what stays here is shown in the leader's details:

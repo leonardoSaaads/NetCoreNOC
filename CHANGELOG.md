@@ -7,6 +7,90 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
+## [Unreleased]
+
+**The optical network, measured in the case**: a routine reads power, OSNR and error rate, and brings the OTDR trace
+by itself. **Any file in a case**: a log, a configuration, a capture, a BGP dump, a backup, brought by a routine or a
+plugin, or attached. **The console, screen by screen**: less text, one place for what is set, and nothing left half
+drawn. Migrations 0067, 0068 and 0069 add two tables and four columns at boot; no setting is renamed and every old
+address still opens its screen.
+
+### Added
+
+- **The OTDR trace comes to the case.** For a fibre cut, a routine starts the scan on the equipment, waits for it,
+  brings the file and draws it on the feed, with the distance to the break. *Picture* saves it as an image, *SOR file*
+  is the original. A plugin may bring one from a fibre monitoring system, or a PNG or JPEG (#595).
+- **Files of any kind in a case.** Attach them, drop them or paste a screenshot, up to 12 MB each, or let a routine keep
+  what a command answered or bring a file by SFTP: `.log`, `.conf`, `.json`, `.pcapng`, `.mrt`, `.backup`, any. A text
+  opens on the screen and is searched whole, with the phrases the routine looked for a press away; **What changed**
+  compares a configuration with the one before. A file attached by mistake is taken out. Agents list, search and
+  compare them too. The template *Log and configuration* is a start (#602).
+- **A plugin reads a file, or brings one**: `type: file`, `ends`, `brings`, and the filters `base64` and `contents`. A
+  capture is read by the customer's own service, with a button on the file (#604).
+- **Routines that measure**: numbers with their unit and the limits you write, one test for *every number is within
+  limits*, and **Measurements** on the case, with how each one moved. Two templates for Cisco: *Optical channel* and
+  *OTDR trace* (#594).
+- **A routine knows the port**: `{port}`, `{interface}` and `{index}` go into its commands (#598), and **Interfaces**
+  says whether it is for the span or for the channel (#600).
+- **Refresh**, on a case, reads all of it again and keeps what you were typing (#596).
+- **Config**, beside Broker and NOC in the top bar: people, vault access, the appliance's settings, each broker's own,
+  the AI providers, the audit log and quarantine. A viewer, who can change none of it, does not see it (#590).
+- **A × on every line of the bell**, and *Clear all*. A mention also leaves with its case, or after 14 days; a warning
+  is hidden for seven days and comes back if it is still true (#589).
+- **A contact's phone and e-mail are copied with a button**, and shown whole however long they are (#591).
+
+### Changed
+
+- **Passwords, SNMP communities, hashes and keys read `<hidden>`** in what a device answers and in a case's files, for
+  people and agents alike, and are never stored. A routine names others with `hide` (#603).
+- **A routine you ask for goes on by itself**: the case says which one is running, and its conclusion is a line on the
+  feed with the numbers, those out of their limits first. It held the page before, and a long one was lost (#596).
+- **An agent is told what the routines already measured** when it takes a case (#594).
+- **Merging or moving in a situation is one window**: the most likely situations first and why, then a drawing of what
+  joins what. How sure you are is *Unsure*, *Likely* or *Certain* (#588).
+- **The bell says a warning in a few words** and links to the screen that fixes it. Its number counts what is new to
+  you: mentions, and traps being lost now (#589).
+- **A customer's page**: one row of tiles, with what each part holds, in place of two rows of navigation and a
+  paragraph. Contacts, documents, credentials, plugins and routines are cards (#591).
+- **Forms and settings use the width of the window**: hiring an agent, a credential, a circuit, a maintenance window,
+  each section of the settings (#591).
+- **Where it runs** is drawn with lines that can be followed from box to box, one lane each (#592).
+- **Devices that share a container's gateway address** are drawn, with the way out beside it, in place of a paragraph.
+- **Learning** is one row of tabs, Corpus among them; the API reference is folded by group.
+
+### Fixed
+
+- **What a device answered went to the feed and to the agents with its secrets in it**: password hashes, SNMP
+  communities and keys of a `show running-config`, and so to the AI provider. Answers already on the feed are not
+  rewritten: change those secrets if somebody they were not meant for read the case (#603).
+- **Choosing the same file again did nothing**, after correcting it: importing a plugin, its document, or a list of
+  traps.
+- **Clears that cleared nothing**, by the names vendors use: Nokia's *RaisedNotif* and *ClearedNotif*, Cisco's
+  *Asserted* and *Cleared*, and others. The pairs known from the start went from 1 445 to 2 974 (#597).
+- **Two faults on one port of a Cisco optical device were one alarm**, and the clear of either ended both. Such an
+  alarm that is active during the upgrade is cleared by hand, once (#599).
+- **A routine for one severity did not run** when the first alarm of the situation was milder than the worst (#598).
+- **A routine in a situation with equipment of two customers** goes to the case's customer's only (#600).
+- **An agent confirming that a fault was over was woken again every half minute**, with a new measurement and new
+  tokens each time, until it resolved the case. The NOC is asked once; a case taken back to wait for its RCA stays
+  waiting, and one that a routine set to wait, with no owner, resolves by itself (#601).
+- **The Overview said "Now 12 active" with none active**: it read the most active at once in the last five minutes.
+  The elements with the most alarms no longer list those that have none.
+- A case that a routine left waiting took the routine's name for its title.
+- A restart in the middle of a routine left its case saying nothing; it now says to run it again (#596).
+- *Clear all* no longer drops to a second line when the confidence reaches 100 %.
+- A situation with more than a thousand alarms drew them all, a page 56 000 px tall: fifty are drawn, and the rest on
+  request (#588).
+- Eight screens scrolled sideways on a phone.
+- A link to a case, customer, agent, circuit, broker or situation that is gone says so and leads to its list (#591).
+- **The first screen tells devices the port that really listens**, not always 162: the installer's `--trap-port`, a
+  broker's own, or, on Kubernetes, the command that prints the traps Service's address. So do the SNMPv3 commands (#593).
+- Availability no longer says that a broker is sending traps before its first one.
+- Closing a window or the bell with the keyboard gives the focus back to the button that opened it.
+- Twenty permissions were listed under *Other* by their identifier, on Roles and on Your account (#591).
+- A viewer opening a customer's Access was shown an error in red; it now says the role does not see credentials.
+- A warning with a time in it ("27 h ago") came back to the bell every hour after it was hidden (#589).
+
 ## [0.33.0] - 2026-12-27 — "each customer, its own way"
 
 **Each customer connects the tools it works with, and nothing of one is reached by another.** Each item in full in

@@ -112,7 +112,7 @@ the reset below.
 
 ### I forgot my password
 
-If an admin has set up email (**Settings → Email**) and your account has a recovery address, use
+If an admin has set up email (**Config → Email**) and your account has a recovery address, use
 **Forgot your password?** on the sign-in screen: the link works once, for 30 minutes, and signs the
 account out everywhere when used. Otherwise another admin resets it on **People & access**. If you
 are the only admin:
@@ -124,7 +124,7 @@ docker compose exec netcorenoc python -m netcorenoc admin reset-password <userna
 It prints a one-time password, signs that account out everywhere, and writes an audit row.
 
 An admin gives their **own** recovery email at the first sign-in (ADR #551) — not the address
-Settings → Email sends from: that one only sends, and a reset link goes to the person. An admin
+Config → Email sends from: that one only sends, and a reset link goes to the person. An admin
 without one sees it in the bell; add it under Your account.
 
 ### The recovery email does not arrive
@@ -132,7 +132,7 @@ without one sees it in the bell; add it under Your account.
 The sign-in screen answers the same sentence whether or not an account matched, so check here
 instead: the account needs a recovery address (People & access, or Your account), the request is
 an audit row (`password.reset.request`, `denied` when nothing matched), and one link per account is
-sent every two minutes. **Settings → Email → Send test** shows exactly what the mail server said;
+sent every two minutes. **Config → Email → Send test** shows exactly what the mail server said;
 Gmail, Microsoft 365, Yahoo and iCloud refuse the account password and need an app password. A
 failed send is a warning line in the log naming the account, never the link.
 
@@ -211,8 +211,7 @@ curl -b cookies http://localhost:8080/api/stats | python3 -m json.tool
 
 ### Every device shows the same address
 
-Something between the devices and the appliance rewrites the source address. **Settings → System →
-Availability → Trap sources** says so when the addresses are the platform's own — the container's
+Something between the devices and the appliance rewrites the source address. **Config → Availability → Trap sources** says so when the addresses are the platform's own — the container's
 gateway, the pods' network — and names the fix (ADR #546):
 
 * **Docker on the same machine.** Traps sent from the host itself (for example `make replay`) go
@@ -236,17 +235,17 @@ real source address, which behind NAT is not the device's.
 
 ### `quarantined` keeps climbing
 
-Open **Quarantine**: each entry says why it was refused, and **Settings → SNMP** counts the
+Open **Quarantine**: each entry says why it was refused, and **the broker → SNMP** counts the
 refusals by reason since the start. Common causes:
 
 | Reason | What to check |
 |---|---|
-| `v3-unknown-user` | the SNMPv3 user is not configured on Settings → SNMP, or its name differs |
+| `v3-unknown-user` | the SNMPv3 user is not configured on the broker → SNMP, or its name differs |
 | `v3-authentication-failed` | the authentication passphrase or protocol differs from the device's |
 | `v3-decryption-failed` | the privacy passphrase or protocol differs (AES-256 vs Cisco's AES-256-C) |
 | `v3-not-in-time-window` | a replay, or a device whose engine boots counter resets on reboot — fix it, or switch replay protection off |
-| `community-not-accepted` | Settings → SNMP accepts only listed communities, and this is not one |
-| `snmp-v1-not-accepted` / `v2c` / `v3` | that version is switched off on Settings → SNMP |
+| `community-not-accepted` | the broker → SNMP accepts only listed communities, and this is not one |
+| `snmp-v1-not-accepted` / `v2c` / `v3` | that version is switched off on the broker → SNMP |
 
 Truncated packets and oversized values are the other usual causes. Reading this list is audited.
 
@@ -296,7 +295,7 @@ quiet for an hour — the next bounce would join it instead of opening another s
 
 ### Alarms that belong together are not grouped
 
-Check which model decides (**Settings → Correlation**, or the start-up log line `grouping decided
+Check which model decides (**the broker → Learning → Models**, or the start-up log line `grouping decided
 by …`) and read *Why these were grouped* on the card. If grouping is consistently wrong for your
 network, **Move**, **Merge** and **Split** teach it, and an admin can pin another model. Without a
 model (the built-in formula), two alarms on different devices group only once the appliance has
@@ -360,7 +359,7 @@ the database does not go on receiving traps nobody classifies. Look at the datab
 a DNS name that no longer resolves. *another NetCoreNOC took the schema's instance lock* means the
 standby took over while this pod was frozen; it comes back as the standby, which is right.
 
-### Settings → Availability says the archive is failing, or *Expected empty archive*
+### Config → Availability says the archive is failing, or *Expected empty archive*
 
 Alert `NetCoreNOCWALArchiveFailing`, or the cluster's `ContinuousArchiving` condition is `False`:
 [runbook, the backup archive](runbook.md#kubernetes-the-backup-archive). *Expected empty archive*:
@@ -394,7 +393,7 @@ The load balancer replaced the device's address with a node's or a pod's: the tr
 `externalTrafficPolicy: Local` (the chart sets it) and a load balancer that keeps it (MetalLB in L2
 or BGP mode does; check your cloud's for UDP). k3s's built-in ServiceLB (klipper-lb) does not: its
 pods forward the datagram from their own address (`10.42.x.x`). The allowlist and each element's
-identity are the source address, so this has to be right before anything else; Settings →
+identity are the source address, so this has to be right before anything else; Config →
 Availability → *Trap sources* warns while it is wrong.
 
 ### nginx logs "connect() failed (111: Connection refused) while connecting to upstream"
@@ -530,7 +529,7 @@ password signs in. Recover the appliance, not the values: stop it; move `meta` r
 'community_hmac_key')`); clear the
 sealed columns (`UPDATE netcorenoc.app_user SET email=NULL, email_index=NULL, display_name=NULL`;
 `DELETE FROM netcorenoc.user_avatar`); start it with a new key; then set each password with
-`python -m netcorenoc admin reset-password <user>`, and re-enter Settings → Email and SNMP. The
+`python -m netcorenoc admin reset-password <user>`, and re-enter Config → Email and SNMP. The
 seals the lost key wrote cannot be checked any more: `audit verify` stops at the first of them —
 keep that report with the incident's record; the hash chain itself is unchanged.
 
@@ -579,7 +578,7 @@ it took and the error that ended a run.
 Before ADR #487 an Ollama turn went through its OpenAI-compatible endpoint, which cannot set the
 context window: Ollama cut the start of the prompt — the agent's instructions and tools — and the
 model only chatted. Now the turn uses Ollama's own API with a window of 16k tokens; raise it to 32k
-in the agent's settings (*Context window*) for long cases. Then, in **Agents → AI providers →
+in the agent's settings (*Context window*) for long cases. Then, in **Config → AI providers →
 Ollama**, press **Try** beside the model: "Answered without the tool" means that model cannot work
 a case — pull one that calls tools (`ollama pull qwen3:8b`).
 
@@ -631,8 +630,8 @@ names no open case of this customer: keep `[NetCoreNOC #N]` in the subject). Rep
 minute from the IMAP credential chosen there; *Send a test message* checks the sending side. Gmail
 and Microsoft 365 need an app password.
 
-**A customer with no mailbox of its own** writes through Settings → Email, and its replies are read
-only if Settings → Email names an IMAP server (ADR #549): Settings → Email → *Read replies* — the
+**A customer with no mailbox of its own** writes through Config → Email, and its replies are read
+only if Config → Email names an IMAP server (ADR #549): Config → Email → *Read replies* — the
 card then says when the inbox was last read and what went wrong. A reply is read whether or not
 someone opened it in the mailbox first (since ADR #549; before, an opened reply was skipped), and
 the appliance never marks messages read or moves them. From that inbox only messages naming a case

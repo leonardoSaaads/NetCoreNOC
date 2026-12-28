@@ -64,7 +64,7 @@ from netcorenoc.engine.operate.maintenance import MaintenanceMixin
 from netcorenoc.engine.operate.pruning import PRUNE_EVERY_TICKS
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.ingest.wire.events import Fingerprint, QuarantinedPacket, TrapEvent
-from netcorenoc.ingest.wire.instance import MAX_INSTANCE_CHARS
+from netcorenoc.ingest.wire.instance import MAX_INSTANCE_CHARS, of_kind
 from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, FeedbackResult, Store
 
@@ -428,7 +428,8 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
             )
             keys.add(value)
             entity_id = parent
-            instance = value  # the finest value becomes the dedup instance
+            # The finest value becomes the dedup instance.
+            instance = of_kind(value, event.varbinds)
         return entity_id, instance
 
     async def reset_entity(self, ne_id: int, now: float) -> None:

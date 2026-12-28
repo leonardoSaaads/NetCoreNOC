@@ -103,12 +103,12 @@ Then, either way:
    up two-factor sign-in: scan the QR code with an authenticator app, keep the recovery codes, type
    the code.
 2. Point the devices' **SNMP trap destination** at the trap address, UDP **162** (Kubernetes:
-   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **Settings → SNMP**). For
+   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **the broker → SNMP**). For
    a remote network, a **broker proxy** resends what a failover would lose.
 3. Watch **Situations**.
 
 AI agents (optional): switch the top bar to **NOC**. Its Overview lists what is missing, each item a
-link: connect a model under **Agents → AI providers** (a local Ollama is found by itself), hire an agent, and in each customer's
+link: connect a model under **Config → AI providers** (a local Ollama is found by itself), hire an agent, and in each customer's
 **Access** store its devices' credentials and switch agents on; its **Communications** sends the customer
 updates and reads the replies. No equipment yet? [`docs/simulate.md`](docs/simulate.md) sends real
 traps from simulated devices.

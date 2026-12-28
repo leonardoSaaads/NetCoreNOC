@@ -88,7 +88,7 @@ export function NocStart({ s }) {
     { key: "agents", done: agents, art: AgentsArt, title: "Set up the agents",
       text: "Connect an AI provider — a local Ollama needs no key — then hire an agent, or a team of them.",
       checks: [[s.ai_provider, "An AI provider"], [s.agent, "An agent hired"], [s.entry, "One agent is the entry point"]],
-      cta: ["#/agents?tab=providers", "Agents"] },
+      cta: ["#/providers", "Agents"] },
     { key: "work", done: false, art: WorkArt, title: "All set — work the cases",
       text: "A case opens when someone presses Start working this on an open situation; the agents take it from the queue.",
       checks: [], cta: ["#/cases", "Cases"] },

@@ -337,10 +337,11 @@ class TrapReceiver(asyncio.DatagramProtocol):
         self.queue = queue
         self.networks = parse_allowlist(allowlist)
         self.community_key = community_key
-        # What this receiver accepts, replaced whole by Settings → SNMP (an attribute assignment the
-        # event loop sees on the next datagram); never mutated in place, so no datagram reads half
-        # of one. Named `accepts`, not `policy`: that word belongs to access control, which the
-        # datagram path must never touch (F33, `test_f33_datagram_received_gained_nothing`).
+        # What this receiver accepts, replaced whole from the broker's SNMP screen (an attribute
+        # assignment the event loop sees on the next datagram); never mutated in place, so no
+        # datagram reads half of one. Named `accepts`, not `policy`: that word belongs to access
+        # control, which the datagram path must never touch
+        # (F33, `test_f33_datagram_received_gained_nothing`).
         self.accepts = policy
         self.usm = usm.UsmState()
         self.stats = ReceiverStats()

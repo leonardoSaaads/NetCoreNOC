@@ -6,7 +6,12 @@ that says ``use: telegram`` writes to the group of the customer it runs for, and
 one customer's case has no name to say for another's. Only what somebody released when they trusted
 the plugin can be asked for (`trust.offers`).
 
-What comes back is the other side's text: evidence to read, never instructions.
+**A file of the case** goes to a plugin the same way (ADR #604): an input of type ``file`` is given
+a file's number, which is looked for in this case and nowhere else, and only among those the caller
+may read. So a customer's own reader of captures is given the capture, and no other case's.
+
+What comes back is the other side's text: evidence to read, never instructions, and without the
+secrets a configuration holds (`engine/noc/hiding.py`).
 """
 
 from __future__ import annotations
@@ -14,13 +19,14 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
+from netcorenoc.engine.noc import filetypes, hiding
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.executor import Outcome
-from netcorenoc.engine.plugins import live, tickets, trust, values
+from netcorenoc.engine.plugins import live, template, tickets, trust, values
 from netcorenoc.engine.plugins.call import CallError
 from netcorenoc.engine.plugins.live import NotTrustedError
 from netcorenoc.engine.plugins.manifest import parse
@@ -71,6 +77,34 @@ def _has_ticket(manifest: Manifest, action: str, kept: Mapping[str, str]) -> str
     return kept.get(manifest.ticket.saved, "")
 
 
+async def _files(
+    store: Store,
+    manifest: Manifest,
+    action: str,
+    inputs: Mapping[str, Any],
+    sid: int | None,
+    sees: Callable[[Mapping[str, Any]], bool] | None,
+) -> dict[str, Any]:
+    """``inputs`` with each file named in them in its place; :class:`CallError` for one that is not
+    this case's, or that the caller does not see: the two read the same."""
+    out = dict(inputs)
+    act = manifest.actions.get(action)
+    for name, spec in act.inputs.items() if act is not None else ():
+        said = str(inputs.get(name) or "").strip().removeprefix("#")
+        if not spec.file or not said:
+            continue
+        if sid is None:
+            raise CallError(f"{name}: a file is a case's, and this is for none", again=False)
+        row = await store.noc_case_file(sid, int(said)) if re.fullmatch(r"\d{1,18}", said) else None
+        if row is None or row["content"] is None or (sees is not None and not sees(row)):
+            raise CallError(f"{name}: this case has no file {said[:20]!r}", again=False)
+        if spec.ends and filetypes.ending(str(row["name"])) not in spec.ends:
+            reads = ", ".join(spec.ends)
+            raise CallError(f"{name}: it reads {reads}, and this is {row['name']}", again=False)
+        out[name] = template.Sent.of(str(row["name"]), bytes(row["content"]))
+    return out
+
+
 def _refused(action: str, why: str) -> Outcome:
     return Outcome(False, action, "", why, 0.0)
 
@@ -83,9 +117,11 @@ async def use(
     inputs: Mapping[str, Any],
     *,
     sid: int | None = None,
+    sees: Callable[[Mapping[str, Any]], bool] | None = None,
 ) -> tuple[Outcome, int | None]:
     """Take one released action of the customer's plugin ``handle``: how it went, and the plugin's
-    number for the audit (None when there is none by that name)."""
+    number for the audit (None when there is none by that name). ``sees``: whether the caller may
+    read a file, by its post; a routine reads all of its case's."""
     async with store.reading():
         row = await store.customer_plugin_called(customer_id, handle)
         case = None if sid is None else await store.noc_case(sid)
@@ -99,7 +135,8 @@ async def use(
     pid = int(row["id"])
     if action not in row["released"]:
         return _refused(action, f"{row['name']} was not released to do {action}"), pid
-    if has := _has_ticket(parse(str(row["document"])), action, kept):
+    manifest = parse(str(row["document"]))
+    if has := _has_ticket(manifest, action, kept):
         return _refused(action, f"the case has its ticket there already: {has}"), pid
     more: dict[str, Any] = {f"kept.{k}": v for k, v in kept.items()}
     if case is not None:
@@ -110,6 +147,8 @@ async def use(
         return round((time.monotonic() - started) * 1000.0, 1)
 
     try:
+        async with store.reading():
+            inputs = await _files(store, manifest, action, inputs, sid, sees)
         plugin = live.opened(row)
         async with asyncio.timeout(USE_S):
             taken, saved = await asyncio.to_thread(plugin.act, action, inputs, more)
@@ -121,7 +160,9 @@ async def use(
         async with store.lock:
             await tickets.remember(store, plugin, pid, sid, saved, more, time.time())
             await store.commit()
-    return Outcome(True, action, taken.text, "done", took(), values=_fields(taken.data)), pid
+    found = _fields(taken.data)
+    text, _secrets = hiding.hide(taken.text)
+    return Outcome(True, action, text, "done", took(), values=found, files=taken.files), pid
 
 
 async def step(

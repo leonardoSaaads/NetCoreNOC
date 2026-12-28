@@ -192,6 +192,8 @@ def object_name(oid: str) -> str | None:
 #: `(recovery's last word, fault's last word)`; the first whose fault the module declares wins.
 #: The BGP session's pair (ADR #543) is RFC 4273's `bgpEstablished…`/`bgpBackwardTrans…`, which
 #: the vendors' BGP MIBs repeat — seen in the lab, a session coming back opened an alarm of its own.
+#: From `Cleared`/`Raised` on they are ADR #597's: Cisco's `ceAlarmCleared`/`ceAlarmAsserted`,
+#: Nokia's `…Cleared`/`…Raised`, Huawei's `…Deassert`, `…Resume`/`…Alarm`, `…Recover`/`…Fault`.
 CLEAR_SWAPS: tuple[tuple[str, str], ...] = (
     ("Up", "Down"),
     ("Established", "BackwardTransition"),
@@ -218,7 +220,62 @@ CLEAR_SWAPS: tuple[tuple[str, str], ...] = (
     ("Inserted", "Removed"),
     ("Present", "Absent"),
     ("Clr", ""),
+    ("Cleared", "Raised"),
+    ("Cleared", "Asserted"),
+    ("Clear", "Exceed"),
+    ("Clr", "Alm"),
+    ("Clr", "Set"),
+    ("Deassert", ""),
+    ("Resume", "Alarm"),
+    ("Resume", "Fail"),
+    ("Recover", "Fault"),
+    ("Recover", "Fail"),
+    ("Recover", "Alarm"),
+    ("Restore", "Fault"),
+    ("Recovery", ""),
+    ("Normal", "Alarm"),
+    ("Normal", ""),
+    ("OK", "Failed"),
 )
+
+#: What some vendors end every notification's name with: `…RaisedNotif`, `…ClearedNotif` (ADR #597).
+#: The words that say which is which stand before it.
+_ENDING = re.compile(r"(?:Notification|Notif|Traps?)$")
+
+#: Severity columns that carry a number, and what their MIB says each stands for (ADR #597). The
+#: trap's own statement, as an X.733 word would be; a number the table does not have says nothing.
+#: CISCO-ENTITY-ALARM-MIB `ceAlarmHistSeverity`: critical(1), major(2), minor(3), info(4).
+SEVERITY_COLUMNS: dict[str, dict[str, str]] = {
+    "1.3.6.1.4.1.9.9.138.1.3.3.1.5": {"1": "critical", "2": "major", "3": "minor"},
+}
+
+
+#: The column that says **which** fault a trap reports, where a MIB has one notification for all of
+#: them (ADR #599), as a prefix. CISCO-ENTITY-ALARM-MIB `ceAlarmHistAlarmType`.
+KIND_COLUMNS = ("1.3.6.1.4.1.9.9.138.1.3.3.1.4.",)
+#: Between the place and that kind in an alarm's instance: `1040 type 34`.
+KIND_MARK = " type "
+
+
+def column_severity(oid: str, value: str) -> str | None:
+    """The X.733 word for a numeric severity, when its column is one of the above."""
+    column = next((c for c in SEVERITY_COLUMNS if oid.startswith(f"{c}.")), None)
+    return SEVERITY_COLUMNS[column].get(value.strip()) if column else None
+
+
+def _fault_name(recovery: str, names: dict[str, str]) -> str | None:
+    """The name, among one module's, of the fault that ``recovery`` ends."""
+    ending = _ENDING.search(recovery)
+    forms = [(recovery, "")]
+    if ending:
+        forms.append((recovery[: ending.start()], ending[0]))
+    for name, rest in forms:
+        for tail, head in CLEAR_SWAPS:
+            if len(name) > len(tail) and name.endswith(tail):
+                fault = name[: -len(tail)] + head + rest
+                if fault in names and fault != recovery:
+                    return fault
+    return None
 
 
 @cache
@@ -229,7 +286,7 @@ def clear_pairs() -> dict[str, str]:
     Kept only when unambiguous: the recovery is graded `cleared` and the fault is not, both are
     declared by the same module, and no other recovery of that module names the same fault (Huawei's
     `hwCssLinkDown` has two, `hwCssLinkUp` and `hwCssLinkDownResume`: left to alternation). Measured
-    on this pack: about 1 400 pairs, built once per process (~35 ms) on the first trap, as the
+    on this pack: about 3 000 pairs, built once per process (~35 ms) on the first trap, as the
     pack itself is. `known_oids.clear_of` puts the standard ones first.
     """
     notifications = pack().notifications
@@ -241,15 +298,9 @@ def clear_pairs() -> dict[str, str]:
         if entry.severity != "cleared":
             continue
         names = by_module[entry.module]
-        for tail, head in CLEAR_SWAPS:
-            if len(entry.name) <= len(tail) or not entry.name.endswith(tail):
-                continue
-            fault = names.get(entry.name[: -len(tail)] + head)
-            if fault is None or fault == entry.oid:
-                continue
-            if notifications[fault].severity != "cleared":
-                found.setdefault(fault, []).append(entry.oid)
-            break
+        name = _fault_name(entry.name, names)
+        if name is not None and notifications[names[name]].severity != "cleared":
+            found.setdefault(names[name], []).append(entry.oid)
     return {fault: clears[0] for fault, clears in found.items() if len(clears) == 1}
 
 

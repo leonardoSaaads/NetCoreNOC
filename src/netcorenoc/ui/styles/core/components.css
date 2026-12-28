@@ -17,6 +17,8 @@
 .state-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 26px; }
 .state-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 /* A part of a form already answered (`widgets/fold.js`): one line, its value on it. */
+/* The rest of a long table, asked for. */
+.more-rows { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin: var(--space-2) 0 0; }
 .folds { display: grid; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
 .folds .fold + .fold { border-top: 1px solid var(--line); }
 .fold > summary { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; border-radius: var(--radius-2); }
@@ -50,7 +52,8 @@
 
 /* ---------- tables ---------- */
 
-.table-scroll { overflow-x: auto; margin-bottom: var(--space-3); }
+/* `relative`: a caption kept for screen readers is positioned, and would otherwise widen the page. */
+.table-scroll { position: relative; overflow-x: auto; margin-bottom: var(--space-3); }
 table.data { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 table.data caption {
   text-align: left; color: var(--fg-muted); font-size: var(--fs-xs);
@@ -127,3 +130,29 @@ td.sev { white-space: nowrap; }
 /* One button that copies (`widgets/copy.js`), and the field it borrows where there is no clipboard. */
 .copy-btn { display: inline-flex; align-items: center; gap: 6px; }
 .copy-field { position: fixed; top: 0; left: -200vw; width: 1px; height: 1px; opacity: 0; }
+
+/* ---------- the window over a screen (`widgets/dialog.js`, ADR #588) ---------- */
+
+dialog.modal {
+  margin: auto; padding: 0; width: min(38rem, calc(100% - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: 14px; background: var(--bg-raised); color: var(--fg); box-shadow: var(--shadow-2);
+}
+dialog.modal-wide { width: min(56rem, calc(100% - 2rem)); }
+/* A document read inside it: the same size whatever part of the document is on screen. */
+dialog.modal-full { width: min(96rem, calc(100% - 2rem)); }
+.modal-full > .modal-form { height: calc(100dvh - 4rem); }
+dialog.modal::backdrop { background: rgb(0 0 0 / 55%); }
+.modal-form { display: flex; flex-direction: column; max-height: inherit; }
+.modal-head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-3); }
+.modal-head > div { flex: 1; min-width: 0; }
+.modal-head h3, .modal-head p { margin: 0; }
+.modal-head h3 { font-size: var(--fs-lg); text-transform: none; letter-spacing: 0; color: var(--fg); overflow-wrap: anywhere; }
+.modal-head p { font-size: var(--fs-sm); }
+.modal-mark { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 18px; }
+.modal-x { flex: none; display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: none; color: var(--fg-muted); }
+.modal-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--space-3); padding: 2px var(--space-4) var(--space-4); }
+.modal-body > * { margin: 0; }
+.modal-acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--bg-sunken); }
+@media (max-width: 720px) {
+  .modal-acts > button { flex: 1; min-height: 40px; }
+}

@@ -2,7 +2,7 @@
  *
  * A header with the photo, the name and the role, then three tabs (`?tab=`, so a link can open one):
  *
- *   * **Profile** — the name the console shows, the Brief Summary colleagues read on your profile
+ *   * **Profile** — the name the console shows, the summary colleagues read on your profile
  *     (`#/people/<id>`, up to 600 characters), and the address a password-reset link goes to (a
  *     new address takes the current password: a session alone must not redirect the next reset).
  *   * **Security** — the password (changing it signs out every session, this one included) and
@@ -99,20 +99,20 @@ class Profile extends Component {
         <label class="pe-field"><span>Display name</span>
           <input value=${name} maxlength="80" placeholder=${me.user}
             onInput=${(e) => this.setState({ name: e.currentTarget.value })} />
-          <small class="muted">Shown beside your photo. Your username stays <b>${me.user}</b>.</small></label>
-        <label class="pe-field acct-brief"><span>Brief Summary</span>
-          <textarea rows="4" maxlength="600" value=${summary} placeholder="Your role, your shift, what to ask you about"
-            onInput=${(e) => this.setState({ summary: e.currentTarget.value })}></textarea>
-          <small class="muted">${summary.length}/600 — what colleagues read when they open your profile
-            ${me.userId != null ? html` (<a href=${`#/people/${me.userId}`}>see it</a>)` : null}.</small></label>
+          <small class="muted">You still sign in as <b>${me.user}</b>.</small></label>
         <label class="pe-field"><span>${me.sso ? "Email" : "Recovery email"}</span>
           <input type="email" value=${email} maxlength="254" placeholder="you@example.com" disabled=${!!me.sso}
             autocomplete="email" onInput=${(e) => this.setState({ email: e.currentTarget.value })} />
-          <small class="muted">${me.sso ? `As ${me.sso} sends it.` : html`Where “Forgot your password?” sends a reset link, once an admin set up email.`}</small></label>
+          <small class="muted">${me.sso ? `As ${me.sso} sends it.` : "Where a password-reset link is sent."}</small></label>
         ${emailChanged ? html`<label class="pe-field"><span>Current password</span>
           <input type="password" value=${password} required autocomplete="current-password"
             onInput=${(e) => this.setState({ password: e.currentTarget.value })} />
           <small class="muted">Needed to change where reset links go.</small></label>` : null}
+        <label class="pe-field acct-brief"><span>About you</span>
+          <textarea rows="4" maxlength="600" value=${summary} placeholder="Your role, your shift, what to ask you about"
+            onInput=${(e) => this.setState({ summary: e.currentTarget.value })}></textarea>
+          <small class="muted">${summary.length}/600 · ${me.userId != null ? html`<a href=${`#/people/${me.userId}`}>Your
+            profile, as colleagues see it</a>` : "Colleagues read it on your profile."}</small></label>
       </div>
       <div class="acct-actions">
         ${status ? html`<span class=${status.ok ? "ok-note" : "err"} role="status">${status.text}</span>` : null}
@@ -299,6 +299,7 @@ export class Account extends Component {
     const tab = this.tab();
     return html`<div class="account-v3">
       <${Header} />
+      <div class="acct-main">
       <div class="access-tabs" role="tablist" aria-label="Your account">
         ${TABS.map(([key, label, icon]) => html`<button type="button" key=${key} role="tab"
           aria-selected=${tab === key} class=${cx("access-tab", tab === key && "on")}
@@ -308,6 +309,7 @@ export class Account extends Component {
       ${tab === "security" ? html`<div class="acct-grid">${session().sso
         ? html`<${SignInThere} name=${session().sso} />` : html`<${TwoFactor} /><${Password} />`}</div>` : null}
       ${tab === "permissions" ? html`<${Permissions} />` : null}
+      </div>
     </div>`;
   }
 }

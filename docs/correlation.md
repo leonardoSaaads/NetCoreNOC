@@ -9,7 +9,7 @@ it.
 Seven trained models — GAM, boosted trees, XGBoost, random forest, decision tree, logistic
 regression and k-NN — are shipped as data and compete from the first trap (ADRs #424–#426, #438). A judge ranks them every few
 minutes on the same evidence and the best decides; an admin can **pin** one in
-**Settings → Correlation** (a reason is required and audited). The **additive formula** below is
+**the broker → Learning → Models** (a reason is required and audited). The **additive formula** below is
 the fail-safe: it decides only when no model can be loaded, or when an admin chooses it. A **site
 model** — a shipped model adapted to this appliance's labels by the in-product search — can take
 over when the judge says it is better here.
@@ -127,8 +127,8 @@ Three details decide how they behave in practice:
   network element but a different entity ⇒ 0.8, otherwise the learned NE×NE affinity. Before any
   entity is subdivided this is numerically identical to plain device affinity.
 
-Raise/clear pairs are learned from strict alternation — `linkDown`/`linkUp` is pre-seeded, the rest
-is observed — including at the varbind level for single-OID state traps. A fully cleared situation
+Raise/clear pairs are learned from strict alternation — `linkDown`/`linkUp` and the about 3 000 pairs that the
+vendors' own MIBs name (#475, #597) are pre-seeded, the rest is observed — including at the varbind level for single-OID state traps. A fully cleared situation
 closes and reinforces the matrices.
 
 ## Cold start, honestly
@@ -177,7 +177,7 @@ How to read one:
   it.
 * **An entity-affinity term of exactly 0.35** means the two alarms are on the same network element —
   structural, not learned. A term of exactly **0.0** means the pair has not cleared `MIN_EDGE_N`.
-* **A score just over 0.5** is a marginal decision. The **Settings → Correlation** preview will show
+* **A score just over 0.5** is a marginal decision. The **the broker → Learning → Models** preview will show
   you how many of your recent situations sit there.
 
 Every situation also records **which scorer configuration formed it** (`scorer_config_id`), so a
@@ -187,7 +187,7 @@ grouping stays explainable after the parameters change.
 
 The three-term score is the *default implementation of an interface*, not a hard-coded expression.
 An admin — and only an admin, there is no editor delegation — can retune `w_t`, `w_a`, `w_e`, `τ`
-and the threshold from **Settings → Correlation** (the *Link scorer* screen until v0.26.0; its
+and the threshold from **the broker → Learning → Models** (the *Link scorer* screen until v0.26.0; its
 address still opens that tab). The numbers group alarms only while the additive formula is the
 chosen decider.
 
@@ -311,7 +311,7 @@ Two limits worth knowing when you read a verdict:
 
 ## Adapting to this site
 
-**Settings → Search** starts a hyperparameter search over this appliance's labelled situations:
+**the broker → Learning → Site training** starts a hyperparameter search over this appliance's labelled situations:
 random search with successive halving, seeded, bounded by a budget you set, stoppable, in its own
 process so ingestion never waits on it (#413). It starts from the shipped GAM. Its result is a *site model* that
 decides nothing on its own. It is judged against the shipped model on **your newest labels**, paired per incident, and

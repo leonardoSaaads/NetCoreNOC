@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from netcorenoc.engine.noc.cases import PENDING, PRIORITIES, RESOLUTIONS, STATUSES
+from netcorenoc.engine.noc.cases import PENDING, PRIORITIES, RESOLUTIONS, STATUSES, title_of
 from netcorenoc.engine.noc.feed import author_label, mask_addresses
 
 __all__ = ["OVER", "duration", "line", "of_case", "of_event", "of_post", "of_test", "open_cases"]
@@ -74,10 +74,9 @@ def of_case(case: Mapping[str, Any], row: Mapping[str, Any], base: str) -> dict[
     """The case as it is now, for the plugin of ``row``, whose customer's it is; ``base`` is the
     console's address."""
     sid, status = int(case["situation_id"]), str(case["status"])
-    name = case.get("title") or case.get("situation_name") or f"Case {sid}"
     return {
         "case.id": sid,
-        "case.title": str(name)[:300],
+        "case.title": title_of(case),
         "case.priority": str(case["priority"]),
         # A new case is on its way to the queue, where the next look of the case loop puts it.
         "case.status": STATUSES["queue" if status == "new" else status],

@@ -12,6 +12,7 @@ import { get, post } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
 import { relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { NotOpened } from "../../../widgets/widgets.js";
 import { refreshRoster } from "../../../core/roster.js";
 import { AgentGlyph, AgentState, Tier } from "../overview/nocui.js";
 import { BrandMark } from "../../../widgets/brands.js";
@@ -163,10 +164,7 @@ export class AgentDetail extends Component {
   }
 
   render({ onBack, catalogue, navigate }, { d, error, note, assigning }) {
-    if (error && !d) {
-      return html`<div><button type="button" class="linkish" onClick=${onBack}>← Agents</button>
-        <p class="err" role="alert">${error}</p></div>`;
-    }
+    if (error && !d) return html`<${NotOpened} icon="bot" error=${error} list="All agents" onBack=${onBack} />`;
     if (!d) return html`<p class="muted">Opening the agent…</p>`;
     const a = d.agent;
     const tab = this.tab();

@@ -19,8 +19,9 @@ export function WorkHeading({ decision, headingRef, navigate: go }) {
       : decision.kind === "refused" ? decision.view.label
         : "Not found";
   const summary = own ? own.summary : decision.kind === "view" ? decision.view.summary : null;
+  const ownHead = decision.kind === "view" && decision.view.record && Number(decision.params[0]) > 0;
   const Aside = decision.kind === "view" ? decision.view.aside : null;
-  return html`<div class=${cx("work-heading", Aside && "has-aside")}>
+  return html`<div class=${cx("work-heading", Aside && "has-aside", ownHead && "visually-hidden")}>
     <div class="work-heading-text">
       <h1 tabindex="-1" ref=${headingRef}>${title}</h1>
       ${summary ? html`<p class="work-summary">${summary}</p>` : null}

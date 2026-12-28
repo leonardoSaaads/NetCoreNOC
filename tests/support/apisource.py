@@ -84,6 +84,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "access/emergency.py",
     "noc/noc_gate.py",  # the vault's custody and lead gates, which the NOC route modules import
     "cases/case_view.py",  # how a case and its feed read, shared by both case route modules
+    "cases/headlines.py",  # ADR #589: the bell's few words for each warning
     "cases/case_mentions.py",  # ADR #518: what a mention on a case's feed does
     "cases/people_view.py",  # ADR #522: the people a reader limited to some customers may be shown
     "cases/routine_access.py",  # ADR #501: who may read which routine, and how one reads
@@ -174,6 +175,8 @@ MODULE_ORDER: tuple[str, ...] = (
     "cases/cases.py",
     "noc/noc_overview.py",
     "cases/case_feed.py",
+    "cases/case_files.py",
+    "cases/case_attach.py",
     "cases/case_email.py",  # ADR #500
     "noc/noc_exec.py",
     "cases/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for

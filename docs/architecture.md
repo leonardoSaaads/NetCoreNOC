@@ -41,7 +41,7 @@ proxy ───────▶ api/brokers/broker_ingest (HTTPS batches) ─▶ 
 
 In every shape the process reads its configuration from the environment at startup
 (`crosscutting/process/settings.py`); what an admin may change while it runs — the allowlist, retention,
-the classification KPI — lives in the database (`crosscutting/process/runtime.py`). Settings → System shows
+the classification KPI — lives in the database (`crosscutting/process/runtime.py`). Config → General shows
 both, where each value came from, and the container's CPU and memory limits.
 
 ## The five layers, and the one rule
@@ -240,8 +240,11 @@ webhook) work cases in tiers through the **MCP server** (`POST /api/mcp`), every
 with the agent's own key. They act on devices only through **leases**: the vault seals each
 credential twice, under two keys, and the executor opens the seal inside the appliance for one
 read-only act (SSH, SNMP GET, reachability) and returns the answer marked untrusted. **Routines**
-are trees of such steps; a matching routine runs before an agent is woken. None of it runs on the
-ingest path or holds `store.lock` across network I/O.
+are trees of such steps; a matching routine runs before an agent is woken. What one brings is evidence on the
+case: numbers with their limits (`readings`, `noc_case_reading`) and files of any kind (`casefiles`,
+`noc_case_file`), each under the post it came with. A kind of file is a line of a table (`filetypes`), never a
+module; its secrets are taken out where it enters (`hiding`), and what reads a binary one is a plugin that is given
+the file. None of it runs on the ingest path or holds `store.lock` across network I/O.
 
 **Plugins** (`engine/plugins/`, #579–#585) connect one customer to its own tools. A plugin is a document
 (`yamldoc`, `manifest`) that declares fields, actions and rules; nothing in it is code. `trust` names

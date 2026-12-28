@@ -22,7 +22,7 @@ Studio, xAI, Meta, Ollama). Everything that is not the provider's wire format is
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -35,6 +35,7 @@ from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.sealing import secretbox
 from netcorenoc.engine.noc import agents, cases, feed, kinds, providers
 from netcorenoc.engine.noc.providers import Provider
+from netcorenoc.engine.noc.readings import Reading, told
 from netcorenoc.store import Store
 
 __all__ = [
@@ -184,6 +185,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         cycles = await store.noc_case_cycles(sid)
         vault = await store.noc_list_secrets()
         neighbours = await store.noc_case_neighbours(sid, time.time() - 86400)
+        measured = await store.noc_readings(sid, limit=MEASURED)
         # ADR #537: a resumed run reads them too — seen live, a mention's run cut short by a busy
         # provider was resumed without the post, and did the case's routine work instead.
         asking = run.get("trigger") in ("mention", "resume")
@@ -200,8 +202,23 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         "devices": [{**d, "credential": str(d["address"]) in leasable} for d in devices],
         "reason": cycles[-1]["reason"] if cycles else None,
         "neighbours": neighbours,
+        "measured": _measured(measured),
         "asked": _asked(posts, run.get("agent_id"), _ref(me)),
     }
+
+
+#: How many of a case's last readings its agent is told first.
+MEASURED = 40
+
+
+def _measured(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What the case's routines read, the last of each on each device: an agent that knows it does
+    not take the same measurement again (seen in the lab: a second OTDR scan at once)."""
+    by_host: dict[str, list[Reading]] = {}
+    for row in reversed(rows):
+        fields = {k: row[k] for k in ("name", "label", "value", "unit", "low", "high", "host")}
+        by_host.setdefault(str(row["host"]), []).append(Reading(**fields))
+    return [f"{host}: {said}" for host, read in by_host.items() if (said := told(read))]
 
 
 #: How much of the post that woke an agent its first message quotes.
@@ -272,6 +289,11 @@ def first_message(
         lines.append(f"Why it is back: {cases.CYCLE_REASONS.get(str(reason), reason)}.")
     if case.get("devices"):
         lines.append("Its devices: " + "; ".join(_device_line(d) for d in case["devices"]) + ".")
+    if case.get("measured"):
+        lines.append(
+            "Already measured by its routines (the feed has the traces): "
+            + " ".join(case["measured"])
+        )
     neighbours = case.get("neighbours") or []
     live = [n for n in neighbours if str(n["status"]) not in ("resolved", "closed")]
     if live:  # ADR #521: a customer's alarm may be another case's — say which, by number
@@ -298,7 +320,9 @@ def first_message(
             "This case is resolved. If the post reports a fault now, read the device's active "
             "alarms on every port before you answer — do not repeat an earlier answer."
         )
-    if case.get("status") == "validate":  # ADR #521
+    if case.get("status") == "validate" or (  # ADRs #521, #601: another agent may be given it
+        case.get("situation_status") == "resolved" and case["status"] not in ("resolved", "closed")
+    ):
         lines.append(
             "Its situation resolved on the Broker: every alarm cleared. Confirm on the devices "
             "that the service is restored before you believe it, tell the customer, then resolve "

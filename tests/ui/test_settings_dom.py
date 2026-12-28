@@ -8,6 +8,7 @@ and against a hand-made one-route table for the signed-out card, whose only read
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 from netcorenoc.store import Store
@@ -74,6 +75,44 @@ async def test_a_broker_has_an_snmp_screen_with_versions_communities_and_users(
     settings = (await _admin(store, "#/settings"))["dump"]
     for gone in ("Site training", "SNMPv2c"):
         assert gone not in settings, gone
+
+
+@dom_test
+async def test_every_screen_that_names_a_trap_destination_names_the_one_that_listens(
+    store: Store,
+) -> None:
+    """ADR #593: the installer offers another port than 162, and on Kubernetes the devices send to
+    a Service, not to the console: both were told `<console>:162`, where nothing listens."""
+    routes = (await uifixtures.all_routes(store))["admin"]
+    # The stream's first message on an appliance that has heard nothing.
+    quiet = {
+        "stats": {**routes["/api/stats"]["json"], "devices": 0, "active_alarms": 0},
+        "situations": [],
+    }
+
+    def text(dump: str) -> str:
+        # Neighbouring pieces of one line joined, without spaces: the harness trims each piece.
+        return re.sub(r'"\s+"|\s+', "", dump)
+
+    def table(**listed: Any) -> dict[str, Any]:
+        brokers = {**routes["/api/brokers"]["json"], **listed}
+        return {**routes, "/api/brokers": {"status": 200, "json": brokers}}
+
+    def overview(**listed: Any) -> str:
+        params = {"routes": table(**listed), "navigate": "#/overview", "updates": [quiet]}
+        return text(domdriver.run_scenario("render", params)["dump"])
+
+    first = overview(trap_port=1162)
+    assert "Waitingforthefirsttrap" in first
+    assert ":1162/udp" in first and "UDP1162" in first and ":162" not in first
+    cluster = overview(trap_port=1162, trap_service=True)
+    assert "app.kubernetes.io/component=traps" in cluster
+    assert "1162" not in cluster, "the pod's own port is not where the devices send"
+
+    where = {"navigate": "#/brokers/1/snmp", "click": ["Add a user", "noAuthNoPriv"]}
+    params = {"routes": table(trap_port=1162), **where}
+    lines = text(domdriver.run_scenario("submitForm", params)["dump"])
+    assert ":1162''1.3.6.1.6.3.1.1.5.3" in lines and ":162''" not in lines
 
 
 @dom_test

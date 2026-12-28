@@ -17,6 +17,7 @@ does with what the appliance really sends:
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -138,12 +139,13 @@ async def test_the_vault_offers_each_ai_provider_and_a_card_per_device_kind(
     store: Store,
 ) -> None:
     tables, _sid = await _tables(store)
-    # ADR #481: the AI providers' keys are under Agents, beside the agents that run on them.
-    shown = _render(tables["admin"], "#/agents?tab=providers")
+    # ADR #590: the AI providers' keys are set in Config; the tab they had under Agents opens it.
+    assert _render(tables["admin"], "#/agents?tab=providers")["hash"] == "#/providers"
+    shown = _render(tables["admin"], "#/providers")
     for name in ("Anthropic", "OpenAI", "Google AI Studio", "xAI", "Meta", "Ollama"):
         assert f'"{name}"' in shown["dump"], name
     assert ".brand-tile" in shown["dump"]
-    opened = _act(tables["admin"], "#/agents?tab=providers", click=["Connect"])
+    opened = _act(tables["admin"], "#/providers", click=["Connect"])
     assert '"Connect Anthropic"' in opened["dump"] and "Get a key" in opened["dump"]
     assert not [r for r in opened["sent"] if r["method"] == "POST"], "opening it stores nothing"
     # ADR #481: a device credential is stored from its customer's Access tab.
@@ -204,7 +206,7 @@ async def test_in_a_container_a_local_ollama_is_proposed_on_the_docker_host(stor
     ollama = [p for p in vault["catalogue"]["providers"] if p["id"] == "ollama"]
     catalogue = {**vault["catalogue"], "providers": ollama, "in_container": True}
     routes["/api/noc/secrets"] = {"status": 200, "json": {**vault, "catalogue": catalogue}}
-    seen = _act(routes, "#/agents?tab=providers", click=["Connect"])
+    seen = _act(routes, "#/providers", click=["Connect"])
     assert '"Connect Ollama"' in seen["dump"] and '"Where it runs"' in seen["dump"]
     assert "host.docker.internal" in seen["dump"], "the Docker host, not the container"
     assert "127.0.0.1 is the container itself" in seen["dump"]
@@ -255,14 +257,14 @@ async def test_a_customer_has_its_routines_beside_its_book(store: Store) -> None
     for words in (
         "Routines",
         "Acme's routines",
-        "Shared — every customer",
+        "Shared with every customer",
         "Port down",
         "How it improved",
         "Checks the port first",
         "First version",
     ):
         assert f'"{words}"' in seen["dump"], words
-    assert "New routine for" in seen["dump"], "a lead writes one for this customer from here"
+    assert "New routine" in seen["dump"], "a lead writes one for this customer from here"
     assert '"Running now"' in seen["dump"], "the newest version is the one that runs"
 
 
@@ -288,3 +290,25 @@ async def test_an_agents_name_with_underscores_is_not_read_as_emphasis(store: St
     assert '"Checked with noc_check_playbook and saved it: the routine is"' in dump
     body = dump[dump.index("Checked with") :]
     assert body.split("<em>", 1)[1].split('"')[1] == "valid", "emphasis outside a word still is"
+
+
+@dom_test
+async def test_an_address_that_names_no_record_says_so_and_leads_to_the_list(store: Store) -> None:
+    """ADR #591: an old link — a case, a customer or a broker that is gone — was a line of red text
+    or a server's 404 with *Try again*, and a situation's was nothing at all."""
+    tables, _sid = await _tables(store)
+    routes = tables["admin"]
+    for where, api, detail, back in (
+        ("#/cases/999", "/api/noc/cases/999", "no such case", "All cases"),
+        ("#/customers/999", "/api/noc/customers/999", "no such customer", "All customers"),
+        ("#/agents/999", "/api/noc/agents/999?days=14", "no such agent", "All agents"),
+        ("#/brokers/999", "/api/brokers/999", "no such broker", "All brokers"),
+    ):
+        gone = {**routes, api: {"status": 404, "json": {"detail": detail}}}
+        dump = _render(gone, where)["dump"]
+        assert ".state.state-empty" in dump and f'"{back}"' in dump, where
+        assert "No such" in dump and "Try again" not in dump, where
+    lost = {"status": 404, "json": {"detail": "no such situation"}}
+    dump = _render({**routes, "/api/situations/999": lost}, "#/situations/999")["dump"]
+    words = " ".join(re.findall(r'"([^"]*)"', dump))
+    assert re.search(r"Situation # ?999 is not here", words)

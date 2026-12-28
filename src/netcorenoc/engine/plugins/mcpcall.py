@@ -25,6 +25,8 @@ from urllib.parse import urlsplit
 
 from netcorenoc import __version__
 from netcorenoc.crosscutting.net import outbound
+from netcorenoc.engine.noc import casefiles
+from netcorenoc.engine.noc.casefiles import CaseFile
 from netcorenoc.engine.plugins import call, template
 from netcorenoc.engine.plugins.call import CallError, Taken
 from netcorenoc.engine.plugins.model import Mcp
@@ -35,6 +37,10 @@ MODERN, HANDSHAKE = "2026-07-28", "2025-11-25"
 #: The longest a tool may take: a device can be slow, and somebody is waiting.
 TOOL_S = 45.0
 MAX_TOOLS, MAX_PAGES = 100, 10
+#: The longest answer: a file as MCP carries one, in base64, and what is said beside it.
+MAX_ANSWER = casefiles.MAX_BYTES * 3 // 2
+#: The most files one answer puts in a case.
+MAX_FILES = 6
 _META = "io.modelcontextprotocol/"
 _SAFE = re.compile(r"[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?")
 _NAME = re.compile(r"[A-Za-z0-9_.-]{1,128}")
@@ -53,6 +59,28 @@ def pin(tool: Mapping[str, Any]) -> dict[str, Any]:
         "reads": (hints or {}).get("readOnlyHint") is True,
         "digest": hashlib.sha256(whole.encode()).hexdigest(),
     }
+
+
+def _files(tool: str, parts: Iterable[Mapping[str, Any]]) -> tuple[CaseFile, ...]:
+    """The files among an answer's parts (ADRs #595, #604): an ``image``, or a ``resource`` that
+    carries its bytes or its text. What the bytes say counts, not the type they are sent with."""
+    out: list[CaseFile] = []
+    for part in parts:
+        held = part.get("resource") if isinstance(part.get("resource"), Mapping) else part
+        assert isinstance(held, Mapping)
+        raw = held.get("blob") if held is not part else part.get("data")
+        text = held.get("text") if held is not part else None
+        if not isinstance(raw or text, str) or len(out) >= MAX_FILES:
+            continue
+        try:
+            name = str(held.get("name") or held.get("uri") or tool)
+            data = base64.b64decode(raw, validate=True) if raw else str(text).encode()
+            if held is part and not casefiles.looks(data):
+                continue  # it said a picture
+            out.append(casefiles.of(name, data))
+        except casefiles.FileError, ValueError:
+            continue
+    return tuple(out)
 
 
 def _header(value: str) -> str:
@@ -116,6 +144,7 @@ class Server:
                 },
                 timeout=timeout,
                 public_only=not self.inside,
+                longer=lambda _first: MAX_ANSWER,
             )
         except outbound.OutboundError as exc:
             raise CallError(call.redact(str(exc), self.secrets)) from None
@@ -215,11 +244,13 @@ class Server:
                 extra[f"Mcp-Param-{token}"] = _header(template.written(arguments[prop]))
         params = {"name": name, "arguments": dict(arguments)}
         said = self._ask("tools/call", params, extra, TOOL_S)
-        parts = said.get("content")
-        text = "\n".join(
-            str(p.get("text") or "") for p in parts or () if isinstance(p, dict)
-        ).strip()
-        text = call.redact(text, self.secrets)
+        parts = [p for p in said.get("content") or () if isinstance(p, dict)]
+        files = _files(name, parts)
+        told = [*(str(p.get("text") or "") for p in parts), *(f.text for f in files)]
+        text = call.redact("\n".join(told).strip(), self.secrets)
         if said.get("isError") is True:
             raise CallError(f"{name}: {' '.join(text.split())[:300] or 'it failed'}", again=False)
-        return Taken(said.get("structuredContent"), text)
+        data = said.get("structuredContent")
+        if data is None and files:
+            data = dict(files[0].values)
+        return Taken(data, text, files=files)

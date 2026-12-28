@@ -1,9 +1,8 @@
 """How to write a routine, as an agent asks for it before it writes one (ADR #533).
 
 `GET /api/noc/playbooks/guide` answers :func:`guide`: every action with its arguments, the fields
-it reports and whether it needs a credential; every test, capture and end; the limits; and four
-examples — the owner's own (a Zayo circuit on XCVR 32), a ping before SSH, two devices compared,
-and a routine built from another. Built from the validator's own tables, so it cannot drift from
+it reports and whether it needs a credential; every test, capture and end; the limits; and the
+examples (`routine_examples.py`). Built from the validator's own tables, so it cannot drift from
 what `playbook.validate` accepts; the examples are validated by the tests.
 
 Pure.
@@ -14,10 +13,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from netcorenoc.engine.noc import cases, playbook, probes, routine_eval, routine_steps
-from netcorenoc.engine.noc.routine_walk import MAX_DEPTH, ON_DEMAND_S
+from netcorenoc.engine.noc import casefiles, cases, playbook, probes, routine_eval, routine_steps
+from netcorenoc.engine.noc.routine_advice import ON_DEMAND_S
+from netcorenoc.engine.noc.routine_examples import EXAMPLES
+from netcorenoc.engine.noc.routine_walk import MAX_DEPTH
 
-__all__ = ["EXAMPLES", "guide", "lint"]
+__all__ = ["guide", "lint"]
 
 _ACTIONS: dict[str, dict[str, Any]] = {
     "ping": {
@@ -48,12 +49,24 @@ _ACTIONS: dict[str, dict[str, Any]] = {
             "mode": "exec (default) or shell, for devices with no exec channel",
         },
         "about": "a read-only command with the vault's credential for the host (the run's "
-        "customer's, or one for every customer)",
+        "customer's, or one for every customer). A measurement — otdr-start, ping — needs a "
+        "credential whose access level is diagnostic",
     },
     "snmp_get": {
         "credential": True,
         "args": {"host": "default {ip}", "oids": "numeric OIDs, at most 20"},
         "about": "SNMP GET with the host's SNMP credential; save each with {'oid': '…'}",
+    },
+    "fetch": {
+        "credential": True,
+        "args": {
+            "host": "default {ip}",
+            "path": "the file on the device; {name} fills a plain value",
+        },
+        "about": "a file of any kind — log, configuration, backup, capture, picture, OTDR trace — "
+        "by SFTP with the host's SFTP or SSH credential, put in the case (at most "
+        f"{casefiles.MAX_BYTES // (1024 * 1024)} MiB; no program, no key file). Of a trace: "
+        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db",
     },
     "plugin": {
         "credential": False,
@@ -90,6 +103,11 @@ _TESTS = {
         "above / below": "a number above or below",
         "is_set": "true when the run has the value, false when it has not",
         "above_value / below_value / differs_from": "compared with another value, beyond `by`",
+        "within": "true or false — the reading was inside the limits it was saved with",
+    },
+    "on the readings": {
+        "within": "true or false, with no `value`: every reading the routine took so far (the last "
+        "of each) is inside its limits. A reading the device did not give is neither",
     },
     "any": "a list of tests, one of which must hold (one level)",
 }
@@ -103,6 +121,24 @@ _CAPTURES = {
     "oid": "an SNMP value: {'oid': '1.3.6.1.2.1.2.2.1.8.3'}",
 }
 
+_READING = {
+    "label": "what the case calls it: 'OSNR'",
+    "unit": "dB, dBm, km…",
+    "scale": "the device's number times this: 0.1 for a value in tenths",
+    "min / max": "the limits it must keep: a number, or the name of an input. With any of these "
+    "a saved number is a reading: the case shows it with its limits and how it moved",
+}
+
+_KEEP = {
+    "as": "the file's name: '{host}.conf'. The same name from the same device each time is what "
+    "lets the case show what changed",
+    "mark": "phrases to look for: the case shows their lines first and counts them ({step.marked})",
+    "hide": "phrases after which the rest of the line is hidden, beside the passwords and keys "
+    "every text loses",
+    "about": "on an ssh, fetch or plugin step: the whole answer is a file of the case, which "
+    "{step.file} gives to a plugin's input of type file",
+}
+
 _ENDS = {
     "report": "the answer to whoever called it: result (a short code) and summary (required), "
     "recommend (the next step)",
@@ -112,198 +148,30 @@ _ENDS = {
     "resolve": f"the case is resolved with a cause ({', '.join(cases.CAUSES)}) and a solution",
 }
 
-#: The owner's own example (ADR #533): a Zayo circuit on a Ciena's XCVR, Jacksonville to Fargo.
-ZAYO_PORT: dict[str, Any] = {
-    "name": "Zayo circuit port check",
-    "description": "Reads a transceiver port and says whether the circuit on it is down. "
-    "Call with the device and the XCVR number.",
-    "inputs": {
-        "host": {"type": "host", "description": "the device", "default": "{ip}"},
-        "xcvr": {"type": "number", "description": "the transceiver (XCVR) number"},
-        "circuit": {
-            "type": "text",
-            "description": "the circuit ID",
-            "default": "FBDK/249935/002/ZFS",
-        },
-    },
-    "start": "read",
-    "steps": {
-        "read": {
-            "do": {"ssh": {"host": "{host}", "command": "xcvrs show xcvr {xcvr}"}},
-            "save": {"admin": {"after": "AdminState"}, "link": {"after": "LinkStatus"}},
-            "next": [
-                {"if": {"ok": False}, "go": "no_access"},
-                {"if": {"value": "admin", "is": "DOWN"}, "go": "admin_down"},
-                {"if": {"value": "link", "is": "DOWN"}, "go": "link_down"},
-                {"if": {"value": "link", "is": "UP"}, "go": "link_up"},
-                {"go": "unread"},
-            ],
-        },
-        "link_down": {
-            "end": "report",
-            "result": "link_down",
-            "summary": "Circuit {circuit} down: XCVR {xcvr} AdminState {admin}, LinkStatus {link}.",
-            "recommend": "Contact Zayo by email (read the customer's Work Contact for Zayo).",
-        },
-        "admin_down": {
-            "end": "report",
-            "result": "admin_down",
-            "summary": "XCVR {xcvr} is administratively down: someone shut it.",
-            "recommend": "Ask the customer whether the shutdown was planned.",
-        },
-        "link_up": {
-            "end": "report",
-            "result": "link_up",
-            "summary": "Circuit {circuit} up: XCVR {xcvr} LinkStatus {link}.",
-        },
-        "unread": {
-            "end": "report",
-            "result": "unread",
-            "summary": "XCVR {xcvr} answered without a LinkStatus: read it yourself.",
-        },
-        "no_access": {
-            "end": "report",
-            "result": "no_access",
-            "summary": "Could not read XCVR {xcvr} on {host}: {read.detail}.",
-            "recommend": "Check the credential, or set the case pending_device_access.",
-        },
-    },
-}
-
-#: Ping first; SSH only when the device answers — no credential spent on a dead path.
-PING_THEN_PORT: dict[str, Any] = {
-    "name": "Reachability, then the port",
-    "description": "Pings the device, traces the path when it does not answer, and reads the "
-    "port when it does.",
-    "inputs": {
-        "host": {"type": "host", "description": "the device", "default": "{ip}"},
-        "port": {"type": "text", "description": "the port, as the device names it"},
-    },
-    "start": "ping",
-    "steps": {
-        "ping": {
-            "do": {"ping": {"host": "{host}", "count": 3}},
-            "next": [{"if": {"ok": True}, "go": "port"}, {"go": "path"}],
-        },
-        "path": {
-            "do": {"trace": {"host": "{host}"}},
-            "next": [
-                {"if": {"value": "path.degraded", "is": "yes"}, "go": "lost_on_the_way"},
-                {"go": "unreachable"},
-            ],
-        },
-        "port": {
-            "do": {"ssh": {"host": "{host}", "command": "show interface {port}"}},
-            "next": [{"if": {"contains": "down"}, "go": "port_down"}, {"go": "port_up"}],
-        },
-        "lost_on_the_way": {
-            "end": "report",
-            "result": "path_loss",
-            "summary": "{host} does not answer; the path loses packets from hop "
-            "{path.worst_hop_ttl} ({path.worst_hop}): {path.worst_why}.",
-        },
-        "unreachable": {
-            "end": "report",
-            "result": "unreachable",
-            "summary": "{host} does not answer ping; the trace stops at {path.last_hop}.",
-            "recommend": "Set the case pending_connectivity.",
-        },
-        "port_down": {"end": "report", "result": "port_down", "summary": "Port {port} is down."},
-        "port_up": {"end": "report", "result": "port_up", "summary": "Port {port} is up."},
-    },
-}
-
-#: Two devices, one answer: the optical power read at both ends of a span, compared.
-COMPARE_ENDS: dict[str, Any] = {
-    "name": "Compare both ends of a span",
-    "description": "Reads the receive power at both ends of a link and says which side is low.",
-    "inputs": {
-        "a": {"type": "host", "description": "the A end", "default": "{ip}"},
-        "b": {"type": "host", "description": "the B end"},
-        "port": {"type": "text", "description": "the port on both ends"},
-    },
-    "start": "side_a",
-    "steps": {
-        "side_a": {
-            "do": {"ssh": {"host": "{a}", "command": "show xcvr status port {port}"}},
-            "save": {"rx_a": {"number_after": "Rx Power"}},
-            "next": [{"go": "side_b"}],
-        },
-        "side_b": {
-            "do": {"ssh": {"host": "{b}", "command": "show xcvr status port {port}"}},
-            "save": {"rx_b": {"number_after": "Rx Power"}},
-            "next": [
-                {"if": {"value": "rx_a", "below_value": "rx_b", "by": 3}, "go": "a_low"},
-                {"if": {"value": "rx_b", "below_value": "rx_a", "by": 3}, "go": "b_low"},
-                {"go": "even"},
-            ],
-        },
-        "a_low": {
-            "end": "report",
-            "result": "a_low",
-            "summary": "{a} receives {rx_a} dBm, {b} {rx_b} dBm: the fault is toward {a}.",
-        },
-        "b_low": {
-            "end": "report",
-            "result": "b_low",
-            "summary": "{b} receives {rx_b} dBm, {a} {rx_a} dBm: the fault is toward {b}.",
-        },
-        "even": {
-            "end": "report",
-            "result": "even",
-            "summary": "Both ends receive alike ({rx_a} / {rx_b} dBm).",
-        },
-    },
-}
-
-#: A tree built from a tree already written: routine 12 (say, the Zayo port check) as one step.
-REUSE: dict[str, Any] = {
-    "name": "Zayo LOS on its own",
-    "description": "Runs on a Ciena loss-of-signal alarm: checks the port through the Zayo "
-    "routine, and queues the case with its answer.",
-    "match": {"vendors": ["ciena"], "severities": ["critical", "major"]},
-    "inputs": {"xcvr": {"type": "number", "description": "the XCVR", "default": "32"}},
-    "start": "port",
-    "steps": {
-        "port": {
-            "do": {"routine": {"id": 12, "inputs": {"host": "{ip}", "xcvr": "{xcvr}"}}},
-            "next": [
-                {"if": {"value": "port.result", "is": "link_down"}, "go": "carrier"},
-                {"go": "look"},
-            ],
-        },
-        "carrier": {"end": "queue", "note": "{port.summary} Next: contact Zayo by email."},
-        "look": {"end": "queue", "note": "Automated checks: {port.summary}"},
-    },
-}
-
-EXAMPLES: dict[str, dict[str, Any]] = {
-    "zayo_port_down": ZAYO_PORT,
-    "ping_then_port": PING_THEN_PORT,
-    "compare_two_devices": COMPARE_ENDS,
-    "reuse_a_routine": REUSE,
-}
-
 
 def guide() -> dict[str, Any]:
-    """Everything a routine may say, and four that work."""
+    """Everything a routine may say, and some that work."""
     return {
         "shape": {
             "name": "1 to 80 characters (required)",
             "description": "what it checks and when to call it — callers read it",
             "inputs": "its parameters: {name: {type, description, required, default}}",
-            "match": "optional — vendors, trap_oids, severities: it runs on its own on matching "
-            "cases (every input then needs a default); without it, it is a tool, run on demand",
+            "match": "optional — vendors, interfaces (how their name starts: Optics, Ots), "
+            "trap_oids, severities: it runs on its own on matching cases (every input then needs "
+            "a default), on the first alarm of that vendor and interface; without it, it is a "
+            "tool, run on demand",
             "timeout_s": f"{playbook.TIMEOUT_RANGE[0]} to {playbook.TIMEOUT_RANGE[1]}, default "
             f"300 (on demand at most {ON_DEMAND_S})",
             "start": "the first step's name (required)",
             "steps": f"1 to {playbook.MAX_STEPS}: {{name: step}} — a step acts and branches "
-            "(do, save, next) or ends (end)",
+            "(do, until, save, next) or ends (end)",
         },
         "values": {
-            "built_in": "ip, entity, vendor — the case's element (none without a case)",
-            "inputs": f"types: {', '.join(routine_steps.INPUT_TYPES)}; a default may name ip, "
-            "entity, vendor",
+            "built_in": "the case's element and alarm (none without a case): ip, vendor, "
+            "interface (Optics0/0/0/1), port (its place alone, 0/0/0/1), index (its ifIndex), "
+            "entity (the part the alarm is of)",
+            "inputs": f"types: {', '.join(routine_steps.INPUT_TYPES)}; a default may name one of "
+            "the case's values",
             "fields": {
                 k: sorted(v | routine_eval.COMMON_FIELDS) for k, v in routine_eval.FIELDS.items()
             },
@@ -313,6 +181,11 @@ def guide() -> dict[str, Any]:
         },
         "actions": _ACTIONS,
         "save": _CAPTURES,
+        "readings": _READING,
+        "keep": _KEEP,
+        "until": "on a step that reads: {if, every_s, for_s} — ask again until the answer passes "
+        "the test, as a measurement takes its time. Only the last answer is recorded, and `ok` is "
+        "false when the time ran out",
         "next": "one to eight branches {if, go}; the first whose test holds is taken; the last "
         "has no `if` (the default)",
         "tests": _TESTS,

@@ -15,6 +15,7 @@ Both are audited by the routes that call them. Neither is in any `dataset_*` tab
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
@@ -27,9 +28,18 @@ SNOOZE_SECONDS: dict[str, float | None] = {
 }
 
 
+#: What moves in a warning that has not changed: how long, and how many so far.
+_MOVING = re.compile(r"\d+(?:\.\d+)?\s?(?:s|min|h|d|days?)\b|^\d+|\d+(?= \w+\(s\))")
+
+
 def notice_digest(text: str) -> str:
-    """The key a snooze is stored under: the warning's exact text, hashed."""
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+    """The key a snooze is stored under: the warning's text, less the figures that only tick on.
+
+    ADR #589: *"the last backup finished 27 h ago"* is the same warning an hour later, and hashing
+    it word for word brought a snoozed one back every hour. A percentage counts in steps of five, so
+    a disk that goes on filling is said again."""
+    steady = re.sub(r"(\d+)(?:\.\d+)?%", lambda m: f"{int(m[1]) // 5 * 5}%", text)
+    return hashlib.sha256(_MOVING.sub("#", steady).encode("utf-8")).hexdigest()[:32]
 
 
 class AttentionMixin(StoreBase):

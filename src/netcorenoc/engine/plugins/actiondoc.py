@@ -32,6 +32,8 @@ __all__ = [
 T = TypeVar("T")
 _TOOL = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 _HEADER = re.compile(r"[A-Za-z0-9-]{1,64}\??")
+#: How a file's name ends, without the dot.
+_END = re.compile(r"[a-z0-9]{1,12}")
 _METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 #: The request's own business: a document that sets these would argue with the client.
 _NOT_YOURS = frozenset({"host", "content-length", "transfer-encoding", "connection"})
@@ -102,17 +104,25 @@ def headers(at: At, names: Names) -> dict[str, str]:
     return out
 
 
-def request(at: At, names: Names, usual: Usual, images: Iterable[str] = ()) -> Request:
-    bodies = {"json", "form", "files", "text"}
+def request(
+    at: At, names: Names, usual: Usual, images: Iterable[str] = (), sent: Iterable[str] = ()
+) -> Request:
+    """One request. ``images`` are the picture fields, ``sent`` the inputs that are a file of the
+    case: only these are bytes a form's part, or the whole body, can be."""
+    bodies = {"json", "form", "files", "text", "file"}
     found = at.keys({"method", "url", "query", "headers", "basic", "sign"} | bodies, {"url"})
     given = bodies & set(found)
     if given - {"form", "files"} and len(given) > 1:
-        at.fail("one body: json, form (with files) or text")
+        at.fail("one body: json, form (with files), text or file")
+    images, sent = set(images), set(sent)
     files = {}
     for name, value in found["files"].each(5, None).items() if "files" in found else ():
-        if value.value not in set(images):
-            value.fail("the name of an image field")
+        if value.value not in images | sent:
+            value.fail("the name of an image field, or of an input of type file")
         files[name] = str(value.value)
+
+    if "file" in found and found["file"].value not in sent:
+        found["file"].fail("the name of an input of type file")
 
     def optional(key: str, make: Callable[[At], T]) -> T | None:
         return make(found[key]) if key in found else None
@@ -131,6 +141,7 @@ def request(at: At, names: Names, usual: Usual, images: Iterable[str] = ()) -> R
         json=optional("json", lambda a: _leaves(a, names)),
         form=optional("form", texts),
         files=files,
+        file=str(found["file"].value) if "file" in found else "",
         text=optional("text", lambda a: names.text(a, 8000, secrets=True)),
         basic=optional("basic", lambda a: pair(a, names)) or usual.basic,
         sign=optional("sign", lambda a: names.text(a, 100, secrets=True)) or "",
@@ -175,14 +186,28 @@ def _inputs(at: At, taken: Names) -> dict[str, Input]:
         if isinstance(value.value, str):
             out[name] = Input(value.text(300))
             continue
-        found = value.keys({"about", "required", "default"})
+        found = value.keys({"about", "required", "default", "type", "ends"})
+        file = "type" in found and found["type"].one_of(("text", "file")) == "file"
+        if file and "default" in found:
+            found["default"].fail("a file has no default")
+        if "ends" in found and not file:
+            found["ends"].fail("only a file's name ends in one of these: say type: file")
         default = found["default"].text(500) if "default" in found else ""
         out[name] = Input(
             about=found["about"].text(300) if "about" in found else "",
             required=found["required"].flag() if "required" in found else not default,
             default=default,
+            file=file,
+            ends=tuple(at.text(12, _END, "as in pcapng") for at in found["ends"].list(12))
+            if "ends" in found
+            else (),
         )
     return out
+
+
+def names_file(at: At, names: Names) -> str:
+    """The name a file is kept by, which may hold values: `{node}.conf`."""
+    return names.text(at, 120) or at.fail("the name of the file, as in {node}.conf")
 
 
 def action(
@@ -194,7 +219,7 @@ def action(
     *,
     mcp: bool,
 ) -> Action:
-    own = {"label", "about", "inputs", "request", "tool", "arguments", "save", "answer"}
+    own = {"label", "about", "inputs", "request", "tool", "arguments", "save", "answer", "brings"}
     found = at.keys(own | {"changes", "offer"} | READING)
     if ("request" in found) == ("tool" in found):
         at.fail("either a request or a tool of its MCP server")
@@ -205,7 +230,12 @@ def action(
     saved = found["save"].each(10) if "save" in found else {}
     made = None
     if "request" in found:
-        made = request(found["request"], within, usual, images)
+        sent = [key for key, spec in inputs.items() if spec.file]
+        made = request(found["request"], within, usual, images, sent)
+    if "brings" in found and ("tool" in found or "answer" in found or "save" in found):
+        found["brings"].fail(
+            "a request's whole answer is the file: no tool, answer or save with it"
+        )
     return Action(
         name=name,
         label=found["label"].text(60) if "label" in found else name.replace("_", " ").capitalize(),
@@ -217,6 +247,7 @@ def action(
         reading=reading(found, usual),
         save={key: value.path_in_answer(within) for key, value in saved.items()},
         answer=found["answer"].path_in_answer(within) if "answer" in found else (),
+        brings=names_file(found["brings"], within) if "brings" in found else "",
         changes=found["changes"].flag() if "changes" in found else True,
         offer=found["offer"].flag() if "offer" in found else False,
     )
@@ -235,6 +266,8 @@ def rule(at: At, names: Names, actions: Mapping[str, Action], *, mcp: bool) -> R
             if key not in act.inputs:
                 value.fail(f"{name} takes no {key!r}")
         for key, spec in act.inputs.items():
+            if spec.file and (spec.required or key in give):
+                at.fail(f"{name} takes a file, which only a routine, an agent or a person gives")
             if spec.required and key not in give:
                 at.fail(f"{name} needs {key!r}")
     return Rule(name, give, condition(found["if"], names) if "if" in found else {})

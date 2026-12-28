@@ -2,7 +2,7 @@
 
 **The default accepts every v1 and v2c trap and every v3 trap from a configured user** — the
 zero-configuration promise this appliance makes, unchanged: point equipment at it and traps arrive.
-An admin narrows it from Settings → SNMP, and the policy is one immutable :class:`SnmpPolicy` the
+An admin narrows it from the broker → SNMP, and the policy is one immutable :class:`SnmpPolicy` the
 receiver swaps by attribute assignment, so a change reaches the datagram path without a lock.
 
 Nothing secret is kept in the clear (F4's rule, extended):

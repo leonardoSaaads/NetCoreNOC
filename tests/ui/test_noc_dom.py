@@ -60,8 +60,27 @@ async def test_the_top_bar_switches_planes_and_the_sidebar_follows(store: Store)
     assert ".plane-switch" in broker["dump"] and ".plane-broker.plane-on" in broker["dump"]
     assert "Vault access" not in broker["navItems"] and "Situations" in broker["navItems"]
     # ADR #494: Brokers joined; the Evidence screens (Learning, Judge) moved inside each broker.
-    assert broker["navGroups"] == ["Operations", "Brokers", "Administer"]
-    noc = _render(tables["admin"], "#/secrets")
+    # ADR #590: what is set, for the Broker and the NOC, is a part of its own.
+    assert broker["navGroups"] == ["Operations", "Brokers"]
+    config = _render(tables["admin"], "#/secrets")
+    assert ".plane-config.plane-on" in config["dump"]
+    assert config["navGroups"] == ["Access", "Appliance", "Broker", "NOC", "Records"]
+    assert config["navItems"] == [
+        "People & access",
+        "Vault access",
+        "General",
+        "Availability",
+        "Data retention",
+        "Single sign-on",
+        "Email",
+        "Environment",
+        "Guarantees",
+        "Brokers",
+        "AI providers",
+        "Audit log",
+        "Quarantine",
+    ]
+    noc = _render(tables["admin"], "#/noc")
     assert ".plane-noc.plane-on" in noc["dump"]
     # ADR #468: Paperclip's company sidebar — the work, the agents one by one, the NOC itself;
     # ADR #470: the Overview first, where the switch lands.
@@ -74,16 +93,16 @@ async def test_the_top_bar_switches_planes_and_the_sidebar_follows(store: Store)
         "Default",  # ADR #507: the Default customer is a customer, listed under them
         "All agents",
         "Organization",
-        "Vault access",
     ]
+    assert "GET /api/noc/access" in noc["requestPaths"]
     # ADR #473: the customers the NOC serves, between the work and the agents.
     assert noc["navGroups"] == ["Work", "Customers", "Agents", "NOC"]
-    assert "GET /api/noc/access" in noc["requestPaths"]
     # ADR #470: the KPIs and the routines (ADR #492) are a lead's — an editor nobody named is not
     # offered them (and each route refuses them on its own).
     editor = _render(tables["editor"], "#/cases")
     assert "KPIs" not in editor["navItems"] and "Routines" not in editor["navItems"]
     assert editor["navItems"][:2] == ["Overview", "Cases"]
+    assert _render(tables["editor"], "#/secrets")["navItems"] == ["Vault access", "AI providers"]
     # A viewer reads cases (the customer's side), so the switch is there — and the NOC plane
     # offers them the overview, the cases and the customers' books (ADR #473) and nothing of the
     # vault: never a greyed half.
@@ -91,6 +110,7 @@ async def test_the_top_bar_switches_planes_and_the_sidebar_follows(store: Store)
     assert ".plane-noc.plane-on" in viewer["dump"]
     assert viewer["navItems"] == ["Overview", "Cases", "All customers", "Default"]
     assert viewer["navGroups"] == ["Work", "Customers"]
+    assert ".plane-config" not in viewer["dump"], "nothing a viewer can set, so no Config"
     refused = _render(tables["viewer"], "#/secrets")
     assert refused["refused"] is True
     assert not [p for p in refused["requestPaths"] if "/api/noc/" in p], "a refusal asks nothing"

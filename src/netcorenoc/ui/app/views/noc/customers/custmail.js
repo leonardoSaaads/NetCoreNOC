@@ -1,7 +1,8 @@
 /* NOC → a customer → Communications: its email, the mailbox the customer's cases write from (ADRs #481, #500, #510).
  *
- * Whom a message goes to is chosen per email, on each case's feed (Send email, Reply, Reply all).
- * This tab is the integration, and ADR #510 sets it up **here**, in three steps — provider, account,
+ * The mailbox is one channel among the customer's others (its plugins: a chat, a ticket system), so
+ * it is the first card of one shelf (ADR #591). Whom a message goes to is chosen per email, on each
+ * case's feed (Send email, Reply, Reply all). ADR #510 sets the mailbox up **here**, in three steps — provider, account,
  * test and save (`mailwizard.js`) — with its own login: the wizard tries the mailbox without
  * storing anything, and Save seals the login in the vault as this customer's SMTP (and IMAP)
  * credential. Access is for the customer's hosts. Replies are read every minute onto the case's
@@ -14,6 +15,7 @@ import { relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { session } from "../../../core/session.js";
 import { MailWizard, ProviderMark } from "../../../widgets/mailwizard.js";
+import { PluginShelf } from "../plugins/pluginshelf.js";
 
 const OUTCOME = {
   sent: ["Sent", "ok"], failed: ["Not sent", "alarm"], posted: ["On the case", "ok"],
@@ -60,49 +62,47 @@ export class CustomerMail extends Component {
     }
   }
 
-  mailbox(c, data) {
+  /** The mailbox, as the first of this customer's channels: who it is, and that both ways work. */
+  mailbox(data) {
     const s = data.smtp;
+    const act = data.custodian ? html`<button type="button" class=${cx(!s && "primary")}
+      onClick=${() => this.setState({ changing: true })}>${s ? "Change" : "Set up"}</button>` : null;
+    const way = (ok, word, title) => html`<span class=${cx("chan-way", ok ? "is-ok" : "is-off")} title=${title}><${Icon}
+      name=${ok ? "check" : "cross"} /> ${word}</span>`;
     if (!s) {
-      return html`<div class="cm-empty">
-        <p><b>No mailbox yet.</b> ${data.fallback ? `Until one is set up, its emails leave through the appliance's own server${
-          data.fallback_reads ? ", where the replies are read too (Settings → Email)."
-            : " — whose replies are not read: turn that on in Settings → Email, or set this mailbox up."}`
-          : "Emails about its cases cannot leave until one is set up."}</p>
-        ${data.custodian ? html`<button type="button" class="primary" onClick=${() => this.setState({ changing: true })}>
-          <${Icon} name="mail" /> Set up the mailbox</button>`
-          : html`<p class="muted">A vault custodian sets the mailbox up: its login is kept in the vault.</p>`}
-      </div>`;
+      return html`<div class="plg-card is-static"><span class="kind-tile plg-tile plg-own" aria-hidden="true"><${Icon}
+          name="mail" /></span><span class="plg-card-text"><b>Email</b><span class="muted">${data.fallback
+          ? html`Leaves through <a href="#/settings/email">the appliance's mailbox</a> until this customer has its own.`
+          : "Emails about its cases cannot leave yet."}</span></span>
+        <span class="plg-card-foot">${data.fallback ? html`${way(true, "Sends", "Through the appliance's mailbox")}
+          ${way(data.fallback_reads, "Reads replies", data.fallback_reads ? "From the appliance's mailbox"
+            : "Turn it on in Config → Email, or set up this customer's mailbox")}`
+          : html`<span class="badge badge-warn">Not set up</span>`}
+          ${act || html`<small class="muted">A vault custodian sets it up</small>`}</span></div>`;
     }
-    const provider = HOSTS[s.host] || "custom";
-    return html`<div class="cm-box">
-      <${ProviderMark} id=${provider} size=${36} />
-      <div><b>${data.sender_name ? `${data.sender_name} <${data.sender}>` : data.sender}</b>
-        <p class="muted">Sends through ${s.host}:${s.port}${data.imap ? html` · reads replies from ${data.imap.host}
-          ${" "}— every ${Math.round(data.look_every_s)} s, last ${data.polled_at
-            ? html`<span title=${timeTitle(data.polled_at)}>${relative(data.polled_at)}</span>` : "not yet"}` : " · replies are not read"}</p>
-        ${data.poll_error ? html`<p class="err">${data.poll_error}</p>` : null}</div>
-      ${data.custodian ? html`<button type="button" onClick=${() => this.setState({ changing: true })}>
-        <${Icon} name="settings" /> Change</button>` : null}
-    </div>`;
+    return html`<div class=${cx("plg-card is-static", data.poll_error && "is-failing")}>
+      <${ProviderMark} id=${HOSTS[s.host] || "custom"} size=${36} />
+      <span class="plg-card-text"><b>${data.sender_name || "Email"}</b><span class="muted">${data.sender}</span>
+        ${data.poll_error ? html`<span class="err">${data.poll_error}</span>` : null}</span>
+      <span class="plg-card-foot">${way(true, "Sends", `${s.host}:${s.port}`)}
+        ${way(data.imap && !data.poll_error, "Reads replies", data.imap
+          ? `${data.imap.host}, every ${Math.round(data.look_every_s)} s` : "Replies are not read")}
+        ${data.imap && data.polled_at ? html`<small class="muted" title=${timeTitle(data.polled_at)}>${relative(data.polled_at)}</small>` : null}
+        ${act}</span></div>`;
   }
 
-  render({ c }, { data, error, changing }) {
+  render({ c, navigate }, { data, error, changing }) {
     if (!data) return error ? html`<p class="err" role="alert">${error}</p>` : html`<p class="muted">Reading ${c.name}'s email settings…</p>`;
     const base = `/api/noc/customers/${c.id}/mail`;
-    return html`<section class="cust-mail" aria-label=${`${c.name}'s email`}>
+    return html`<section class="cust-mail" aria-label=${`${c.name}'s communications`}>
       ${changing ? html`<${MailWizard} providers=${data.providers} initial=${initialOf(data)} withImap
           me=${session().email || ""} onCancel=${() => this.setState({ changing: false })}
           onTry=${(draft, to) => post(`${base}/try`, { to, account: account(draft) })}
           onSave=${async (draft) => { await post(`${base}/account`, account(draft)); await this.load(); }} />`
-        : html`<section class="panel-block cm-form">
-          <h3><${Icon} name="mail" /> Mailbox</h3>
-          <p class="hint">Emails about this customer's cases are written on each case's feed — <b>Send email</b>,${" "}
-            <b>Reply</b>, <b>Reply all</b> — and leave from this mailbox. Replies are read back onto the case.</p>
-          ${this.mailbox(c, data)}
-        </section>`}
+        : html`<${PluginShelf} c=${c} place="communications" navigate=${navigate} first=${this.mailbox(data)} />`}
       ${error ? html`<p class="err" role="alert">${error}</p>` : null}
       <section class="panel-block cm-log" aria-labelledby="cm-log-h">
-        <h3 id="cm-log-h">Email messages</h3>
+        <h3 id="cm-log-h">Email log</h3>
         ${data.messages.length ? html`<div class="table-scroll"><table class="data">
           <thead><tr><th scope="col">When</th><th scope="col"></th><th scope="col">Outcome</th>
             <th scope="col">Subject</th><th scope="col">From / to</th><th scope="col">Case</th></tr></thead>

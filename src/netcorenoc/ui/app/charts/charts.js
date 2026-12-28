@@ -196,11 +196,13 @@ export function Series({
   // BUCKET, and the summary an operator reads as "how many" is the sum over the window. Summing a
   // gauge and taking the last count are each the other's defect, so the mark decides, and
   // `summary` names which was taken so the two can never again be read as the same thing.
+  // A series may carry `now`, its value at this moment: a bucket that holds a PEAK is not one.
   // `total` says a LINE is also a count per bucket (the severity lines, v0.22.0), so its
   // summary is the sum like a column's, not the last bucket's reading.
   const perBucketCount = mark === "column" || total;
   const perSeries = lines.map((one) => {
     const readable = (one.values || []).filter((v) => v != null);
+    if (one.now != null) return { name: one.name, value: Number(one.now) };
     if (!readable.length) return { name: one.name, value: null };
     const value = perBucketCount
       ? readable.reduce((sum, v) => sum + Number(v), 0)
@@ -212,7 +214,7 @@ export function Series({
   const latest = total && perSeries.length > 2
     ? [{ name: "all", value: perSeries.reduce((sum, one) => sum + (one.value ?? 0), 0) }]
     : perSeries;
-  const summary = perBucketCount ? "Total" : "Latest";
+  const summary = perBucketCount ? "Total" : lines.every((one) => one.now != null) ? "Now" : "Latest";
   const ticks = [0, Math.floor((n - 1) / 2), n - 1]
     .filter((i, at, all) => i >= 0 && all.indexOf(i) === at)
     .map((i) => ({ at: n < 2 ? 0 : (i / (n - 1)) * 100, text: labels[i] ?? "" }))

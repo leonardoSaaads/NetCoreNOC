@@ -8,6 +8,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
+import { taken } from "../../../core/files.js";
 import { plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { PluginFields } from "./pluginfields.js";
@@ -15,7 +16,7 @@ import { api, download, sentence } from "./pluginui.js";
 
 const CHECK_AFTER_MS = 500;
 const GROUPS = [["events", "Events", "on:"], ["values", "Values", "{case.title}"], ["filters", "Filters", "{case.title|html}"],
-  ["field_types", "Kinds of field", "type:"], ["places", "Tabs", "for:"]];
+  ["field_types", "Kinds of field", "type:"], ["files", "Files of a case", "type: file"], ["places", "Tabs", "for:"]];
 /** What a word becomes in the text it is put in. */
 const AS = { values: (name) => `{${name}}`, filters: (name) => `|${name}`, events: (name) => `${name}:` };
 
@@ -124,7 +125,7 @@ export class PluginDocument extends Component {
             onClick=${() => this.save({ document: text })}>${busy ? "Saving…" : "Save"}</button>` : null}
           <button type="button" class="btn-ghost" onClick=${() => download(`${p.plugin}.yaml`, text)}><${Icon} name="download" /> Download</button>
           ${writes ? html`<label class="plg-file"><${Icon} name="upload" /> Import<input type="file" class="visually-hidden"
-            accept=".yaml,.yml,.json" onChange=${(e) => this.file(e.currentTarget.files[0])} /></label>` : null}
+            accept=".yaml,.yml,.json" onChange=${(e) => this.file(taken(e)[0])} /></label>` : null}
           ${writes && p.shipped ? html`<button type="button" class="linkish" disabled=${busy} title="What was changed here is lost; the settings stay"
             onClick=${() => this.save({ shipped: true })}>Use NetCoreNOC's version ${p.shipped}</button>` : null}
         </div>

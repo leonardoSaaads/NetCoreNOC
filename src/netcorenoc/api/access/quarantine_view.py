@@ -15,7 +15,7 @@ from typing import Any
 
 __all__ = ["REASONS", "describe", "summary"]
 
-_SNMP = ("#/settings?tab=snmp", "SNMP settings")
+_SNMP = ("#/brokers/1/snmp", "SNMP settings")
 #: reason code -> (label, what to do, (screen, its name) or None).
 REASONS: dict[str, tuple[str, str, tuple[str, str] | None]] = {
     "community-not-accepted": (

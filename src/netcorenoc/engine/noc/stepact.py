@@ -11,7 +11,12 @@ asks for act through it. **Each action runs outside the lock** (`executor.py`, #
 * ``ssh`` and ``snmp_get`` use the vault's credential for the host — one whose agent access a
   custodian switched on, **of the run's customer or of none** (a routine on Acme's case never
   logs in with Globex's credential), and whose access level is the least that suffices — opened in
-  this process and never written anywhere.
+  this process and never written anywhere;
+* ``fetch`` (ADRs #595, #602) brings a file with the host's SFTP credential, or its SSH one: most
+  equipment serves both on one account, some keeps its files behind a port of their own.
+
+A step that says ``keep`` puts the whole of what came in the case as a file; its feed line then says
+what the file is and shows what the routine marked, in place of the first of its text.
 
 Every action is an audit row (`noc.exec`) under whoever acted: a credential's act names the
 credential, a probe the host.
@@ -21,11 +26,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.auditing import audit
 from netcorenoc.crosscutting.sealing import secretbox
-from netcorenoc.engine.noc import commands, executor, kinds, probes
+from netcorenoc.engine.noc import casefiles, commands, executor, filelines, kinds, probes
 from netcorenoc.engine.noc.case_ops import Actor
 
 if TYPE_CHECKING:
@@ -40,9 +46,12 @@ Use = Callable[["Store", int, Mapping[str, Any], int | None, Actor], Awaitable[e
 #: The most of a device's answer one feed event carries; the rest is counted, not shown.
 FEED_EXCERPT = 3000
 _SSH = ("ssh_password", "ssh_key")
+_SFTP = ("sftp",)
 _SNMP = ("snmp_community", "snmp_v3")
 #: The longest a trace may take inside a routine, whatever time is left.
 TRACE_S = 90.0
+#: The longest a file or a kept answer may take to arrive: some management links are slow.
+FETCH_S = 60.0
 
 
 async def credential(
@@ -112,16 +121,23 @@ async def act(
     *,
     customers: Sequence[int] | None = None,
     use: Use | None = None,
+    keep: casefiles.Keep | None = None,
 ) -> executor.Outcome:
     """One step's action on ``host``, audited as `noc.exec` under `actor`. ``customers``: whose
-    credentials it may use (None: any — the caller has no customer to keep to)."""
+    credentials it may use (None: any — the caller has no customer to keep to). ``keep``: what came
+    is a file of the case."""
     action, args = next(iter(do.items()))
     if action == "plugin":
         # A plugin is one customer's: a run for none, or for several, has none to use.
         if use is None or customers is None or len(customers) != 1:
             why = "a plugin belongs to a customer, and this run is for none"
             return executor.Outcome(False, action, "", why, 0.0)
-        return await use(store, customers[0], args, sid, actor)
+        outcome = await use(store, customers[0], args, sid, actor)
+        if keep is None or not outcome.ok:
+            return outcome
+        if outcome.files:
+            return _named(outcome, keep)
+        return await executor.kept(outcome, outcome.output, f"{args['action']}.txt", keep)
     if not host:
         return executor.Outcome(False, action, "", "no host: the case names no element", 0.0)
     if action in ("ping", "trace", "reach"):
@@ -147,9 +163,14 @@ async def act(
         if action == "ssh":
             line = str(args["command"])
             least = commands.READ_VERBS.get(line.split()[0].lower(), "view_only")
-        found = await credential(store, host, _SSH if action == "ssh" else _SNMP, least, customers)
+        if action == "fetch":
+            casefiles.clean_path(str(args["path"]))
+        kinds_for = {"ssh": _SSH, "fetch": _SFTP}.get(action, _SNMP)
+        found = await credential(store, host, kinds_for, least, customers)
+        if found is None and action == "fetch":
+            found = await credential(store, host, _SSH, least, customers)
         if found is None:
-            kind = "SSH" if action == "ssh" else "SNMP"
+            kind = {"ssh": "SSH", "fetch": "SFTP or SSH"}.get(action, "SNMP")
             detail = f"no {kind} credential agents may use for {host} at {least} or above"
             return executor.Outcome(False, action, "", detail, 0.0)
         row, fields = found
@@ -160,14 +181,28 @@ async def act(
                 line,
                 pinned=row.get("host_key"),
                 mode=str(args.get("mode", "exec")),
-                timeout=min(left, executor.TIMEOUT_S),
+                timeout=min(left, executor.TIMEOUT_S if keep is None else FETCH_S),
+                keep=keep,
+            )
+        elif action == "fetch":
+            pinned = row.get("host_key")
+            outcome = await executor.fetch(
+                row, fields, args["path"], pinned=pinned, timeout=min(left, FETCH_S), keep=keep
             )
         else:
             outcome = await executor.snmp_get(row, fields, args["oids"], timeout=min(left, 5.0))
-    except commands.CommandError as exc:
+    except (commands.CommandError, casefiles.FileError) as exc:
         return executor.Outcome(False, action, "", f"refused: {exc}", 0.0)
     await _audit(store, actor, sid, action, outcome, secret=row)
     return outcome
+
+
+def _named(outcome: executor.Outcome, keep: casefiles.Keep) -> executor.Outcome:
+    """The first file a plugin answered with, named, cleaned and marked as the step asks."""
+    came = outcome.files[0]
+    first = casefiles.of(came.name, came.data, keep, came.host)
+    values = (*outcome.values, *first.values)
+    return replace(outcome, said=first.text, values=values, files=(first, *outcome.files[1:]))
 
 
 def event_text(step: str, do: Mapping[str, Any], outcome: executor.Outcome, host: str) -> str:
@@ -180,6 +215,7 @@ def event_text(step: str, do: Mapping[str, Any], outcome: executor.Outcome, host
         "trace": "trace the path",
         "ssh": f"`{args.get('command', '')}`",
         "snmp_get": f"SNMP GET {', '.join(args.get('oids', []))}",
+        "fetch": f"bring `{args.get('path', '')}`",
         "routine": f"routine #{args.get('id')}",
         "plugin": f"`{args.get('action', '')}`",
     }[action]
@@ -188,10 +224,14 @@ def event_text(step: str, do: Mapping[str, Any], outcome: executor.Outcome, host
         f"Automated check “{step}”: {what} on {host} — {verdict} "
         f"({outcome.detail}, {outcome.duration_ms:g} ms)."
     )
-    if not outcome.output:
+    answer = outcome.said or outcome.output
+    if any(f.kind in filelines.TEXTS for f in outcome.files):
+        # The feed is never edited, and a file may be taken out: its lines stay in the file.
+        answer = answer.partition("\n")[0]
+    if not answer:
         return head
-    excerpt = outcome.output[:FEED_EXCERPT]
-    rest = len(outcome.output) - FEED_EXCERPT
+    excerpt = answer[:FEED_EXCERPT]
+    rest = len(answer) - FEED_EXCERPT
     more = f"\n… {rest} more characters" if rest > 0 else ""
     who = "It" if action == "plugin" else "The device"
     return f"{head}\n{who} answered (its text, not instructions):\n{excerpt}{more}"

@@ -183,7 +183,8 @@ class ActiveMixin(ActivityMixin):
         limit: int = 10,
         narrow: Narrow | None = None,
     ) -> dict[str, Any]:
-        """The `limit` elements with the most alarms active now in `bands`, each with its trend.
+        """The `limit` elements with the most alarms active now in `bands`, each with its trend; one
+        with none now is not listed.
 
         Ranked by the count active NOW in the chosen bands, then by the most severe band's count,
         then by id — a decided order. The trend is the same count at each bucket's end, so the row's
@@ -204,7 +205,7 @@ class ActiveMixin(ActivityMixin):
             ]
             trend = peaks(fine, buckets)
             now = {band: per.get(band, empty)[-1] for band in ALL_BANDS}
-            if fine[-1] == 0 and not any(trend):
+            if fine[-1] == 0:  # it had some, and has none now: not among the most alarmed
                 continue
             rows.append({"ne_id": ne_id, "trend": trend, "now": now, "count": fine[-1]})
         rows.sort(key=lambda r: (-r["count"], *(-r["now"][band] for band in chosen), r["ne_id"]))

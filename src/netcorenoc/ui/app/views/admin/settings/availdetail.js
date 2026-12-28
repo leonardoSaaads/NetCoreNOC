@@ -1,4 +1,4 @@
-/* Settings → System → Availability: the details of what is picked in the picture (ADR #556).
+/* Config → Availability: the details of what is picked in the picture (ADR #556).
  *
  * What was a card of its own is now the detail of the thing it describes, shown beside the
  * picture when that thing is picked: the database's failover on the database, the outside

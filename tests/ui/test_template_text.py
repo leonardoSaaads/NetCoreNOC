@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+import netcorenoc
 import uicss
 
 
@@ -475,3 +476,33 @@ def test_no_component_method_shadows_a_preact_instance_field() -> None:
         for match in shape.finditer(path.read_text(encoding="utf-8"))
     ]
     assert not found, f"a component method shadows a field Preact sets on the instance: {found}"
+
+
+def test_no_template_carries_an_html_entity() -> None:
+    """`htm` hands text and attributes to Preact as they are: a line break written as an entity in a
+    placeholder is five characters on the screen. The character itself is written instead."""
+    import netcorenoc
+
+    ui = Path(netcorenoc.__file__).resolve().parent / "ui" / "app"
+    found = [
+        f"{path.relative_to(ui)}: {match}"
+        for path in sorted(ui.rglob("*.js"))
+        if path.name != "dom.js"  # the escaper writes them
+        for match in re.findall(r"&(?:#x?[0-9a-fA-F]+|[a-z]{2,8});", path.read_text("utf-8"))
+    ]
+    assert not found, f"an HTML entity is shown as its own characters: {found}"
+
+
+def test_a_pattern_is_one_a_browser_takes_and_is_never_empty() -> None:
+    """A field's `pattern` given as nothing is `pattern=""`, which accepts nothing: every field of
+    the routine's form refused what was typed, with no message (found in a real browser). And a
+    browser compiles one with the `v` flag, where a lone `-` in brackets is an error."""
+    ui = Path(netcorenoc.__file__).resolve().parent / "ui" / "app"
+    for path in sorted(ui.rglob("*.js")):
+        source = path.read_text(encoding="utf-8")
+        assert not re.search(r"pattern=\$\{[^}]*(?:null|undefined)", source), path.name
+        for pattern in re.findall(r"""pattern(?:=|: )"([^"]+)\"""", source):
+            inside = re.findall(r"\[([^\]]*)\]", pattern.replace("\\\\", "\\"))
+            for one in inside:
+                bare = re.sub(r"\\.|[0-9A-Za-z]-[0-9A-Za-z]", "", one)
+                assert "-" not in bare, f"{path.name}: {pattern}"

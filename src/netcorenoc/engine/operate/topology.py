@@ -1,4 +1,4 @@
-"""Where the appliance runs, as Settings → System → Availability draws it (ADR #556).
+"""Where the appliance runs, as Config → Availability draws it (ADR #556).
 
 One picture for each way the appliance is deployed, built only from what it can see:
 

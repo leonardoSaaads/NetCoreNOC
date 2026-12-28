@@ -194,12 +194,12 @@ class NocCaseMixin(StoreBase):
         return [int(r[0]) for r in await cur.fetchall()]
 
     async def noc_cases_orphaned(self, limit: int = 200) -> list[dict[str, Any]]:
-        """Live cases whose situation has resolved, with how it did."""
+        """Live cases whose situation resolved and the NOC was not asked yet (ADR #601), and how."""
         cur = await self.conn.execute(
             "SELECT c.situation_id, c.status, s.resolution, s.closed_at FROM noc_case c "
             "JOIN situation s ON s.id = c.situation_id WHERE s.status = 'resolved' "
             "AND c.status NOT IN ('resolved', 'closed', 'validate') "
-            "ORDER BY c.situation_id LIMIT ?",
+            "AND COALESCE(c.confirm_asked_at < s.closed_at, true) ORDER BY c.situation_id LIMIT ?",
             (limit,),
         )
         return [dict(r) for r in await cur.fetchall()]

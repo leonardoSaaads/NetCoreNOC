@@ -65,8 +65,8 @@ td.sla-editing { padding: var(--space-2) 0; }
   }
   body:has(.sla-report) { background: #fff; }
   .shell:has(.sla-report) .main, .shell:has(.sla-report) .work { display: block; height: auto; overflow: visible; padding: 0; }
-  .shell:has(.sla-report) :is(.sidebar, .nav, .topbar, .banners, .work-heading, .record-head, .highlights:not(.sla-figures), .cust-keys, .tabs-line,
-    .cust-brokers, .sla-title, .sla-bar, .sla-form, .sla-outage, .ckt-acts, button),
+  .shell:has(.sla-report) :is(.sidebar, .nav, .topbar, .banners, .work-heading, .cust-head, .cust-nav,
+    .sla-title, .sla-bar, .sla-form, .sla-outage, .ckt-acts, button),
   .customer-record:has(.sla-report) > .linkish, .sla > .linkish { display: none; }
   .sla-print { display: block; font-size: var(--fs-xl); font-weight: 600; }
   .sla-report .table-scroll { overflow: visible; }

@@ -18,7 +18,7 @@ __all__ = ["PRUNE_BATCH", "PRUNE_STEPS", "PruneCursor", "RetentionMixin"]
 #: quarantined packets it deletes — so no statement of the sweep runs long.
 PRUNE_BATCH = 1000
 #: The sweep's steps, in order: a situation's alarms go free only once its links are gone.
-PRUNE_STEPS = ("situations", "alarms", "early_clears", "quarantine")
+PRUNE_STEPS = ("situations", "alarms", "early_clears", "quarantine", "notifications")
 
 
 @dataclass
@@ -65,7 +65,8 @@ class RetentionMixin(StoreBase):
         while not cursor.done:  # in the caller's transaction; the appliance commits each batch
             for name, n in (await self.prune_batch(now - retention_s, cursor)).items():
                 counts[name] = counts.get(name, 0) + n
-        counts.pop("early_clears", None)
+        for name in ("early_clears", "notifications"):
+            counts.pop(name, None)
         return counts
 
     async def limit_statements(self, ms: int) -> None:
@@ -90,6 +91,11 @@ class RetentionMixin(StoreBase):
             "SELECT ctid FROM alarm_early_clear WHERE cleared_at < ? LIMIT ?))",
             "quarantine": "DELETE FROM quarantine WHERE id IN "
             "(SELECT id FROM quarantine WHERE received_at < ? LIMIT ?)",
+            # ADR #589: a mention is kept by its case; what the bell held of it goes once read, or
+            # once it is too old for the bell to show (`store/noc/feed.py`).
+            "notifications": "DELETE FROM noc_notification WHERE id IN "
+            "(SELECT id FROM noc_notification "
+            "WHERE COALESCE(read_at, created_at + interval '14 days') < ? LIMIT ?)",
         }[step]
         cur = await self.conn.execute(statement, (cutoff, limit))
         if cur.rowcount < limit:

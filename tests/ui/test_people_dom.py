@@ -15,13 +15,18 @@ what the screens do with the payloads the appliance really sends:
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from typing import Any
 
+import netcorenoc
+from netcorenoc.crosscutting.rbac.tables import PERMISSIONS
 from netcorenoc.store import Store
 
 import domdriver
 import uifixtures
 from domdriver import dom_test
+
+UI_DIR = Path(netcorenoc.__file__).parent / "ui"
 
 
 async def _render(store: Store, role: str, where: str, **extra: Any) -> dict[str, Any]:
@@ -61,6 +66,14 @@ async def test_the_grid_is_grouped_named_and_locks_what_the_role_cannot_hold(
     assert "Clear alarms" in dump and "Manage users" in dump
     # The Roles tab opens on Editor: every admin-only capability is drawn locked, not offered.
     assert dump.count(".cap-above") >= 10, "admin-only capabilities are offered to the editor role"
+
+
+def test_every_capability_has_words_in_the_grid() -> None:
+    """Twenty capabilities reached the server with no line in the grid: they fell into *Other*,
+    under their identifier, on Roles and on Your account (ADR #591)."""
+    source = (UI_DIR / "app/views/admin/people/capgrid.js").read_text(encoding="utf-8")
+    lines = set(re.findall(r'\["([a-z_]+\.[a-z_]+)"', source))
+    assert lines == set(PERMISSIONS), "a capability without words, or words for none"
 
 
 @dom_test

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 import domdriver
@@ -402,3 +403,27 @@ def _with_host_series(captured: dict[str, Any], cpu: list[float | None]) -> dict
     }
     body["samples"] = sum(1 for value in cpu if value is not None)
     return {**captured, path: {"status": 200, "json": body}}
+
+
+@dom_test
+async def test_now_is_what_is_active_now_and_not_the_last_columns_peak(
+    routes: dict[str, Any],
+) -> None:
+    """Seen in the lab: every alarm had cleared, and the chart beside *0 active alarms* said
+    "Now 12 active" for five minutes: a column holds the most active at once in it."""
+    key = "/api/activity/active?buckets=24&range_s=7200"
+    peak = copy.deepcopy(routes["admin"][key]["json"])
+    peak["series"]["critical"] = [0] * 23 + [12]
+    peak["now"] = dict.fromkeys(peak["now"], 0)
+    for now, said in ((0, "Now 0 active."), (3, "Now 3 active: 3 critical.")):
+        peak["now"]["critical"] = now
+        result = domdriver.run_scenario(
+            "charts",
+            {
+                "routes": {**routes["admin"], key: {"status": 200, "json": peak}},
+                "navigate": "#/overview",
+                "updates": [],
+            },
+        )
+        labels = [str(chart["label"]) for chart in result["charts"]]
+        assert any(x.startswith("Active alarms,") and x.endswith(said) for x in labels), labels

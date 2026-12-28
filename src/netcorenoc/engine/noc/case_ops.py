@@ -59,9 +59,9 @@ class Actor:
 SYSTEM = Actor("system", "NetCoreNOC", "system", None)
 
 
-async def event(store: Store, sid: int, body: str, now: float, actor: Actor = SYSTEM) -> None:
-    """An `internal` event in the feed: the case's own history."""
-    await store.noc_post(
+async def event(store: Store, sid: int, body: str, now: float, actor: Actor = SYSTEM) -> int:
+    """An `internal` event in the feed: the case's own history. The post's id."""
+    return await store.noc_post(
         sid, actor.author(), visibility="internal", kind="event", body=body[:8000], now=now
     )
 
@@ -273,7 +273,7 @@ async def auto_pend(
     sid = int(case["situation_id"])
     to = cases.transition("auto_pend", str(case["status"]), to=status)
     fields: dict[str, Any] = {k: v for k, v in update.items() if k in cases.TEXT_FIELDS}
-    fields["next_update_at"] = now + wait_s
+    fields |= {"next_update_at": now + wait_s, "title": update.get("title") or cases.title_of(case)}
     merged = {**case, **fields}
     lacking = cases.missing(merged, to, now=now)
     if lacking:

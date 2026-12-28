@@ -78,7 +78,13 @@ tr.row-muted td { color: var(--fg-muted); }
 .brk-card-head p { margin: 2px 0 0; }
 .brk-card-line { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .brk-card-head button { display: inline-flex; align-items: center; gap: var(--space-1); }
-.brk-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-3); }
+/* ADR #592: devices Docker shows under one address — drawn, with the way out beside it. */
+.brk-shared { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--radius-2); background: color-mix(in srgb, var(--warn) 7%, transparent); }
+.brk-shared-flow { font-size: 18px; display: inline-flex; align-items: center; gap: 2px; color: var(--warn); }
+.brk-shared-flow i { width: 1.5rem; height: 0; margin: 0 var(--space-1); border-top: 2px solid currentColor; }
+.brk-shared-flow code { font-size: var(--fs-sm); color: var(--fg); padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-raised); }
+.brk-shared-text { flex: 1 1 14rem; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); }
+.brk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.25rem, 1fr)); gap: var(--space-3); }
 .brk-tile { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); box-shadow: var(--shadow-1); color: var(--fg); text-decoration: none; }
 .brk-tile:hover { border-color: var(--accent); background: var(--bg-hover); }
 .brk-tile-icon { grid-row: span 2; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; font-size: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }

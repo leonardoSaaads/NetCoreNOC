@@ -184,7 +184,7 @@ export class SnmpPanel extends Component {
           </li>`)}</ul>` : html`<p class="muted">No SNMPv3 user yet: v3 traps are refused as
             “unknown user” until one is added.</p>`}
         ${editing !== null ? html`<${SnmpUser} key=${editing} user=${form.users[editing] || null}
-          protocols=${data.protocols} onCancel=${() => this.setState({ editing: null })}
+          protocols=${data.protocols} broker=${this.props.brokerId} onCancel=${() => this.setState({ editing: null })}
           onDone=${(user) => {
             const users = [...form.users];
             if (editing < users.length) users[editing] = user; else users.push(user);
@@ -208,7 +208,7 @@ export class SnmpPanel extends Component {
         <${SectionHeading} title="Trap forwarders"
           hint="Relays whose traps name the device they forward (snmpTrapAddress, RFC 3584). One address or network per line." />
         <textarea class="mono snmp-forwarders" rows="3" value=${form.forwarders} disabled=${!writable}
-          aria-label="Trap forwarders" placeholder="10.20.0.5&#10;10.20.1.0/24"
+          aria-label="Trap forwarders" placeholder=${"10.20.0.5\n10.20.1.0/24"}
           onInput=${(e) => this.set({ forwarders: e.currentTarget.value })}></textarea>
         <p class="hint">A trap's device is the address it came from. From a forwarder listed here — an
           SNMP aggregator, another NMS — it is the device the trap names instead. A load balancer that

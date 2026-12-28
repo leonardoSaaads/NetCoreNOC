@@ -11,10 +11,11 @@
  *   * **Additional docs** — what it handed over for troubleshooting, and the text read from each;
  *   * **Circuits** — each circuit and its path, hop by hop, and at `circuits/sla` its service level
  *     where somebody turned it on (ADR #587);
- *   * **Access**, **Communications** and **Routines** — what the NOC operates by — drawn as three
- *     cards above the rest (ADR #507, `customers/custhead.js`): the logins to its hosts, the mailbox
- *     every case writes from, and its troubleshooting trees. Each ends in the customer's own
- *     plugins (ADR #579), and `{part}/p{id}` opens one.
+ *   * **Access**, **Communications** and **Routines** — what the NOC operates by (ADR #507): the
+ *     logins to its hosts, the mailbox every case writes from, and its troubleshooting trees. Each
+ *     holds the customer's own plugins (ADR #579), and `{part}/p{id}` opens one.
+ *
+ * One row of tiles above is the summary and the way between them (ADR #591, `custhead.js`).
  *
  * The **Default** customer is the one every broker points to until it is pointed elsewhere: it is
  * renamed here, never ended.
@@ -31,9 +32,9 @@ import { html, Component, cx } from "../../../core/dom.js";
 import { get, post } from "../../../core/api.js";
 import { Destructive } from "../../../widgets/destructive.js";
 import { StepUpFields, stepupBody } from "../../../signin/stepup.js";
-import { Loader, Empty } from "../../../widgets/widgets.js";
+import { Loader, Empty, NotOpened } from "../../../widgets/widgets.js";
 import { can } from "../../../core/session.js";
-import { plural, relative, timeTitle } from "../../../core/format.js";
+import { plural } from "../../../core/format.js";
 import { refreshRoster } from "../../../core/roster.js";
 import { Icon } from "../../../widgets/icons.js";
 import { BOOK } from "../overview/nocui.js";
@@ -45,9 +46,8 @@ import { ServiceLevel } from "./sla.js";
 import { CustomerAccess } from "./custaccess.js";
 import { CustomerMail } from "./custmail.js";
 import { CustomerRoutines } from "./custroutines.js";
-import { CustomerBrokers, CustomerName, KEY_PARTS, KeyParts } from "./custhead.js";
+import { BookNav, CustomerBrokers, CustomerName, KEY_PARTS } from "./custhead.js";
 import { PluginPage } from "../plugins/plugin.js";
-import { PluginShelf } from "../plugins/pluginshelf.js";
 
 /** Parts by the names they had: what was linked still opens. */
 const ONCE = { workbook: "contacts", email: "communications" };
@@ -204,21 +204,10 @@ class CustomerRecord extends Component {
 
   changed() { this.reload(); refreshRoster(); }
 
-  highlights(c) {
-    const by = (who, at) => (at ? html`<span title=${timeTitle(at)}>${relative(at)}${who ? ` · ${who}` : ""}</span>` : html`<span class="muted">never</span>`);
-    return html`<dl class="highlights">
-      <div><dt>Instructions</dt><dd>${by(c.updated_by, c.instructions ? c.updated_at : null)}</dd></div>
-      <div><dt>NOC memory</dt><dd>${by(c.memory_by, c.memory_at)}</dd></div>
-      <div><dt>Work Contact</dt><dd>${plural(c.workbook.reduce((n, p) => n + p.contacts.length, 0), "contact")} · ${plural(c.workbook.length, "company", "companies")}</dd></div>
-      <div><dt>Documents</dt><dd>${plural(c.docs.length, "file")}</dd></div>
-      <div><dt>Circuits</dt><dd>${c.circuits}</dd></div>
-      <div><dt>Open cases</dt><dd class=${cx(c.open_cases && "cust-open")}>${c.open_cases}</dd></div>
-    </dl>`;
-  }
-
   render({ part, sub, query, navigate }, { c, error, ending, ended }) {
     const back = html`<a class="linkish" href="#/customers">← Customers</a>`;
-    if (error) return html`<div>${back}<p class="err" role="alert">${error}</p></div>`;
+    if (error) return html`<${NotOpened} icon="building" error=${error} list="All customers"
+      onBack=${() => navigate("#/customers")} />`;
     if (ended) {
       return html`<div class="customer-record">${back}<p class="ok-note" role="status"><b>${c.name} is no
         longer a customer.</b> Deleted: ${plural(ended.contacts, "contact")}, ${plural(ended.documents, "document")},
@@ -230,30 +219,23 @@ class CustomerRecord extends Component {
     const go = (to) => navigate(`#/customers/${c.id}/${to}`);
     const asked = ONCE[part] || part;
     const shown = BOOK.some(([id]) => id === asked) ? asked : "instructions";
-    const keyed = new Set(KEY_PARTS.map(([id]) => id));
-    const plugin = keyed.has(shown) && /^p([0-9]+)$/.exec(sub || "");
+    const plugin = KEY_PARTS.includes(shown) && /^p([0-9]+)$/.exec(sub || "");
     return html`<article class="customer-record" aria-labelledby="cust-heading">
-      ${back}
-      <header class="record-head">
+      <header class="cust-head">
+        <a class="cust-back" href="#/customers" aria-label="All customers" title="All customers"><${Icon} name="chevron" /></a>
         <span class="record-icon"><${Icon} name="building" /></span>
         <div class="record-title">
-          <p class="record-kind">Customer <span class="mono">${c.slug}</span></p>
           <${CustomerName} key=${c.name} c=${c} onRenamed=${() => this.changed()} />
+          <p class="cust-facts"><span title="Network elements">${plural(c.element_count, "element")}</span>
+            <${CustomerBrokers} key=${`b-${c.id}`} c=${c} /></p>
         </div>
-        <p class="muted cust-head-note">${plural(c.element_count, "element")} · what its agents read before acting on its network</p>
-        ${can("organizations.write") && !ending && !c.is_default ? html`<button type="button" class="danger cust-end-open"
+        ${c.open_cases ? html`<a class="cust-cases" href="#/cases"><b>${c.open_cases}</b> open ${c.open_cases === 1 ? "case" : "cases"}</a>` : null}
+        ${can("organizations.write") && !ending && !c.is_default ? html`<button type="button" class="linkish danger-link"
           onClick=${() => this.setState({ ending: true })}>End service…</button>` : null}
       </header>
-      ${plugin ? null : html`<${CustomerBrokers} key=${`b-${c.id}`} c=${c} />`}
       ${ending ? html`<${EndService} c=${c} onCancel=${() => this.setState({ ending: false })}
         onEnded=${(result) => { this.setState({ ended: result }); refreshRoster(); }} />` : null}
-      ${plugin ? null : this.highlights(c)}
-      <${KeyParts} c=${c} shown=${shown} go=${go} />
-      ${plugin ? null : html`<div class="tabs-line" role="tablist" aria-label=${`${c.name}'s book`}>
-        ${BOOK.filter(([id]) => !keyed.has(id)).map(([id, label, icon]) => html`<button type="button" role="tab" key=${id}
-          aria-selected=${shown === id} class=${cx("tab-line", shown === id && "on")}
-          onClick=${() => go(id)}><${Icon} name=${icon} /> ${label}</button>`)}
-      </div>`}
+      <${BookNav} c=${c} shown=${shown} go=${go} />
       ${plugin ? html`<${PluginPage} key=${plugin[1]} c=${c} id=${Number(plugin[1])} place=${shown} query=${query} navigate=${navigate} />`
         : this.part(shown, c)}
     </article>`;
@@ -269,8 +251,7 @@ class CustomerRecord extends Component {
       ${shown === "circuits" && sub !== "sla" ? html`<${Circuits} c=${c} circuitId=${Number(sub) || null} query=${query}
         navigate=${navigate} onChanged=${() => this.changed()} />` : null}
       ${shown === "access" ? html`<${CustomerAccess} c=${c} navigate=${navigate} />` : null}
-      ${shown === "communications" ? html`<${CustomerMail} c=${c} />
-        <${PluginShelf} c=${c} place="communications" navigate=${navigate} />` : null}
+      ${shown === "communications" ? html`<${CustomerMail} c=${c} navigate=${navigate} />` : null}
       ${shown === "routines" ? html`<${CustomerRoutines} c=${c} routineId=${Number(sub) || null} navigate=${navigate} />` : null}`;
   }
 }

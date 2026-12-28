@@ -48,6 +48,12 @@ export function Empty({ icon, title, will, meanwhile, children }) {
   </div>`;
 }
 
+/** A record that did not open — removed, or not this person's to see — and the way to its list. */
+export function NotOpened({ icon, error, list, onBack }) {
+  return html`<div role="alert"><${Empty} icon=${icon} title=${error[0].toUpperCase() + error.slice(1)}>
+    <button type="button" onClick=${onBack}>${list}</button><//></div>`;
+}
+
 export function Failed({ error, retry, what }) {
   const status = error && error.status;
   return html`<div class="state state-error" role="alert">
@@ -144,7 +150,8 @@ export class Loader extends Component {
     }
   }
 
-  /** Subclasses implement. Must return the data the view renders from. */
+  /** Subclasses implement. Must return the data the view renders from. A record's screen also sets
+   * `missing` — `{ icon, list, onBack }` — for an address that names none. */
   async load() { throw new Error(`${this.constructor.name} does not implement load()`); }
 
   /** Subclasses implement. Receives whatever `load()` resolved to. */
@@ -153,6 +160,9 @@ export class Loader extends Component {
   render() {
     const { status, data, error } = this.state;
     if (status === "loading") return html`<${Loading} label=${this.loadingLabel ?? "Loading"} />`;
+    if (status === "error" && this.missing && error.status === 404) {
+      return html`<${NotOpened} error=${failureText(error)} ...${this.missing} />`;
+    }
     if (status === "error") {
       return html`<${Failed} error=${error} retry=${this.reload} what=${this.what ?? null} />`;
     }
@@ -161,6 +171,15 @@ export class Loader extends Component {
 }
 
 /* ---------- presentation ---------- */
+
+/** One choice out of a few, as one control: `options` are `[key, word, title?]`. */
+export function Segmented({ label, options, value, onChange, disabled }) {
+  return html`<div class="seg" role="radiogroup" aria-label=${label}>
+    ${options.map(([key, word, title]) => html`<button type="button" key=${key} role="radio" title=${title}
+      aria-checked=${value === key ? "true" : "false"} class=${cx("seg-btn", value === key && "on")}
+      disabled=${disabled} onClick=${() => onChange(key)}>${word}</button>`)}
+  </div>`;
+}
 
 export function Badge({ tone, title, children }) {
   return html`<span class=${cx("badge", tone && `badge-${tone}`)} title=${title}>${children}</span>`;

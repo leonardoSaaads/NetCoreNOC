@@ -253,7 +253,7 @@ async def test_a_routines_step_uses_a_plugin_and_the_editor_opens_it_again(store
     assert "Panel: Tell it" in shown["step"]["options"]
     made = next(p["body"] for p in shown["posts"] if p["path"] == "/api/noc/playbooks")
     steps = made["document"]["steps"]
-    assert steps["t0"]["do"] == {
+    assert steps["step_1"]["do"] == {
         "plugin": {"use": "panel", "action": "tell", "inputs": {"text": "Checking {ip}"}}
     }
 

@@ -240,6 +240,8 @@ def create_app(
     cases.cases.register(app, ctx)
     noc.noc_overview.register(app, ctx)  # ADR #470
     cases.case_feed.register(app, ctx)
+    cases.case_files.register(app, ctx)  # ADRs #594, #595, #602: a case's files and readings
+    cases.case_attach.register(app, ctx)  # ADR #602: a person attaches one, or takes it out
     cases.case_email.register(app, ctx)  # ADR #500: email from the case's feed
     customers.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
     noc.noc_exec.register(app, ctx)  # ADR #462: the executor

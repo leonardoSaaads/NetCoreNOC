@@ -5,7 +5,7 @@
  * customer's routines and the shared ones that also run on its cases, opens one as its tree, its
  * runs and **how it improved** (every version, who wrote it and why), and lets a lead write a new
  * one for this customer. It is a lead's (ADR #470): anyone else is told so before anything is read.
- * The plugins stand before the list, whoever reads: they are what a routine works with (ADR #583).
+ * The plugins a routine works with close the page (ADRs #583, #591), whoever reads.
  */
 
 import { html, Component, cx } from "../../../core/dom.js";
@@ -23,28 +23,24 @@ function Card({ p, on, onOpen }) {
   return html`<button type="button" class=${cx("rt-card", on && "is-on", !p.enabled && "is-off")} onClick=${onOpen}>
     <span class="rt-card-top"><${TierBadge} tier=${p.tier} /><b>${p.name}</b>
       <span class=${cx("run-state", p.enabled ? "run-ok" : "run-off")}>${p.enabled ? "On" : "Off"}</span></span>
-    <span class="rt-card-when">${matchText(p.match) || "—"}</span>
-    <span class="rt-card-foot"><span>v${p.version}</span><span>${plural(p.checks, "check")}</span><span>${count(p.runs || 0)} runs</span>
+    <span class="rt-card-when">${matchText(p.match) || "on demand"}</span>
+    <span class="rt-card-foot"><span>v${p.version}</span><span>${plural(p.checks, "check")}</span><span>${plural(p.runs || 0, "run")}</span>
       <span title=${timeTitle(p.last_run_at)}>${p.last_run_at ? relative(p.last_run_at) : "never run"}</span></span>
   </button>`;
 }
 
-/* ADR #507: what a routine does, before any list — the owner's word is that the NOC's heart must be
- * understood at a glance: a case matches it, an agent runs it in one call, the tree decides each
- * next check, and the agent improves it after the case, every version kept. */
+/* ADR #507: the NOC's heart must be understood at a glance — here as four words in a row, each with
+ * its sentence one hover away. */
 const FLOW = [
-  ["cases", "A case arrives", "The routine whose “when” matches its alarm is the one run."],
-  ["bot", "An agent runs it", "Every check on this customer's hosts in one call, through a leased token — never a password."],
-  ["playbook", "The tree decides", "Each result picks the next check, until a verdict and what to do next."],
-  ["sparkle", "It gets better", "After the case the agent writes a better version and says why; every version is kept, with how its runs ended."],
+  ["cases", "Case arrives", "The routine whose “when” matches its alarm is the one run."],
+  ["bot", "Agent checks", "Every check on this customer's hosts in one call, through a leased token — never a password."],
+  ["playbook", "Tree decides", "Each result picks the next check, until a verdict and what to do next."],
+  ["sparkle", "It improves", "After the case the agent writes a better version and says why; every version is kept."],
 ];
 
 function RoutineFlow() {
-  return html`<ol class="rt-flow" aria-label="How a routine works">
-    ${FLOW.map(([icon, title, text], i) => html`<li key=${title}>
-      <span class="rt-flow-mark"><${Icon} name=${icon} /><em>${i + 1}</em></span>
-      <span><b>${title}</b><small>${text}</small></span></li>`)}
-  </ol>`;
+  return html`<ol class="rt-flow" aria-label="How a routine works">${FLOW.map(([icon, title, text]) => html`<li key=${title}
+    title=${text}><${Icon} name=${icon} /> ${title}</li>`)}</ol>`;
 }
 
 export class CustomerRoutines extends Component {
@@ -82,7 +78,6 @@ export class CustomerRoutines extends Component {
     }
     const own = data.playbooks.filter((p) => p.customer_id === c.id);
     const shared = data.playbooks.filter((p) => p.customer_id == null);
-    const runs = data.playbooks.reduce((n, p) => n + (p.runs || 0), 0);
     const writer = can("playbooks.write");
     const group = (title, icon, list, none) => html`<section class="rt-group">
       <h3 class="rt-group-head"><${Icon} name=${icon} /> ${title} <span class="tab-count">${count(list.length)}</span></h3>
@@ -90,21 +85,15 @@ export class CustomerRoutines extends Component {
         on=${routineId === p.id} onOpen=${() => this.open(p.id)} />`)}</div>` : html`<p class="muted">${none}</p>`}
     </section>`;
     return html`<div class="cust-routines">
-      <${RoutineFlow} />
-      ${plugins}
-      <div class="cust-routines-head">
-        <p class="muted">${plural(own.length, "routine")} of ${c.name}'s, ${plural(shared.length, "shared routine")} ·
-          ${" "}${plural(runs, "run")}. An agent runs one in a single call; each version is kept, with why it changed.</p>
-        <a class="linkish" href="#/routines">All routines</a>
+      <div class="part-head"><${RoutineFlow} />
+        <a class="linkish part-act" href="#/routines">All routines</a>
         ${writer ? html`<button type="button" class="primary" onClick=${() => this.setState({ editing: "new" })}>
-          <${Icon} name="playbook" /> New routine for ${c.name}</button>` : null}
-      </div>
-      ${group(`${c.name}'s routines`, "building", own, writer
-        ? `None yet: write the checks ${c.name}'s faults need once, and the next case is checked before anyone is called.`
-        : `None yet for ${c.name}.`)}
-      ${group("Shared — every customer", "globe", shared, "No shared routine.")}
+          <${Icon} name="plus" /> New routine</button>` : null}</div>
+      ${group(`${c.name}'s routines`, "building", own, "None yet: write its checks once, and each new case is checked before anyone is called.")}
+      ${group("Shared with every customer", "globe", shared, "No shared routine.")}
       ${routineId ? html`<${RoutineDetail} key=${routineId} id=${routineId} labels=${data}
         onEdit=${(p) => this.setState({ editing: p })} onChanged=${() => this.read()} />` : null}
+      ${plugins}
     </div>`;
   }
 }

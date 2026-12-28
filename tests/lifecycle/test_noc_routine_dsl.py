@@ -18,6 +18,7 @@ from netcorenoc.engine.noc import (
     playbook,
     probes,
     routine_eval,
+    routine_examples,
     routine_guide,
 )
 from netcorenoc.engine.noc.playbook import PlaybookError
@@ -157,7 +158,7 @@ def test_a_report_of_no_hops() -> None:
 
 # --- the owner's example, and the language --------------------------------------------------
 
-ZAYO = routine_guide.ZAYO_PORT
+ZAYO = routine_examples.ZAYO_PORT
 SHOW = "XCVR 32\n  AdminState : UP\n  LinkStatus : DOWN\n  Rx Power   -40.0 dBm\n"
 
 
@@ -268,11 +269,15 @@ def _zayo_with(path: list[str], value: Any) -> dict[str, Any]:
     [
         (["inputs", "ip"], {"type": "host"}, "not ip/entity/vendor"),
         (["inputs", "xcvr", "type"], "port", "one of host, text, number"),
-        (["inputs", "host", "default"], "{password}", "only ip, entity, vendor"),
+        (
+            ["inputs", "host", "default"],
+            "{password}",
+            "only ip, entity, vendor, port, interface, index",
+        ),
         (["steps", "read", "save"], {"xcvr": {"after": "X"}}, "a new lower-case name"),
         (["steps", "read", "save"], {"a": {"field": "loss_pct"}}, "has no field"),
         (["steps", "read", "save"], {"a": {"oid": "1.3.6"}}, "only an snmp_get"),
-        (["steps", "read", "do", "ssh", "host"], "{nobody}", "is not ip, entity"),
+        (["steps", "read", "do", "ssh", "host"], "{nobody}", "is not the case's ip"),
         (["steps", "read", "next", "1", "if"], {"value": "link"}, "what to test the value for"),
         (["steps", "read", "next", "1", "if"], {"value": "link", "is_one_of": 3}, "a list"),
         (["steps", "read", "next", "1", "if"], {"any": [{"any": [{"ok": True}]}]}, "one level"),
@@ -294,7 +299,7 @@ def test_what_a_routine_may_not_say(path: list[str], value: Any, says: str) -> N
 
 def test_a_valid_routine_that_tests_a_status_line_for_the_answer_is_warned() -> None:
     """Seen live: an agent tested ``read.detail`` for ``LinkStatus : DOWN`` — valid, never true."""
-    for document in routine_guide.EXAMPLES.values():
+    for document in routine_examples.EXAMPLES.values():
         assert routine_guide.lint(copy.deepcopy(document)) == []
     status = {"value": "read.detail", "has": "LinkStatus : DOWN"}
     for test in (status, {"any": [{"ok": False}, status]}):
@@ -340,5 +345,5 @@ def test_a_pending_end_checks_each_field_of_its_update() -> None:
 
 def test_a_routine_without_match_is_a_tool_and_never_runs_on_its_own() -> None:
     assert not playbook.runs_alone(ZAYO) and playbook.matches(ZAYO, {"vendors": ["x"]})
-    assert playbook.callees(routine_guide.REUSE) == [12]
-    assert playbook.runs_alone(routine_guide.REUSE)
+    assert playbook.callees(routine_examples.REUSE) == [12]
+    assert playbook.runs_alone(routine_examples.REUSE)

@@ -25,7 +25,7 @@ def service_provider(base: str) -> dict[str, Any]:
             {
                 "type": "oauthbearertoken",
                 "name": "Provisioning token",
-                "description": "The token made in Administer, Settings, Single sign-on",
+                "description": "The token made in Config, Single sign-on",
                 "primary": True,
             }
         ],

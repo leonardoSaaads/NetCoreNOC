@@ -39,7 +39,7 @@ import { BrokerAvailability } from "./brokeravail.js";
 export class Brokers extends Component {
   render({ params = [], query, navigate }) {
     const [id, part] = params;
-    if (!Number(id)) return html`<${BrokerList} navigate=${navigate} />`;
+    if (!Number(id)) return html`<${BrokerList} query=${query} navigate=${navigate} />`;
     if (!part) return html`<${BrokerHome} key=${id} id=${Number(id)} navigate=${navigate} />`;
     return html`<${BrokerPart} key=${`${id}-${part}`} id=${Number(id)} part=${part}
       query=${query} navigate=${navigate} />`;
@@ -73,7 +73,8 @@ class BrokerList extends Loader {
     super(props);
     this.what = "the brokers";
     this.loadingLabel = "Reading the brokers";
-    this.state = { ...this.state, adding: false };
+    // `#/brokers?add=proxy&customer=2`: straight to the form, with the answer already given.
+    this.state = { ...this.state, adding: can("brokers.write") && Boolean(props.query?.get("add")) };
   }
 
   async load() { return get("/api/brokers"); }
@@ -83,7 +84,8 @@ class BrokerList extends Loader {
   view(data) {
     const brokers = data.brokers || [];
     if (this.state.adding) {
-      return html`<${BrokerWizard} onCancel=${() => this.setState({ adding: false }, () => this.reload())}
+      return html`<${BrokerWizard} intake=${this.props.query?.get("add")} customer=${Number(this.props.query?.get("customer")) || null}
+        onCancel=${() => this.setState({ adding: false }, () => this.reload())}
         onCreated=${() => refreshBrokers()} />`;
     }
     return html`<div class="brokers">

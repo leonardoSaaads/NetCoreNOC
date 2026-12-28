@@ -231,13 +231,14 @@ export class AgentForm extends Component {
         <${AgentGlyph} agent=${{ role: st.role, icon: st.icon }} size="lg" />
         <h2>${agent ? `Configure ${agent.name}` : "Hire an agent"}</h2>
       </header>
+      <div class="agent-form-cols"><div class="agent-form-main">
       ${this.identity(p, st, catalogue)}
       <fieldset class="form-section"><legend>Thinks with</legend>
         ${agent && HERE.includes(st.adapter) !== HERE.includes(agent.adapter) ? html`<p class="warnbox">
           Moving between the appliance and elsewhere gives ${agent.name} a new key; the old one stops working.</p>` : null}
         <${RunSettings} st=${st} catalogue=${catalogue} hiring=${!agent} set=${(key) => this.set(key)}
           field=${(...args) => this.field(...args)} onChange=${(patch) => this.setState(patch)} />
-      </fieldset>
+      </fieldset></div>
       <div class="folds">
         ${this.place(p, st, this.props)}
         <${Fold} icon="building" title="Customers" warn=${some && !st.customers.length}
@@ -246,7 +247,7 @@ export class AgentForm extends Component {
         <//>
         ${this.job(p, st, catalogue)}
         ${this.limits(p, st)}
-      </div>
+      </div></div>
       ${st.error ? html`<p class="err" role="alert">${st.error}</p>` : null}
       <div class="stepup-acts">
         <button type="submit" class="primary" disabled=${st.busy || !ready}>

@@ -46,44 +46,40 @@ export function Decide({
   // ADR #491: Confirm only where a grouping still waits for it — a New situation. Never on Open (it
   // is confirmed), on Pending (Accept or Reject answer it) or once it is over (Resolved).
   const confirmable = status === "new";
-  return html`<div>
-    <div class="decide">
-      ${/* ADR #480: *Start working this* opens the NOC case of an OPEN situation. Once the case
-            exists the button is its link. */ null}
-      ${status === "open" && !kase && canWork ? html`<button type="button" class="tap promote"
-        disabled=${sending} title=${PROMOTE_TITLE} onClick=${onPromote}>
-        <${Icon} name="headset" /> Start working this
+  return html`<div class="decide">
+    ${/* ADR #480: *Start working this* opens the NOC case of an OPEN situation. Once the case
+          exists the button is its link. */ null}
+    ${status === "open" && !kase && canWork ? html`<button type="button" class="tap promote"
+      disabled=${sending} title=${PROMOTE_TITLE} onClick=${onPromote}>
+      <${Icon} name="headset" /> Start working this
+    </button>` : null}
+    ${kase ? html`<a class="btn-link case-link" href=${`#/cases/${kase.sid}`}
+      title="This situation's case in the NOC">
+      <${Icon} name="headset" /> Case in the NOC · ${CASE_WORDS[kase.status] ?? kase.status}
+    </a>` : null}
+
+    ${/* **What an operator does about a grouping** (ADRs #489, #491): *Confirm grouping* accepts
+          it — the only press that opens a situation — and merging or moving members corrects
+          it (`restructure.js`). *Close situation* is gone: *Clear all active* is the hygiene that
+          ends a situation, and a close left its alarms active under a situation already over.
+          The CLASS is what the DOM harness locates these by. */ null}
+    ${confirmable || restructure ? html`<div class="fb">
+      ${confirmable ? html`<button type="button" class="primary verdict verdict-confirm" disabled=${sending}
+              title=${CONFIRM_TITLE} onClick=${() => onVerdict("confirm")}>
+        <${Icon} name="check" /> Confirm grouping
       </button>` : null}
-      ${kase ? html`<a class="btn-link case-link" href=${`#/cases/${kase.sid}`}
-        title="This situation's case in the NOC">
-        <${Icon} name="headset" /> Case in the NOC · ${CASE_WORDS[kase.status] ?? kase.status}
-      </a>` : null}
+      ${restructure}
+    </div>` : null}
 
-      ${/* **What an operator does about a grouping** (ADRs #489, #491): *Confirm grouping* accepts
-            it — the only press that opens a situation — and merging or moving members corrects
-            it (`restructure.js`). *Close situation* is gone: *Clear all active* is the hygiene that
-            ends a situation, and a close left its alarms active under a situation already over.
-            The CLASS is what the DOM harness locates these by. */ null}
-      ${confirmable || restructure ? html`<div class="fb">
-        ${confirmable ? html`<button type="button" class="primary verdict verdict-confirm" disabled=${sending}
-                onClick=${() => onVerdict("confirm")}>
-          <${Icon} name="check" /> Confirm grouping
-        </button>` : null}
-        ${restructure}
-      </div>` : null}
-
-      ${activeCount > 0
-        ? html`<${BulkClear} active=${activeCount} marked=${markedActive}
-                   confirming=${confirmingClear} sending=${sending}
-                   onAsk=${onAskClear} onGo=${onClearMany} />`
-        : null}
-    </div>
-    ${status === "new" ? html`<p class="hint decide-note">New until somebody presses Confirm
-      grouping — merging and moving members keep it New.</p>` : null}
-    ${status === "open" && !kase && canWork ? html`<p class="hint decide-note">Open, and no NOC case
-      yet. Start working this when this is the situation the NOC should work.</p>` : null}
+    ${activeCount > 0
+      ? html`<${BulkClear} active=${activeCount} marked=${markedActive}
+                 confirming=${confirmingClear} sending=${sending}
+                 onAsk=${onAskClear} onGo=${onClearMany} />`
+      : null}
   </div>`;
 }
+
+const CONFIRM_TITLE = "These alarms belong together: opens the situation. Merging or moving alarms keeps it New.";
 
 const PROMOTE_TITLE =
   "Opens this situation's case in the NOC queue, where a person or an AI agent takes it. It " +

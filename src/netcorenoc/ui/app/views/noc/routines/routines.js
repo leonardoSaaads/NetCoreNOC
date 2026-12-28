@@ -33,7 +33,7 @@ const TIER_WORD = { 1: "Any agent", 2: "Tier 2 and above", 3: "Tier 3 and above"
 
 export function matchText(m) {
   if (!m) return "";
-  return [...(m.vendors || []), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
+  return [...(m.vendors || []), ...(m.interfaces || []).map((i) => `on ${i}`), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
 }
 
 /** How each version's runs ended, in words: "12 runs — 7 resolved, 3 to the queue, 2 failed". */
@@ -227,7 +227,7 @@ export class Routines extends Loader {
           <span class="rt-card-top"><${TierBadge} tier=${p.tier} /><b>${p.name}</b>
             <span class=${cx("run-state", p.enabled ? "run-ok" : "run-off")}>${p.enabled ? "On" : "Off"}</span></span>
           <span class="rt-card-when">${p.match ? matchText(p.match) : "on demand"}</span>
-          <span class="rt-card-foot"><span>${count(p.checks)} ${p.checks === 1 ? "check" : "checks"}</span><span>${count(p.runs || 0)} runs</span>
+          <span class="rt-card-foot"><span>${plural(p.checks, "check")}</span><span>${plural(p.runs || 0, "run")}</span>
             <span title=${timeTitle(p.last_run_at)}>${p.last_run_at ? relative(p.last_run_at) : "never run"}</span></span>
         </button>`)}</div>
       </section>`)}

@@ -140,6 +140,20 @@ async def test_the_top_ten_ranks_by_the_severities_chosen(store: Store) -> None:
     assert [r["ne_id"] for r in scoped["top"]] == [a]
 
 
+async def test_an_element_whose_alarms_all_cleared_is_not_among_the_most_alarmed(
+    store: Store,
+) -> None:
+    """Seen in the lab after a repair: six elements listed as the most alarmed, with 0 each."""
+    engine, queue, _app = await authutil.make_env(store)
+    await _drive(engine, queue, [_trap("127.0.0.2", TRAP, 1, BASE + 10)])
+    async with store.lock:
+        await store.conn.execute("UPDATE alarm SET cleared_at = ?", (BASE + 600,))
+        out = await store.activity_top(
+            since=BASE, until=BASE + HOUR, buckets=4, ne_ids=None, bands=()
+        )
+    assert out["top"] == [] and out["elements"] == 0
+
+
 async def test_the_narrow_filters_are_where_clauses_on_arc_boundaries(store: Store) -> None:
     engine, queue, _app = await authutil.make_env(store)
     # `TRAP + "0"` shares TRAP's text prefix but is not below it: an arc boundary must hold.

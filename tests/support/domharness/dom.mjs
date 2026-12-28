@@ -383,6 +383,7 @@ class Element extends DomNode {
  */
 const HANDLER_EVENTS = [
   "click", "input", "change", "submit", "keydown", "keyup",
+  "paste", "dragover", "dragleave", "drop",
   "focus", "blur", "focusin", "focusout", "dblclick", "mousedown", "mouseup",
   // v0.16.5: the health control opens on hover (DECISIONS #303). Adding these is what tripwire (5)
   // above exists to force — without them Preact's `onMouseEnter` prop landed on a capitalised type
@@ -391,7 +392,7 @@ const HANDLER_EVENTS = [
   "mouseenter", "mouseleave",
   // v0.23.0: the network graph zooms with the wheel and pans with pointer events (#394), and the
   // Entities screen reads its evidence when a `<details>` opens (#395).
-  "wheel", "pointerdown", "pointermove", "pointerup", "pointercancel", "toggle",
+  "wheel", "pointerdown", "pointermove", "pointerup", "pointercancel", "pointerleave", "toggle",
   // v0.25.0: a profile photo falls back to initials when it fails to load (ADR #402).
   "error",
   // ADR #477: an admin drags an agent onto its new manager in the organization chart, and the

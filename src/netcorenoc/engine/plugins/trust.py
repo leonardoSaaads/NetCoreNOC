@@ -116,9 +116,12 @@ def facts(manifest: Manifest) -> dict[str, Any]:
     """What the document does, read from the document."""
     named = _named(manifest) if manifest.on or manifest.actions else set()
     told = [EVENTS[e] for e in CASE_EVENTS if manifest.rules(e)]
+    learns = [words for value, words in _LEARNT.items() if value in named]
+    if any(spec.file for act in manifest.actions.values() for spec in act.inputs.values()):
+        learns.append("the files of a case it is given")
     return {
         "told": ["Anything happens on a case"] if len(told) == len(CASE_EVENTS) else told,
-        "learns": [words for value, words in _LEARNT.items() if value in named],
+        "learns": learns,
         "writes": manifest.hear is not None,
         "follows": manifest.ticket is not None,
         "mcp": manifest.mcp is not None,
@@ -141,7 +144,12 @@ def offers(manifest: Manifest, tools: Mapping[str, Mapping[str, Any]]) -> list[d
                 "changes": act.changes,
                 "proposed": True,
                 "inputs": {
-                    key: {"about": spec.about, "required": spec.required}
+                    key: {
+                        "about": spec.about,
+                        "required": spec.required,
+                        **({"type": "file"} if spec.file else {}),
+                        **({"ends": list(spec.ends)} if spec.ends else {}),
+                    }
                     for key, spec in act.inputs.items()
                 },
             }

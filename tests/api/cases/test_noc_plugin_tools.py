@@ -10,15 +10,23 @@
 
 from __future__ import annotations
 
+import base64
+import struct
+import threading
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import httpx
 import pytest
+from mcp.types import BlobResourceContents, EmbeddedResource, ImageContent
 
 import fakechat
 import mcplab
 import plugenv
+import sor
+from netcorenoc.engine.plugins import call
+from netcorenoc.engine.plugins.model import Reading, Request
 
 import authutil
 
@@ -250,6 +258,59 @@ BROKER = {
         "silent": {"end": "queue", "note": "The broker does not answer: {look.detail}"},
     },
 }
+
+
+async def test_a_tool_that_answers_with_a_trace_puts_it_in_the_case(estate: Estate) -> None:
+    """ADR #595: the equipment's own server measures, and nobody opens the VPN."""
+    resource = BlobResourceContents(
+        uri="otdr://spo/line.sor", blob=base64.b64encode(sor.sor()).decode()
+    )
+    page = base64.b64encode(b"<script>alert(1)</script>").decode()
+    with mcplab.serving() as lab:
+        lab.pictures(
+            EmbeddedResource(type="resource", resource=resource),
+            ImageContent(type="image", data=page, mime_type="image/png"),
+        )
+        draft = await estate.draft("mcp-server", place="access", settings={"token": mcplab.KEY})
+        draft = await estate.change(draft, name="Fibre", inside=True)
+        draft = await estate.change(draft, settings={"url": lab.url})
+        plugin = await estate.trust(draft, released=["otdr_trace"])
+        sid = await estate.case()
+        ask = {"use": plugin["handle"], "action": "otdr_trace"}
+        used = (await estate.admin.post(f"/api/noc/cases/{sid}/plugins", json=ask)).json()
+    assert used["ok"] and used["values"]["end_km"].startswith("47.2"), used
+    (post,) = [p for p in await estate.feed(sid) if p.get("files")]
+    assert [f["name"] for f in post["files"]] == ["line.sor"], "what is no picture is not kept"
+    assert "The fibre ends at 47.2" in post["body"] and "<script>" not in post["body"]
+
+
+def test_an_address_that_answers_with_a_picture_is_a_file_and_not_words() -> None:
+    png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 640, 360) + bytes(700_000)
+
+    class Served(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body = png if self.path == "/span.png" else b"x" * 700_000
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Served)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        taken = call.send(Request("GET", f"{base}/span.png"), Reading(), {}, (), inside=True)
+        assert [(f.name, f.kind) for f in taken.files] == [("span.png", "image")]
+        assert (
+            taken.text == "Picture span.png, 640 by 360 pixels." and taken.data["kind"] == "image"
+        )
+        with pytest.raises(call.CallError, match="more than 512 KiB"):
+            call.send(Request("GET", f"{base}/words"), Reading(), {}, (), inside=True)
+    finally:
+        server.shutdown()
 
 
 async def test_a_routine_reads_through_a_plugin_and_writes_through_another(

@@ -174,10 +174,10 @@ export class SecretForm extends Component {
         ${kind.id === "telnet" && (st.protocol_version || kind.versions[0]) === "Telnet" ? html`<p
           class="warnbox sf-plain">Plain Telnet sends the password in the clear. Choose Telnet over TLS
           wherever the device can do it.</p>` : null}
-        <div class="pe-field secret-desc"><label for=${`${p}-desc`}>Description (optional)</label>
-          <input id=${`${p}-desc`} value=${st.description} maxlength="300"
-            onInput=${(e) => this.setState({ description: e.currentTarget.value })} /></div>
       </div>
+      <div class="pe-field sf-desc"><label for=${`${p}-desc`}>Description (optional)</label>
+        <input id=${`${p}-desc`} value=${st.description} maxlength="300"
+          onInput=${(e) => this.setState({ description: e.currentTarget.value })} /></div>
     </fieldset>`;
   }
 

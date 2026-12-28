@@ -27,14 +27,18 @@ Pure.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from netcorenoc.engine.noc import cases, commands
+from netcorenoc.engine.noc import casefiles, cases, commands, routine_text
+from netcorenoc.engine.noc.readings import Reading, within
 
 __all__ = [
+    "ABOUT",
     "BUILT_IN",
+    "CASE_VALUES",
     "FIELDS",
+    "KEPT_FIELDS",
     "REF",
     "UNREAD",
     "VALUE_TEXT",
@@ -42,6 +46,7 @@ __all__ = [
     "capture",
     "fill",
     "inputs",
+    "reading",
     "references",
     "substitute",
     "test",
@@ -50,11 +55,14 @@ __all__ = [
 #: A value's name: an input's, a saved value's, or a step's field (``step.field``).
 REF = re.compile(r"[a-z][a-z0-9_]{0,39}(?:\.[a-z][a-z0-9_]{0,39})?")
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
-_PLAIN = re.compile(r"^[A-Za-z0-9./:_-]{1,64}$")
-_NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
+_PLAIN = re.compile(r"^[A-Za-z0-9./:_-]{1,200}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 #: The case's own values, set before the first step.
 BUILT_IN = ("ip", "entity", "vendor")
+#: And where the alarm is (ADR #598): `interface` as the trap names it (`Optics0/0/0/1`), `port`
+#: its place alone (`0/0/0/1`), `index` its ifIndex. A routine may name an input or a reading the
+#: same, as routines written before did: its own then stands for the case's.
+CASE_VALUES = (*BUILT_IN, "port", "interface", "index")
 #: The most of one value a text a routine says carries.
 VALUE_TEXT = 200
 #: What a note or a summary shows for a value the run never read.
@@ -83,9 +91,15 @@ FIELDS: dict[str, frozenset[str]] = {
     ),
     "ssh": frozenset({"exit_status"}),
     "snmp_get": frozenset(),
+    "fetch": casefiles.FIELDS,
     "routine": frozenset({"result", "end", "summary"}),
 }
 COMMON_FIELDS = frozenset({"ok", "detail", "ms"})
+#: What a step that keeps its answer as a file also reports (ADR #602): `{running.lines}`, and
+#: `{running.file}`, the file itself, to give to a plugin.
+KEPT_FIELDS = casefiles.PLAIN
+#: What makes a saved value a reading (ADR #594): how it is shown, and the limits it should keep.
+ABOUT = frozenset({"label", "unit", "min", "max", "scale"})
 
 
 def references(text: str) -> list[str]:
@@ -139,7 +153,7 @@ def inputs(
                     ) from None
         text = str(raw).strip()
         kind = field["type"]
-        if kind == "number" and (isinstance(raw, bool) or _number(text) is None):
+        if kind == "number" and (isinstance(raw, bool) or routine_text.number(text) is None):
             raise InputError(f"inputs.{name}: a number")
         if kind == "host" and not _HOST.match(text):
             raise InputError(f"inputs.{name}: an address or a plain host name")
@@ -201,15 +215,6 @@ def fill(leaf: Mapping[str, Any], values: Mapping[str, str | None]) -> dict[str,
     return out
 
 
-def _after(text: str, label: str) -> str | None:
-    """The word after ``label``, past any ``:`` or ``=`` (``LinkStatus : DOWN`` → ``DOWN``)."""
-    at = text.lower().find(label.lower())
-    if at < 0:
-        return None
-    found = re.match(r"[\s:=]*(\S+)", text[at + len(label) :])
-    return found.group(1)[:64] if found else None
-
-
 def capture(
     how: Mapping[str, Any],
     output: str,
@@ -219,37 +224,52 @@ def capture(
     """One saved value from a step's answer, or None when it is not there. ``how`` is one of
     ``after`` (the word after a label), ``number_after``, ``line_with`` (the whole line holding a
     phrase), ``count`` (how many times a phrase occurs), ``field`` (one of the step's fields) or
-    ``oid`` (an SNMP value). A label or phrase may name values (``"line_with": "xcvr {xcvr}"``)."""
-    ((kind, raw),) = how.items()
+    ``oid`` (an SNMP value), beside what makes it a reading (:data:`ABOUT`). A label or phrase may
+    name values (``"line_with": "xcvr {xcvr}"``)."""
+    ((kind, raw),) = ((k, v) for k, v in how.items() if k not in ABOUT)
     if kind == "field":
         return fields.get(str(raw))
     if kind == "oid":
         return fields.get("oid:" + str(raw).lstrip("."))
     phrase = substitute(str(raw), values)
     if kind == "after":
-        return _after(output, phrase)
+        return routine_text.after(output, phrase)
     if kind == "count":
         return str(output.lower().count(phrase.lower()))
     if kind == "line_with":
         line = next((ln for ln in output.splitlines() if phrase.lower() in ln.lower()), None)
         return None if line is None else _clean(line.strip())
-    # number_after
-    at = output.lower().find(phrase.lower())
-    found = _NUMBER.search(output, at + len(phrase)) if at >= 0 else None
-    return found.group(0) if found else None
+    return routine_text.number_after(output, phrase)
 
 
-def _number(value: str | None) -> float | None:
-    if value is None:
+def reading(
+    name: str,
+    how: Mapping[str, Any],
+    got: str | None,
+    values: Mapping[str, str | None],
+    *,
+    host: str = "",
+    prefix: str = "",
+) -> Reading | None:
+    """The reading a saved value is, or None when nothing makes it one. A limit that names a value
+    this run has not set is no limit."""
+    if not ABOUT & set(how):
         return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
+
+    def limit(key: str) -> float | None:
+        raw = how.get(key)
+        return routine_text.number(values.get(raw)) if isinstance(raw, str) else raw
+
+    value = routine_text.number(got)
+    if value is not None and "scale" in how:
+        value = round(value * how["scale"], 9)
+    label = str(how.get("label") or name.replace("_", " "))
+    unit = str(how.get("unit") or "")
+    return Reading(name, label, value, unit, limit("min"), limit("max"), host, prefix)
 
 
 def _same(a: str, b: Any) -> bool:
-    x, y = _number(a), _number(str(b))
+    x, y = routine_text.number(a), routine_text.number(str(b))
     if x is not None and y is not None:
         return x == y
     return a.strip().lower() == str(b).strip().lower()
@@ -261,7 +281,7 @@ def _on_value(cond: Mapping[str, Any], values: Mapping[str, str | None]) -> bool
         return False
     if value is None:
         return "is_set" in cond and not cond["is_set"]
-    number = _number(value)
+    number = routine_text.number(value)
     if "is" in cond and not _same(value, cond["is"]):
         return False
     if "is_not" in cond and _same(value, cond["is_not"]):
@@ -276,14 +296,14 @@ def _on_value(cond: Mapping[str, Any], values: Mapping[str, str | None]) -> bool
     margin = float(cond.get("by", 0))
     for key, wanted in (("above_value", 1), ("below_value", -1)):
         if key in cond:
-            other = _number(values.get(str(cond[key])))
+            other = routine_text.number(values.get(str(cond[key])))
             if number is None or other is None or (number - other) * wanted <= margin:
                 return False
     if "differs_from" in cond:
         raw = values.get(str(cond["differs_from"]))
         if raw is None:
             return False
-        other = _number(raw)
+        other = routine_text.number(raw)
         if number is not None and other is not None:
             if abs(number - other) <= margin:
                 return False
@@ -299,17 +319,28 @@ def test(
     output: str,
     vendor: str | None,
     slots: Mapping[str, str | None] | None = None,
+    readings: Sequence[Reading] = (),
+    known: Mapping[str, Reading] | None = None,
 ) -> bool:
     """One `if`: every key in it must hold (``any``: one of its tests). ``slots`` are the run's
-    values. A phrase naming a value the run cannot fill plainly raises
-    :class:`commands.CommandError`: a test that cannot be read is not a decision."""
+    values; ``readings`` what ``within`` asks about, the last of each the run took, and ``known``
+    those by name, for a ``value`` (ADR #594). A phrase naming a value
+    the run cannot fill plainly raises :class:`commands.CommandError`: a test that cannot be read
+    is not a decision."""
     values = slots or {}
     if "any" in cond and not any(
-        test(c, ok=ok, output=output, vendor=vendor, slots=values) for c in cond["any"]
+        test(c, ok=ok, output=output, vendor=vendor, slots=values, readings=readings, known=known)
+        for c in cond["any"]
     ):
         return False
+    if "within" in cond:
+        one = (known or {}).get(str(cond.get("value")))
+        about = readings if "value" not in cond else [one] if one is not None else []
+        if within(about) is not cond["within"]:
+            return False
     if "value" in cond:
-        return (_on_value(cond, values)) and test(
+        tested = set(cond) - {"value", "within"}
+        return (not tested or _on_value(cond, values)) and test(
             {k: v for k, v in cond.items() if k in ("ok", "contains", "not_contains", "vendor")},
             ok=ok,
             output=output,
@@ -330,14 +361,9 @@ def test(
     if "vendor" in cond and (vendor or "").lower() != cond["vendor"].lower():
         return False
     if "number_after" in cond:
-        label = phrase("number_after")
-        at = text.find(label)
-        if at < 0:
+        number = routine_text.number(routine_text.number_after(output, phrase("number_after")))
+        if number is None:
             return False
-        found = _NUMBER.search(text, at + len(label))
-        if found is None:
-            return False
-        number = float(found.group(0))
         if "above" in cond and not number > cond["above"]:
             return False
         if "below" in cond and not number < cond["below"]:

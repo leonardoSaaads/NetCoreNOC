@@ -13,6 +13,7 @@ export function pluginScenarios({ boot, proofOf }) {
     /**
      * Open `params.at` and do `params.steps`, one after the other: `["press", label]`,
      * `["type", label, value]`, `["choose", label, value]`, `["submit", form's class]`,
+     * `["attach", label, files]` and `["drop", selector, files]` (each `{ name, size }`),
      * `["answer", route, value]` (what the server says from now on), `["tick", ms]` (the page's
      * own next look) and `["see", name]` (keep what the screen shows).
      */
@@ -48,6 +49,12 @@ export function pluginScenarios({ boot, proofOf }) {
         },
         type: (label, value) => fire(field(label), "input", { value }),
         choose: (label, value) => fire(field(label), "change", { value }),
+        attach: (label, files) => fire(field(label), "change", { files }),
+        drop: async (selector, files) => {
+          const event = Object.assign(new env.DomEvent("drop"), { dataTransfer: { files } });
+          document.querySelector(selector).dispatchEvent(event);
+          await settle(env);
+        },
         submit: (name) => fire(document.querySelector(`${name} form`) || document.querySelector(`form${name}`), "submit"),
         answer: async (route, value) => { env.network.routes[route] = value; },
         tick: async (ms) => {
@@ -61,7 +68,7 @@ export function pluginScenarios({ boot, proofOf }) {
           seen[name] = {
             screen: text(document.querySelector(".view")),
             hash: env.location.hash,
-            shelf: all(".plg-row").map(text),
+            shelf: all("a.plg-card").map(text),
             choices: all(".plg-choice").map((n) => text(n.querySelector(".kind-card-text b"))),
             fields: all(".plg-form .plg-field").map((n) => text(n.querySelector("label") || n)),
             values: all(".plg-form input").map((n) => n.value).filter(Boolean),

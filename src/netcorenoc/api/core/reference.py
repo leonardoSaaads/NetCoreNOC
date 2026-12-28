@@ -279,6 +279,24 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ),
     ("GET", "/api/noc/cases/{sid}/feed"): Entry(CASES, "A case's feed, as far as you may read it"),
     ("POST", "/api/noc/cases/{sid}/feed"): Entry(CASES, "Post on a case's feed"),
+    ("GET", "/api/noc/cases/{sid}/files"): Entry(CASES, "A case's files, without their bytes"),
+    ("POST", "/api/noc/cases/{sid}/files"): Entry(CASES, "Attach a file: the body is the file"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}"): Entry(CASES, "Download a file of the case"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"): Entry(
+        CASES, "Some lines of a text, or those that hold a phrase"
+    ),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"): Entry(
+        CASES, "What changed since the same file came last"
+    ),
+    ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): Entry(
+        CASES, "Take a file out; its bytes are erased"
+    ),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): Entry(
+        CASES, "An OTDR trace as its curve and events"
+    ),
+    ("GET", "/api/noc/cases/{sid}/readings"): Entry(
+        CASES, "The newest of each number read, with its limits"
+    ),
     ("POST", "/api/noc/cases/{sid}/customer-update"): Entry(
         CASES, "Send the customer update to the customer"
     ),

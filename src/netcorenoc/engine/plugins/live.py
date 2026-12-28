@@ -111,14 +111,21 @@ class Live:
         return signin.token(way, self.ref, values, secrets, inside=self.inside, refused=refused)
 
     def _send(
-        self, request: Request, reading: Reading, values: Mapping[str, Any], message: str = ""
+        self,
+        request: Request,
+        reading: Reading,
+        values: Mapping[str, Any],
+        message: str = "",
+        brings: str = "",
     ) -> Taken:
         """One request, signed in when its document says how. A token refused is asked for once
         more, and what was refused with it is sent again."""
 
         def sent(token: str) -> Taken:
             given, secrets = {**values, TOKEN: token}, [*self.secrets.values(), token]
-            return call.send(request, reading, given, secrets, inside=self.inside, message=message)
+            return call.send(
+                request, reading, given, secrets, inside=self.inside, message=message, brings=brings
+            )
 
         token = self._token(values)
         try:
@@ -157,6 +164,9 @@ class Live:
         lacking = [k for k, spec in action.inputs.items() if spec.required and not inputs[k]]
         if lacking:
             raise CallError(f"{action.label} needs {', '.join(lacking)}", again=False)
+        for k, spec in action.inputs.items():
+            if spec.file and inputs[k] and not isinstance(inputs[k], template.Sent):
+                raise CallError(f"{action.label}: {k} is a file of a case", again=False)
         values = self._values({**more, **inputs})
         if action.request is None:
             shape = action.arguments if action.arguments is not None else {}
@@ -164,7 +174,8 @@ class Live:
         else:
             message = f"{self.ref}_{more.get('event.key') or ''}_{name}"
             asked = message if more.get("event.key") else ""
-            taken = self._send(action.request, action.reading, values, asked)
+            brings = template.fill(action.brings, values)
+            taken = self._send(action.request, action.reading, values, asked, brings)
             if action.save and taken.data is None and not taken.ignored:
                 raise CallError(f"{action.label}: it did not answer in JSON")
         saved = {

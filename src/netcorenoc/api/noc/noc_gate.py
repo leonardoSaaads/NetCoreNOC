@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 NOT_CUSTODIAN = (
     "Only an admin, or an editor an admin has named a custodian, may open the vault — signed in "
-    "as a person. Ask an admin (NOC → Vault access → Custodians & agents)."
+    "as a person. Ask an admin (Config → Vault access → Custodians & agents)."
 )
 NOT_AGENT = (
     "Only a service token an admin has named an agent may lease a credential, and only one a "
@@ -38,7 +38,7 @@ NOT_AGENT = (
 )
 NOT_LEAD = (
     "Only an admin, an editor an admin has named a NOC lead, or an agent may open the NOC's "
-    "measures and its playbooks. Ask an admin (NOC → Vault access → Custodians & agents)."
+    "measures and its playbooks. Ask an admin (Config → Vault access → Custodians & agents)."
 )
 
 

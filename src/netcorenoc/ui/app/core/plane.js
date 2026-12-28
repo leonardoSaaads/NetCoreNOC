@@ -1,9 +1,9 @@
-/* **Broker | NOC** — the two halves of the product, switched from the top bar (ADR #454).
+/* **Broker | NOC | Config** — the parts of the product, switched from the top bar (ADRs #454, #590).
  *
- * The **Broker** is phase 1: traps in, situations out, the models that decide, the inventory. The
- * **NOC** is phase 2: working the situations that reach the operations centre, beginning with the
- * credentials people and agents use to reach equipment. The switch changes what the sidebar offers;
- * it changes no permission — the router still decides every screen from the capability set alone.
+ * The **Broker** is traps in, situations out, the models that decide, the inventory. The **NOC** is
+ * working the situations that reach the operations centre. **Config** is what is set, for both. The
+ * switch changes what the sidebar offers; it changes no permission — the router still decides every
+ * screen from the capability set alone.
  *
  * ## The plane is the route's, not a preference
  *
@@ -14,31 +14,34 @@
  *
  * ## Absent when there is nothing to switch to
  *
- * A principal who can reach no NOC screen (every viewer, today) sees no switch at all — not a
- * greyed half. Absence is absence, the rule the sidebar has kept since v0.13.0.
+ * A part a principal can reach no screen of is not drawn — a viewer has no Config — and with one
+ * part left there is no switch at all. Absence is absence, the rule the sidebar has kept since
+ * v0.13.0.
  */
 
 import { html, cx } from "./dom.js";
 import { navigate, reachableViews } from "./router.js";
 import { Icon } from "../widgets/icons.js";
 import { session } from "./session.js";
+import { planeOf } from "./registry.js";
 
-/** Each plane's mark beside its name (ADR #479): the network for the Broker, the headset for the
- *  NOC. Decoration beside the label, never instead of it. */
-const PLANE_ICON = { broker: "network", noc: "headset" };
+/** Each plane's mark beside its name (ADR #479). Decoration beside the label, never instead of it. */
+const PLANE_ICON = { broker: "network", noc: "headset", config: "settings" };
 
-/** The two halves of the product, in the order the top bar shows them. Kept out of `registry.js`,
+/** The parts of the product, in the order the top bar shows them. Kept out of `registry.js`,
  *  whose entries are views and are parsed as such by `tests/ui/test_security_ui.py`. */
 export const PLANES = [
   {
     key: "broker", label: "Broker",
-    title: "Phase 1 — receives traps, correlates them into situations, trains the models that " +
-      "do it, and keeps the inventory.",
+    title: "Traps in, situations out: the networks, their inventory and the models that group.",
   },
   {
     key: "noc", label: "NOC",
-    title: "Phase 2 — works the situations that reach the NOC: the credentials people and " +
-      "agents use to reach equipment, and what they do with them.",
+    title: "The cases: customers, agents and routines.",
+  },
+  {
+    key: "config", label: "Config",
+    title: "What is set, for the Broker and the NOC: people, the appliance, AI providers, records.",
   },
 ];
 
@@ -77,9 +80,18 @@ export function PlaneSwitch({ capabilities, plane, last, onNavigate }) {
   </nav>`;
 }
 
-/** ADR #508: a route in a plane this person does not have goes to the other one's landing. */
+/** ADR #508: a route in a plane this person does not have goes to the first one they do. */
 export function planeRedirect(capabilities, plane) {
-  const other = plane === "broker" ? "noc" : "broker";
-  const to = !planeAllowed(plane) && planeAllowed(other) ? landing(capabilities, other, null) : null;
+  if (planeAllowed(plane)) return;
+  const to = reachablePlanes(capabilities).map((p) => landing(capabilities, p.key, null)).find(Boolean);
   if (to) queueMicrotask(() => navigate(to));
+}
+
+/** The plane to show `view` in: its own, or the one on screen for a screen that is nobody's. */
+export function planeFor(view, current) {
+  const own = planeOf(view);
+  if (own !== "any") return own;
+  if (planeAllowed(current)) return current;
+  const other = PLANES.find((p) => planeAllowed(p.key));
+  return other ? other.key : current;
 }

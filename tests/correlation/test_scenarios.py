@@ -15,7 +15,8 @@ import pytest
 
 from netcorenoc.engine.correlate.learn import MIN_EDGE_N
 from netcorenoc.engine.operate.engine import CLEAR_HOLD_S
-from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.events import TrapEvent, Varbind
+from netcorenoc.ingest.wire.instance import instance_of
 from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.main import IDLE_CLOSE_S, Engine
 from netcorenoc.store import Store
@@ -241,6 +242,43 @@ async def test_a_bgp_session_coming_back_clears_its_own_alarm_at_once(
         ("10.255.0.2", "cleared"),
         ("10.255.0.3", "active"),
     ], "one session back clears its own alarm, and opens none"
+
+
+async def test_one_trap_for_every_fault_is_one_alarm_for_each_kind(
+    engine_env: tuple[Engine, asyncio.Queue[QueueItem]], store: Store
+) -> None:
+    """ADR #599, seen in the lab: an IOS XR transponder says loss of signal and signal degrade of
+    one port with the same `ceAlarmAsserted`. As one alarm, the first to clear cleared both — and
+    the degrade joined the situation of a cut that was over."""
+    engine, queue = engine_env
+    trap, history = "1.3.6.1.4.1.9.9.138.2.0.", "1.3.6.1.4.1.9.9.138.1.3.3.1."
+    los, degrade, port = 31, 34, 1040
+
+    def ev(asserted: bool, kind: int, ts: float) -> TrapEvent:
+        varbinds = [
+            Varbind(oid=f"{history}{c}.7", kind="int", value=str(v))
+            for c, v in ((3, port), (4, kind), (5, 1))
+        ]
+        return util.event(
+            device="10.1.1.1",
+            trap_oid=trap + ("1" if asserted else "2"),
+            instance=instance_of(varbinds),
+            ts=ts,
+            varbinds=varbinds,
+        )
+
+    async def alarms() -> dict[str, str]:
+        cur = await store.conn.execute("SELECT instance, status FROM alarm ORDER BY id")
+        return {r["instance"]: r["status"] for r in await cur.fetchall()}
+
+    await util.drive(engine, queue, [ev(True, los, BASE), ev(True, degrade, BASE + 1)])
+    await util.drive(engine, queue, [ev(False, los, BASE + 30)])
+    assert await alarms() == {"1040 type 31": "cleared", "1040 type 34": "active"}
+    # Learning which varbind names the part must not fold the kinds together again.
+    ne_id = await store.device_id("10.1.1.1", BASE)
+    engine.ne_discriminator[ne_id] = [(f"{history}3.7", 1.0)]
+    await util.drive(engine, queue, [ev(True, los, BASE + 40), ev(False, degrade, BASE + 50)])
+    assert await alarms() == {"1040 type 31": "active", "1040 type 34": "cleared"}
 
 
 async def test_split_feedback_measurably_reduces_affinity(

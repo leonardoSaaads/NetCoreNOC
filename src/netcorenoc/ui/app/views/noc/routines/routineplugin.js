@@ -2,7 +2,8 @@
  *
  * The choices are what an admin released of the plugins of the routine's customer. A routine for
  * every customer names a plugin each of them may have or not, so there it is written by name: the
- * step looks for it among the plugins of whichever customer the routine runs for.
+ * step looks for it among the plugins of whichever customer the routine runs for. What takes a file
+ * (ADR #604) is given the one an earlier step brought.
  */
 
 import { html, Component } from "../../../core/dom.js";
@@ -22,7 +23,7 @@ export class PluginStep extends Component {
     catch { this.setState({ usable: [] }); }
   }
 
-  render({ customer, task, onChange }, { usable }) {
+  render({ customer, task, files, onChange }, { usable }) {
     if (!usable) return html`<span class="muted">Reading its plugins…</span>`;
     const key = (o) => `${o.use} ${o.name}`;
     const chosen = usable.find((o) => key(o) === task.arg);
@@ -46,7 +47,10 @@ export class PluginStep extends Component {
         ${usable.map((o) => html`<option key=${key(o)} value=${key(o)}>${o.plugin}: ${o.label}</option>`)}</select>
       ${chosen && Object.keys(chosen.inputs).length ? html`<div class="rt-inputs">${Object.entries(chosen.inputs).map(([name, spec]) => html`<label key=${name} class="pe-field">
         <span>${name}${spec.required ? "" : html` <span class="muted">optional</span>`}</span>
-        <input value=${task.inputs[name] || ""} required=${spec.required} placeholder=${spec.about}
-          onInput=${(e) => set(name, e.currentTarget.value)} /></label>`)}</div>` : null}`;
+        ${spec.type === "file" ? html`<select value=${task.inputs[name] || ""} required=${spec.required} onChange=${(e) => set(name, e.currentTarget.value)}>
+            <option value="">${files.length ? "Which file…" : "No step before this one brings a file"}</option>
+            ${files.map((n) => html`<option key=${n} value=${`{step_${n}.file}`}>The file of step ${n}</option>`)}</select>`
+          : html`<input value=${task.inputs[name] || ""} required=${spec.required} placeholder=${spec.about}
+              onInput=${(e) => set(name, e.currentTarget.value)} />`}</label>`)}</div>` : null}`;
   }
 }

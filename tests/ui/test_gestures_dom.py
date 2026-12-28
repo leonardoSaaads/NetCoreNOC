@@ -222,7 +222,7 @@ async def test_every_status_offers_exactly_its_own_gestures(routes: dict[str, An
 
     fresh = state("new", [])
     assert "Confirm grouping" in fresh["grouping"], fresh["grouping"]
-    assert any("Merge another situation in" in b for b in fresh["grouping"]), fresh["grouping"]
+    assert "Merge…" in fresh["grouping"], fresh["grouping"]
     assert not fresh["promote"], "a new situation offers Start working this (ADR #480)"
     assert fresh["restructure"] and fresh["nameField"] and fresh["selectAll"]
     assert fresh["marks"] > 0 and fresh["declares"] >= 3 * fresh["marks"]
@@ -299,14 +299,19 @@ async def test_moving_several_members_is_one_request_and_moving_all_is_a_merge(
     members = uifixtures.member_ids(routes["editor"], sid)
 
     some = domdriver.run_scenario("restructure", {"routes": routed, "sid": sid, "count": 2})
-    assert some["label"] == "Move 2 members elsewhere", some["label"]
+    assert some["label"] == "Move 2 selected…", some["label"]
+    assert some["waits"], "the window's button works before a situation is picked"
+    assert some["result"]["act"] == f"Move to #{other}", some["result"]
+    assert "2 alarms" in some["result"]["said"] and f"#{other}" in some["result"]["said"]
+    assert any("A new situation" in row for row in some["offered"]), some["offered"]
     assert [r["path"] for r in some["sent"]] == [f"/api/situations/{sid}/move"], some["sent"]
     body = some["sent"][0]["body"]
     assert body["alarm_ids"] == members[:2] and body["to_situation_id"] == other, body
     assert "alarm_id" not in body, "a move of two alarms named one alarm"
 
     every = domdriver.run_scenario("restructure", {"routes": routed, "sid": sid, "count": "all"})
-    assert every["label"] == "Merge into another situation", every["label"]
+    assert every["label"] == "Merge…", every["label"]
+    assert every["result"]["act"] == f"Merge into #{other}", every["result"]
     assert not any("A new situation" in row for row in every["offered"]), every["offered"]
     assert every["sent"] == [
         {
@@ -382,9 +387,30 @@ async def test_the_mark_column_header_marks_and_clears_every_row(routes: dict[st
     result = domdriver.run_scenario("markAll", {"routes": routes["editor"], "sid": sid})
     assert result["ticked"] == count, f"{result['ticked']} of {count} rows were marked"
     # ADR #489: every member ticked is the whole situation, so what is offered is its merge.
-    assert result["offered"] == "Merge into another situation", result["offered"]
+    assert result["offered"] == "Merge…", result["offered"]
     assert not any(b.startswith("Move") for b in result["afterOffered"]), result["afterOffered"]
     assert len(members) == count
+    assert result["drawn"] == [count], "a short membership is drawn whole"
+
+
+@dom_test
+async def test_a_storms_situation_draws_some_rows_and_marks_them_all(
+    routes: dict[str, Any],
+) -> None:
+    """ADR #588: one storm's situation held 1 458 alarms, and its card drew a row for each — a page
+    56 000 px tall. Fifty are drawn and the rest are asked for; the header still marks every member,
+    drawn or not, so what it offers is the merge of the whole."""
+    sid, _count = uifixtures.largest_situation(routes["editor"])
+    detail = routes["editor"][f"/api/situations/{sid}"]["json"]
+    many = [{**detail["alarms"][0], "id": 9_000 + n} for n in range(320)]
+    routed = {
+        **routes["editor"],
+        f"/api/situations/{sid}": {"status": 200, "json": {**detail, "alarms": many}},
+    }
+    result = domdriver.run_scenario("markAll", {"routes": routed, "sid": sid})
+    assert result["ticked"] == 50 and result["afterUntick"] == 0
+    assert result["offered"] == "Merge…", "marking the header marked only the rows drawn"
+    assert result["drawn"] == [50, 150, 320]
     # CONTROL: the same control the other way. A select-all that cannot be undone leaves an
     # operator who mis-clicked with 1 051 checkboxes to untick.
     assert result["afterUntick"] == 0, f"{result['afterUntick']} rows are still marked after untick"

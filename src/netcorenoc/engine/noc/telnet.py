@@ -27,7 +27,7 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from netcorenoc.engine.noc import commands
+from netcorenoc.engine.noc import commands, hiding
 from netcorenoc.engine.noc.executor import MAX_OUTPUT, TIMEOUT_S, Outcome
 
 __all__ = ["run"]
@@ -37,7 +37,7 @@ _ACCEPT = {1, 3}  # ECHO, SUPPRESS-GO-AHEAD: what a CLI needs to answer at all
 _LOGIN = re.compile(rb"(login|user ?name|user)\s*:\s*$", re.IGNORECASE)
 _PASSWORD = re.compile(rb"pass(word|code)?\s*:\s*$", re.IGNORECASE)
 _PROMPT = re.compile(rb"[\w\-.()/@:\[\]~]{1,64}[>#$%\]]\s*$")
-_MORE = re.compile(rb"-+\s*\(?more\b.{0,20}\)?\s*-+|--more--", re.IGNORECASE)
+_MORE = re.compile(rb"(?<!-)-+\s*\(?more\b.{0,20}\)?\s*-+|--more--", re.IGNORECASE)
 _REFUSED = re.compile(rb"(login incorrect|authentication failed|access denied|% bad)", re.I)
 
 
@@ -190,4 +190,5 @@ async def run(
     cut = len(data) > MAX_OUTPUT
     if cut:
         output = data[:MAX_OUTPUT].decode("utf-8", "ignore")
-    return Outcome(True, "telnet", output, "ran", ms(), truncated=cut, host_key=seen)
+    clean, _secrets = hiding.hide(output)  # ADR #603
+    return Outcome(True, "telnet", clean, "ran", ms(), truncated=cut, host_key=seen)

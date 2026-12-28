@@ -7,7 +7,7 @@
 its database heartbeat is fresh: one cut off from the database may already have been replaced, and
 must not take the label from the process that replaced it. The watchdog stops it soon after.
 
-**The size.** Settings → System → Availability saves a CPU and memory size in ``meta``
+**The size.** Config → Availability saves a CPU and memory size in ``meta``
 (``config.resources``); the leader resizes every pod to it through the ``pods/resize``
 subresource. The container is not restarted (the chart's ``resizePolicy`` is ``NotRequired``) and
 the StatefulSet is not patched: a pod it creates again starts at the chart's size and is resized

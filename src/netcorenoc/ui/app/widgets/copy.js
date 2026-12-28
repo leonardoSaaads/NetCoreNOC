@@ -38,8 +38,8 @@ export class CopyButton extends Component {
 
   render({ label = "Copy", primary = false, what = null }, { said }) {
     return html`<button type="button" class=${primary ? "primary copy-btn" : "btn-ghost copy-btn"}
-        title=${what} onClick=${() => this.copy()}>
+        title=${what && `Copy ${what}`} onClick=${() => this.copy()}>
       <${Icon} name=${said === "Copied" ? "check" : "copy"} /> <span role="status">${said || label}</span>${
-        what ? html`<span class="visually-hidden">: ${what}</span>` : null}</button>`;
+        what ? html`<span class="visually-hidden">${label ? `: ${what}` : `Copy ${what}`}</span>` : null}</button>`;
   }
 }

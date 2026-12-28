@@ -28,7 +28,7 @@
  *
  * ADR #551: an account with no recovery address is asked for one — required of an admin
  * (`recovery_email: "required"`), offered to anyone else. It is the person's own address, where a
- * reset link goes, never the appliance's sender in Settings → Email.
+ * reset link goes, never the appliance's sender in Config → Email.
  */
 
 import { html, Component } from "../core/dom.js";

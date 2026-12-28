@@ -68,7 +68,7 @@ export class ElementDetail extends Component {
       <div class=${none ? "nedetail-grid nedetail-one" : "nedetail-grid"}>
         <div class="nedetail-trend">
           ${errors.trend ? html`<p class="hint">Could not read its alarm history.</p>` : null}
-          ${trend ? html`<${StackedArea} title="Active alarms, last 24 hours" bands=${bands}
+          ${trend ? html`<${StackedArea} title="Active alarms, last 24 hours" bands=${bands} current=${trend.now}
               labels=${labels} source="most active at once" span="per hour" />`
             : errors.trend ? null : html`<${Loading} label="Reading its history" />`}
         </div>

@@ -24,7 +24,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.cases import case_close, case_tickets
+from netcorenoc.api.cases import case_close, case_files, case_tickets
 from netcorenoc.api.cases.case_view import (
     actor_of,
     case_view,
@@ -37,7 +37,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.customers.sla import case_circuits
 from netcorenoc.api.models.cases import CaseFieldsIn, ReleaseIn, ResolveIn, StatusIn
-from netcorenoc.api.noc.noc_gate import is_agent, require_lead
+from netcorenoc.api.noc.noc_gate import is_agent, is_lead, require_lead
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
 from netcorenoc.engine.noc import case_ops, cases, feed, kpi, routing
@@ -102,6 +102,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             everyone = {int(a["id"]): a for a in await store.noc_agents()}
             reader = reader_of(request, principal)
             desks = await case_tickets.desks(store, case, scope, reader.works)
+            newest = await store.noc_newest_post(sid, internal=reader.works)
+            running = await store.noc_runs_open(sid) if reader.works else []
+            files = await store.noc_files_of(sid)
             sla = None
             if reader.works and not agent:  # ADR #587: a contract is no agent's to read
                 sla = await case_circuits(store, sid, scope, reader.role)
@@ -114,6 +117,11 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             whole=scope.unrestricted,
         )
         view["desks"] = desks  # ADR #584: the case's tickets in its customer's own
+        # ADR #596: what tells an open page that its feed moved, and which routine is on it now.
+        view["newest_post"], view["running"] = newest, running
+        view["files"] = case_files.counted(files, reader, scope, case)  # ADR #602
+        if str(case["status"]) in cases.LIVE and await is_lead(ctx, request, principal):
+            view["actions"].append("run")  # one of the routines, from the case
         view["sla"] = sla  # ADR #587: the circuits it put down, where a customer's is kept
         if shaping.sees_people(reader.role):  # ADR #519: whom a climb reaches, and who advises
             view["climbs_to"] = routing.climbs_to(everyone, case)

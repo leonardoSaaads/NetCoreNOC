@@ -188,7 +188,7 @@ export class Audit extends Component {
 
       ${can("audit.prune") ? html`<details class="audit-retention">
         <summary>Retention <${InfoTip} label="About pruning">Deletes rows older than the audit retention
-          (Settings → System). The rows that remain still verify against each other; the deleted ones
+          (Config → Data retention). The rows that remain still verify against each other; the deleted ones
           cannot be recovered.<//></summary>
         <${Prune} onDone=${() => this.load(true)} />
       </details>` : null}

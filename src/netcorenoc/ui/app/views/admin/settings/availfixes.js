@@ -1,4 +1,4 @@
-/* Settings → System → Availability: each check, and the one button that puts it right (ADR #556).
+/* Config → Availability: each check, and the one button that puts it right (ADR #556).
  *
  * A check that is not OK carries a `fix` from the server (`engine/operate/availfix.py`), of one of
  * four kinds: **act** — the appliance does it now (*Back up now*, *Rehearse a restore*);

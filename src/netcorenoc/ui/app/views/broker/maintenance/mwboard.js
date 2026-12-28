@@ -83,7 +83,7 @@ function Week({ windows, now }) {
         <span class="mwb-day-row">${days.map((d) => html`<span key=${d} class="mwb-day">${d}</span>`)}</span></div>
       ${shown.slice(0, MAX_BARS).map((w) => html`<div key=${w.id} class="mwb-gantt-row" role="listitem">
         <span class="mwb-gantt-label" title=${w.redacted ? "" : w.name}>${w.redacted
-          ? plural(w.target_count, "host") : w.name}<small class="muted">${w.broker_id ? brokerName(w.broker_id) : "Any broker"}</small></span>
+          ? plural(w.target_count, "host") : html`<span>${w.name}</span>`}<small class="muted">${w.broker_id ? brokerName(w.broker_id) : "Any broker"}</small></span>
         <span class="mwb-track"><span class="mwb-now" style=${`left:${pct(now)}`} aria-hidden="true"></span>
           <span class=${cx("mwb-bar", `mwb-bar-${w.status}`)}
             style=${`left:${pct(w.starts_at)};width:${`calc(${pct(w.ends_at)} - ${pct(w.starts_at)})`}`}

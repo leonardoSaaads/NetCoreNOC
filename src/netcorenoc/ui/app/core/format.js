@@ -334,7 +334,7 @@ export function monthName(month) {
 export function corpusFact(key, value) {
   const label = CORPUS_WORDS[key] || key.replaceAll("_", " ").replaceAll(".", " · ");
   if (key === "sink_oldest" || key === "sink_newest") {
-    return { label, text: value ? absolute(value) : "—", title: value ? timeTitle(value) : null };
+    return { label, text: value ? relative(value) : "—", title: value ? timeTitle(value) : null };
   }
   if (key === "sink_window_days") return { label, text: value == null ? "—" : Number(value).toFixed(1) };
   return { label, text: count(value) };

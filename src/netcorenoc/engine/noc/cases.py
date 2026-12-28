@@ -55,6 +55,7 @@ __all__ = [
     "missing",
     "priority_of",
     "super_state",
+    "title_of",
     "transition",
 ]
 
@@ -115,7 +116,7 @@ PRIORITIES: dict[str, str] = {"critical": "Critical", "major": "Major", "minor":
 #: Why a case entered the NOC queue — each entry is a cycle the take clock measures.
 CYCLE_REASONS: dict[str, str] = {
     "opened": "The situation was opened",
-    "automation": "Automated checks did not conclude",
+    "automation": "Automated checks ended",
     "customer_post": "A person posted on the feed while it was pending",
     "next_update": "Its next update came",
     "released": "Its owner put it back",
@@ -213,6 +214,12 @@ def super_state(status: str) -> str:
     if status == "new":
         return "queue"
     return status
+
+
+def title_of(case: Mapping[str, Any]) -> str:
+    """What people call the case: its title or, while nobody gave it one, the situation's name."""
+    name = case.get("title") or case.get("situation_name") or f"Case {case['situation_id']}"
+    return str(name)[: FIELD_LIMITS["title"][1]]
 
 
 def missing(case: Mapping[str, Any], target: str, *, now: float) -> list[str]:

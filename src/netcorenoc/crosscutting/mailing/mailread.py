@@ -1,11 +1,11 @@
-"""Settings → Email's inbox: where replies to what the appliance's own server sent are read (#549).
+"""Config → Email's inbox: where replies to what the appliance's own server sent are read (#549).
 
 A customer update leaves through the customer's own mailbox when it has one (ADR #481), else
-through the appliance's server — Settings → Email. Until ADR #549 that server only sent: a reply
+through the appliance's server — Config → Email. Until ADR #549 that server only sent: a reply
 to an update it carried went to a mailbox nobody read, and never reached the case. The owner's
 words: "quando eu respondo o email (reply), não é identificado pelo sistema".
 
-Now Settings → Email may also name the **IMAP server of the same account**: the same login — the
+Now Config → Email may also name the **IMAP server of the same account**: the same login — the
 address and app password, or the Microsoft sign-in — reads its INBOX. Because that mailbox is
 often a person's own, only the headers of a new message are read first, and only a message that
 names a case (the tag in its subject, or a reference to a message the appliance sent) is fetched
@@ -57,7 +57,7 @@ _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
 @dataclass(frozen=True)
 class ReadConfig:
-    """The IMAP side of Settings → Email. An empty ``host`` reads nothing."""
+    """The IMAP side of Config → Email. An empty ``host`` reads nothing."""
 
     host: str = ""
     port: int = 993
@@ -104,7 +104,7 @@ def from_document(text: str | None) -> ReadConfig:
 
 
 def mailbox(sender: MailConfig, config: ReadConfig) -> inbox.Mailbox | None:
-    """The inbox to read with Settings → Email's own login — or None: no IMAP server, email off,
+    """The inbox to read with Config → Email's own login — or None: no IMAP server, email off,
     or no way to sign in."""
     if not (config.host and sender.enabled and sender.host):
         return None

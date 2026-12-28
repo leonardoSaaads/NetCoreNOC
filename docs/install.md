@@ -264,7 +264,7 @@ and `HTTPRoute`s.
 
 Then point the devices at the trap Service's address (`kubectl -n noc get svc netcorenoc-traps`) —
 or, for a remote network, at a **broker proxy**: it resends what a switch between pods would lose.
-Settings → System → Availability shows both pods, the database cluster and the last backup.
+Config → Availability shows both pods, the database cluster and the last backup.
 
 ### In production, on three nodes
 
@@ -413,13 +413,13 @@ search the file for the tag and uncomment the lines that end with it:
 | `[ollama]` | a local Ollama on the host, for the AI agents |
 | `[test]` | the test suite's database (developers, CI) |
 
-Point your equipment's SNMP trap destination (v2c or v1; v3 once its user is added under Settings →
+Point your equipment's SNMP trap destination (v2c or v1; v3 once its user is added under the broker →
 SNMP) at the host, open `http://<host>:8080/`, and go to [`operate.md`](operate.md).
 
 ### Resource limits, and what happens when one is hit
 
 `docker-compose.yml` sets `deploy.resources`: **2.0 CPUs** and **512 MiB** for the appliance, with
-0.25 CPU and 128 MiB reserved. Settings → System → Environment shows the limits the container actually runs with,
+0.25 CPU and 128 MiB reserved. Config → Environment shows the limits the container actually runs with,
 and how much of each it uses. The appliance is three processes — the receiver (reads the trap
 socket and appends each datagram to the spool), the decoder, and the main one (classification and
 the console) — with the spool on its own volume. PostgreSQL is a separate container with limits of

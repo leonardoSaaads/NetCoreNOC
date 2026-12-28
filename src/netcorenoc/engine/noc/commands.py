@@ -21,6 +21,12 @@ bracket or brace, which RouterOS evaluates as a nested command (`[/system script
 its first is one of :data:`SHOW_OBJECTS`: a fixed list, because on a host with a shell the first
 word is a program, and `show` after an arbitrary one would run it.
 
+**A measurement** (ADR #595): `otdr-start` (Cisco NCS 1010) and `start-otdr-trace` (Ciena 6500)
+send light on the supervisory side of the fibre and leave a trace on the line card's disk. They
+change no configuration and carry no traffic, so they may run from the diagnostic access level, as
+a ping does — and never with `force`, which takes the OTDR away from whatever is using it.
+`get-otdr-sor-file` says where the trace is.
+
 **Why a deny-list of words on top of an allow-list of verbs**: `show` on some CLIs takes
 sub-commands that act (`show tech-support | redirect`), and text a device returned can reach a
 playbook's next command through a substituted value. Refusing every write word anywhere on the
@@ -46,6 +52,9 @@ READ_VERBS: dict[str, str] = {
     "ping": "diagnostic",
     "traceroute": "diagnostic",
     "tracert": "diagnostic",
+    "get-otdr-sor-file": "view_only",
+    "otdr-start": "diagnostic",
+    "start-otdr-trace": "diagnostic",
 }
 _RANK = {"view_only": 0, "diagnostic": 1, "operator": 2, "root": 3}
 #: ADR #533: the objects of an object-first CLI (Ciena Waveserver, SAOS 10) that `show` may follow.
@@ -196,6 +205,8 @@ def check(command: str, access_level: str) -> str:
     writes = sorted(set(words) & _WRITES)
     if writes:
         raise CommandError(f"command: read-only — {writes[0]!r} writes or escalates")
+    if "otdr" in verb and "force" in words:
+        raise CommandError("command: no `force` — it takes the OTDR from whatever is using it")
     if _RANK.get(access_level, -1) < _RANK[least]:
         raise CommandError(f"command: {verb!r} needs the {least} access level or above")
     return line

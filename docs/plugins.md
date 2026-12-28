@@ -97,7 +97,7 @@ the case, shows it with a link and how it is there.
 | Change one that is on | | when **Editors may change it** is on | ✓ | ✓ |
 | Let one reach an address inside this network | | | | ✓ |
 
-A **customer's admin** is an admin limited to that customer (**Settings → People & access**). They see none
+A **customer's admin** is an admin limited to that customer (**Config → People & access**). They see none
 of the others, plugins included.
 
 **A yes is to exactly what was read.** Change the document or a host it sends to, and it stops until an admin
@@ -184,14 +184,14 @@ request. That is why NetCoreNOC can run one somebody else wrote.
 | | |
 |---|---|
 | The case | `{case.id}` `{case.title}` `{case.priority}` `{case.status}` `{case.over}` `{case.owner}` `{case.customer}` `{case.opened}` `{case.description}` `{case.summary}` `{case.analysis}` `{case.next_step}` `{case.solution}` |
-| Reaching it | `{case.url}`, once **Settings → Email** has the console's address · `{case.command}`, what to type to write in it · `{case.key}`, the same for every notice about it |
+| Reaching it | `{case.url}`, once **Config → Email** has the console's address · `{case.command}`, what to type to write in it · `{case.key}`, the same for every notice about it |
 | What happened | `{event.name}` `{event.line}` `{event.key}` `{event.at}` |
 | What was written | `{message.text}` `{message.author}` `{message.name}` `{message.id}` |
 | More | `{cases.list}`, the customer's open cases · `{plugin.name}` |
 
 **Filters**, after a bar, as in `{case.title|html}`: `html`, `slack` (safe inside that formatting), `upper`,
 `lower`, `slug` (`caso-exemplo`), `line`, `short` (300 characters), `long` (3000), `number`, `path`, `last` (the last
-part of an address), `csv` (a list, with commas).
+part of an address), `csv` (a list, with commas), `base64`, `contents` (what is written in a file).
 
 **A path** into an answer, in `save`, `answer` and the like, is `result.message_id`; `items.0.id`; or, of a list, the
 one that is what you ask, `transitions[to.name=Done].id`. A list of paths takes the first that is there.
@@ -223,6 +223,37 @@ signin:
   token: access_token                     # where it is in the answer
   lasts: expires_in                       # and its seconds
 ```
+
+### Files of a case
+
+A plugin may be given a file, or bring one: that is how a capture or a BGP dump is read, with a small service of
+yours around `tshark` or `bgpdump`.
+
+```yaml
+actions:
+  read:
+    label: Read the messages
+    inputs: {capture: {about: The capture, type: file, ends: [pcap, pcapng]}}
+    offer: true
+    changes: false
+    request: {url: "{url}/read", files: {file: capture}}
+    answer: summary
+  now:
+    label: Capture the BGP session
+    offer: true
+    changes: false
+    request: {method: GET, url: "{url}/capture"}
+    brings: "{case.id}-bgp.pcapng"
+```
+
+| | |
+|---|---|
+| `type: file` | An input that is a file of the case the plugin is used on, and of no other |
+| `ends: [pcap, pcapng]` | How the names of the files it reads end. Its button is on those files alone |
+| `brings: now.pcapng` | Its answer is a file, kept by this name |
+
+In a request, `files:` sends it in a form and `file: capture` as the whole body. `{capture}` is its name,
+`{capture|base64}` its bytes and `{capture|contents}` its text. A file is at most 12 MB, and a program is refused.
 
 ### A ticket desk
 
@@ -276,7 +307,12 @@ looks for the ticket before the one that opens it.
 ## In routines and with agents
 
 In a routine, a step may be **Use a plugin**: choose the action and what it takes. `{ip}` and the routine's
-other inputs work there, and the answer is read by the steps after it as any other.
+other inputs work there, and the answer is read by the steps after it as any other. An input that is a file takes what
+an earlier step brought, `{capture.file}`. An answer that is an OTDR trace, a PNG or a JPEG goes into the case, and is
+drawn there: that is how a fibre monitoring system (EXFO, VIAVI) or an element manager with an API gives its trace,
+with no SSH at all. So does an image or a resource that an MCP server answers with.
+
+A person uses one from a file of the case: **Read the messages**, beside *Download*.
 
 The NOC's agents have two tools for the case they are on: `noc_list_plugins` says what its customer's plugins
 can do, and `noc_use_plugin` does one. They are the actions an admin ticked when trusting the plugin, and those
@@ -315,7 +351,7 @@ one customer runs beside the appliance or beside another customer's:
 
 What it is owed waits, in order, and is tried again: after 5 seconds, then twice as long each time, up to 5
 minutes, or after what the other side asked. The customer's other plugins, and everybody else's, are not held back.
-After 3 minutes it is a warning in the bell and on **Settings → System → Availability**.
+After 3 minutes it is a warning in the bell and on **Config → Availability**.
 
 - A case that ended meanwhile is not told as new, and neither is "nobody took it" once somebody has.
 - What the other side will never accept, or did not take in a day, is **Not sent**: **Activity** says why, and

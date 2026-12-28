@@ -19,6 +19,7 @@ import fakechat
 import fakedesk
 from netcorenoc.engine.noc import case_loop, case_ops
 from netcorenoc.engine.plugins import listen, outbox, tickets
+from netcorenoc.ingest.wire.events import Varbind
 from netcorenoc.store import Store
 
 import authutil
@@ -192,13 +193,18 @@ class Estate:
         title: str | None = None,
         device: str = "10.0.0.1",
         owner: str | None = None,
+        port: str | None = None,
     ) -> int:
-        """An open case heard by ``customer``'s broker; the element is ``owner``'s, else its."""
+        """An open case heard by ``customer``'s broker; the element is ``owner``'s, else its. With
+        ``port``, the trap names its interface so."""
         now = time.time()
+        index = "7" if port else ""
+        named = [Varbind(oid="1.3.6.1.2.1.2.2.1.2.7", kind="str", value=port)] if port else None
+        event = util.event(device=device, ts=now, instance=index, varbinds=named)
         broker = self.brokers[customer]
         async with self.store.lock:
             sid = await self.store.create_situation(now, None, broker_id=broker)
-            alarm = await self.store.ingest(util.event(device=device, ts=now), broker_id=broker)
+            alarm = await self.store.ingest(event, broker_id=broker)
             await self.store.add_alarm_to_situation(sid, alarm.alarm_id)
             if owner is not None:
                 await self.store.conn.execute(

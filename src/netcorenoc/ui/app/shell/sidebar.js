@@ -16,7 +16,7 @@
  *
  * ## One plane at a time
  *
- * `plane` (from the top bar's switch, derived from the route) picks which half of the product the
+ * `plane` (from the top bar's switch, derived from the route) picks which part of the product the
  * sidebar offers. Each group names its plane, and a plane with nothing reachable has no switch.
  *
  * ## The wordmark is a link (v0.15.3)
@@ -55,12 +55,18 @@ export const GROUPS = [
   // ADR #494: each monitored network, with its own map, timeline, elements, windows and models.
   { id: "brokers", label: "Brokers", plane: "broker" },
   { id: "evidence", label: "Evidence", plane: "broker" },
-  { id: "administer", label: "Administer", plane: "broker" },
   { id: "work", label: "Work", plane: "noc" },
   // ADR #473: the customers the NOC serves, each with the four parts of its book below it.
   { id: "customers", label: "Customers", plane: "noc" },
   { id: "agents", label: "Agents", plane: "noc" },
   { id: "noc", label: "NOC", plane: "noc" },
+  // ADR #590: what is set, for both: who gets in, the appliance, each broker's, the agents' keys,
+  // and the records of what was done.
+  { id: "who", label: "Access", plane: "config" },
+  { id: "appliance", label: "Appliance", plane: "config" },
+  { id: "broker", label: "Broker", plane: "config" },
+  { id: "ai", label: "NOC", plane: "config" },
+  { id: "records", label: "Records", plane: "config" },
 ];
 
 /* An entry is one link of the roving set: a view, or an **extra** a group carries after its views
@@ -81,9 +87,9 @@ function entriesOf({ capabilities, plane = "broker", extras = {} }) {
   push(null, views.filter((v) => !v.group));
   for (const group of GROUPS.filter((g) => g.plane === plane)) {
     const inGroup = views.filter((v) => v.group === group.id);
-    // A group with nothing in it is not rendered at all, and its extras with it: a viewer sees no
-    // `Administer` heading standing over an empty space — absence is absence.
-    if (inGroup.length) push(group, inGroup);
+    // A group with nothing in it is not rendered at all: a viewer sees no heading standing over an
+    // empty space — absence is absence.
+    if (inGroup.length || (plane === "config" && (extras[group.id] || []).length)) push(group, inGroup);
   }
   return out;
 }
@@ -216,7 +222,7 @@ export class Sidebar extends Component {
           const said = badge != null && badge > 0 ? `${named} — ${badge} ${noun}` : named;
           return html`<li key=${entry.key}>
             <a
-              class=${cx("nav-item", on && "active", entry.sub && "nav-sub", entry.deep && "nav-deep")}
+              class=${cx("nav-item", on && "active", entry.sub && !entry.flat && "nav-sub", entry.deep && "nav-deep")}
               href=${entry.href}
               aria-current=${on ? "page" : null}
               aria-label=${collapsed ? said : null}

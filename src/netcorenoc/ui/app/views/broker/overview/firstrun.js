@@ -4,19 +4,21 @@
  * what to do and what follows: (1) point the equipment's traps at this appliance, (2) related alarms
  * become a situation — confirm it and press *Start working this* to open a NOC case, (3) the NOC
  * works the case to the end. The first panel carries the one thing to type (the trap destination,
- * copyable) and a live "waiting" mark; the screen turns into the real Overview by itself the moment
- * a trap arrives, because the Overview re-reads the live counters.
+ * copyable: this console's address at the port the appliance really listens on, `trapTarget`) and a
+ * live "waiting" mark; the screen turns into the real Overview by itself the moment a trap arrives,
+ * because the Overview re-reads the live counters.
  *
  * The pictures are inline SVG drawn in `currentColor` and the theme's accent, so they follow light
  * and dark; their motion (the traps flowing in) stops under `prefers-reduced-motion`.
  */
 
-import { html } from "../../../core/dom.js";
+import { html, Component, cx } from "../../../core/dom.js";
+import { onBrokers, trapTarget } from "../../../core/brokers.js";
 import { Icon } from "../../../widgets/icons.js";
 import { CopyButton } from "../../../widgets/copy.js";
 import { can } from "../../../core/session.js";
 
-function Devices() {
+function Devices({ port }) {
   const rows = [["Router", 18], ["Switch", 52], ["OLT", 86], ["Firewall", 120]];
   return html`<svg class="fr-art" viewBox="0 0 300 150" role="img"
     aria-label="Four devices sending SNMP traps to NetCoreNOC">
@@ -28,7 +30,7 @@ function Devices() {
     </g>`)}
     <rect x="196" y="47" width="96" height="56" rx="12" class="fr-core" />
     <text x="244" y="72" class="fr-core-name" text-anchor="middle">NetCoreNOC</text>
-    <text x="244" y="89" class="fr-label" text-anchor="middle">UDP 162</text>
+    <text x="244" y="89" class="fr-label" text-anchor="middle">UDP ${port}</text>
   </svg>`;
 }
 
@@ -77,39 +79,46 @@ const STEPS = [
     text: "AI agents and your team work the case, keep the customer updated and resolve it." },
 ];
 
-/** The trap destination, copyable. */
-function Destination() {
-  const host = globalThis.location ? globalThis.location.hostname : "this-appliance";
-  return html`<div class="fr-dest">
-    <span class="fr-dest-label">Trap destination</span>
-    <code class="mono">${host}<span class="muted">:162/udp</span></code>
-    <${CopyButton} text=${`${host}:162`} what="the trap destination" />
+/** The trap destination, copyable; on Kubernetes, the command that prints it. */
+function Destination({ host, port, ask }) {
+  return html`<div class=${cx("fr-dest", ask && "is-asked")}>
+    <span class="fr-dest-label">${ask ? "Trap destination: the EXTERNAL-IP of" : "Trap destination"}</span>
+    <code class="mono">${ask || html`${host}<span class="muted">:${port}/udp</span>`}</code>
+    <${CopyButton} text=${ask || `${host}:${port}`} what="the trap destination" />
   </div>`;
 }
 
-export function FirstRun() {
-  return html`<section class="first-run" aria-labelledby="fr-title">
-    <header class="fr-head">
-      <p class="fr-eyebrow"><span class="fr-live" aria-hidden="true"></span> Waiting for the first trap</p>
-      <h2 id="fr-title">Your network, in three steps</h2>
-    </header>
-    <ol class="fr-steps">
-      ${STEPS.map(({ art: Art, title, text }, i) => html`<li key=${title} class=${i === 0 ? "fr-step is-now" : "fr-step"}>
-        <div class="fr-figure"><${Art} /></div>
-        <div class="fr-body">
-          <p class="fr-num"><span>${i + 1}</span>${i === 0 ? "Now" : i === 1 ? "Next" : "Then"}</p>
-          <h3>${title}</h3>
-          <p class="muted">${text}</p>
-          ${i === 0 ? html`<${Destination} />` : null}
-          ${i === 1 ? html`<a class="fr-cta" href="#/situations">Situations <${Icon} name="chevron" /></a>` : null}
-          ${i === 2 && can("cases.read") ? html`<a class="fr-cta" href="#/noc">The NOC <${Icon} name="chevron" /></a>` : null}
-        </div>
-      </li>`)}
-    </ol>
-    <details class="fr-test">
-      <summary>Send a test trap from a Linux machine</summary>
-      <pre class="mono">snmptrap -v 2c -c public ${globalThis.location ? globalThis.location.hostname : "<appliance>"}:162 '' 1.3.6.1.6.3.1.1.5.3 ifIndex i 3</pre>
-      <p class="muted">The screen changes by itself as soon as it arrives. Nothing arriving? Check Settings → SNMP (which sources and communities are accepted) and that UDP 162 reaches this host.</p>
-    </details>
-  </section>`;
+export class FirstRun extends Component {
+  /** The port arrives with the list of brokers, which may be read after this is drawn. */
+  componentDidMount() { this.stop = onBrokers(() => this.setState({})); }
+
+  componentWillUnmount() { this.stop(); }
+
+  render() {
+    const target = trapTarget();
+    return html`<section class="first-run" aria-labelledby="fr-title">
+      <header class="fr-head">
+        <p class="fr-eyebrow"><span class="fr-live" aria-hidden="true"></span> Waiting for the first trap</p>
+        <h2 id="fr-title">Your network, in three steps</h2>
+      </header>
+      <ol class="fr-steps">
+        ${STEPS.map(({ art: Art, title, text }, i) => html`<li key=${title} class=${i === 0 ? "fr-step is-now" : "fr-step"}>
+          <div class="fr-figure"><${Art} port=${target.port} /></div>
+          <div class="fr-body">
+            <p class="fr-num"><span>${i + 1}</span>${i === 0 ? "Now" : i === 1 ? "Next" : "Then"}</p>
+            <h3>${title}</h3>
+            <p class="muted">${text}</p>
+            ${i === 0 ? html`<${Destination} ...${target} />` : null}
+            ${i === 1 ? html`<a class="fr-cta" href="#/situations">Situations <${Icon} name="chevron" /></a>` : null}
+            ${i === 2 && can("cases.read") ? html`<a class="fr-cta" href="#/noc">The NOC <${Icon} name="chevron" /></a>` : null}
+          </div>
+        </li>`)}
+      </ol>
+      <details class="fr-test">
+        <summary>Send a test trap from a Linux machine</summary>
+        <pre class="mono">snmptrap -v 2c -c public ${target.host}:${target.port} '' 1.3.6.1.6.3.1.1.5.3 ifIndex i 3</pre>
+        <p class="muted">The screen changes by itself as soon as it arrives. Nothing arriving? Check the broker → SNMP (which sources and communities are accepted) and that UDP ${target.port} reaches this host.</p>
+      </details>
+    </section>`;
+  }
 }

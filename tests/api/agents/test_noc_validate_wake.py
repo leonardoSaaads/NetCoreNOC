@@ -10,7 +10,8 @@ from __future__ import annotations
 import time
 
 from netcorenoc.api.agents import agent_tools
-from netcorenoc.engine.noc import case_loop, case_ops
+from netcorenoc.engine.noc import case_loop, case_ops, evidence
+from netcorenoc.engine.noc.readings import Reading
 from netcorenoc.store import Store
 
 import authutil
@@ -101,3 +102,90 @@ async def test_the_agent_hears_of_the_other_cases_on_its_devices(store: Store) -
     told = agent_tools.first_message(run, case)
     assert f"LIVE NOW on these same devices: case #{sids[1]}" in told
     assert "every port" in told
+
+
+async def test_the_agent_is_told_what_the_routines_already_measured(store: Store) -> None:
+    """Seen in the lab: the routine had just brought the OTDR trace, and the agent, told only that
+    the automated checks had ended, asked for a second scan."""
+    _e, _q, _app = await authutil.make_env(store)
+    now, host = time.time(), "10.0.0.1"
+    async with store.lock:
+        sid = await store.create_situation(now, None)
+        alarm = await store.ingest(util.event(device=host, ts=now))
+        await store.add_alarm_to_situation(sid, alarm.alarm_id)
+        await store.promote_situation(sid, now, "promote")
+        await store.noc_case_open(sid, now)
+        await store.commit()
+        for osnr in (18.0, 21.5):
+            read = [
+                Reading("osnr", "OSNR", osnr, "dB", low=24, host=host),
+                Reading("end", "Fibre ends at", 51.4, "km", host=host),
+            ]
+            await evidence.put(store, sid, "Automated check.", now, case_ops.SYSTEM, readings=read)
+        await store.commit()
+    run = {"id": 1, "situation_id": sid, "trigger": "assignment"}
+    case = await agent_tools.briefing(store, run)
+    said = agent_tools.first_message(run, case)
+    assert "10.0.0.1: OSNR 21.5 dB, below 24 · Fibre ends at 51.4 km." in said, "the last of each"
+
+
+async def test_the_noc_is_asked_once_whether_a_fault_is_over(store: Store) -> None:
+    """ADR #601: the lab's agent took the case to confirm it, and was woken without end."""
+    _e, _q, app = await authutil.make_env(store)
+    now = time.time()
+    async with store.lock:
+        sid = await store.create_situation(now, None)
+        alarm = await store.ingest(util.event(device="10.0.0.1", ts=now))
+        await store.add_alarm_to_situation(sid, alarm.alarm_id)
+        await store.promote_situation(sid, now, "promote")
+        await store.noc_case_open(sid, now)
+        await store.commit()
+    await case_loop.tick(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        assert (await admin.post(f"/api/noc/cases/{sid}/take", json={})).status_code == 200
+        async with store.lock:
+            await store.conn.execute(
+                "UPDATE situation SET status = 'resolved', resolution = 'self_cleared', "
+                "closed_at = ? WHERE id = ?",
+                (time.time(), sid),
+            )
+            await store.commit()
+        assert (await case_loop.tick(store))["validate"] == 1
+        # Taken to be confirmed, it stays where its owner put it; and so it does in the queue.
+        taken = await admin.post(f"/api/noc/cases/{sid}/take", json={})
+        assert taken.json()["status"] == "working"
+        assert (await case_loop.tick(store))["validate"] == 0
+        assert (await admin.post(f"/api/noc/cases/{sid}/release", json={})).status_code == 200
+        assert (await case_loop.tick(store))["resolved"] == 0
+        async with store.reading():
+            case = await store.noc_case(sid)
+            asked = [p for p in await store.noc_posts(sid) if "The situation resolved" in p["body"]]
+        assert case is not None and case["status"] == "queue" and len(asked) == 1
+        # Whoever is given it next is told that its fault is over.
+        case = await agent_tools.briefing(store, {"situation_id": sid, "trigger": "assignment"})
+        told = agent_tools.first_message({"id": 9, "trigger": "assignment"}, case)
+        assert "Confirm on the devices" in told
+    finally:
+        await admin.aclose()
+
+
+async def test_a_case_set_to_wait_that_nobody_took_resolves_by_itself(store: Store) -> None:
+    """ADR #601. A routine set it to wait; its alarms cleared, and nobody was there to ask."""
+    _e, _q, _app = await authutil.make_env(store)
+    now = time.time()
+    async with store.lock:
+        sid = await store.create_situation(now, None)
+        alarm = await store.ingest(util.event(device="10.0.0.1", ts=now))
+        await store.add_alarm_to_situation(sid, alarm.alarm_id)
+        await store.promote_situation(sid, now, "promote")
+        await store.noc_case_open(sid, now)
+        await store.noc_case_move(sid, "pending_connectivity", now, "system")
+        await store.conn.execute(
+            "UPDATE situation SET status = 'resolved', resolution = 'self_cleared', closed_at = ? "
+            "WHERE id = ?",
+            (now, sid),
+        )
+        await store.commit()
+    counts = await case_loop.tick(store)
+    assert (counts["resolved"], counts["validate"]) == (1, 0)

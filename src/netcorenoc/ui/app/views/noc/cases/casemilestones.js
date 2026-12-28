@@ -51,7 +51,7 @@ function ClockRow({ name, clock, now, idle }) {
     : clock.state === "withdrawn" ? "Ended before anyone took it: not charged."
       : clock.state === "paused" ? `Paused while the case waits on someone outside the NOC · ${span(clock.paused_s)} paused so far`
       : clock.state === "met" || clock.state === "missed" ? `Target ${span(clock.target_s)}`
-        : `Target ${span(clock.target_s)} · due ${absolute(clock.due_at)}`;
+        : html`Target ${span(clock.target_s)} · <span class="stamp">due ${absolute(clock.due_at)}</span>`;
   return html`<${Row} name=${name} state=${state} meta=${meta}
       bar=${clock && clock.state !== "withdrawn" ? fraction(clock, now) : null}>
     <${Clock} clock=${clock} now=${now} label=${name} />

@@ -39,8 +39,8 @@ const FIELDS = [
 
 /**
  * The formula's running banner, its five numbers, the retune form and the history — the whole of
- * v0.25.0's *Link scorer* screen, which v0.26.0 folds into Settings → Correlation (ADR #414). The
- * address `#/scorer` still lands, on that tab.
+ * v0.25.0's *Link scorer* screen, which v0.26.0 folds into the models' screen (ADR #414).
+ * The address `#/scorer` still opens it.
  */
 export function Formula({ config, onChanged }) {
   // `running` is v0.14.0's addition and the section leads with it: **what is deciding** comes

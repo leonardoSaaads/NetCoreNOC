@@ -1,6 +1,6 @@
 """Sign a mailbox in with Microsoft: start the sign-in, then ask whether it was approved (ADR #510).
 
-Used by Settings → Email (the appliance's own mailbox) and by a customer's Email (the mailbox its
+Used by Config → Email (the appliance's own mailbox) and by a customer's Email (the mailbox its
 cases write from). Who may start one is whoever may set either up — an admin of the appliance's
 settings, or a vault custodian — and the sign-in then belongs to them alone (`signin_flows`).
 Starting or polling stores nothing: the tokens reach storage only when the settings that use them

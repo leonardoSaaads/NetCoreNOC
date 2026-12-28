@@ -168,7 +168,7 @@ Checklist after an install:
       `snmptrap -v 2c -c public <appliance address>:162 '' 1.3.6.1.6.3.1.1.5.3 ifIndex i 3`.
       The broker's first screen changes as soon as it arrives. On k3s, send it to a broker proxy.
 - [ ] The key files are copied off the host (below).
-- [ ] Backups: Settings → System → Availability shows the last backup and its age.
+- [ ] Backups: Config → Availability shows the last backup and its age.
 
 ### The same, by hand
 

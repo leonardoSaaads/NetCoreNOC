@@ -4,6 +4,26 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.34.0
+
+- [588](0588-a-merge-is-one-window-that-draws-its-result.md) A merge is one window that draws its result
+- [589](0589-the-bell-is-headlines-that-go-away.md) The bell is headlines that go away
+- [590](0590-config-is-a-part-of-its-own.md) Config is a part of its own
+- [591](0591-a-screen-uses-its-width-and-says-things-once.md) A screen uses its width and says things once
+- [592](0592-a-line-in-the-picture-can-be-followed.md) A line in the picture can be followed
+- [593](0593-devices-are-told-the-port-that-listens.md) Devices are told the port that listens
+- [594](0594-a-routine-reads-numbers-with-the-limits-they-keep.md) A routine reads numbers, with the limits they keep
+- [595](0595-the-otdr-trace-comes-to-the-case.md) The OTDR trace comes to the case
+- [596](0596-a-routine-asked-for-goes-on-by-itself.md) A routine asked for goes on by itself
+- [597](0597-clears-by-the-vendors-other-names.md) Clears, by the vendors' other names
+- [598](0598-a-routine-knows-where-the-alarm-is.md) A routine knows where the alarm is
+- [599](0599-one-trap-for-every-fault-is-one-alarm-for-each.md) One trap for every fault is one alarm for each
+- [600](0600-a-routine-says-which-interfaces-it-is-for.md) A routine says which interfaces it is for
+- [601](0601-the-noc-is-asked-once-whether-a-fault-is-over.md) The NOC is asked once whether a fault is over
+- [602](0602-any-file-may-go-in-a-case.md) Any file may go in a case, and no format needs a module
+- [603](0603-secrets-are-hidden-where-the-text-enters.md) Secrets are hidden where the text enters
+- [604](0604-a-plugin-is-given-a-file-or-brings-one.md) A plugin is given a file, or brings one
+
 ## v0.33.0
 
 - [579](0579-a-plugin-is-a-document-one-customer-keeps.md) A plugin is a document one customer keeps

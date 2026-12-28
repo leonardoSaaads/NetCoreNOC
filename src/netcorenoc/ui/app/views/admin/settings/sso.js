@@ -1,4 +1,4 @@
-/* Settings → Single sign-on: the organization's identity provider (ADRs #570-#574).
+/* Config → Single sign-on: the organization's identity provider (ADRs #570-#574).
  *
  * In the order it is set up: the provider and what to give it, what each group gives, who may still
  * use a password, a test, and only then the switch. The test is a whole sign-in with what is typed
@@ -20,7 +20,7 @@ import { Fold } from "../../../widgets/fold.js";
 import { Loading, Failed } from "../../../widgets/widgets.js";
 import { ProviderWindow } from "../../../signin/provider.js";
 import { StepUp } from "../../../signin/stepup.js";
-import { SaveBar, SetCard, SetHead, SetRow } from "./setrows.js";
+import { SaveBar, SetCard, SetRow } from "./setrows.js";
 import { SsoGroups, plainRules } from "./ssogroups.js";
 import { SsoGuide } from "./ssoguides.js";
 import { CopyLine, Provisioning } from "./ssoscim.js";
@@ -188,16 +188,16 @@ export class SsoPanel extends Component {
     const seen = [...new Set([...data.pushed_groups.map((g) => g.name), ...data.seen_groups,
       ...((proof && proof.said.groups) || [])])].sort();
     return html`<div class="set-stack sso">
-      <${SetHead} icon="shield" title="Single sign-on"
-          note="People sign in with your organization's accounts, and their groups decide what they may do here.">
-        <span class=${cx("badge", data.enabled && "badge-ok")}>${data.enabled ? "On" : "Off"}${data.people
-          ? ` · ${plural(data.people, "person", "people")}` : ""}${data.without_access ? ` · ${data.without_access} without access` : ""}</span>
-      <//>
-      <fieldset class="as-is set-stack" disabled=${!writable}>
+      <p class="sso-state"><span class=${cx("badge", data.enabled && "badge-ok")}>${data.enabled ? "On" : "Off"}${data.people
+          ? ` · ${plural(data.people, "person", "people")}` : ""}${data.without_access ? ` · ${data.without_access} without access` : ""}</span>${" "}
+        People sign in with your organization's accounts; their groups decide what they may do here.</p>
+      <fieldset class="as-is set-cols" disabled=${!writable}>
         ${this.provider(data, draft)}
+        <div class="set-col">
         <${SsoGroups} rules=${draft.rules} seen=${seen} name=${draft.name} onChange=${(rules) => this.set({ rules })} />
         ${this.passwords(data, draft)}
         ${writable ? this.test(draft) : null}
+        </div>
       </fieldset>
       ${saving ? html`<${StepUp} secondFactor=${enrolment()} title="Confirm: who may sign in" action="Save"
           consequence=${data.enabled && !draft.enabled ? `Everyone signed in with ${data.name} is signed out.` : ""}

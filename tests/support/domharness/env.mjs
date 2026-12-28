@@ -165,7 +165,9 @@ class RecordingNetwork {
 
   fetch(path, init = {}) {
     const method = (init.method || "GET").toUpperCase();
-    const body = init.body === undefined ? null : JSON.parse(init.body);
+    // A file goes up as it is (ADR #602); everything else the console sends is JSON.
+    const body = init.body === undefined ? null
+      : typeof init.body === "string" ? JSON.parse(init.body) : { file: init.body.name };
     this.requests.push({ method, path, body, headers: init.headers ?? {} });
     const canned = this.routes[`${method} ${path}`] ?? this.routes[path];
     const promise = Promise.resolve(makeResponse(canned));

@@ -12,6 +12,8 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
+import { plural } from "../../../core/format.js";
+import { Fold } from "../../../widgets/fold.js";
 import { Loading, Failed, SectionHeading } from "../../../widgets/widgets.js";
 import { accessOf } from "./people.js";
 
@@ -136,9 +138,9 @@ export class ApiReference extends Component {
           </select></label>
         <a href="/api/openapi.json" target="_blank" rel="noopener">OpenAPI schema (JSON)</a>
       </div>
-      ${groups.map((group) => html`<div key=${group} class="apiref-group">
-        <h4>${group}</h4>
-        <ul class="apiref-list">${items.filter((i) => i.group === group).map((i) => html`<li key=${i.key}>
+      <div class="folds">${groups.map((group) => [group, items.filter((i) => i.group === group)]).map(([group, calls]) => html`<${Fold}
+          key=${group} icon="code" title=${group} value=${plural(calls.length, "call")} open=${Boolean(needle)}>
+        <ul class="apiref-list">${calls.map((i) => html`<li key=${i.key}>
           <button type="button" class=${cx("apiref-row", open === i.key && "on")} aria-expanded=${open === i.key}
             onClick=${() => this.setState({ open: open === i.key ? null : i.key })}>
             <span class=${`verb verb-${i.method.toLowerCase()}`}>${i.method}</span>
@@ -147,7 +149,7 @@ export class ApiReference extends Component {
           </button>
           ${open === i.key ? html`<${Detail} schema=${schema} item=${i} minimum=${minimum} />` : null}
         </li>`)}</ul>
-      </div>`)}
+      <//>`)}</div>
       ${items.length ? null : html`<p class="muted">No call matches.</p>`}
     </section>`;
   }

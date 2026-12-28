@@ -46,7 +46,7 @@ export class VisibilityPanel extends Component {
   render({ scope, users, tokens }, { text, error, busy }) {
     const writable = can("scope.write");
     return html`<div class="visibility">
-      <p class="warnbox">Visibility is a presentation control, <b>not tenant isolation</b>.
+      <p class="warnbox"><span>Visibility is a presentation control, <b>not tenant isolation</b>.</span>
         <${InfoTip} label="Why">Correlation still learns across every element, and a situation may
           still form across a boundary someone cannot see; its hidden members are shown as a count.<//></p>
       ${scope.malformed ? html`<p class="err" role="alert">The stored scope could not be read

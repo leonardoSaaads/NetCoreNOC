@@ -12,9 +12,13 @@
 import { html, Component } from "../../../core/dom.js";
 import { post } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
-import { relative, timeTitle } from "../../../core/format.js";
+import { count, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
+import { InfoTip } from "../../../widgets/info.js";
 import { Markdown } from "../../../core/markdown.js";
+
+/** How many of its elements are listed before "Show more". */
+const FEW = 24;
 
 function Meta({ who, at, none }) {
   if (!at) return html`<p class="book-meta muted">${none}</p>`;
@@ -24,7 +28,7 @@ function Meta({ who, at, none }) {
 export class BookText extends Component {
   constructor(props) {
     super(props);
-    this.state = { editing: null, condensing: null, line: "", busy: false, error: null };
+    this.state = { editing: null, condensing: null, line: "", busy: false, error: null, all: false };
   }
 
   may(action) { return can("cases.work") && (this.props.c.actions || []).includes(action); }
@@ -44,11 +48,11 @@ export class BookText extends Component {
     const id = `cust-${c.id}-instructions`;
     return html`<section class="panel-block book-panel" aria-labelledby=${`${id}-h`}>
       <div class="book-head">
-        <h3 id=${`${id}-h`}><${Icon} name="book" /> Instructions</h3>
+        <h3 id=${`${id}-h`}><${Icon} name="book" /> Instructions <${InfoTip} label="What the instructions are">How ${c.name} wants
+          the NOC to act: how to name its cases, who to call first, what never to touch. Kept by people; every agent follows it.<//></h3>
         ${this.may("edit_instructions") && editing === null
           ? html`<button type="button" onClick=${() => this.setState({ editing: c.instructions })}>Edit</button>` : null}
       </div>
-      <p class="hint">How ${c.name} wants the NOC to act: how to name its cases, who to call first, what never to touch. Kept by people; every agent follows it.</p>
       ${editing !== null ? html`<div class="book-edit">
         <label for=${id} class="visually-hidden">Instructions for ${c.name}</label>
         <textarea id=${id} rows="16" maxlength="65536" value=${editing}
@@ -71,11 +75,11 @@ export class BookText extends Component {
     const path = `/api/noc/customers/${c.id}/memory`;
     return html`<section class="panel-block book-panel book-memory" aria-labelledby=${`${id}-h`}>
       <div class="book-head">
-        <h3 id=${`${id}-h`}><${Icon} name="sparkle" /> NOC memory</h3>
+        <h3 id=${`${id}-h`}><${Icon} name="sparkle" /> NOC memory <${InfoTip} label="What the memory is">What the NOC learned working
+          this network: a recurring fault, a provider's habit, a workaround. Agents keep it current as they work.<//></h3>
         ${this.may("edit_memory") && condensing === null && c.memory
           ? html`<button type="button" onClick=${() => this.setState({ condensing: c.memory })}>Condense</button>` : null}
       </div>
-      <p class="hint">What the NOC learned working this network — a recurring fault, a provider's habit, a workaround. Agents keep it current as they work.</p>
       ${condensing !== null ? html`<div class="book-edit">
         <label for=${id} class="visually-hidden">The memory, whole</label>
         <textarea id=${id} rows="12" maxlength="32768" value=${condensing}
@@ -88,19 +92,20 @@ export class BookText extends Component {
         </div>
       </div>` : c.memory
         ? html`<div class="book-text book-lines">${c.memory}</div>`
-        : html`<p class="book-empty">Nothing learned yet. Agents add to it as they work this customer's cases.</p>`}
+        : html`<p class="book-empty">Nothing learned yet.</p>`}
       ${this.may("edit_memory") && condensing === null ? html`<form class="book-add"
           onSubmit=${(e) => { e.preventDefault(); this.send(path, { memory: line, mode: "append" }, { line: "" }); }}>
         <label for=${`${id}-line`} class="visually-hidden">Add one line to the memory</label>
         <input id=${`${id}-line`} maxlength="1000" value=${line} placeholder="One thing the next engineer should know"
           onInput=${(e) => this.setState({ line: e.currentTarget.value })} />
-        <button type="submit" disabled=${busy || !line.trim()}>Add to the memory</button>
+        <button type="submit" disabled=${busy || !line.trim()}>Add</button>
       </form>` : null}
       <${Meta} who=${c.memory_by} at=${c.memory_at} none="Never added to." />
     </section>`;
   }
 
   render({ c }, state) {
+    const { all } = state;
     return html`<div class="book">
       ${state.error ? html`<p class="err" role="alert">${state.error}</p>` : null}
       <div class="book-grid">
@@ -108,9 +113,11 @@ export class BookText extends Component {
         ${this.memory(c, state)}
       </div>
       ${c.elements.length ? html`<section class="panel-block" aria-label="Its elements">
-        <h3 class="book-sub">Its elements <span class="muted">— ${c.element_count}</span></h3>
-        <ul class="chip-list">${c.elements.map((e) => html`<li key=${e.id}>
-          <a class="chip-static" href=${`#/entities?ne=${e.id}`}>${e.label || e.ip}${e.label ? html` <span class="muted mono">${e.ip}</span>` : null}</a></li>`)}</ul>
+        <h3 class="book-sub"><${Icon} name="network" /> Its elements <span class="tab-count">${count(c.element_count)}</span></h3>
+        <ul class="chip-list">${(all ? c.elements : c.elements.slice(0, FEW)).map((e) => html`<li key=${e.id}>
+          <a class="chip-static" href=${`#/entities?ne=${e.id}`}>${e.label || e.ip}${e.label ? html` <span class="muted mono">${e.ip}</span>` : null}</a></li>`)}
+          ${c.elements.length > FEW && !all ? html`<li><button type="button" class="linkish"
+            onClick=${() => this.setState({ all: true })}>${`Show ${c.elements.length - FEW} more`}</button></li>` : null}</ul>
       </section>` : null}
     </div>`;
   }

@@ -15,7 +15,7 @@ import { html } from "../../../core/dom.js";
 import { InfoTip } from "../../../widgets/info.js";
 import { score } from "../../../core/format.js";
 import { RESTART_REQUIRED } from "../../../core/parameters.js";
-import { SetCard, SetRow, Value } from "./setrows.js";
+import { SetCard, Value } from "./setrows.js";
 
 /** The scorer's degeneracy bounds: a deployment may make each stricter, never looser. */
 const BOUNDS = [
@@ -74,10 +74,9 @@ export function Guarantees({ scorer }) {
   return html`<div class="set-stack">
     <${SetCard} id="set-hardening" title="Scorer floors" tag="hardening"
       note="The project's floors. You may tighten them on the Models screen; a looser value is refused.">
-      ${scorer ? BOUNDS.map(([key, label, way]) => html`<${SetRow} key=${key} label=${label}
-          help=${`You may ${way} it.`}>
-          <${Value}>${score(scorer.bounds[key], 4)}<//>
-        <//>`)
+      ${scorer ? html`<dl class="set-facts">${BOUNDS.map(([key, label, way]) => html`<div class="set-fact" key=${key}>
+          <dt>${label}<small>You may ${way} it</small></dt>
+          <dd><${Value}>${score(scorer.bounds[key], 4)}<//></dd></div>`)}</dl>`
         : html`<p class="set-note">The scorer's bounds could not be read, so they are not shown
             rather than guessed.</p>`}
     <//>
@@ -99,18 +98,17 @@ export function RestartRequired({ config }) {
   const rows = LIMITS.map(([label, read]) => [label, read(limits)]).filter(([, v]) => v);
   return html`<div class="set-stack">
     <${SetCard} id="set-limits" title="Container limits"
-      note="Set by the container runtime: deploy.resources in Compose, resources.limits in Kubernetes.">
-      ${rows.length ? rows.map(([label, value]) => html`<${SetRow} key=${label} label=${label}>
-          <${Value}>${value}<//><//>`)
+      note="deploy.resources in Compose, resources.limits in Kubernetes.">
+      ${rows.length ? html`<dl class="set-facts">${rows.map(([label, value]) => html`<div class="set-fact" key=${label}>
+          <dt>${label}</dt><dd><${Value}>${value}<//></dd></div>`)}</dl>`
         : html`<p class="set-note">Not measured: this host exposes no cgroup v2.</p>`}
     <//>
     <${SetCard} id="set-startup" title="Read at start-up" tag="restart"
-      note="Set the environment variable, then restart the service. Nothing on this screen changes these.">
-      ${RESTART_REQUIRED.map(([key, env, what]) => html`<${SetRow} key=${key} label=${NAMES[key] || key}
-          help=${html`<code class="mono" title=${what}>${env}</code>`}>
-          ${startup[key] === undefined ? html`<span class="muted">not reported</span>`
-            : html`<${Value}>${String(startup[key])}<//>`}
-        <//>`)}
+      note="Set the environment variable, then restart the service.">
+      <dl class="set-facts">${RESTART_REQUIRED.map(([key, env, what]) => html`<div class="set-fact" key=${key}>
+          <dt>${NAMES[key] || key}<small class="mono" title=${what}>${env}</small></dt>
+          <dd title=${startup[key] === undefined ? null : String(startup[key])}>${startup[key] === undefined ? html`<span class="muted">not reported</span>`
+            : html`<${Value}>${String(startup[key])}<//>`}</dd></div>`)}</dl>
     <//>
     <${SetCard} id="set-env" title="Every variable" tag="restart"
       note="As the process runs. Secrets show only whether they are set.">
@@ -124,8 +122,5 @@ export function RestartRequired({ config }) {
           <td><span class=${cls}>${words}</span></td></tr>`;
       })}</tbody></table>
     <//>
-    <p class="set-callout">
-      A form that accepted a new trap port while the receiver kept the old one would leave you
-      believing traps were arriving. That is why these are shown, not edited.</p>
   </div>`;
 }

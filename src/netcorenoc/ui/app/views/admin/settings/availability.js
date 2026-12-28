@@ -1,4 +1,4 @@
-/* Settings → System → Availability: could this appliance be recovered, and who would know if it
+/* Config → Availability: could this appliance be recovered, and who would know if it
  * stopped? (ADR #540; drawn as a picture by ADR #556.)
  *
  * Read the way someone who is not an operator asks it, before an outage:
@@ -44,11 +44,13 @@ export function inputsOf(data) {
   const checks = data.checks || [];
   const brokers = data.brokers || [];
   const probe = checks.find((c) => c.key === "probe") || {};
+  const heard = brokers.filter((b) => b.last_trap).length;
   const quiet = checks.some((c) => c.key.startsWith("broker:") && c.state === "warn");
   const calls = Object.values(data.probes || {}).reduce((n, p) => n + (p.count || 0), 0);
   return [
-    { id: "in:brokers", tone: quiet ? "warn" : brokers.length ? "ok" : "off", icon: "network",
-      title: "Brokers", sub: `${count(brokers.length)} sending traps`, line: "traps" },
+    { id: "in:brokers", tone: quiet ? "warn" : heard ? "ok" : "off", icon: "network",
+      title: "Brokers", sub: !heard ? "no trap yet"
+        : `${count(heard)}${heard < brokers.length ? ` of ${count(brokers.length)}` : ""} sending traps`, line: "traps" },
     { id: "in:monitor", tone: probe.state || "unknown", icon: "eye", title: "Outside monitor",
       sub: calls ? `${count(calls)} calls` : "never called", line: "checks" },
   ];

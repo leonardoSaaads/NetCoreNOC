@@ -10,6 +10,7 @@ import { html, Component } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
 import { CopyButton } from "../../../widgets/copy.js";
+import { trapTarget } from "../../../core/brokers.js";
 import { ProxyInstall } from "./proxysetup.js";
 import { ProxyPath } from "./proxypath.js";
 
@@ -17,10 +18,11 @@ const POLL_MS = 3000;
 
 /** Where a broker with its own port takes its traps: host:port, copied with one click. */
 export function TrapAddress({ port }) {
-  const host = (globalThis.location || {}).hostname || "this-server";
+  const { host, ask } = trapTarget(port);
   return html`<div class="brk-dest"><${Icon} name="router" /> <span>Send its devices' SNMP traps to</span>
-    <code class="mono">${host}:${port}</code> <span class="muted">UDP</span>
-    <${CopyButton} text=${`${host}:${port}`} /></div>`;
+    ${ask ? html`<span>UDP ${port} at the EXTERNAL-IP of</span> <code class="mono">${ask}</code>`
+      : html`<code class="mono">${host}:${port}</code> <span class="muted">UDP</span>`}
+    <${CopyButton} text=${ask || `${host}:${port}`} /></div>`;
 }
 
 export class BrokerReady extends Component {

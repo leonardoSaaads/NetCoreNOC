@@ -56,6 +56,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/broker/catalogue.css",
         "/styles/broker/overview.css",
         "/styles/broker/entities.css",
+        "/styles/admin/availability.css",
         "/styles/admin/people.css",
         "/styles/broker/learning.css",
         "/styles/admin/settings.css",
@@ -63,6 +64,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/styles/noc/plane.css",
         "/styles/noc/secrets.css",
         "/styles/noc/cases.css",
+        "/styles/noc/evidence.css",  # ADR #595
         "/styles/noc/overview.css",
         "/styles/noc/routines.css",
         "/styles/noc/agents.css",
@@ -88,6 +90,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/core/dom.js",
         "/app/core/format.js",
         "/app/core/markdown.js",
+        "/app/widgets/dialog.js",
         "/app/widgets/mailwizard.js",
         "/app/signin/mssignin.js",
         # v0.16.6: the chart vocabulary and the arithmetic behind it (DECISIONS #305, #307).
@@ -98,6 +101,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # fetched before any identity exists — the sign-in card imports them — so both are
         # unauthenticated by necessity as well as by claim.
         "/app/widgets/icons.js",
+        "/app/shell/disclosure.js",
         "/app/shell/logo.js",
         "/app/signin/login.js",
         "/app/core/parameters.js",
@@ -122,7 +126,11 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/maintenance/maintenance.js",
         "/app/views/broker/network/quarantine.js",
         "/app/views/broker/learning/scorer.js",
+        "/app/views/admin/settings/availroutes.js",
+        "/app/views/admin/settings/networks.js",
+        "/app/views/admin/settings/sections.js",
         "/app/views/admin/settings/settings.js",
+        "/app/views/broker/situations/mergebox.js",
         "/app/views/broker/situations/situations.js",
         "/app/views/broker/network/timeline.js",
         # v0.15.3: the four modules under `views/` that were never views (#239).
@@ -186,6 +194,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/widgets/info.js",
         "/app/charts/layout.js",
         "/app/charts/netgraph.js",
+        "/app/charts/otdr.js",
         "/app/views/broker/network/element.js",
         "/app/views/broker/network/oidtree.js",
         "/app/views/broker/network/importbox.js",
@@ -219,8 +228,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/learning/leaguecharts.js",
         "/app/views/broker/learning/leaguecompare.js",
         # v0.30.0 (ADRs #444-#446): recovery on the sign-in card — fetched before any identity
-        # exists — Settings → SNMP and Email, the API reference, the visibility examples, and the
-        # sign-in artwork.
+        # exists — a broker's SNMP, Config → Email, the API reference, the visibility examples, and
+        # the sign-in artwork.
         "/app/signin/recover.js",
         # ADR #482: the sign-in's second step — the QR code, the code field, recovery codes. The
         # sign-in card imports it, so it is fetched before any identity exists.
@@ -230,7 +239,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/admin/settings/email.js",
         "/app/views/admin/settings/system.js",
         "/app/views/admin/settings/setrows.js",
-        # ADR #540: Settings → System → Availability, and each broker's Availability.
+        # ADR #540: Config → Availability, and each broker's Availability.
         "/app/views/admin/settings/availability.js",
         "/app/views/admin/settings/availrecords.js",
         "/app/views/admin/settings/availcluster.js",
@@ -261,12 +270,20 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/secrets/nocgrants.js",
         # Cases (ADRs #459-#461): the queue, the KPIs and one case's parts.
         "/app/views/noc/cases/cases.js",
+        "/app/views/noc/files/attach.js",
+        "/app/views/noc/files/casefiles.js",
+        "/app/views/noc/files/fileplugin.js",
+        "/app/views/noc/files/filetext.js",
+        "/app/views/noc/files/fileviewer.js",
+        "/app/views/noc/files/otdrpicture.js",
+        "/app/views/noc/files/trace.js",
         "/app/views/noc/overview/nockpis.js",
         "/app/views/noc/cases/caseclock.js",
         "/app/views/noc/cases/caseform.js",
         "/app/views/noc/cases/caseacts.js",
         "/app/views/noc/cases/casefeed.js",
         "/app/views/noc/cases/caseemail.js",
+        "/app/views/noc/cases/caseevidence.js",
         "/app/views/noc/cases/casedetail.js",
         "/app/views/noc/routines/routines.js",
         # ADR #468: the agents, the organization, the roster, a case's milestones and assignment.
@@ -282,6 +299,8 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/agentruns.js",
         "/app/views/noc/agents/agentadmin.js",
         "/app/views/noc/cases/casemilestones.js",
+        "/app/views/noc/cases/casereadings.js",
+        "/app/views/noc/cases/caserun.js",
         "/app/views/noc/cases/caseassign.js",
         "/app/views/noc/cases/casetickets.js",  # ADR #584
         # ADR #470: the NOC's overview, the caller's NOC grants, the AI providers' marks.
@@ -311,9 +330,12 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/agents/ollamamodels.js",
         "/app/views/noc/agents/ollamahelp.js",
         "/app/views/noc/agents/orgmove.js",
+        "/app/views/noc/agents/providers.js",
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/overview/firstrun.js",
         "/app/views/noc/routines/routineform.js",
+        "/app/views/noc/routines/routinekeep.js",
+        "/app/views/noc/routines/routinemeasure.js",
         "/app/views/noc/routines/routineplugin.js",
         "/app/views/noc/routines/routinerun.js",
         "/app/views/noc/routines/routinetree.js",

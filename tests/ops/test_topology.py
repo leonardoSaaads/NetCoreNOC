@@ -253,7 +253,7 @@ def test_each_check_that_is_not_ok_carries_the_one_fix_that_puts_it_right() -> N
     compose = fixes("containers", True)
     assert compose["probe"] == {"label": "Copy the address to monitor", "monitor": "/readyz"}
     assert compose["broker:7"]["go"] == "#/brokers/7/availability"
-    assert compose["disk"]["go"].endswith("section=retention")
+    assert compose["disk"]["go"] == "#/settings/retention"
     assert compose["backup"] == {"label": "Back up now", "act": "backup"}
     assert compose["drill"] == {"label": "Rehearse a restore", "act": "drill"}
     assert compose["archive"]["copy"] == "sudo netcorenoc restart backup"

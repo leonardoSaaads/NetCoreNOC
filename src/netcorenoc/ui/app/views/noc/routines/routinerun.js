@@ -9,6 +9,10 @@
 import { html, Component } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
+import { Readings } from "../cases/caseevidence.js";
+import { Lines } from "../files/filetext.js";
+import { facts } from "../files/fileviewer.js";
+import { TraceCard } from "../files/trace.js";
 
 export function Contract({ contract }) {
   const inputs = Object.entries(contract.inputs || {});
@@ -26,20 +30,33 @@ export function Contract({ contract }) {
   </div>`;
 }
 
+/** What is said when a default is the case's own element, rather than a name in braces. */
+const FROM_CASE = { "{ip}": "this case's element", "{port}": "this case's port", "{interface}": "this case's interface", "{index}": "its ifIndex",
+  "{entity}": "this case's port", "{vendor}": "its vendor" };
+
+/** A routine's inputs as fields; `values` holds what was typed, by name. */
+export function RoutineInputs({ inputs, values, onChange }) {
+  return Object.entries(inputs).map(([name, spec]) => html`<label key=${name} class="pe-field">
+    <span title=${spec.description || null}>${name.replaceAll("_", " ")}${spec.required ? " *" : ""}</span>
+    <input class="mono" value=${values[name] || ""} required=${spec.required} title=${spec.description || null}
+      placeholder=${"default" in spec ? FROM_CASE[spec.default] || String(spec.default) : spec.type}
+      onInput=${(e) => onChange({ ...values, [name]: e.currentTarget.value })} /></label>`);
+}
+
+/** What was given of them: an empty field takes its default. */
+export const given = (values) => Object.fromEntries(Object.entries(values)
+  .filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()]));
+
 export class RunNow extends Component {
   constructor(props) {
     super(props);
-    const inputs = props.contract.inputs || {};
-    this.state = { values: Object.fromEntries(Object.keys(inputs).map((k) => [k, ""])), sid: "", busy: false,
-      error: null, answer: null };
+    this.state = { values: {}, sid: "", busy: false, error: null, answer: null };
   }
 
   async run(event) {
     event.preventDefault();
     const { values, sid } = this.state;
-    const inputs = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== "")
-      .map(([k, v]) => [k, v.trim()]));
-    const body = { inputs, ...(sid.trim() ? { situation_id: Number(sid) } : {}) };
+    const body = { inputs: given(values), ...(sid.trim() ? { situation_id: Number(sid) } : {}) };
     this.setState({ busy: true, error: null, answer: null });
     try {
       this.setState({ answer: await post(`/api/noc/playbooks/${this.props.id}/run`, body), busy: false });
@@ -49,15 +66,10 @@ export class RunNow extends Component {
   }
 
   render({ contract, acts }, { values, sid, busy, error, answer }) {
-    const inputs = contract.inputs || {};
     return html`<form class="rt-run" onSubmit=${(e) => this.run(e)} autocomplete="off">
       <h4>Run it now</h4>
       <div class="rt-grid">
-        ${Object.entries(inputs).map(([name, spec]) => html`<label key=${name} class="pe-field">
-          <span>${name}${spec.required ? " *" : ""}</span>
-          <input class="mono" value=${values[name]} required=${spec.required}
-            placeholder=${"default" in spec ? String(spec.default) : spec.type}
-            onInput=${(e) => this.setState({ values: { ...values, [name]: e.currentTarget.value } })} /></label>`)}
+        <${RoutineInputs} inputs=${contract.inputs || {}} values=${values} onChange=${(next) => this.setState({ values: next })} />
         <label class="pe-field"><span>On case (optional)</span><input inputmode="numeric" pattern="[0-9]*" value=${sid}
           placeholder="none — with its inputs alone" onInput=${(e) => this.setState({ sid: e.currentTarget.value })} /></label>
       </div>
@@ -68,6 +80,10 @@ export class RunNow extends Component {
       ${answer ? html`<div class="rt-answer" role="status">
         <p><span class="badge">${answer.result}</span> ${answer.summary}</p>
         ${answer.recommend ? html`<p><b>Next</b> ${answer.recommend}</p>` : null}
+        ${(answer.readings || []).length ? html`<${Readings} readings=${answer.readings} />` : null}
+        ${(answer.files || []).map((f, i) => (f.points ? html`<${TraceCard} key=${i} name=${f.name} about=${f.about} drawn=${f} />`
+          : html`<details key=${i} class="rt-file"><summary><b>${f.name}</b> <span class="muted">${facts(f)}</span></summary>
+            ${f.lines ? html`<${Lines} at=${f.at} lines=${f.lines} label=${f.name} />` : null}</details>`))}
         ${Object.keys(answer.values || {}).length ? html`<p class="muted">${Object.entries(answer.values)
           .map(([k, v]) => `${k} = ${v}`).join(" · ")}</p>` : null}
         <details><summary>Each step's answer (${answer.steps.length})</summary>

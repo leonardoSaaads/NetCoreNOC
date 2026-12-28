@@ -3,7 +3,7 @@
 What an operator does so the appliance stays inside **99 % a year** (87.6 hours down at most) on
 one host (ADR #540). 99.9 % — a second node for the database and the appliance — is the Kubernetes
 path ([`install.md`](install.md)).
-**Settings → System → Availability** answers the questions below from inside the appliance —
+**Config → Availability** answers the questions below from inside the appliance —
 each check `OK`, `Act now` (also on the banner), `Not set up` or unknown — and each broker's
 **Availability** screen says whether its network is still sending.
 
@@ -29,7 +29,7 @@ A monitor on the appliance's own host goes down with it. Run one elsewhere:
   every 30–60 s: 200 is ready, 503 is not (a standby database, the spool refusing writes, the
   schema behind).
 
-Then set **Outside monitor silent after** on Settings → System → Availability (for example
+Then set **Outside monitor silent after** on Config → Availability (for example
 `300` s). The appliance records every call to `/healthz`, `/readyz` and `/api/metrics` from another
 address, and warns when they stop: a monitor that silently died is the outage nobody hears about.
 
@@ -174,7 +174,7 @@ endpoint:
 
 Whichever it is, the appliance follows the new primary: traps accepted meanwhile wait in the spool
 and are classified once, the commits the old primary never shipped are replayed from the spool, and
-Settings → Availability → **Database failover** shows the hosts, the one written to and every
+Config → Availability → **Database failover** shows the hosts, the one written to and every
 switch. In the lab (ADR #540), with 1 200 traps over 60 s and the primary killed or frozen: a new
 primary in 25 to 33 s, traps classified again within 36 s, 1 200 of 1 200, none twice.
 
@@ -281,7 +281,7 @@ synchronous; backups through the Barman Cloud plugin. Which pod leads:
 kubectl -n noc get pods -l app.kubernetes.io/component=appliance -L netcorenoc-role
 ```
 
-Settings → System → Availability shows the same, with the database cluster, the last backup and
+Config → Availability shows the same, with the database cluster, the last backup and
 the last restore drill.
 
 ### When the leader stops
@@ -302,8 +302,7 @@ it; if it wakes, it finds the lock taken and restarts as the standby. A trap tha
 proxy's spool, a hand-over — never reopens an alarm a later clear closed, and a clear that arrives
 before its raise closes it when the raise comes.
 
-**Hand over on purpose** (before maintenance on the leader's node): Settings → System →
-Availability → *Hand over*, behind a step-up, or `kubectl -n noc delete pod <leader>`. A
+**Hand over on purpose** (before maintenance on the leader's node): Config → Availability → *Hand over*, behind a step-up, or `kubectl -n noc delete pod <leader>`. A
 `kubectl drain` does the same, one pod at a time (the PodDisruptionBudget keeps one).
 
 ### A node that is gone for good
@@ -342,7 +341,7 @@ uncordon the node, move the store, then drain again.
 
 CloudNativePG promotes the synchronous replica, so no committed trap is lost, and moves its `-rw`
 Service; the appliance follows it. Check afterwards: `kubectl -n noc get cluster` shows every
-instance ready, and Settings → Availability's *Database failover* says how many standbys a commit
+instance ready, and Config → Availability's *Database failover* says how many standbys a commit
 waits for. `kubectl cnpg promote` switches over on purpose.
 
 ### Kubernetes: the backup archive
@@ -433,7 +432,7 @@ healthy in 70 s with its replica.
 
 ### Resize the pods
 
-Settings → System → Availability → *Pod size*: CPU and memory, saved behind a step-up and applied
+Config → Availability → *Pod size*: CPU and memory, saved behind a step-up and applied
 to both pods in place (`pods/resize`), with no restart; the leader re-applies them every 10 s, and a
 pod created later starts at the chart's `resources` and is resized at once. Requests equal limits,
 so the pods stay in the Guaranteed QoS class. Raise the chart's value too, so a new node's pod

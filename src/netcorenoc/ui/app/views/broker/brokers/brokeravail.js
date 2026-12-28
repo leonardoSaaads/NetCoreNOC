@@ -4,7 +4,7 @@
  * The broker's own questions first — how its traps arrive, when the last one came, what its proxy
  * holds while its link is down, and after how much silence to warn — then the appliance's checks:
  * a broker is only as available as the appliance that classifies its traps. The silence alert is
- * set here, beside the intake it watches; the appliance's thresholds are set in Settings → System →
+ * set here, beside the intake it watches; the appliance's thresholds are set in Config →
  * Availability, which this screen links to.
  */
 
@@ -61,7 +61,7 @@ export class BrokerAvailability extends Component {
     const writable = can("config.write");
     const saved = b.silence_alert_s || 0;
     const choices = SILENCE.some(([s]) => s === saved) ? SILENCE : [...SILENCE, [saved, `${Math.round(saved / 60)} minutes`]];
-    return html`<div class="set-stack avl avl-broker">
+    return html`<div class="set-stack avl avl-broker"><div class="set-cols">
       <${SetCard} id="avl-intake" title="This network"
           note="What a monitor outside cannot see: whether this network's traps are still arriving.">
         <${SetRow} label="How traps arrive" help=${(INTAKE[b.intake] || ["", ""])[1]}>
@@ -92,6 +92,7 @@ export class BrokerAvailability extends Component {
             : html`<${Value}>${saved ? (SILENCE.find(([s]) => s === saved) || [0, `${saved} s`])[1] : "Off"}<//>`}
         <//>
       <//>
+      <div class="set-col">
       <${SetCard} id="avl-own" title="This broker's checks">
         <${CheckList} checks=${data.checks} label="This broker's checks"
           empty="Nothing to warn of. Set Warn after silence to hear when this network's traps stop." />
@@ -99,9 +100,9 @@ export class BrokerAvailability extends Component {
       <${SetCard} id="avl-shared" title="The appliance it depends on"
           note="Backups, failover and the outside monitor serve every broker alike.">
         <${CheckList} checks=${data.appliance} label="The appliance's checks" />
-        <p class="avl-card-link"><a href="#/settings?tab=system&section=availability"><${Icon} name="settings" /> Settings → System →
-          Availability</a></p>
+        <p class="avl-card-link"><a href="#/settings/availability"><${Icon} name="settings" /> Config → Availability</a></p>
       <//>
-    </div>`;
+      </div>
+    </div></div>`;
   }
 }

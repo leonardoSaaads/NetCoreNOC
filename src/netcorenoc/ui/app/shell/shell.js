@@ -38,8 +38,7 @@ import { WorkHeading } from "./heading.js";
 import { Refused, Unknown } from "../widgets/widgets.js";
 import { Icon } from "../widgets/icons.js";
 import { resolve, navigate, startRouting, currentFragment } from "../core/router.js";
-import { planeOf } from "../core/registry.js";
-import { PlaneSwitch, planeRedirect } from "../core/plane.js";
+import { PlaneSwitch, planeFor, planeRedirect } from "../core/plane.js";
 import { session, scopeSummary, onSessionChange } from "../core/session.js";
 import { Avatar } from "../widgets/avatar.js";
 import { theme, setTheme, nextTheme, navState, setNavState, nextNavState } from "../core/theme.js";
@@ -48,6 +47,7 @@ import { Health } from "./health.js";
 import { AutonomyMark } from "../views/admin/settings/autonomy.js";
 import * as store from "../core/store.js";
 import { customerList, hiddenViews, onRoster, roster, watchRoster } from "../core/roster.js";
+import { settingEntries } from "../views/admin/settings/sections.js";
 import { customerEntries, navEntries } from "../views/noc/overview/nocui.js";
 import { brokerEntries, brokerList, followRoute, liveCount, onBrokers, watchBrokers }
   from "../core/brokers.js";
@@ -121,8 +121,8 @@ export class Shell extends Component {
     const activeId = decision.kind === "view" ? decision.view.id : null;
     // The plane is the route's: a refused or unknown address keeps the plane the operator was in.
     if (decision.kind === "view") {
-      this.plane = planeOf(decision.view);
-      this.lastByPlane[this.plane] = this.state.fragment || `#/${decision.view.id}`;
+      this.plane = planeFor(decision.view, this.plane);
+      if (decision.view.plane !== "any") this.lastByPlane[this.plane] = this.state.fragment || `#/${decision.view.id}`;
       planeRedirect(active.capabilities, this.plane);
     }
     // The sidebar badge has always meant "situations that have not left", and it still does:
@@ -133,7 +133,8 @@ export class Shell extends Component {
     const activeHref = (this.state.fragment || "").split("?")[0];
     const extras = this.plane === "noc" ? { agents: navEntries(this.state.agents), hide: hiddenViews(),
       customers: customerEntries(customerList(), activeHref) }
-      : { brokers: brokerEntries(brokerList(), activeHref) };
+      : this.plane === "config" ? settingEntries()
+        : { brokers: brokerEntries(brokerList(), activeHref) };
 
     return html`<div id="app" class=${cx("shell", `nav-${this.state.nav}`)}>
       <${Sidebar} capabilities=${active.capabilities} activeId=${activeId} plane=${this.plane}

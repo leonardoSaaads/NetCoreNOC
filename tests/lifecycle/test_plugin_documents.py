@@ -11,7 +11,7 @@ import pytest
 
 from netcorenoc.engine.plugins import call, live, official, settings, template, trust
 from netcorenoc.engine.plugins.manifest import parse
-from netcorenoc.engine.plugins.model import EVENTS, FIELD_TYPES, VALUES
+from netcorenoc.engine.plugins.model import EVENTS, FIELD_TYPES, FILE_WORDS, VALUES
 from netcorenoc.engine.plugins.yamldoc import MAX_TEXT, DocumentError, read
 
 import paths
@@ -140,7 +140,8 @@ def test_the_guide_names_every_word_and_its_document_is_one() -> None:
     for event, about in EVENTS.items():
         assert f"| `{event}` | {about} |" in guide, event
     unnamed = [v for v in VALUES if f"{{{v}}}" not in guide]
-    unnamed += [w for w in (*template.FILTER_WORDS, *FIELD_TYPES) if f"`{w}`" not in guide]
+    words = (*template.FILTER_WORDS, *FIELD_TYPES, *FILE_WORDS)
+    unnamed += [w for w in words if f"`{w}`" not in guide]
     assert not unnamed, unnamed
     documents = re.findall(r"```yaml\n(plugin: 1\n.*?)```", guide, re.DOTALL)
     assert [parse(d).id for d in documents] == ["my-panel"]
@@ -286,9 +287,21 @@ ticket:
 """.strip()
 
 
-def test_the_guides_ticket_desk_is_one() -> None:
+def _parts_of_the_guide() -> list[str]:
     guide = (paths.REPO_ROOT / "docs" / "plugins.md").read_text(encoding="utf-8")
-    parts = re.findall(r"```yaml\n((?:requests|signin|actions):[^\n]*\n.*?)```", guide, re.DOTALL)
+    return re.findall(r"```yaml\n((?:requests|signin|actions):[^\n]*\n.*?)```", guide, re.DOTALL)
+
+
+def test_the_guides_reader_of_files_is_one() -> None:
+    (part,) = (part for part in _parts_of_the_guide() if "type: file" in part)
+    head = "plugin: 1\nid: my-reader\nname: R\nfor: [routines]\n"
+    actions = parse(f"{head}fields:\n  url: {{label: U, type: url}}\n{part}").actions
+    assert actions["read"].inputs["capture"].ends == ("pcap", "pcapng")
+    assert actions["now"].brings.endswith(".pcapng")
+
+
+def test_the_guides_ticket_desk_is_one() -> None:
+    parts = [part for part in _parts_of_the_guide() if "type: file" not in part]
     assert len(parts) == 3
     head = """
 plugin: 1
