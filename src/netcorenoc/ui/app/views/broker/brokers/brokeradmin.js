@@ -13,9 +13,8 @@
 import { html, Component } from "../../../core/dom.js";
 import { post } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
-import { session } from "../../../core/session.js";
 import { count } from "../../../core/format.js";
-import { StepUp } from "../../../signin/stepup.js";
+import { StepUp, enrolment } from "../../../signin/stepup.js";
 
 /** What switching a broker off does to its traps, by how they arrive. */
 const OFF = {
@@ -30,8 +29,6 @@ function holds(history) {
     .map(([k, n]) => `${count(n)} ${n === 1 ? k.slice(0, -1) : k}`);
   return parts.length ? parts.join(" · ") : null;
 }
-
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 export class BrokerAdmin extends Component {
   constructor(props) {

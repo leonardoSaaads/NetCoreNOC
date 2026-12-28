@@ -36,7 +36,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import Any
 
-from netcorenoc.engine.noc import casefiles, commands, hiding
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import casefiles, commands, snmp
 
 __all__ = [
     "MAX_OUTPUT",
@@ -288,24 +289,6 @@ async def _shell(conn: Any, line: str, most: int) -> tuple[str, int | None]:
     return "".join(chunks), None
 
 
-_AUTH = {
-    "MD5": "usmHMACMD5AuthProtocol",
-    "SHA": "usmHMACSHAAuthProtocol",
-    "SHA-224": "usmHMAC128SHA224AuthProtocol",
-    "SHA-256": "usmHMAC192SHA256AuthProtocol",
-    "SHA-384": "usmHMAC256SHA384AuthProtocol",
-    "SHA-512": "usmHMAC384SHA512AuthProtocol",
-}
-_PRIV = {
-    "none": "usmNoPrivProtocol",
-    "DES": "usmDESPrivProtocol",
-    "3DES": "usm3DESEDEPrivProtocol",
-    "AES-128": "usmAesCfb128Protocol",
-    "AES-192": "usmAesCfb192Protocol",
-    "AES-256": "usmAesCfb256Protocol",
-}
-
-
 def _oid(text: str) -> str:
     oid = text.strip().lstrip(".")
     parts = oid.split(".")
@@ -328,24 +311,13 @@ async def snmp_get(
     wanted = [_oid(o) for o in oids]
     from pysnmp.hlapi.v3arch import asyncio as hlapi
 
-    if row["kind"] == "snmp_v3":
-        auth: Any = hlapi.UsmUserData(
-            fields["username"],
-            authKey=fields.get("auth_key"),
-            privKey=fields.get("priv_key") or None,
-            authProtocol=getattr(hlapi, _AUTH[fields["auth_protocol"]]),
-            privProtocol=getattr(hlapi, _PRIV[fields.get("priv_protocol") or "none"]),
-        )
-    else:
-        model = 0 if row["protocol_version"] == "v1" else 1
-        auth = hlapi.CommunityData(fields["community"], mpModel=model)
     try:
         target = await hlapi.UdpTransportTarget.create(
             (str(row["host"]), int(row["port"])), timeout=timeout, retries=1
         )
         error, status, _index, binds = await hlapi.get_cmd(
             hlapi.SnmpEngine(),
-            auth,
+            snmp.auth(row, fields),
             target,
             hlapi.ContextData(),
             *(hlapi.ObjectType(hlapi.ObjectIdentity(o)) for o in wanted),

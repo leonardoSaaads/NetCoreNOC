@@ -131,7 +131,8 @@ class LifecycleMixin(StoreBase):
         if self.owns_schema and self._exclusive:
             log.warning(
                 "the appliance's database role owns schema %s: give it a role that does not, "
-                "with NETCORENOC_DATABASE_OWNER_URL for migrations (docs/security.md)",
+                "with NETCORENOC_DATABASE_OWNER_URL for migrations (docs/security.md). Until then "
+                "the database itself does not keep the customers apart; the application does",
                 self._db.schema,
             )
         self.integrity_warnings.extend(posture.database_warnings(self._db.dsn))

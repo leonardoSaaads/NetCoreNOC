@@ -13,13 +13,13 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
-import { can, session } from "../../../core/session.js";
+import { can } from "../../../core/session.js";
 import { plural, relative } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { Fold } from "../../../widgets/fold.js";
 import { Loading, Failed } from "../../../widgets/widgets.js";
 import { ProviderWindow } from "../../../signin/provider.js";
-import { StepUp } from "../../../signin/stepup.js";
+import { StepUp, enrolment } from "../../../signin/stepup.js";
 import { SaveBar, SetCard, SetRow } from "./setrows.js";
 import { SsoGroups, plainRules } from "./ssogroups.js";
 import { SsoGuide } from "./ssoguides.js";
@@ -30,7 +30,6 @@ const CONNECTION = ["issuer", "client_id", "client_secret", "ca_pem", "public_ur
   "username_claim", "groups_claim", "second_factor", "acr"];
 const FIELDS = ["enabled", "name", ...CONNECTION, "passwords", "rules"];
 
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 const pick = (from, names) => Object.fromEntries(names.map((n) => [n, from[n]]));
 
 function draftOf(data) {

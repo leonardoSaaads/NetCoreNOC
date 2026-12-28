@@ -33,6 +33,9 @@ const EMPTY = { username: "", password: "", otp: "" };
 const provider = () => (session() || {}).sso || null;
 const beginThere = () => post("/api/me/sso/confirm", {});
 
+/** Whether this person's account has an authenticator, for a `secondFactor` no answer brought. */
+export const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
+
 /** The step-up as a request body: the server's field names, an empty code sent as null. */
 export function stepupBody(value) {
   if (value && value.sso) return { sso: value.sso };

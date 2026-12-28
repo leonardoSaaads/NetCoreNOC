@@ -17,6 +17,9 @@ Every few seconds, off the ingest path (#454): read what is due on a reader, the
   again or cleared since it last looked is an event on its feed, and a pending case whose fault
   came back or grew is back in the queue.
 
+Now and then it also erases what a customer no longer wants kept of its closed cases (`keeping`,
+ADR #611).
+
 A person posting on a pending case requeues it too, but that is the post's own request
 (`api/cases/case_feed.py`), not a sweep: it should not wait five seconds to be seen.
 """
@@ -28,7 +31,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
-from netcorenoc.engine.noc import case_ops, cases, hearing, kpi
+from netcorenoc.engine.noc import case_ops, cases, hearing, keeping, kpi
 
 if TYPE_CHECKING:
     from netcorenoc.store import Store
@@ -39,6 +42,8 @@ __all__ = ["LOOK_EVERY_S", "REPRIORITIZE_EVERY", "WHY_RESOLVED", "Automation", "
 LOOK_EVERY_S = 5.0
 #: Every how many passes the priorities are re-derived (30 s).
 REPRIORITIZE_EVERY = 6
+#: Every how many passes the closed cases past their keeping are erased (10 min).
+ERASE_EVERY = 120
 
 #: Why the Broker's situation left, in the words the console uses
 #: (`ui/app/views/broker/situations/lifecycle.js`): a case's feed said `(self_cleared)` until ADR
@@ -142,5 +147,7 @@ async def case_loop(store: Store, automation: Automation | None = None) -> None:
     passes = 0
     while True:
         await tick(store, automation=automation, reprioritize=passes % REPRIORITIZE_EVERY == 0)
+        if passes % ERASE_EVERY == 0:
+            await keeping.sweep(store)
         passes += 1
         await asyncio.sleep(LOOK_EVERY_S)

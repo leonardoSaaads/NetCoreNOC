@@ -15,6 +15,9 @@ import time
 from collections.abc import Awaitable
 from typing import Any
 
+import asyncpg
+
+from netcorenoc.crosscutting.process.dburl import with_setting
 from netcorenoc.crosscutting.process.settings import (
     Settings,
     SettingsError,
@@ -23,7 +26,7 @@ from netcorenoc.crosscutting.process.settings import (
 )
 from netcorenoc.crosscutting.sealing import vault
 from netcorenoc.store import OPEN_ERRORS, Store, StoreRefusedError
-from netcorenoc.store.core import runtime_role
+from netcorenoc.store.core import rows, runtime_role
 
 __all__ = [
     "_backup",
@@ -117,6 +120,16 @@ async def _open(settings: Settings, *, create: bool = False, grant: bool = False
     return store
 
 
+async def _said(url: str) -> bool:
+    """Whether a session opened with ``url`` is one for every customer."""
+    raw = await asyncpg.connect(url, timeout=30)
+    try:
+        said = await raw.fetchval("SELECT current_setting($1, true)", rows.SETTING)
+        return bool(said == rows.EVERY)
+    finally:
+        await raw.close()
+
+
 def _backup(settings: Settings, target: str) -> int:
     """Dump the live schema to `target` with ``pg_dump``, then read the dump back.
 
@@ -141,13 +154,24 @@ def _backup(settings: Settings, target: str) -> int:
         )
         return 2
     asyncio.run(_close(_open(settings)))  # the schema must be there: an empty dump is no backup
+    # ADR #610: the customers' rows are shown to a session that says it is for all of them, and to
+    # `pg_dump` only when told that it is subject to that. A pooler may drop what a session says.
+    whole = with_setting(settings.database_url, rows.SETTING, rows.EVERY)
+    if not asyncio.run(_said(whole)):
+        print(
+            "the server behind the database URL does not take a session's settings, as through "
+            "some poolers: the dump would lack the customers' records. Give a direct connection.",
+            file=sys.stderr,
+        )
+        return 2
     started = time.time()
-    url, password = split_password(settings.database_url)
+    url, password = split_password(whole)
     env = {**os.environ, **({"PGPASSWORD": password} if password else {})}
     dumped = subprocess.run(  # nosec B603 - fixed binary, the operator's own URL and file name
         [
             dump,
             "--format=custom",
+            "--enable-row-security",
             f"--schema={settings.db_schema}",
             f"--file={target}",
             f"--dbname={url}",

@@ -212,6 +212,17 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     ),
     ("GET", "/api/quarantine"): ("limit",),
     # ADR #486: the audit log's filters, recorded at their defaults like the timeline's.
+    # ADR #611: a customer's own rows, recorded at their defaults; its filters and what a shorter
+    # time would erase are driven by `tests/lifecycle/test_customer_records.py`.
+    ("GET", "/api/noc/customers/{customer_id}/audit"): (
+        "before",
+        "limit",
+        "outcome",
+        "q",
+        "since",
+        "until",
+    ),
+    ("GET", "/api/noc/customers/{customer_id}/records"): ("cases_days", "files_days"),
     ("GET", "/api/audit"): (
         "actor",
         "before",

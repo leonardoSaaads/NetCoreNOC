@@ -51,6 +51,8 @@ __all__ = [
 
 _LATER = frozenset({401, 403, 408, 425, 429})
 _PREFIX = "whsec_"
+#: What stands in the query of an address, already encoded.
+_ASKED = "=&%+,:;@/?!$'()*-._~[]"
 #: One step of a path: a name, a place in a list, or ``[to.name=Done]``, the one of a list that is.
 _STEP = re.compile(r"([^.\[\]]*)(?:\[([^=\[\]]+)=([^\[\]]*)\])?(?:\.|\Z)")
 
@@ -321,12 +323,16 @@ def send(
     inside: bool,
     message: str = "",
     brings: str = "",
+    asked: str = "",
 ) -> Taken:
     """Make ``request`` and read its answer. ``inside``: somebody who may allowed it to reach this
     network's own addresses. ``message`` is what a signed request is known by, on every attempt.
-    ``brings``: the answer is a file, and this is its name."""
+    ``brings``: the answer is a file, and this is its name. ``asked``: what a list's next page is
+    asked with, as the other side wrote it; where it is asked for stays the document's."""
     secrets = list(secrets)
     url = target(request, values)
+    if asked:
+        url = f"{url.partition('?')[0]}?{quote(asked, safe=_ASKED)}"
     body, kind = encoded(request, values)
     said = headers(request.headers, request.basic, values)
     if kind:

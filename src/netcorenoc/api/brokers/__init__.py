@@ -7,13 +7,17 @@ the line that registers a route module also says which domain it belongs to.
 from netcorenoc.api.brokers import (
     broker_admin,
     broker_ingest,
+    broker_signals,
     broker_snmp,
+    broker_syslog,
     brokers,
 )
 
 __all__ = [
     "broker_admin",
     "broker_ingest",
+    "broker_signals",
     "broker_snmp",
+    "broker_syslog",
     "brokers",
 ]

@@ -115,3 +115,54 @@ tr.row-muted td { color: var(--fg-muted); }
 }
 /* A broker's Models and Site training read as Settings' tabs did: the screen's width. */
 .brk-learning .stack { max-width: none; }
+/* ADR #605: how a broker hears its devices — one row for each way, its switch at the row's end. */
+.sig-panel h3 { display: flex; align-items: center; gap: var(--space-2); margin-top: 0; }
+.sig-row { display: grid; grid-template-columns: auto 8.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.sig-panel h3 + .sig-row { border-top: 0; padding-top: 0; }
+.sig-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); min-width: 0; }
+.sig-body .brk-dest { padding: 0; border: 0; background: transparent; }
+.sig-answers { flex: 1 1 18rem; display: grid; gap: 6px; color: var(--fg); text-decoration: none; }
+.sig-bar { display: flex; gap: 2px; height: 8px; }
+.sig-bar i { min-width: 6px; border-radius: 4px; }
+.sig-legend { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); font-size: var(--fs-sm); color: var(--fg-muted); }
+.sig-legend b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.sig-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.sig-answers:hover .sig-legend { text-decoration: underline; }
+i.sig-answering { background: var(--quiet); }
+i.sig-silent { background: var(--alarm); }
+i.sig-never { background: var(--line-strong); }
+i.sig-off { background: var(--fg-dim); }
+.sig-set { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--fg-muted); }
+.sig-set label { margin: 0; }
+.sig-lines { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); min-height: var(--tap); padding: 0 var(--space-3); font-size: var(--fs-sm); color: var(--fg-muted); }
+.sig-lines b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.sig-found { display: inline-flex; flex-wrap: wrap; gap: 2px var(--space-3); font-size: var(--fs-sm); color: var(--fg-muted); text-decoration: none; }
+.sig-found b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.sig-found:hover { text-decoration: underline; }
+.sig-missed { flex-basis: 100%; font-size: var(--fs-sm); color: var(--fg-muted); }
+.sig-missed summary { cursor: pointer; }
+.sig-missed ul { margin: var(--space-1) 0; padding-left: 1.2rem; }
+.sig-lines .sig-open { color: var(--accent); }
+/* ADR #606: a broker's syslog, and a line made an alarm. */
+.sys-messages { list-style: none; margin: 0; padding: 0; }
+.sys-messages li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.sys-said { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.sys-said code { font-size: var(--fs-sm); color: var(--fg-muted); }
+.sys-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.sys-head h4 { margin: 0; }
+.sys-form { display: grid; gap: var(--space-3); }
+.sys-form label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--fg-muted); }
+.sys-two { display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: var(--space-3); }
+.sys-hint, .sys-tried { margin: 0; font-size: var(--fs-sm); }
+.sys-tried { min-height: 1.6em; }
+@media (max-width: 760px) {
+  .sys-two { grid-template-columns: 1fr; }
+  .sys-said { flex-basis: calc(100% - 7rem); }
+  .sig-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .sig-row > .brk-tile-icon { grid-row: 1; }
+  .sig-body { grid-row: 2; grid-column: 1 / -1; }
+}
+.gnmi-steps { display: grid; gap: var(--space-4); margin: 0; padding-left: 1.4rem; }
+.gnmi-steps li > b { display: block; }
+.gnmi-steps .px-cmd-wrap { margin-top: var(--space-2); }
+.gnmi-steps li::marker { color: var(--accent); font-weight: 600; }

@@ -224,8 +224,8 @@ async def test_the_inventory_counts_by_band_and_is_scoped(store: Store) -> None:
     assert everything["totals"]["alarming"] == 2
     assert [r["ne_id"] for r in scoped["elements"]] == [a] and scoped["totals"]["elements"] == 1
     assert nothing["elements"] == [] and nothing["totals"]["elements"] == 0
-    # Silence is measured against the clock asked about, not the one the fixture was written at.
-    assert everything["totals"]["silent"] == 0 and later["totals"]["silent"] == 2
+    # Quiet is not silent: days without a trap say nothing of an element nobody asked (ADR #605).
+    assert everything["totals"]["silent"] == 0 and later["totals"]["silent"] == 0
 
 
 async def test_components_404_out_of_scope_exactly_as_a_missing_element(store: Store) -> None:

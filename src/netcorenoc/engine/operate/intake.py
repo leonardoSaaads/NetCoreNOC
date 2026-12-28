@@ -139,9 +139,10 @@ class SpoolFeed:
         still in the spool, which :meth:`prune` deletes only once ``store.checkpoint()`` has made
         the commit durable — so a power cut can cost a replay, never a trap.
         """
-        if not items:
-            return None
-        seq = self._seq_of.get(id(items[-1]))
+        # The last one that came from the spool: an alarm the appliance raised itself (ADR #605)
+        # travels among them and has no number there.
+        numbers = (self._seq_of.get(id(item)) for item in reversed(items))
+        seq = next((n for n in numbers if n is not None), None)
         if seq is not None:
             await self.store.relax_durability()
             await self.store.set_meta(self.key, str(seq))
@@ -285,9 +286,9 @@ class SpoolFeed:
             self._pump.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._pump
-        in_flight = len(self._pending) - self.queue.qsize()
+        in_flight = len(self._pending)
         while not self.queue.empty():
-            self.queue.get_nowait()
+            in_flight -= id(self.queue.get_nowait()) in self._seq_of
         if self._runs > 1 and in_flight > 0 and not transient:
             if self.isolate_until > self.cursor and in_flight == 1:
                 item, seq = self._pending[0]

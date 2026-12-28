@@ -20,6 +20,7 @@ import { get } from "../../../core/api.js";
 import { withBroker } from "../../../core/brokers.js";
 import { Empty, Loading, Failed, DataTable, SeverityMix } from "../../../widgets/widgets.js";
 import { MaintenanceMark } from "../maintenance/mwmarker.js";
+import { Reach } from "./reach.js";
 import { ElementDetail } from "./nedetail.js";
 import { SCALE, UNPLACED, count, plural, relative, timeTitle } from "../../../core/format.js";
 
@@ -29,7 +30,7 @@ const TILES = [
   ["all", "elements", (t) => t.elements],
   ["alarming", "with active alarms", (t) => t.alarming],
   ["critical", "with critical", (t) => t.critical],
-  ["silent", "silent for 24 h", (t) => t.silent],
+  ["silent", "not answering", (t) => t.silent],
   ["maintenance", "in maintenance", (t) => t.maintenance],
 ];
 
@@ -37,7 +38,7 @@ const KEEP = {
   all: () => true,
   alarming: (r) => r.active > 0,
   critical: (r) => r.bands.critical > 0,
-  silent: (r) => r.silent,
+  silent: (r) => r.reach.state === "silent",
   maintenance: (r) => r.maintenance,
 };
 
@@ -135,6 +136,7 @@ function Row({ e, open, onToggle }) {
   return html`<button type="button" class="inv-row" aria-expanded=${open ? "true" : "false"}
       onClick=${onToggle}>
     <span class="inv-name">
+      <${Reach} reach=${e.reach} />
       <b>${e.device}</b>
       ${e.label ? html`<code>${e.ip}</code>` : null}
       <span class="inv-sub">${[e.organization, e.vendor].filter(Boolean).join(" · ") || "—"}</span>
@@ -146,7 +148,7 @@ function Row({ e, open, onToggle }) {
     <span class="inv-fact"><b class=${e.situations ? null : "inv-zero"}>${count(e.situations)}</b><span>situations</span></span>
     <span class="inv-fact"><b class=${e.components ? null : "inv-zero"}>${count(e.components)}</b><span>components</span></span>
     <span class="inv-fact" title=${timeTitle(e.last_seen)}>
-      <b class=${e.silent ? "inv-silent" : null}>${relative(e.last_seen)}</b><span>last trap</span></span>
+      <b>${relative(e.last_seen)}</b><span>last trap</span></span>
     <span class="inv-mw">${e.maintenance ? html`<${MaintenanceMark} marker=${e.maintenance} />` : null}</span>
   </button>`;
 }

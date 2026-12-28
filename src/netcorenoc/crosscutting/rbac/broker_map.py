@@ -32,6 +32,21 @@ BROKER_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     # ADR #540: a broker's availability — its silence alert and the appliance's checks beside it.
     ("GET", "/api/brokers/{broker_id}/availability"): "config.read",
     ("POST", "/api/brokers/{broker_id}/availability"): "config.write",
+    # ADRs #605, #606: what a broker listens to besides traps, and whether one element's silence
+    # is an alarm. Switching that off can hide an outage, so it is not an operator's.
+    ("GET", "/api/brokers/{broker_id}/signals"): "config.read",
+    ("POST", "/api/brokers/{broker_id}/signals"): "config.write",
+    ("POST", "/api/elements/{ne_id}/watch"): "config.write",
+    # ADR #608: a cable written by hand. A customer's impact is read from the cables.
+    ("POST", "/api/elements/{ne_id}/cables"): "config.write",
+    ("DELETE", "/api/elements/{ne_id}/cables/{cable_id}"): "config.write",
+    # ADR #606: the lines a broker's devices wrote, and which message of them is an alarm.
+    ("GET", "/api/brokers/{broker_id}/syslog"): "config.read",
+    ("POST", "/api/brokers/{broker_id}/syslog/try"): "config.read",
+    ("POST", "/api/brokers/{broker_id}/syslog/messages"): "config.write",
+    ("DELETE", "/api/brokers/{broker_id}/syslog/messages/{message_id}"): "config.write",
+    ("GET", "/api/elements/{ne_id}/syslog"): "syslog.read",
+    ("GET", "/api/situations/{sid}/syslog"): "syslog.read",
 }
 
 BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] = {
@@ -51,6 +66,17 @@ BROKER_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_o
     ("POST", "/api/brokers/{broker_id}/snmp/follow"): "admin_only",
     ("GET", "/api/brokers/{broker_id}/availability"): "admin_only",
     ("POST", "/api/brokers/{broker_id}/availability"): "admin_only",
+    ("GET", "/api/brokers/{broker_id}/signals"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/signals"): "admin_only",
+    ("POST", "/api/elements/{ne_id}/watch"): "admin_only",
+    ("POST", "/api/elements/{ne_id}/cables"): "admin_only",
+    ("DELETE", "/api/elements/{ne_id}/cables/{cable_id}"): "admin_only",
+    ("GET", "/api/brokers/{broker_id}/syslog"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/syslog/try"): "admin_only",
+    ("POST", "/api/brokers/{broker_id}/syslog/messages"): "admin_only",
+    ("DELETE", "/api/brokers/{broker_id}/syslog/messages/{message_id}"): "admin_only",
+    ("GET", "/api/elements/{ne_id}/syslog"): "scoped",
+    ("GET", "/api/situations/{sid}/syslog"): "scoped",
 }
 
 assert set(BROKER_ROUTE_SCOPE) == set(BROKER_ROUTE_PERMISSIONS), "the two broker tables must agree"

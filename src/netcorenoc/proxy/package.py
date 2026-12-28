@@ -25,6 +25,9 @@ MODULES = (
     "ingest/pipeline/__init__.py",
     "ingest/pipeline/rawrecord.py",
     "ingest/pipeline/spool.py",
+    "ingest/wire/__init__.py",
+    "ingest/wire/echo.py",
+    "ingest/wire/sysgate.py",
     "proxy/__init__.py",
     "proxy/cli.py",
     "proxy/config.py",
@@ -32,6 +35,8 @@ MODULES = (
     "proxy/diagnose.py",
     "proxy/forwarder.py",
     "proxy/link.py",
+    "proxy/orders.py",
+    "proxy/receiving.py",
     "proxy/report.py",
     "proxy/service.py",
 )
@@ -43,6 +48,7 @@ PACKAGING = {
     "netcorenoc-proxy.service": "packaging/netcorenoc-proxy.service",
     "proxy.conf": "packaging/proxy.conf",
     "Dockerfile": "packaging/Dockerfile",
+    "gnmic.yaml": "packaging/gnmic.yaml",  # ADR #607: not the proxy's; served beside it
 }
 _MAIN = b"import sys\nfrom netcorenoc.proxy.cli import main\nsys.exit(main())\n"
 _EPOCH = (1980, 1, 1, 0, 0, 0)

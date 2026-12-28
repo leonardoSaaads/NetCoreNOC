@@ -20,6 +20,7 @@ The document says its keys in this order, all but the first four optional::
     on                   what it does when something happens
     hear                 how what people write there is read back
     ticket               how a case's ticket there is named, found and read again
+    inventory            the customer's own record of its devices, cables and circuits
     find                 how the screen lists what a field accepts
     test                 what "Try it" does
     mcp                  the MCP server whose tools it brings
@@ -37,7 +38,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from functools import lru_cache
 
-from netcorenoc.engine.plugins import actiondoc, parts, template, ticketdoc
+from netcorenoc.engine.plugins import actiondoc, inventorydoc, parts, template, ticketdoc
 from netcorenoc.engine.plugins.actiondoc import READING, Usual
 from netcorenoc.engine.plugins.model import (
     ANY_CASE,
@@ -65,8 +66,8 @@ _CHOICE = re.compile(r"[A-Za-z0-9_.-]{1,40}")
 _WEB = re.compile(r"https://[^\s\"'<>]{1,1000}")
 _TOP = {
     "plugin", "id", "name", "for", "version", "about", "fields", "words", "texts", "cases",
-    "signin", "requests", "answers", "actions", "on", "hear", "ticket", "find", "test", "mcp",
-    "pace",
+    "signin", "requests", "answers", "actions", "on", "hear", "ticket", "inventory", "find",
+    "test", "mcp", "pace",
 }  # fmt: skip
 #: Seconds between two requests, unless the document says otherwise.
 PACE_S = 1.0
@@ -304,6 +305,9 @@ def parse(document: str) -> Manifest:
         mcp=_mcp(top["mcp"], names, types) if "mcp" in top else None,
         hear=_hear(top["hear"], names, saved, usual) if "hear" in top else None,
         ticket=ticketdoc.ticket(top["ticket"], names, usual, actions) if "ticket" in top else None,
+        inventory=inventorydoc.inventory(top["inventory"], names, usual)
+        if "inventory" in top
+        else None,
         signin=signin,
         find=_find(top.get("find"), fields, names, usual),
         test=actiondoc.rule(top["test"], names, actions, mcp=False) if "test" in top else None,

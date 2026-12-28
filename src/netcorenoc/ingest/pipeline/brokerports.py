@@ -13,7 +13,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import socket
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from types import MappingProxyType
 from typing import Any
 
 __all__ = ["BrokerPortsMixin"]
@@ -31,6 +32,13 @@ class BrokerPortsMixin:
     _proc: Any
     _closing: bool
     _bind: Callable[[str, int], Awaitable[socket.socket]]
+
+    #: ADR #606: what the ingest process lets in of syslog (`sysgate.Gate`'s document).
+    syslog: Mapping[str, Any] = MappingProxyType({})
+
+    def take_syslog(self, document: Mapping[str, Any]) -> None:
+        self.syslog = document  # a restarted process starts from it
+        self._send(["syslog", dict(document)])
 
     def _send(self, message: list[Any]) -> None:  # pragma: no cover - IngestProcess's
         raise NotImplementedError

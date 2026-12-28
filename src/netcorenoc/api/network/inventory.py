@@ -189,6 +189,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 # 404 and the same phrase `/api/entities/{ne_id}/reset` uses, so an unknown element
                 # answers identically whichever admin route asked.
                 raise HTTPException(status_code=404, detail="no such NE")
+            whose = await store.audit_whose("ne", str(ne_id))
             await store.set_ne_organization(ne_id, body.organization_id)
             await audit_row(
                 request,
@@ -198,6 +199,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 object_type="ne",
                 object_id=str(ne_id),
                 details={"organization_id": body.organization_id},
+                customers={*whose, body.organization_id},  # who had it, and who has it now
             )
         return {"updated": True, "ne_id": ne_id, "organization_id": body.organization_id}
 

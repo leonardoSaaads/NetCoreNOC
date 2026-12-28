@@ -18,11 +18,12 @@ import pytest
 import fakechat
 import fakedesk
 from netcorenoc.engine.noc import case_loop, case_ops
-from netcorenoc.engine.plugins import listen, outbox, tickets
+from netcorenoc.engine.plugins import inventory, listen, outbox, tickets
 from netcorenoc.ingest.wire.events import Varbind
 from netcorenoc.store import Store
 
 import authutil
+import fakenetbox
 import util
 
 #: What each shipped plugin is filled in with, against `fakechat.py`.
@@ -49,8 +50,9 @@ FILLED: dict[str, dict[str, Any]] = {
         "secret": fakedesk.CLIENT_SECRET,
     },
 }
+FILLED["netbox"] = {"address": f"https://{fakenetbox.HOST}", "token": fakenetbox.TOKEN}
 #: The tab each is added on, where it is not Communications.
-PLACE = {"mcp-server": "access", "rest-api": "access"}
+PLACE = {"mcp-server": "access", "rest-api": "access", "netbox": "access"}
 
 
 @dataclass
@@ -280,6 +282,26 @@ class Estate:
         read = await tickets.follow_once(self.store, plugin["id"])
         await self.tell()
         return read
+
+    async def stock(self, plugin: dict[str, Any]) -> int:
+        """Its inventory read once; how many cables it has here."""
+        return await inventory.read_once(self.store, plugin["id"])
+
+    async def heard(self, customer: str, *devices: str) -> dict[str, int]:
+        """Elements of ``customer`` its broker heard of; what the store calls each."""
+        out = {}
+        async with self.store.lock:
+            for device in devices:
+                event = util.event(device=device, ts=time.time())
+                alarm = await self.store.ingest(event, broker_id=self.brokers[customer])
+                cur = await self.store.conn.execute(
+                    "SELECT ne_id FROM alarm WHERE id = ?", (alarm.alarm_id,)
+                )
+                row = await cur.fetchone()
+                assert row is not None
+                out[device] = int(row[0])
+            await self.store.commit()
+        return out
 
     async def desk(self, sid: int, use: str) -> dict[str, Any]:
         """One of the customer's desks as the case shows it."""

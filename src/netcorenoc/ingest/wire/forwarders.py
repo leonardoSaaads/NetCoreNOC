@@ -17,9 +17,9 @@ from __future__ import annotations
 import ipaddress
 
 from netcorenoc.ingest.wire import snmpconf
-from netcorenoc.ingest.wire.events import TrapEvent
+from netcorenoc.ingest.wire.events import SyslogLine, TrapEvent
 
-__all__ = ["SNMP_TRAP_ADDRESS_OID", "relay"]
+__all__ = ["SNMP_TRAP_ADDRESS_OID", "relay", "relay_line"]
 
 SNMP_TRAP_ADDRESS_OID = "1.3.6.1.6.3.18.1.3.0"
 
@@ -32,6 +32,18 @@ def relay(item: TrapEvent, policy: snmpconf.SnmpPolicy) -> TrapEvent:
     if named is None or named == item.device or not _trusted(item.device, policy):
         return item
     return item.model_copy(update={"device": named})
+
+
+def relay_line(line: SyslogLine, policy: snmpconf.SnmpPolicy) -> SyslogLine:
+    """A syslog line as the device it relays (ADR #606): from a trusted forwarder — a central
+    rsyslog — the host the line names is the device, when it is an address."""
+    if not policy.forwarders or not line.host or not _trusted(line.device, policy):
+        return line
+    try:
+        named = str(ipaddress.ip_address(line.host))
+    except ValueError:
+        return line
+    return line.model_copy(update={"device": named})
 
 
 def _trusted(source: str, policy: snmpconf.SnmpPolicy) -> bool:

@@ -236,7 +236,8 @@ class ReadModelsMixin(ClassRuleMixin):
     async def graph_snapshot(
         self, min_edge_n: float, broker_id: int | None = None
     ) -> dict[str, Any]:
-        """The map: elements and their learned affinities — one broker's when it is named.
+        """The map: elements, their learned affinities and their cables — one broker's when it is
+        named. The live stream sends this same object, so what it lacks the screen would lose.
 
         Each broker learns its own affinities (ADR #495), so an edge never joins two networks; the
         filter is in SQL so a broker's map reads that network's rows alone."""
@@ -266,7 +267,8 @@ class ReadModelsMixin(ClassRuleMixin):
             (min_edge_n, *args),
         )
         edges = [dict(r) for r in await cur.fetchall()]
-        return {"nodes": nodes, "edges": edges}
+        cables = await self.graph_cables(broker_id)  # type: ignore[attr-defined]  # ADR #608
+        return {"nodes": nodes, "edges": edges, "cables": cables}
 
     async def list_classes(self) -> list[dict[str, Any]]:
         """Every learned alarm class, with what an operator declared about it (v0.16.3).

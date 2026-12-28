@@ -74,7 +74,10 @@ from netcorenoc.store.network.devices import DeviceMixin
 from netcorenoc.store.network.entities import EntityMixin
 from netcorenoc.store.network.inventory import InventoryMixin
 from netcorenoc.store.network.organizations import OrganizationMixin
+from netcorenoc.store.network.reach import ReachMixin
+from netcorenoc.store.network.syslog import SyslogMixin
 from netcorenoc.store.network.timeline_models import TimelineMixin
+from netcorenoc.store.network.wiring import WiringMixin
 from netcorenoc.store.noc.access import NocAccessMixin
 from netcorenoc.store.noc.agents import NocAgentMixin
 from netcorenoc.store.noc.cases import NocCaseMixin
@@ -83,6 +86,8 @@ from netcorenoc.store.noc.customers import NocCustomerMixin
 from netcorenoc.store.noc.evidence import NocEvidenceMixin
 from netcorenoc.store.noc.feed import NocFeedMixin
 from netcorenoc.store.noc.hearing import NocHearingMixin
+from netcorenoc.store.noc.impact import NocImpactMixin
+from netcorenoc.store.noc.keeping import NocKeepingMixin
 from netcorenoc.store.noc.mail import NocMailMixin
 from netcorenoc.store.noc.outages import OutageMixin
 from netcorenoc.store.noc.overview import NocOverviewMixin
@@ -92,6 +97,7 @@ from netcorenoc.store.noc.routing import NocRoutingMixin
 from netcorenoc.store.noc.vault import NocVaultMixin
 from netcorenoc.store.plugins.outbox import OutboxMixin
 from netcorenoc.store.plugins.plugins import PluginMixin
+from netcorenoc.store.plugins.stock import StockMixin
 from netcorenoc.store.plugins.tickets import TicketMixin
 from netcorenoc.store.situations.alarms import AlarmMixin
 from netcorenoc.store.situations.batch_writes import BatchWriteMixin, LinkRow
@@ -139,6 +145,8 @@ class Store(
     NocOverviewMixin,
     NocFeedMixin,
     NocEvidenceMixin,
+    NocImpactMixin,
+    NocKeepingMixin,
     NocPlaybookMixin,
     NocAgentMixin,
     NocRoutingMixin,
@@ -153,9 +161,14 @@ class Store(
     OutboxMixin,
     # ADR #584: a case's ticket in its customer's own desk.
     TicketMixin,
+    StockMixin,
     AutonomyMixin,
     # ADR #494: the networks this appliance monitors and how their traps reach it.
     BrokerMixin,
+    # ADRs #605, #608: whether each element answers when it is asked, and who is wired to whom.
+    ReachMixin,
+    SyslogMixin,
+    WiringMixin,
     # ADR #540: backups and drills as run, the availability thresholds, the server's role.
     AvailabilityMixin,
     # v0.27.0: the league's decisions and pin, and pending proposals (ADRs #425, #428). Plain

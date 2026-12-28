@@ -244,6 +244,7 @@ def case_view(
         "actions": actions(case, reader),
         # ADR #524: closed is frozen — kept as it was, nothing posted, sent or changed.
         "frozen": str(case["status"]) in cases.FROZEN,
+        "erased_at": case["erased_at"],  # ADR #611: what was written went, as its customer asks
         "resolution": None
         if case["resolution"] is None
         else {

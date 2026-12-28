@@ -9,14 +9,37 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
 ## [Unreleased]
 
-**The optical network, measured in the case**: a routine reads power, OSNR and error rate, and brings the OTDR trace
-by itself. **Any file in a case**: a log, a configuration, a capture, a BGP dump, a backup, brought by a routine or a
-plugin, or attached. **The console, screen by screen**: less text, one place for what is set, and nothing left half
-drawn. Migrations 0067, 0068 and 0069 add two tables and four columns at boot; no setting is renamed and every old
-address still opens its screen.
+**What sends no trap is heard too**: a device that is off, syslog, gNMI. **Whom a cut reaches**: the cables read from
+the devices or from NetBox, and the customers and circuits a case affects. **Each customer kept apart in the database
+too**, with its own retention and its own audit. **The optical network, measured in the case**: a routine reads power,
+OSNR and error rate, and brings the OTDR trace by itself. **Any file in a case**: a log, a configuration, a capture, a
+BGP dump, a backup. **The console, screen by screen**: less text, and one place for what is set. Migrations 0067 to
+0072 run at boot; no setting is renamed and every old address still opens its screen.
+
+**Before upgrading**: the appliance now asks each device every minute whether it is there (ICMP, then TCP 22, 443, 23
+and 80). It sent nothing by itself until now: tell whoever watches your network, or switch it off on the broker's page.
+A backup tool of your own must dump as the schema's owner
+([`operate.md`](docs/operate.md#8-backups-upgrades-and-checks)).
 
 ### Added
 
+- **A device that is off raises an alarm, with no trap.** Every element is asked whether it is there; one that used to
+  answer and stops becomes *Device not answering*, and clears when it returns. Behind a remote proxy, the proxy asks.
+  When a whole network goes quiet at once it waits twice as long before saying so (#605).
+- **Syslog**, on the broker's trap port and through its proxy, off until you turn it on. Each broker has its level and
+  its lines a second, and traps are never held back by it. Press a line that came to make it an alarm; no pattern to
+  write. A case shows what its devices logged around it (#606).
+- **gNMI, through gNMIc**: three steps on the broker's page and a configuration file ready to use. A port or a BGP
+  session that goes down is the same alarm as the device's own trap (#607).
+- **Wiring, read from the devices** by LLDP, or drawn by hand; the network graph shows it. **NetBox** as a plugin of
+  the customer: its names, cables and circuits, never written back. An SNMP credential may be for a whole network, and
+  an element nobody named goes by the name it gives itself (#608).
+- **Impact**, on a case: how many circuits and whose, which are only at risk because another way holds them, and why
+  each one is there. It counts apart the circuits it could not check (#609).
+- **Row-level security**: the database itself answers each reader with its customers' rows alone, behind the filter the
+  application already had (#610). It needs the two roles Compose, the chart and the installer set up.
+- **Records**, on the customer's page, for its admins: for how long its closed cases keep their files and what was
+  written, and the audit rows about that customer, to search and to export (#611).
 - **The OTDR trace comes to the case.** For a fibre cut, a routine starts the scan on the equipment, waits for it,
   brings the file and draws it on the feed, with the distance to the break. *Picture* saves it as an image, *SOR file*
   is the original. A plugin may bring one from a fibre monitoring system, or a PNG or JPEG (#595).
@@ -56,6 +79,8 @@ address still opens its screen.
   each section of the settings (#591).
 - **Where it runs** is drawn with lines that can be followed from box to box, one lane each (#592).
 - **Devices that share a container's gateway address** are drawn, with the way out beside it, in place of a paragraph.
+- **An audit row says which customers it is about**, and its hash covers it. The chain of the rows before is unchanged
+  (#611).
 - **Learning** is one row of tabs, Corpus among them; the API reference is folded by group.
 
 ### Fixed

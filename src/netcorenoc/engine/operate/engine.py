@@ -63,7 +63,7 @@ from netcorenoc.engine.operate.lanes import Lane, Lanes, LanesMixin
 from netcorenoc.engine.operate.maintenance import MaintenanceMixin
 from netcorenoc.engine.operate.pruning import PRUNE_EVERY_TICKS
 from netcorenoc.ingest.vocabulary import known_oids
-from netcorenoc.ingest.wire.events import Fingerprint, QuarantinedPacket, TrapEvent
+from netcorenoc.ingest.wire.events import Fingerprint, TrapEvent
 from netcorenoc.ingest.wire.instance import MAX_INSTANCE_CHARS, of_kind
 from netcorenoc.ingest.wire.receiver import QueueItem
 from netcorenoc.store import STORAGE_ERRORS, FeedbackResult, Store
@@ -250,8 +250,8 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
 
     async def _process(self, item: QueueItem) -> None:
         item = self.lanes.admit(item)  # ADR #525: its broker's own SNMP policy, once it is known
-        if isinstance(item, QuarantinedPacket):
-            await self.store.quarantine_packet(item)
+        if not isinstance(item, TrapEvent):  # a packet nobody could read, or a syslog line
+            await self.store.set_aside(item)
             return
         class_id = await self.store.class_id(item.trap_oid, item.ts)
         broker_id = self.lanes.resolve(item)  # ADR #494: its port, its proxy, or its range

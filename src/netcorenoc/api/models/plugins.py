@@ -86,7 +86,9 @@ class PluginSwitchIn(_Strict):
 
 
 class PluginAgainIn(_Strict):
-    delivery_id: int = Field(ge=1)
+    """What to do again: a delivery it gave up on, or, without one, the reading of its inventory."""
+
+    delivery_id: int | None = Field(default=None, ge=1)
 
 
 class TicketIn(_Strict):

@@ -56,6 +56,7 @@ def described(manifest: Manifest) -> dict[str, Any]:
         "fields": [_field(f) for f in manifest.fields.values()],
         "defaults": settings.complete(manifest, {}),
         "finds": sorted(manifest.find),
+        "stocks": manifest.inventory is not None,
         "facts": trust.facts(manifest),
         "tries": manifest.test is not None or manifest.mcp is not None,
     }
@@ -154,6 +155,7 @@ def detail(
         "may": dict(may),
         "vocabulary": vocabulary(),
         "deliveries": [dict(d) for d in deliveries],
+        "stock": row["stock"],
     }
 
 
@@ -165,5 +167,10 @@ def vocabulary() -> dict[str, Any]:
         "filters": [{"name": k, "about": v} for k, v in template.FILTER_WORDS.items()],
         "field_types": [{"name": k, "about": v} for k, v in model.FIELD_TYPES.items()],
         "files": [{"name": k, "about": v} for k, v in model.FILE_WORDS.items()],
+        "inventory": [
+            {"name": f"{part}.{k}", "about": about}
+            for part, known in model.INVENTORY.items()
+            for k, (_must, about) in known.items()
+        ],
         "places": [{"name": k, "about": v} for k, v in model.PLACES.items()],
     }

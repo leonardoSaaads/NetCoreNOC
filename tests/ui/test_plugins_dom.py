@@ -6,6 +6,7 @@ one — a shipped plugin or a customer's own — and reads what a person would s
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from netcorenoc.api.customers import plugin_view as view
@@ -69,6 +70,7 @@ def _row(document: str, **over: Any) -> dict[str, Any]:
         "error_at": None,
         "next_at": None,
         "used_at": None,
+        "stock": None,
         "version": 1,
         "updated_at": 0.0,
         "updated_by": "admin",
@@ -76,6 +78,7 @@ def _row(document: str, **over: Any) -> dict[str, Any]:
     } | over
 
 
+NETBOX = {"address": "https://netbox.acme.example"}
 ON = {"trusted_digest": "d1", "trusted_at": 1.0, "enabled": True}
 
 
@@ -188,6 +191,19 @@ async def test_one_that_ships_is_asked_about_too(store: Store) -> None:
     shown = _run(routes, ["press", "Review"], ["see", "asked"], at="communications/p7")
     assert "It changed since it was trusted" in shown["asked"]["screen"]
     assert "ships with NetCoreNOC" in shown["asked"]["trust"]
+
+
+@dom_test
+async def test_an_inventory_shows_what_it_brought_and_is_read_again(store: Store) -> None:
+    """How much of it is here, in figures; and one press reads it now (ADR #608)."""
+    document = official.shipped()["netbox"][0]
+    stock = {"at": time.time() - 60, "devices": 5, "here": 3, "cables": 4, "circuits": 1}
+    routes = await _routes(store, _row(document, **ON, config=NETBOX, stock=stock))
+    routes[f"POST {API}/7/again"] = routes[f"{API}/7"]
+    shown = _run(routes, ["see", "page"], ["press", "Read now"], at="access/p7")
+    said = " ".join(shown["page"]["screen"].split())
+    assert "3 of its 5 devices" in said and "4 cables" in said and "1 circuit " in said
+    assert shown["posts"] == [{"path": f"{API}/7/again", "body": {}}]
 
 
 @dom_test

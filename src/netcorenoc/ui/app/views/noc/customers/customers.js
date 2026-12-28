@@ -15,6 +15,9 @@
  *     logins to its hosts, the mailbox every case writes from, and its troubleshooting trees. Each
  *     holds the customer's own plugins (ADR #579), and `{part}/p{id}` opens one.
  *
+ * Its admins also open its **Records** from the head: how long its closed cases are kept, and its
+ * part of the audit log (ADR #611, `custrecords.js`).
+ *
  * One row of tiles above is the summary and the way between them (ADR #591, `custhead.js`).
  *
  * The **Default** customer is the one every broker points to until it is pointed elsewhere: it is
@@ -46,6 +49,7 @@ import { ServiceLevel } from "./sla.js";
 import { CustomerAccess } from "./custaccess.js";
 import { CustomerMail } from "./custmail.js";
 import { CustomerRoutines } from "./custroutines.js";
+import { CustomerRecords } from "./custrecords.js";
 import { BookNav, CustomerBrokers, CustomerName, KEY_PARTS } from "./custhead.js";
 import { PluginPage } from "../plugins/plugin.js";
 
@@ -194,6 +198,9 @@ class CustomerRecord extends Component {
 
   componentDidMount() { this.reload(); }
 
+  /** Its counts, again at each part: a plugin's circuits, or a person's, came since. */
+  componentDidUpdate(before) { if (before.part !== this.props.part) this.reload(); }
+
   async reload() {
     try {
       this.setState({ c: await get(`/api/noc/customers/${this.props.id}`), error: null });
@@ -218,7 +225,8 @@ class CustomerRecord extends Component {
     if (!c) return html`<p class="muted">Opening the customer…</p>`;
     const go = (to) => navigate(`#/customers/${c.id}/${to}`);
     const asked = ONCE[part] || part;
-    const shown = BOOK.some(([id]) => id === asked) ? asked : "instructions";
+    const records = asked === "records" && can("records.manage");
+    const shown = records || BOOK.some(([id]) => id === asked) ? asked : "instructions";
     const plugin = KEY_PARTS.includes(shown) && /^p([0-9]+)$/.exec(sub || "");
     return html`<article class="customer-record" aria-labelledby="cust-heading">
       <header class="cust-head">
@@ -230,6 +238,9 @@ class CustomerRecord extends Component {
             <${CustomerBrokers} key=${`b-${c.id}`} c=${c} /></p>
         </div>
         ${c.open_cases ? html`<a class="cust-cases" href="#/cases"><b>${c.open_cases}</b> open ${c.open_cases === 1 ? "case" : "cases"}</a>` : null}
+        ${can("records.manage") ? html`<a class="btn-ghost cust-records" href=${`#/customers/${c.id}/records`}
+          aria-current=${records ? "page" : null} title="How long its cases are kept, and its audit rows">
+          <${Icon} name="audit" /> Records</a>` : null}
         ${can("organizations.write") && !ending && !c.is_default ? html`<button type="button" class="linkish danger-link"
           onClick=${() => this.setState({ ending: true })}>End service…</button>` : null}
       </header>
@@ -250,6 +261,7 @@ class CustomerRecord extends Component {
       ${shown === "circuits" && sub === "sla" ? html`<${ServiceLevel} c=${c} />` : null}
       ${shown === "circuits" && sub !== "sla" ? html`<${Circuits} c=${c} circuitId=${Number(sub) || null} query=${query}
         navigate=${navigate} onChanged=${() => this.changed()} />` : null}
+      ${shown === "records" ? html`<${CustomerRecords} key=${c.id} c=${c} />` : null}
       ${shown === "access" ? html`<${CustomerAccess} c=${c} navigate=${navigate} />` : null}
       ${shown === "communications" ? html`<${CustomerMail} c=${c} navigate=${navigate} />` : null}
       ${shown === "routines" ? html`<${CustomerRoutines} c=${c} routineId=${Number(sub) || null} navigate=${navigate} />` : null}`;

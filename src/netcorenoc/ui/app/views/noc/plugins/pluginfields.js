@@ -11,7 +11,7 @@ import { html, cx } from "../../../core/dom.js";
 import { PasswordInput } from "../../../signin/password.js";
 import { CopyButton } from "../../../widgets/copy.js";
 import { Icon } from "../../../widgets/icons.js";
-import { Toggle } from "../secrets/vaultui.js";
+import { Toggle } from "../../../widgets/toggle.js";
 import { ImageField } from "./pluginimage.js";
 import { holds } from "./pluginui.js";
 

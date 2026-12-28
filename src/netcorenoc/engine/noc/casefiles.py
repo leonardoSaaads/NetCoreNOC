@@ -30,7 +30,8 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from netcorenoc.engine.noc import filetypes, hiding, otdr
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import filetypes, otdr
 from netcorenoc.engine.noc.readings import spelled
 
 __all__ = [

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+from netcorenoc.store.core import rows
 from netcorenoc.store.core.base import StoreBase
 from netcorenoc.store.noc.whose import WHOSE
 
@@ -83,24 +84,25 @@ class NocEvidenceMixin(StoreBase):
     async def noc_add_case_file(
         self, situation_id: int, post_id: int, found: KeptFile, now: float
     ) -> int:
-        cur = await self.conn.execute(
-            "INSERT INTO noc_case_file (situation_id, post_id, kind, name, mime, size, sha256, "
-            "content, about, host, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "RETURNING id",
-            (
-                situation_id,
-                post_id,
-                found.kind,
-                found.name,
-                found.mime,
-                len(found.data),
-                found.sha256,
-                found.data,
-                found.about_json,
-                found.host,
-                now,
-            ),
-        )
+        with rows.appliance():  # with its post (`noc_post`)
+            cur = await self.conn.execute(
+                "INSERT INTO noc_case_file (situation_id, post_id, kind, name, mime, size, sha256, "
+                "content, about, host, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "RETURNING id",
+                (
+                    situation_id,
+                    post_id,
+                    found.kind,
+                    found.name,
+                    found.mime,
+                    len(found.data),
+                    found.sha256,
+                    found.data,
+                    found.about_json,
+                    found.host,
+                    now,
+                ),
+            )
         row = await cur.fetchone()
         assert row is not None
         return int(row[0])
@@ -180,22 +182,15 @@ class NocEvidenceMixin(StoreBase):
     async def noc_add_readings(
         self, situation_id: int, post_id: int, readings: Sequence[KeptReading], now: float
     ) -> None:
-        for r in readings:
-            await self.conn.execute(
+        found = [
+            (situation_id, post_id, r.host, r.name, r.label, r.value, r.unit, r.low, r.high, now)
+            for r in readings
+        ]
+        with rows.appliance():  # with their post (`noc_post`)
+            await self.conn.executemany(
                 "INSERT INTO noc_case_reading (situation_id, post_id, host, name, label, value, "
                 "unit, low, high, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    situation_id,
-                    post_id,
-                    r.host,
-                    r.name,
-                    r.label,
-                    r.value,
-                    r.unit,
-                    r.low,
-                    r.high,
-                    now,
-                ),
+                found,
             )
 
     async def noc_readings(self, situation_id: int, limit: int = 600) -> list[dict[str, Any]]:

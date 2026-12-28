@@ -19,6 +19,7 @@ __all__ = [
     "FIELD_TYPES",
     "FILE_WORDS",
     "FORMAT",
+    "INVENTORY",
     "PLACES",
     "SECRET_TYPES",
     "VALUES",
@@ -27,6 +28,8 @@ __all__ = [
     "Field",
     "Hear",
     "Input",
+    "Inventory",
+    "Listing",
     "Manifest",
     "Mcp",
     "Notes",
@@ -122,6 +125,41 @@ FILE_WORDS: dict[str, str] = {
 SECRET_TYPES = frozenset({"text", "long", "url"})
 
 Condition = Mapping[str, Any]
+
+
+#: What each list of an inventory may give, by name: whether it must, and what it is.
+INVENTORY: dict[str, dict[str, tuple[bool, str]]] = {
+    "devices": {
+        "id": (True, "What the other lists call the device"),
+        "name": (False, "Its name, given to an element that has none"),
+        "address": (False, "Its address, by which it is found here first"),
+    },
+    "links": {
+        "a": (True, "The device at one end"),
+        "a_port": (False, "Its port"),
+        "z": (True, "The device at the other end"),
+        "z_port": (False, "That one's port"),
+    },
+    "circuits": {
+        "id": (True, "What `ends` calls the circuit"),
+        "designation": (True, "The circuit's name, as the customer says it"),
+        "a_end": (False, "Where it begins"),
+        "z_end": (False, "Where it ends"),
+        "bandwidth": (False, "Its capacity"),
+        "service": (False, "What kind it is"),
+        "status": (False, "How it is there"),
+        "owner": (False, "Whose it is"),
+        "provider": (False, "Who gives it"),
+        "rfs_date": (False, "Since when"),
+        "cease_date": (False, "Until when"),
+    },
+    "ends": {
+        "circuit": (True, "The circuit that ends there"),
+        "device": (True, "The device it ends on"),
+        "port": (False, "The port"),
+        "side": (False, "Which end: A or Z"),
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -289,6 +327,25 @@ class Ticket:
 
 
 @dataclass(frozen=True)
+class Listing:
+    """One list of the other side, read page by page."""
+
+    request: Request
+    items: tuple[str, ...]
+    take: Mapping[str, tuple[str, ...]]  # what each item gives → where it stands
+    next: tuple[str, ...] = ()  # the address of the next page; none: one page is all
+    reading: Reading = Reading()
+
+
+@dataclass(frozen=True)
+class Inventory:
+    """The customer's own record of its network: what is read of it, and how often."""
+
+    lists: Mapping[str, Listing]
+    every: float = 3600.0
+
+
+@dataclass(frozen=True)
 class SignIn:
     """A token asked for with the plugin's own credentials, and kept until it ends."""
 
@@ -322,6 +379,7 @@ class Manifest:
     mcp: Mcp | None
     hear: Hear | None
     ticket: Ticket | None
+    inventory: Inventory | None
     signin: SignIn | None
     find: Mapping[str, Chooser]
     test: Rule | None
@@ -334,6 +392,9 @@ class Manifest:
         out = [a.request for a in self.actions.values() if a.request is not None]
         out += [c.request for c in self.find.values()]
         out += [part.request for part in (self.hear, self.ticket, self.signin) if part is not None]
+        out += (
+            [listing.request for listing in self.inventory.lists.values()] if self.inventory else []
+        )
         notes = None if self.ticket is None else self.ticket.notes
         return out + ([notes.request] if notes is not None and notes.request is not None else [])
 

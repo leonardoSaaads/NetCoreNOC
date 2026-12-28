@@ -47,7 +47,7 @@ Use = Callable[["Store", int, Mapping[str, Any], int | None, Actor], Awaitable[e
 FEED_EXCERPT = 3000
 _SSH = ("ssh_password", "ssh_key")
 _SFTP = ("sftp",)
-_SNMP = ("snmp_community", "snmp_v3")
+_SNMP = kinds.NETWORK_KINDS
 #: The longest a trace may take inside a routine, whatever time is left.
 TRACE_S = 90.0
 #: The longest a file or a kept answer may take to arrive: some management links are slow.
@@ -73,7 +73,8 @@ async def credential(
         str(row["protocol_version"]),
         str(row["access_level"]),
     )
-    return row, secretbox.current().open(binding, str(row["sealed"]))
+    fields = secretbox.current().open(binding, str(row["sealed"]))
+    return {**row, "host": host}, fields  # a network's credential (ADR #608) reads this device
 
 
 async def _audit(
@@ -107,6 +108,8 @@ async def _audit(
                 "bytes": len(outcome.output),
                 "detail": outcome.detail[:200],
             },
+            # On a case it is the case's customers' to know of, whoever's the credential is.
+            customers=None if sid is None else await store.audit_whose("noc_case", str(sid)),
         )
         await store.commit()
 

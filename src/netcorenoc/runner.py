@@ -41,7 +41,9 @@ from netcorenoc.crosscutting.process.settings import (
 from netcorenoc.crosscutting.process.supervisor import Supervisor as Supervisor
 from netcorenoc.crosscutting.sealing import secretbox, vault
 from netcorenoc.engine.noc import case_loop, probe, runbook, samples
+from netcorenoc.engine.noc.wiring import Wiring
 from netcorenoc.engine.operate import (
+    announce,
     listening,
     pipeline,
     pods,
@@ -57,6 +59,7 @@ from netcorenoc.engine.operate.engine import Engine
 from netcorenoc.engine.operate.intake import SpoolFeed
 from netcorenoc.engine.operate.resources import ResourceSampler
 from netcorenoc.engine.plugins import outbox
+from netcorenoc.engine.watch.silence import Watch
 from netcorenoc.ingest.pipeline import process as ingest_process
 from netcorenoc.ingest.pipeline.process import IngestProcess
 from netcorenoc.ingest.wire import snmpconf
@@ -312,6 +315,7 @@ async def _serve(settings: Settings, store: Store) -> None:
     leader = watchdog.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
     keeper = pods.Pods(store, Kube.from_environment(settings.kube_pods), leader.fresh)  # ADR #542
 
+    silence, wiring = Watch(store, engine.queue.put), Wiring(store)
     app = create_app(
         engine,
         extra_stats=receiver_stats,
@@ -319,6 +323,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         runtime=runtime,
         availability=watch,
         pods=keeper,
+        watch=silence,
+        wiring=wiring,
         warnings=lambda: (
             operator_warnings(runtime.allowlist, settings.tls_enabled, settings.http_host)
             + receiver_warnings(receiver.stats, runtime.allowlist)
@@ -362,37 +368,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         )
     )
     url = f"{scheme}://{settings.http_host}:{settings.http_port}/"
-    # **What an operator needs to know a boot did what they meant** (DECISIONS #227). The database
-    # because it is the whole of the state (its password redacted); the allowlist because an empty
-    # one accepts everything and a wrong one accepts nothing, and neither is visible from the
-    # outside; the retention because it decides what is deleted. The allowlist's entries are not
-    # printed — F9 records that the allowlist reveals security posture, and a count answers "did it
-    # load what I set" without publishing the estate's addressing.
-    log.info(
-        "database %s, schema %s (version %d)",
-        redact_url(settings.database_url),
-        settings.db_schema,
-        await store.schema_version(),
-    )
-    log.info(
-        "trap allowlist: %s; operational retention %g day(s)",
-        f"{len(parse_allowlist(effective_allowlist) or [])} network(s)"
-        if effective_allowlist.strip()
-        else "empty - every source is accepted",
-        effective_retention,
-    )
-    # v0.28.0: which model groups the traps, and the re-arm window — the two answers an operator
-    # otherwise had to sign in and open Settings to get, on the morning something grouped oddly.
-    log.info(
-        "grouping decided by %s; a repeat silent over %gs is a new occurrence",
-        engine.decider_ref,
-        settings.rearm_s,
-    )
-    log.info(
-        "listening for traps on %s:%d/udp (%s)",
-        settings.trap_host,
-        settings.trap_port,
-        snmpconf.describe(snmp_policy),
+    await announce.boot(
+        store, settings, effective_allowlist, effective_retention, engine.decider_ref, snmp_policy
     )
     log.info("web UI and API on %s", url)
 
@@ -408,6 +385,8 @@ async def _serve(settings: Settings, store: Store) -> None:
         "noc-cases": lambda: case_loop.case_loop(store, runbook.automation),
         **agent_runtime.loops(store, engine, app),
         "plugins": lambda: outbox.plugin_loop(store),  # ADR #580: what each customer's are told
+        "who-answers": silence.loop,  # ADR #605: an element that stops answering is an alarm
+        "wiring": wiring.loop,  # ADR #608: who is wired to whom, over LLDP, where it is on
         "broker-ports": lambda: listening.loop(engine, transport),  # ADR #494, beside them
         "availability": watch.loop,  # ADR #540
         "handoff": lambda: takeover.drain(store, engine),  # ADR #542: what a standby handed over

@@ -141,8 +141,11 @@ export class SecretDetail extends Component {
   componentDidMount() { this.read(); }
 
   async read() {
+    const first = !this.state.detail;
     try {
-      this.setState({ detail: await get(`/api/noc/secrets/${this.props.id}`), error: null });
+      // It opens under the list, which may be longer than the window: bring it into view.
+      this.setState({ detail: await get(`/api/noc/secrets/${this.props.id}`), error: null },
+        () => { if (first) this.base?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); });
     } catch (error) {
       this.setState({ error: error.message });
     }
@@ -203,7 +206,9 @@ export class SecretDetail extends Component {
     }
     if (mode === "agents") {
       return html`<${StepUp} title=${`Let agents use “${d.name}”`} action="Switch agents on"
-        consequence="Agents an admin named may then ask for a short lease on it. They never see the secret."
+        consequence=${d.host.includes("/")
+          ? "Routines and the wiring may then use it on this customer's devices in that network. No agent is lent it."
+          : "Agents an admin named may then ask for a short lease on it. They never see the secret."}
         secondFactor=${secondFactor} onConfirm=${(s) => this.agentsOn(s)}
         onCancel=${() => this.setState({ mode: null })} />`;
     }

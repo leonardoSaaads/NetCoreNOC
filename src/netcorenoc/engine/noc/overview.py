@@ -15,9 +15,9 @@ Two clocks a queue cannot show sit beside them: the takes running late (nobody t
 within its priority's target) and the next updates overdue or due within the hour.
 
 **Reachability** (ADR #476) is the one thing here no case says: which equipment the NOC can no
-longer reach over management. A switch that loses power or its management path sends no trap —
-nothing is left to send one — so no alarm, situation or case ever names it; the vault's endpoint
-checks (`probe.py`) are what notice. `reachability` reads them per element: its worst endpoint,
+longer reach over management. An element that answers nobody is an alarm of its own (ADR #605);
+one whose management alone is gone is not, and the vault's endpoint checks (`probe.py`) are what
+notice. `reachability` reads them per element: its worst endpoint,
 and since when the failures run.
 """
 

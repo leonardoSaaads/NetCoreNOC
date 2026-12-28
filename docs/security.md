@@ -23,6 +23,8 @@ is **never persisted or logged** — it is kept only as an HMAC grouping tag.
    browser / API client ┼─▶ TLS? ─▶ headers ─▶ origin/CSRF ─▶ session|token ─▶ RBAC ─▶ handler
                         │                                                          │
    holder of DB password┼──────────────────────────────────────────────────────▶ store
+                        │
+   the managed network ◀┼── engine, or a proxy: is it there? (ICMP, TCP) · its cables (SNMP, if asked for)
 ```
 
 **The datagram side is unauthenticated by default and that is deliberate**: SNMPv2c has no
@@ -30,11 +32,27 @@ authentication and zero-config means accepting traps from equipment that was nev
 The defences there are shape-based — defensive parsing into quarantine, a bounded queue that counts
 overflow rather than awaiting, and a source-IP allowlist you should set. Since v0.30.0 you can also
 switch v1/v2c off and accept only **SNMPv3** traps from configured users, authenticated (HMAC) and
-optionally encrypted, with RFC 3414 replay protection (the broker → SNMP, decision #444). **The HTTP
+optionally encrypted, with RFC 3414 replay protection (the broker → SNMP, decision #444). Syslog, off
+until an admin turns it on for a broker, enters by the same port and has no authentication either:
+its level and its quota are applied at the socket, and it never takes a trap's place (ADR #606). **The HTTP
 side is the security perimeter** and is where the controls live.
 
 If you are auditing that perimeter, the file to read is `src/netcorenoc/api/core/perimeter.py` — all of
 it, and nothing else.
+
+## What the appliance sends to your network
+
+Until v0.34.0 it only listened, except when a person or a routine asked for something. Now, by itself:
+
+| What | To whom | When | Switched off |
+|---|---|---|---|
+| *Is it there?*: an ICMP echo, then a TCP connection to 22, 443, 23 or 80, closed at once (ADR #605) | Every element of the broker | Every minute; **on from the start** | The broker → *Who answers*, or one element |
+| SNMP reads of the interfaces and of LLDP (ADR #608) | Elements whose vault credential a custodian let the appliance use | Every six hours; **off** until an admin turns it on | The broker → *Wiring* |
+| HTTPS reads of a customer's inventory (ADR #608) | The address in a plugin that customer's admin trusted | As the plugin says | The plugin |
+
+The question carries no credential and no data. The appliance asks only addresses that already sent
+it a trap; behind a remote proxy, the proxy asks. An intrusion detector may note the connections: name
+the appliance's address there, or switch it off for that broker.
 
 ## Deploy it like this
 
@@ -101,9 +119,11 @@ and a situation may still *form* across a boundary a principal cannot see. Its m
 class, never as identifiers — deliberately, because a scoped operator seeing a partial picture
 should know it is partial rather than have members silently vanish.
 
-True multi-tenant isolation — per-tenant learning, per-tenant situation boundaries, per-tenant
-retention and audit segmentation — is a larger, separate feature, not planned.
-**NetCoreNOC does not claim it today.**
+Since v0.34.0 each customer has its own retention and its own part of the audit log (ADR #611), and
+the database keeps their rows apart too ([below](#rows-kept-apart-by-the-database-adr-610)). What
+would make it tenant isolation, learning and situations of its own for each customer **inside one
+broker**, is not there and not planned: give each customer its own brokers.
+**NetCoreNOC does not claim tenant isolation today.**
 
 ### ⚠ An organization is attribution, and it is **not** tenant isolation either (v0.21.0)
 
@@ -505,6 +525,12 @@ used** (period, person, section, outcome, text; ADR #486), every one a bound par
 completeness test**: adding an action is a deliberate decision, not a side effect of adding a route.
 Pruning is admin-triggered only and is itself audited.
 
+**Whose a row is** (ADR #611) is worked out from what it is about, in one place, and the hash covers it.
+A customer's admin reads and exports the rows about that customer from its page (*Records*), without
+holding the whole log. A row about two customers shows its details only to a reader of both. That
+export proves each line, **not that none is missing**: only the whole chain does. Rows written before
+v0.34.0 name no customer.
+
 ## The database
 
 The PostgreSQL role the appliance connects as reads and writes the whole state, so its password is
@@ -542,6 +568,24 @@ the credential that matters most after an admin's (#452).
   (`log_parameter_max_length=0`): those include password hashes and sealed values.
 * **One appliance per schema**, enforced: a second appliance against the same schema stops at start
   (a session advisory lock), so a mistyped URL cannot interleave two histories.
+
+### Rows kept apart by the database (ADR #610)
+
+A second wall behind the application's own filter, against the query somebody forgot to filter.
+Each statement tells the server for whom it runs, and row-level security answers with those
+customers' rows alone; until that is said, with none.
+
+* **It covers** 22 tables, those with a customer of their own: the customer's book, circuits and
+  outages, credentials, plugins, routines, cases with their feed, files, mail and runs, how long they
+  are kept, and the audit rows.
+* **It does not cover** the network itself: elements, alarms, situations, cables, syslog lines, the
+  learned models. The application alone keeps those apart.
+* **It needs the second role.** PostgreSQL does not apply it to the tables' owner. An install with one
+  role has the application's filter only, and its log says so at start.
+* **It does not hold against somebody who runs SQL as the appliance**: that session can say it is for
+  everybody. It is a guard against our mistakes, not against a stolen password.
+* **Dumps**: `netcorenoc backup` and the shipped backup job ask for every customer's rows and stop if
+  they are refused. With another tool, see [`operate.md`](operate.md#8-backups-upgrades-and-checks).
 
 ## Data at rest
 
@@ -605,6 +649,9 @@ it, so its authentication is the proxy's token, in the handler.
   the terminal, and *New token…* ends it. An appliance that signed its own certificate puts its
   public key in the command, so the first download is authenticated too; one with a certificate
   from a CA publishes nothing. In a container, root is held only to bind UDP 162.
+* **What it is told back** (ADRs #605, #606): with each answer, which addresses to ask whether they are
+  there, and what syslog to take. Nothing else can be ordered of it, and it holds no credential of a
+  device.
 
 Every broker change is admin-only (`brokers.write`), and so the inputs of the visibility selector
 `broker:<id>` stay admin- or engine-written (F35).

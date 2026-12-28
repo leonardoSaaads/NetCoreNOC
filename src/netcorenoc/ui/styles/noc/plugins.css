@@ -33,6 +33,15 @@ a.plg-card:hover, button.plg-card:hover { border-color: var(--accent); backgroun
 .plg-why { display: flex; align-items: flex-start; gap: var(--space-2); margin: var(--space-1) 0 0; color: var(--alarm); font-size: var(--fs-sm); }
 .plg-lent { display: flex; align-items: baseline; gap: var(--space-1); margin: 0; font-size: var(--fs-sm); }
 
+/* What an inventory brought: three figures in a row, and under them when it was read. */
+.plg-stock { display: grid; gap: var(--space-2); }
+.plg-stock > * { margin: 0; }
+.plg-got { display: flex; align-items: center; gap: var(--space-3); flex: 1 1 12rem; max-width: 20rem; color: var(--fg); text-decoration: none; }
+.plg-got > .icon-svg { color: var(--accent); font-size: 20px; }
+.plg-got > span { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--space-1); }
+.plg-got .stat-note { grid-column: 1 / -1; }
+a.plg-got:hover { border-color: var(--accent); }
+
 .plg-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
 .plg-page > * { margin: 0; }
 .plg-page > .linkish.danger-link, .plg-back { justify-self: start; }

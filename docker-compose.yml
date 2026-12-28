@@ -307,6 +307,9 @@ services:
       # [brokers] A broker on its own port listens on it inside the container, so the host must
       # publish it too (Brokers → Add a broker → its port). Uncomment and set your block:
       # - "1163-1170:1163-1170/udp"                                     # [brokers]
+      # [syslog] Syslog comes in on the trap port (the broker's page → Syslog). For devices that send
+      # only to 514, publish it onto the same port:
+      # - "514:${NETCORENOC_TRAP_PORT:-162}/udp"                        # [syslog]
     <<: *hardened
     cap_add:
       - CAP_NET_BIND_SERVICE              # only for a trap port below 1024  # [high-port]

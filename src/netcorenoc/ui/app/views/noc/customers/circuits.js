@@ -18,6 +18,8 @@ import { NotOpened } from "../../../widgets/widgets.js";
 import { CircuitForm, CircuitImport } from "./circuitedit.js";
 
 const PAGE = 100;
+/** Who wrote a circuit down: a person here, the customer's sheet, or a plugin (`plugin:7`). */
+const SOURCE = { manual: "entered here", import: "from the customer's sheet", plugin: "from the customer's inventory" };
 const FACTS = [["bandwidth", "Bandwidth"], ["service", "Service"], ["owner", "Owner"],
   ["provider", "Front-ending party"], ["rfs_date", "Ready for service"], ["cease_date", "Ceased"]];
 
@@ -117,7 +119,7 @@ class CircuitDetail extends Component {
       <header class="ckt-head">
         <span class="record-icon"><${Icon} name="circuit" /></span>
         <div class="record-title">
-          <p class="record-kind">Circuit · ${k.source === "import" ? "from the customer's sheet" : "entered here"}</p>
+          <p class="record-kind">Circuit · ${SOURCE[k.source.split(":")[0]]}</p>
           <h2 id="ckt-heading" class="mono">${k.designation}</h2>
           <p class="ckt-ends">${k.a_end || "?"} <span aria-hidden="true">⇄</span><span class="visually-hidden"> to </span> ${k.z_end || "?"}</p>
         </div>

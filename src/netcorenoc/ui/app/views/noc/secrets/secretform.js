@@ -148,13 +148,13 @@ export class SecretForm extends Component {
       <div class="pe-fields">
         <div class="pe-field"><label for=${`${p}-name`}>Name</label>
           <input id=${`${p}-name`} value=${st.name} required maxlength="80"
-            placeholder=${provider ? `${provider.label} — production` : "core-1 SSH (root)"}
+            placeholder=${provider ? `${provider.label} — production` : kind.network ? "Backbone SNMP" : "core-1 SSH (root)"}
             onInput=${(e) => this.setState({ name: e.currentTarget.value })} /></div>
         ${fixed ? html`<div class="pe-field"><span>Endpoint</span>
           <p class="mono sf-fixed">${provider.host}:${provider.port}</p></div>` : html`
-        <div class="pe-field"><label for=${`${p}-host`}>Host</label>
+        <div class="pe-field"><label for=${`${p}-host`}>${kind.network ? "Host or network" : "Host"}</label>
           <input id=${`${p}-host`} value=${st.host} required maxlength="253"
-            placeholder=${provider ? provider.host : "10.0.0.1 or core-1.example.net"}
+            placeholder=${provider ? provider.host : kind.network ? "10.0.0.1 or 10.0.0.0/16" : "10.0.0.1 or core-1.example.net"}
             spellcheck=${false} onInput=${(e) => this.setState({ host: e.currentTarget.value })} /></div>
         <div class="pe-field"><label for=${`${p}-port`}>Port</label>
           <input id=${`${p}-port`} value=${st.port} inputmode="numeric" maxlength="5" placeholder=${String(kind.port)}
@@ -228,9 +228,9 @@ export class SecretForm extends Component {
         <${AccessCards} levels=${catalogue.access_levels} value=${st.access_level} name=${`${p}-access`}
           onChange=${(access_level) => this.setState({ access_level })} />
       </fieldset>`}
-      <label class="check-row"><input type="checkbox" checked=${st.monitor}
+      ${kind.checkable ? html`<label class="check-row"><input type="checkbox" checked=${st.monitor}
         onChange=${(e) => this.setState({ monitor: e.currentTarget.checked })} />
-        <span>Check that the endpoint answers, every few minutes${kind.checkable ? "" : " (not possible for this type)"}</span></label>
+        <span>Check that the endpoint answers, every few minutes</span></label>` : null}
       ${st.error ? html`<p class="err" role="alert">${st.error}</p>` : null}
       <div class=${cx("stepup-acts", "sf-acts")}>
         <button type="submit" class="primary" disabled=${st.busy}>

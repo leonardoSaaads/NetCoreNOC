@@ -118,6 +118,10 @@ curl -b cookies http://localhost:8080/api/stats
 
 Times shown are when the **appliance received** each trap, in your browser's time zone.
 
+**Syslog and gNMI** are set on the broker's page ([`configure.md`](configure.md#whether-a-device-is-there-syslog-gnmi-and-wiring-v0340)).
+Syslog is off until you turn it on. To make a line an alarm, press it in *Syslog → Newest lines*, say which
+words change, and save: no pattern to write.
+
 ## 3. Sending traps without equipment
 
 The repository's tools send real SNMP traps to the appliance, so it can be tried with no network
@@ -148,6 +152,7 @@ These rules decide what a new trap does to it:
 | The trap again after **more than an hour of silence**, with no clear in between, when it is the only thing still active in its situation | **A new occurrence**: the clear was probably lost. The old situation resolves (*it went quiet*) and the trap opens a **new situation**. The window is `NETCORENOC_REARM_S` (3600 s; `0` turns this off) |
 | The trap again after an operator **closed** its situation, without a clear | **A new occurrence** too: the fault is still being reported, so it opens a new situation |
 | A port that goes down and up repeatedly | After its second bounce in an hour, its situation is kept while it keeps bouncing, so the bounces stay together. After about six regular bounces it is marked **flapping** and its further bounces stop creating work |
+| **Nothing**, from a device that used to answer | *Device not answering* is raised after three minutes, with no trap (ADR #605), and clears when it answers. When nobody of a broker answers at once it takes six: the way there is the likelier fault. A device that never answered is left alone |
 | A reboot (`coldStart`, `warmStart`), an authentication failure, a configuration change, a UPS on battery | These report an **event** and never send a clear. The alarm ends after 5 minutes without a repeat, and its situation resolves |
 
 A fault whose device never sends a clear (a dying gasp, for example) stays active, and its
@@ -225,6 +230,11 @@ It dumps the schema in PostgreSQL's compressed custom format, hands `pg_dump` th
 environment rather than on a command line `ps` can read, and reads the file back with
 `pg_restore --list` before it says `ok`. A managed provider's own backups (Supabase, RDS and the
 rest) are theirs to restore; a dump is the copy you hold.
+
+**A tool of your own** must dump as the schema's **owner**, or as a role with `BYPASSRLS`. As the
+appliance's own role, `pg_dump` stops with *query would be affected by row-level security policy*
+(ADR #610): that is the database refusing to write a dump with rows missing. The two commands above
+already ask for every customer's rows.
 
 **Back up the secret key too — once, and apart from the dumps** (ADR #453). It seals personal data
 and secrets in the database and keys every password hash: a dump restored without it has unreadable

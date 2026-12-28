@@ -72,3 +72,6 @@ Numbers start at 0031: 0001–0030 were SQLite's, and 0031 is the schema they ha
 | `0067_case_evidence.sql` | What a routine puts in a case: the numbers it read and the files it brought | #594, #595 |
 | `0068_case_confirmation.sql` | When the NOC was asked to confirm that a case's fault is over | #601 |
 | `0069_case_files.sql` | Any file in a case, the device it came from, and one taken out | #602 |
+| `0070_watch.sql` | Who answers, a broker's syslog, and the cables between elements | #605, #606, #608 |
+| `0071_customer_rows.sql` | The database shows each reader its customers' rows alone | #610 |
+| `0072_customer_records.sql` | How long a customer's closed cases are kept, and whose an audit row is | #611 |

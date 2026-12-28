@@ -20,7 +20,7 @@ import { get, post } from "../../../core/api.js";
 import { Avatar } from "../../../widgets/avatar.js";
 import { Icon } from "../../../widgets/icons.js";
 import { StepUp } from "../../../signin/stepup.js";
-import { Toggle } from "./vaultui.js";
+import { Toggle } from "../../../widgets/toggle.js";
 
 const WHAT = {
   custodian: ["Vault custodian", "They may then store, read and change every credential in the vault."],

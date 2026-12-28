@@ -27,7 +27,8 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from netcorenoc.engine.noc import commands, hiding
+from netcorenoc.crosscutting.sealing import hiding
+from netcorenoc.engine.noc import commands
 from netcorenoc.engine.noc.executor import MAX_OUTPUT, TIMEOUT_S, Outcome
 
 __all__ = ["run"]

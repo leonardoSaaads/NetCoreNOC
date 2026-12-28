@@ -71,6 +71,7 @@ export class PluginTrust extends Component {
       ${facts.learns.length ? html`<${Fact} term="Learns of it">${facts.learns.join(", ")}</${Fact}>` : null}
       ${facts.writes ? html`<${Fact} term="Writes">what people say there, in this customer's open cases</${Fact}>` : null}
       ${facts.follows ? html`<${Fact} term="Follows">its cases' tickets there: how they are and what is written on them</${Fact}>` : null}
+      ${facts.stocks.length ? html`<${Fact} term="Brings">${list(facts.stocks)}</${Fact}>` : null}
       <${Fact} term="Belongs to">${this.props.customer.name} only: it sees no other customer</${Fact}>
     </dl>`;
   }

@@ -73,3 +73,17 @@ td.sla-editing { padding: var(--space-2) 0; }
   .sla-report .panel-block { box-shadow: none; break-inside: auto; }
   .sla-report tr { break-inside: avoid; }
 }
+
+/* What a case's faults reach (ADR #609): a figure, its share of the book, and each circuit. */
+.case-impact { display: grid; gap: var(--space-2); }
+.case-impact > *, .case-impact li p { margin: 0; }
+.impact-sum { display: flex; align-items: baseline; gap: var(--space-1); }
+.impact-sum b { font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.impact-bar { display: flex; gap: 2px; height: 8px; }
+.impact-bar i { min-width: 4px; flex-basis: 0; border-radius: 4px; background: var(--line-strong); }
+.impact-bar .is-alarm { background: var(--alarm); }
+.impact-bar .is-warn { background: var(--warn); }
+.impact-key { font-size: var(--fs-sm); }
+.case-impact ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+.impact-one { display: grid; gap: 2px; padding-left: var(--space-2); border-left: 3px solid var(--warn); }
+.impact-one.is-alarm { border-left-color: var(--alarm); }

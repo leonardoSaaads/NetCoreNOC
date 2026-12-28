@@ -44,6 +44,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             census = await store.severity_census(only)
             markers = await store.window_markers(time.time(), only)
             org_id = (await store.ne_organizations([ne_id])).get(ne_id)
+            reach = (await store.reach_of(int(ne["broker_id"])))[ne_id]
+            cables = [c for c in await store.cables_of(ne_id) if scope.allows_ne(int(c["ne_id"]))]
             organization = next(
                 (o["name"] for o in await store.list_organizations() if o["id"] == org_id), None
             )
@@ -59,6 +61,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "active_alarms": census["active"],
             "severity": census,
             "maintenance": markers.get(ne_id),
+            "reach": reach,  # ADR #605: whether it answers when it is asked
+            "cables": [  # ADR #608: to elements the reader sees; another is not even counted
+                {**c, "device": c["label"] or c["ip"]} for c in cables
+            ],
         }
         return shaping.shape(body, principal.role)  # coarsen the address and the name below editor
 

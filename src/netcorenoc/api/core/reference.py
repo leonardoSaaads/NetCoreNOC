@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from netcorenoc.api.core.reference_brokers import BROKER_REFERENCE
 from netcorenoc.api.core.reference_circuits import CIRCUIT_REFERENCE
 from netcorenoc.api.core.reference_plugins import PLUGIN_REFERENCE
 from netcorenoc.api.core.reference_sso import SSO_REFERENCE
@@ -37,12 +38,12 @@ CASES = "NOC — Cases"
 AUTOMATION = "NOC — Executor and routines"
 ORG, MCP = "NOC — Organization", "NOC — MCP"
 CUSTOMERS = "NOC — Customers"
-BROKERS = "Brokers"
 
 REFERENCE: dict[tuple[str, str], Entry] = {
     **{route: Entry(*said) for route, said in SSO_REFERENCE.items()},
     **{route: Entry(*said) for route, said in PLUGIN_REFERENCE.items()},
     **{route: Entry(*said) for route, said in CIRCUIT_REFERENCE.items()},
+    **{route: Entry(*said) for route, said in BROKER_REFERENCE.items()},
     ("POST", "/api/login"): Entry(PUBLIC, "Sign in: the password step (answers with a challenge)"),
     ("POST", "/api/login/code"): Entry(
         PUBLIC, "Second step of signing in: the authenticator code (sets a cookie)"
@@ -182,29 +183,6 @@ REFERENCE: dict[tuple[str, str], Entry] = {
         SETTINGS, "Ask whether a Microsoft sign-in was approved"
     ),
     ("POST", "/api/entities/{ne_id}/organization"): Entry(MAINT, "Assign an element's provider"),
-    ("GET", "/api/brokers"): Entry(BROKERS, "List the brokers (monitored networks) you can see"),
-    ("GET", "/api/brokers/{broker_id}"): Entry(BROKERS, "One broker and how its traps arrive"),
-    ("POST", "/api/brokers"): Entry(BROKERS, "Add a broker: own port, remote proxy or ranges"),
-    ("POST", "/api/brokers/{broker_id}"): Entry(BROKERS, "Change a broker or switch it off"),
-    ("POST", "/api/brokers/{broker_id}/token"): Entry(BROKERS, "Issue a new proxy token (once)"),
-    ("POST", "/api/brokers/{broker_id}/delete"): Entry(
-        BROKERS, "Remove a broker that received nothing (step-up)"
-    ),
-    ("GET", "/api/brokers/{broker_id}/snmp"): Entry(
-        BROKERS, "A broker's SNMP policy, or the default"
-    ),
-    ("POST", "/api/brokers/{broker_id}/snmp"): Entry(BROKERS, "Give a broker its own SNMP policy"),
-    ("POST", "/api/brokers/{broker_id}/snmp/follow"): Entry(
-        BROKERS, "A broker follows the default SNMP policy again"
-    ),
-    ("GET", "/api/brokers/{broker_id}/availability"): Entry(
-        BROKERS, "A broker's intake, silence alert and the appliance's checks"
-    ),
-    ("POST", "/api/brokers/{broker_id}/availability"): Entry(
-        BROKERS, "Set when a broker's silence raises a warning"
-    ),
-    ("POST", "/api/elements/{ne_id}/broker"): Entry(BROKERS, "Move an element to another broker"),
-    ("POST", "/api/brokers/ingest"): Entry(BROKERS, "A remote proxy's batch of traps"),
     ("GET", "/api/timezones"): Entry(MAINT, "Time zones this appliance can resolve"),
     ("GET", "/api/resources"): Entry(MONITOR, "Host CPU, memory, storage and queue over time"),
     ("GET", "/api/metrics"): Entry(

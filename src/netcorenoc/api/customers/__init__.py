@@ -1,5 +1,5 @@
 """The customers' books: the customer, its documents and circuits, its email and mailbox, its
-plugins, and what its agents may read.
+plugins, what its agents may read, and what is kept of it.
 
 Its route modules are imported here, so `app.py` registers each as `<package>.<module>`, and
 the line that registers a route module also says which domain it belongs to.
@@ -14,6 +14,7 @@ from netcorenoc.api.customers import (
     customer_plugins,
     customers,
     plugin_runs,
+    records,
     sla,
 )
 
@@ -26,5 +27,6 @@ __all__ = [
     "customer_plugins",
     "customers",
     "plugin_runs",
+    "records",
     "sla",
 ]

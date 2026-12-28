@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from netcorenoc.ingest.vocabulary import trappack
+from netcorenoc.ingest.vocabulary import own, trappack
 
 ENTERPRISE_PREFIX = "1.3.6.1.4.1."
 SNMP_TRAP_OID = "1.3.6.1.6.3.1.1.4.1.0"
@@ -196,13 +196,13 @@ def clear_of(oid: str) -> str | None:
     """The notification that clears the fault ``oid``, when a standard says so or the vendor's own
     names in the bundled pack do (`trappack.clear_pairs`): `hwPortPhysicalDown` is cleared by
     `hwPortPhysicalUp` before either has alternated once on this estate (ADR #475)."""
-    return CLEAR_PAIR_SEEDS.get(oid) or trappack.clear_pairs().get(oid)
+    return CLEAR_PAIR_SEEDS.get(oid) or own.clear_of(oid) or trappack.clear_pairs().get(oid)
 
 
 def fault_of(oid: str) -> str | None:
     """The fault the notification ``oid`` clears — `clear_of` read the other way."""
     seeded = next((fault for fault, clear in CLEAR_PAIR_SEEDS.items() if clear == oid), None)
-    return seeded or trappack.fault_pairs().get(oid)
+    return seeded or own.fault_of(oid) or trappack.fault_pairs().get(oid)
 
 
 # Notifications that report an **occurrence**, not a state, so no clear ever follows them (ADR
@@ -343,7 +343,7 @@ def varbind_name(oid: str) -> str | None:
     for key, name in WELL_KNOWN_VARBINDS.items():
         if oid == key or (key.endswith(".") and oid.startswith(key)):
             return name
-    return trappack.object_name(oid)
+    return own.VARBINDS.get(oid) or trappack.object_name(oid)
 
 
 #: **Where every bundled table above came from**, keyed by the table's own name (v0.17.1, #344).

@@ -193,7 +193,8 @@ class NocCircuitMixin(StoreBase):
         circuit_id: int | None = None,
     ) -> int:
         """Store a circuit: a new one, or (``circuit_id``) a replacement of one's every field
-        but its notes, which are their own write (:meth:`noc_circuit_notes`)."""
+        but its notes, which are their own write (:meth:`noc_circuit_notes`). One a plugin filed is
+        a person's from then on: the plugin leaves it as it is (ADR #608)."""
         values = (
             *(circuit[name] for name in CIRCUIT_COLUMNS),
             json.dumps(circuit["attributes"], ensure_ascii=False),
@@ -204,7 +205,8 @@ class NocCircuitMixin(StoreBase):
             sets = ", ".join(f"{name} = ?" for name in CIRCUIT_COLUMNS)
             await self.conn.execute(
                 f"UPDATE noc_circuit SET {sets}, attributes = ?, path = ?, "  # nosec B608
-                "search = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?",
+                "search = ?, version = version + 1, updated_at = ?, updated_by = ?, source = "
+                "CASE WHEN source LIKE 'plugin:%' THEN 'manual' ELSE source END WHERE id = ?",
                 (*values, now, actor, circuit_id),
             )
             return circuit_id

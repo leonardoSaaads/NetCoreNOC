@@ -28,6 +28,7 @@ from netcorenoc.crosscutting.rbac.people_map import (
     PEOPLE_ROUTE_SCOPE,
 )
 from netcorenoc.crosscutting.rbac.plugin_map import PLUGIN_ROUTE_PERMISSIONS, PLUGIN_ROUTE_SCOPE
+from netcorenoc.crosscutting.rbac.records_map import RECORDS_ROUTE_PERMISSIONS, RECORDS_ROUTE_SCOPE
 from netcorenoc.crosscutting.rbac.settings_map import (
     SETTINGS_ROUTE_PERMISSIONS,
     SETTINGS_ROUTE_SCOPE,
@@ -174,6 +175,7 @@ ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     **SETTINGS_ROUTE_PERMISSIONS,  # the appliance's settings (`settings_map.py`, ADR #510)
     **NOC_ROUTE_PERMISSIONS,  # the NOC plane's, with their own prose (`noc_map.py`, ADR #454)
     **PLUGIN_ROUTE_PERMISSIONS,  # each customer's plugins (`plugin_map.py`, ADR #579)
+    **RECORDS_ROUTE_PERMISSIONS,  # what is kept of each customer (`records_map.py`, ADR #611)
 }
 
 # The only /api routes reachable without a resolved identity: signing in, what the sign-in screen
@@ -375,6 +377,7 @@ ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only"]] 
     **SETTINGS_ROUTE_SCOPE,  # the appliance's settings, each with its reason (`settings_map.py`)
     **NOC_ROUTE_SCOPE,
     **PLUGIN_ROUTE_SCOPE,
+    **RECORDS_ROUTE_SCOPE,
 }
 
 assert set(ROUTE_SCOPE) == set(ROUTE_PERMISSIONS), (

@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from netcorenoc.crosscutting.auditing.audit_network import NETWORK_ACTIONS
 from netcorenoc.crosscutting.auditing.audit_noc import NOC_ACTIONS
 from netcorenoc.crosscutting.auditing.audit_seal import entry_mac, mac_ok, rekey_anchor
 from netcorenoc.crosscutting.sealing import vault
@@ -169,24 +170,6 @@ ACTIONS: frozenset[str] = frozenset(
         "promotion.refused",  # admin: a promotion was proposed and the evidence did not support it
         "seal.construct",  # system actor: the sealed holdout was cut, once, ever
         "seal.spend",  # the sealed membership was read; the query count moved
-        # v0.21.0 — maintenance windows. **Six actions, not one carrying a verb** (DECISIONS #255):
-        # an auditor asking *"who declared this estate would go quiet, and who agreed"* must not
-        # read a details blob to learn which change a row records. `.create` and `.update` carry
-        # `agent: true` for a service token: **an agent-created window is marked** (Part III).
-        "maintenance.window.create",  # editor+ or an agent: planned work was declared
-        "maintenance.window.update",  # editor+: its schedule, targets or rules changed
-        "maintenance.window.confirm",  # D6: an editor or admin agreed to a window over six hours
-        "maintenance.window.cancel",  # editor+: called off before it ran. A STATE, not a delete.
-        "maintenance.window.extend",  # editor+: the work is running long
-        # system actor: a window stopped being in force, and what its ledger surfaced (II.2). The
-        # one row an operator reads to answer *"did anything break while we were not looking"*.
-        "maintenance.window.end",
-        # v0.21.1 — **written only as a denial.** A successful read of a window is not audited;
-        # this exists because the perimeter's contract is that a scope denial is recorded under
-        # the action the caller attempted, and until F153 every denial on this resource — a read,
-        # a confirm, an end — was filed as an attempted `.update`. An auditor reading the log saw
-        # a scoped principal probing the write surface when they had opened a card.
-        "maintenance.window.read",
         # v0.22.0 — acknowledgements that change what is SHOWN (ADR #387, #388). A snooze is per
         # user and says which warning, for how long, and whether it was a security warning.
         "notice.snooze",
@@ -228,6 +211,7 @@ ACTIONS: frozenset[str] = frozenset(
         "situation.proposal.accept",
         "situation.proposal.reject",
         "league.decide",
+        *NETWORK_ACTIONS,  # what is watched, and what is set aside, `audit_network.py`
         *NOC_ACTIONS,  # the NOC plane's (ADRs #455-#461), `audit_noc.py`
     }
 )
@@ -266,6 +250,8 @@ def redact_details(details: dict[str, Any] | None) -> dict[str, Any]:
 def canonical(entry: dict[str, Any]) -> str:
     """Deterministic serialization the entry hash commits to."""
     payload = {k: entry.get(k) for k in CANONICAL_KEYS}
+    if entry.get("customers"):  # ADR #611: only then, so an older row's hash is what it was
+        payload["customers"] = entry["customers"]
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
@@ -303,6 +289,7 @@ def _row_entry(row: Mapping[str, Any]) -> dict[str, Any]:
         "object_id": row["object_id"],
         "outcome": row["outcome"],
         "details": json.loads(row["details"]),
+        "customers": row.get("customers"),
     }
 
 
@@ -318,8 +305,12 @@ async def write_event(
     object_type: str | None = None,
     object_id: str | None = None,
     details: dict[str, Any] | None = None,
+    customers: Collection[int] | None = None,
 ) -> str:
     """Append one chained audit row. Caller holds ``store.lock`` (HTTP-side, serialized).
+
+    ``customers``: whom it is about (ADR #611); by default, whoever's the object is. Say it where
+    the object is gone by now, or does not tell.
 
     Returns the new row's ``entry_hash``. The row id is reserved as ``MAX(id)+1`` under
     the lock so the id inside the canonical form matches the stored id; only the oldest
@@ -328,6 +319,9 @@ async def write_event(
     assert action in ACTIONS, f"unknown audit action {action!r}"
     assert outcome in OUTCOMES, f"unknown audit outcome {outcome!r}"
     await store.audit_serialize()  # the CLI appends to the same chain from another process
+    about = (
+        await store.audit_whose(object_type, object_id) if customers is None else sorted(customers)
+    )
     prev_hash = await store.audit_last_hash()
     next_id = await store.audit_next_id()
     entry = {
@@ -341,6 +335,7 @@ async def write_event(
         "object_id": object_id,
         "outcome": outcome,
         "details": redact_details(details),
+        "customers": about or None,
     }
     entry_hash = compute_hash(prev_hash, canonical(entry))
     await store.audit_insert(entry, prev_hash, entry_hash, entry_mac(entry_hash))
@@ -410,5 +405,5 @@ async def export_ndjson(store: Store) -> tuple[list[str], str]:
 
 def export_line(row: Mapping[str, Any]) -> str:
     """One exported row: every stored field but the seal, as canonical JSON."""
-    fields = {k: v for k, v in dict(row).items() if k != "mac"}
+    fields = {k: v for k, v in dict(row).items() if k != "mac" and (k != "customers" or v)}
     return json.dumps(fields, sort_keys=True, separators=(",", ":"))

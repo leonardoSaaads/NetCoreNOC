@@ -135,7 +135,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if user is None:
             raise HTTPException(status_code=404, detail="no such user")
         sent = body.model_fields_set
-        target = {"object_type": "user", "object_id": str(uid)}
+        target: dict[str, Any] = {"object_type": "user", "object_id": str(uid)}
         details: dict[str, Any] = {"field": "display_name", "display_name_set": name is not None}
         out: dict[str, Any] = {"display_name": name}
         if "summary" in sent:

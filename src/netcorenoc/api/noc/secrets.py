@@ -43,7 +43,7 @@ def _bound(
 ) -> tuple[dict[str, Any], dict[str, str] | None]:
     """The request's metadata, validated, and its fields cleaned (``None`` when not sent)."""
     try:
-        host = kinds.clean_host(body.host)
+        host = kinds.clean_host(body.host, body.kind)
         if fields is None:
             kind = kinds.KINDS.get(body.kind)
             if kind is None:
@@ -284,6 +284,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             object_id=str(secret_id),
         )
         async with write_txn():
+            about = await store.audit_whose("noc_secret", str(secret_id))  # before it is gone
             if not await store.noc_delete_secret(secret_id):
                 raise HTTPException(status_code=404, detail=NO_SUCH)
             await audit_row(
@@ -294,6 +295,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                 object_type="noc_secret",
                 object_id=str(secret_id),
                 details={"name": row["name"], "host": row["host"], **outcome.audit()},
+                customers=about,
             )
         return {"status": "deleted"}
 

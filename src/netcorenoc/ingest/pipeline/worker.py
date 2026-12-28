@@ -24,7 +24,8 @@ Both spend their time in system calls, which release the interpreter lock to the
 * ``["w", head]`` — every record up to ``head`` is durable;
 * ``["s", {counter: n}, {spool state}]`` — every second and on exit.
 
-From the parent, on a second pipe: ``["allowlist", "cidr,cidr"]``, ``["stop"]``, and (ADR #494)
+From the parent, on a second pipe: ``["allowlist", "cidr,cidr"]``, ``["stop"]``, ``["syslog",
+document]`` (ADR #606: which syslog lines come in, `sysgate.py`), and (ADR #494)
 ``["append", id, [base64 record, ...]]`` — records a broker's remote proxy forwarded, which this
 process spools like its own and acknowledges with ``["a", id, ok]`` once they are durable, so the
 central server answers the proxy only when nothing it sent can be lost; and (ADR #542)
@@ -62,6 +63,7 @@ from typing import Any
 
 from netcorenoc.ingest.pipeline import records
 from netcorenoc.ingest.pipeline.spool import SpoolFullError, SpoolWriter
+from netcorenoc.ingest.wire import sysgate
 from netcorenoc.ingest.wire.receiver import Network, parse_allowlist
 
 __all__ = [
@@ -152,7 +154,9 @@ class Worker:
         writer: SpoolWriter,
         allowlist: str = "",
         ports: tuple[tuple[socket.socket, int], ...] = (),
+        syslog: dict[str, Any] | None = None,
     ) -> None:
+        self.syslog = sysgate.Gate(syslog)
         self.sock = sock
         self.ports = ports  # ADR #494: (socket, local port) for each broker with a port of its own
         self.events = events
@@ -217,6 +221,8 @@ class Worker:
         if not allowed(self.networks, source):
             counters.denied += 1
             return
+        if data[:1] == b"<" and not self.syslog.takes(data, source, time.monotonic(), local_port):
+            return  # ADR #606: its broker takes no syslog, or not this line; counted by the gate
         if len(self.outbox) >= OUTBOX_MAX:
             counters.dropped += 1
             return
@@ -291,6 +297,8 @@ class Worker:
             and isinstance(message[2], list)
         ):
             self.append(message[1], message[2], handed=kind == "handoff")
+        elif kind == "syslog" and len(message) == 2 and isinstance(message[1], dict):
+            self.syslog.set(message[1])
         elif kind == "allowlist" and len(message) == 2 and isinstance(message[1], str):
             try:
                 self.networks = parse_allowlist(message[1])
@@ -306,6 +314,7 @@ class Worker:
             "error": self.error,
             "refusals": self.refusals,
             "torn_bytes": self.writer.torn,
+            "syslog": self.syslog.counts,
         }
         self._send(["s", self.counters.as_dict(), state])
 
@@ -362,7 +371,8 @@ def main() -> int:
     writer = SpoolWriter(Path(str(boot["spool"])), int(boot["spool_max"]))
     ports = tuple((socket.socket(fileno=int(fd)), int(port)) for fd, port in boot.get("ports", []))
     try:
-        return Worker(sock, events, control, writer, str(boot.get("allowlist", "")), ports).run()
+        allowlist = str(boot.get("allowlist", ""))
+        return Worker(sock, events, control, writer, allowlist, ports, boot.get("syslog")).run()
     finally:
         writer.close()
 

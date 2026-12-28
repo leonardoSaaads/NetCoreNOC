@@ -56,8 +56,10 @@ from netcorenoc.api.core.perimeter import (
 )
 from netcorenoc.crosscutting.identity.throttle import LoginThrottle
 from netcorenoc.crosscutting.sso.scim import ScimError
+from netcorenoc.engine.noc.wiring import Wiring
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.engine.operate.pods import Pods
+from netcorenoc.engine.watch.silence import Watch
 from netcorenoc.ingest.vocabulary import trappack
 from netcorenoc.store import STORAGE_ERRORS, OutOfRangeError
 
@@ -125,6 +127,8 @@ def create_app(
     preview_rate_refill: float = PREVIEW_RATE_REFILL,
     availability: Availability | None = None,
     pods: Pods | None = None,
+    watch: Watch | None = None,
+    wiring: Wiring | None = None,
 ) -> FastAPI:
     # ADR #535: no route of FastAPI's own. The schema is served at `/api/openapi.json`, which asks
     # for an identity, and `/openapi.json` redirects there (`web/apidoc.py`).
@@ -174,6 +178,8 @@ def create_app(
         tls_enabled=tls_enabled,
         availability=availability or Availability(engine),
         pods=pods or Pods(store, None),
+        watch=watch or Watch(store, lambda alarm: engine.queue.put(alarm)),
+        wiring=wiring or Wiring(store),
     )
 
     # Registration order is v0.7.1's declaration order, and it is behaviour: see the module
@@ -222,6 +228,7 @@ def create_app(
     network.host.register(app, ctx)
     network.activity.register(app, ctx)
     network.elements.register(app, ctx)
+    network.cables.register(app, ctx)  # ADR #608: a cable written by hand
     cases.attention.register(app, ctx)
     network.catalogue.register(app, ctx)
     situations.events.register(app, ctx)
@@ -241,6 +248,7 @@ def create_app(
     noc.noc_overview.register(app, ctx)  # ADR #470
     cases.case_feed.register(app, ctx)
     cases.case_files.register(app, ctx)  # ADRs #594, #595, #602: a case's files and readings
+    cases.case_signals.register(app, ctx)  # ADR #606: what its devices logged
     cases.case_attach.register(app, ctx)  # ADR #602: a person attaches one, or takes it out
     cases.case_email.register(app, ctx)  # ADR #500: email from the case's feed
     customers.customer_mailbox.register(app, ctx)  # ADR #510: a customer's mailbox, in steps
@@ -258,6 +266,7 @@ def create_app(
     customers.agent_release.register(app, ctx)  # ADR #515: what a customer's agents may read
     customers.circuits.register(app, ctx)
     customers.sla.register(app, ctx)  # ADR #587
+    customers.records.register(app, ctx)  # ADR #611
     customers.customer_mail.register(app, ctx)  # ADR #481: each customer's email
     customers.customer_plugins.register(app, ctx)  # ADR #579: each customer's plugins
     customers.plugin_runs.register(app, ctx)  # ADR #581: read, trusted, tried
@@ -269,6 +278,8 @@ def create_app(
     brokers.brokers.register(app, ctx)
     brokers.broker_admin.register(app, ctx)  # ADR #511: its step-up acts
     brokers.broker_snmp.register(app, ctx)  # ADR #525: its own SNMP policy
+    brokers.broker_signals.register(app, ctx)  # ADRs #605, #606: silence, syslog
+    brokers.broker_syslog.register(app, ctx)
     web.proxy_download.register(app, ctx)  # ADR #512: the proxy, from the server it talks to
     # ADR #540: availability — the checks, thresholds, records, a broker's silence, metrics.
     settings.availability.register(app, ctx)

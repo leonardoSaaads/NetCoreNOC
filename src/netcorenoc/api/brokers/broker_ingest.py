@@ -74,7 +74,7 @@ def _decoded(body: ProxyBatchIn) -> list[bytes]:
 
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register the proxy's door on `app`."""
-    store, engine, write_txn = ctx.store, ctx.engine, ctx.write_txn
+    store, engine, write_txn, watch = ctx.store, ctx.engine, ctx.write_txn, ctx.watch
     route = DeclaredRoutes(app)
     batches = RateLimiter(BATCH_CAPACITY, BATCH_REFILL)
     failures = RateLimiter(FAILURE_CAPACITY, FAILURE_REFILL)
@@ -96,6 +96,18 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if not found[1]:
             raise HTTPException(status_code=403, detail="this broker is switched off")
         return found[0]
+
+    def _orders(broker_id: int, held: str | None) -> str | dict[str, Any]:
+        """What this proxy is to do besides forwarding (ADR #605): the revision alone, unless it
+        said which one it holds and that is not this one."""
+        revision, asked = watch.asked(broker_id)
+        if not revision:
+            return revision  # just started, and nothing read yet: the proxy keeps what it has
+        syslog = engine.lanes.syslog.policy(broker_id)  # ADR #606
+        revision = f"{revision}-{int(syslog[1])}-{syslog[2]}-{int(syslog[3])}"
+        if held is None or held == revision:
+            return revision
+        return {"revision": revision, "watch": asked, "syslog": syslog}
 
     @route.post("/api/brokers/ingest")
     async def ingest(body: ProxyBatchIn, request: Request) -> dict[str, Any]:
@@ -143,4 +155,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     body.stream,
                     report=report if any(v is not None for v in report.values()) else None,
                 )
-        return {"accepted": body.last, "spooled": len(new)}
+        if body.heard is not None:
+            await watch.told(broker_id, body.heard.answers, body.heard.silent, body.heard.at)
+        if body.syslog is not None:
+            engine.lanes.syslog.told(broker_id, body.syslog)
+        orders = _orders(broker_id, body.orders)
+        return {
+            "accepted": body.last,
+            "spooled": len(new),
+            **({"orders": orders} if orders else {}),
+        }

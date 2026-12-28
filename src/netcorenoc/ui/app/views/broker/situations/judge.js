@@ -43,6 +43,7 @@ import { History, NameField, RESOLUTION_TEXT } from "./lifecycle.js";
 import { Restructure } from "./restructure.js";
 import { post, failureText } from "../../../core/api.js";
 import { Loading, Failed } from "../../../widgets/widgets.js";
+import { DeviceLog } from "../../../widgets/devicelog.js";
 import { alarmName, deviceName, percent, plural } from "../../../core/format.js";
 import { Members } from "./members.js";
 import { Decide } from "./decide.js";
@@ -259,6 +260,9 @@ export class Detail extends Component {
                   onClear=${(id) => this.clearAlarm(id)}
                   onAck=${(id) => this.ackOutlived(id)}
                   onDeclared=${() => this.props.onChanged()} />
+
+      ${can("syslog.read") ? html`<${DeviceLog} from=${`/api/situations/${sid}/syslog`} device=${true}
+        version=${detail.updated_at} title="What its devices logged" />` : null}
 
       <${WhyGrouped} links=${detail.links} byId=${byId} threshold=${detail.threshold}
         table=${detail.link_terms} scale=${detail.score_scale} />

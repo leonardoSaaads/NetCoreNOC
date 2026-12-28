@@ -30,9 +30,10 @@
 
 * **Broker**: point your equipment's traps at it. It discovers devices and alarm types, groups related
   alarms into **situations**, names the probable root cause and shows *why* each alarm was grouped.
-  No MIBs, no inventory, no topology files.
+  No MIBs, no inventory, no topology files. A device that is off sends nothing, so it is asked; syslog
+  and gNMI (through gNMIc) come in too, when you want them.
 * **NOC**: confirm a situation's grouping, press *Start working this*, and it becomes a **case**,
-  with a queue, clocks and a customer update. Each **customer** keeps its book — instructions,
+  with a queue, clocks, a customer update and **whose circuits it reaches**. Each **customer** keeps its book — instructions,
   circuits, documents, its equipment's credentials and its email. **AI agents** (any
   OpenAI-compatible model, a local Ollama or Claude) take the case, read the customer's devices with
   read-only commands (SSH, SNMP, secure Telnet) and email the customer update; the customer's reply

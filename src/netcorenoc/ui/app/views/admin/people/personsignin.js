@@ -10,12 +10,9 @@
 import { html, Component } from "../../../core/dom.js";
 import { post } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
-import { session } from "../../../core/session.js";
 import { relative, timeTitle } from "../../../core/format.js";
-import { StepUp } from "../../../signin/stepup.js";
+import { StepUp, enrolment } from "../../../signin/stepup.js";
 import { OneTimePassword } from "./personsecurity.js";
-
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 /** "Signs in with Keycloak", wherever a person is named with what they may do. */
 export function ThroughBadge({ name }) {

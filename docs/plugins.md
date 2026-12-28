@@ -33,6 +33,7 @@ Open the customer. Each of its three tabs has **Add plugin**:
 | **ServiceNow** | The instance, and an OAuth client with the **client credentials** grant whose user has the `itil` role and reads `sys_journal_field`; or that user's password, where the instance still accepts one |
 | **TMF621** | The API's address, version 5, and an OAuth client; or a user's password |
 | **PagerDuty** | On the service, **Integrations → Events API v2**, the integration key |
+| **NetBox** | Its address, and a [token](https://netboxlabs.com/docs/netbox/models/users/token) with write turned off. **Tenant** when the same NetBox holds other customers |
 | **Webhook** | The receiver's address, and the signing secret the form makes |
 | **REST API** | An address and its token: a routine or an agent reads from it |
 | **MCP server** | An address and its token: [its tools](#an-mcp-server) become the customer's |
@@ -58,6 +59,24 @@ cases, and in no other. An agent reads it as it reads a customer's email: as inf
 
 A case is the customer's when every element in it is, whatever broker heard it. One with equipment of two
 customers is told to neither.
+
+## The customer's own inventory
+
+With **NetBox**, on **Access**, the customer's record of its network becomes this console's, once an hour or with
+**Read now**:
+
+| It takes | And does with it |
+|---|---|
+| Devices | finds the element with the same address, else the same name, and names the one that has none |
+| Cables | joins the two elements, port by port, beside the cables read [over LLDP](configure.md#wiring) |
+| Circuits | files them in the customer's **Circuits**, with the ports where they end |
+
+- **Only this customer's elements are matched.** NetBox may list the whole company; another customer's devices are
+  left alone, whatever their address or name.
+- What a person wrote stays: a name, a cable, a circuit. Correct a circuit it brought, and it is yours from then on.
+- A circuit that is gone from NetBox stays in the book, with the status *Not in NetBox*. A cable that is gone, goes.
+- It is read whole or not at all: when a page does not come, nothing changes and the plugin says why.
+- NetBox is never written to.
 
 ## A case and its ticket
 
@@ -303,6 +322,28 @@ request names `{tickets}`. Notes that come with the ticket need no `request`.
 
 An action with `changes: false` only reads, and is done again before the one after it is tried again: put one that
 looks for the ticket before the one that opens it.
+
+### An inventory
+
+`inventory:` reads the devices, the cables and the circuits of any system that lists them. Only `devices` is needed:
+
+```yaml
+inventory:
+  every: 3600                             # seconds; 300 at least
+  devices:
+    request: {url: "https://{site}/api/devices"}
+    items: results                        # where the list is in the answer
+    next: next                            # the address of the next page; none: one page is all
+    take: {id: id, name: hostname, address: management.ip}
+  links:
+    request: {url: "https://{site}/api/links"}
+    items: results
+    take: {a: from.device, a_port: from.port, z: to.device, z_port: to.port}
+```
+
+`circuits` and `ends`, where each circuit ends, are written the same way. What each list may give is under
+**Inventory**, beside the document while you write it. Of the next page only its query is taken: where a request goes,
+with the customer's token, is what the document says.
 
 ## In routines and with agents
 

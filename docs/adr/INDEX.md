@@ -23,6 +23,13 @@ rules are in [`README.md`](README.md).
 - [602](0602-any-file-may-go-in-a-case.md) Any file may go in a case, and no format needs a module
 - [603](0603-secrets-are-hidden-where-the-text-enters.md) Secrets are hidden where the text enters
 - [604](0604-a-plugin-is-given-a-file-or-brings-one.md) A plugin is given a file, or brings one
+- [605](0605-a-device-that-is-off-sends-no-trap-so-it-is-asked.md) A device that is off sends no trap, so it is asked
+- [606](0606-syslog-is-chosen-at-the-socket.md) Syslog is chosen at the socket, and read by whole sentences
+- [607](0607-gnmi-comes-in-as-the-traps-it-replaces.md) gNMI comes in as the traps it replaces
+- [608](0608-the-wiring-is-read-and-a-person-has-the-last-word.md) The wiring is read, and a person has the last word
+- [609](0609-a-case-says-whose-circuits-it-reaches.md) A case says whose circuits it reaches
+- [610](0610-the-database-keeps-customers-apart-too.md) The database keeps customers apart too
+- [611](0611-each-customer-says-how-long-it-is-kept.md) Each customer says how long it is kept, and reads its own audit
 
 ## v0.33.0
 

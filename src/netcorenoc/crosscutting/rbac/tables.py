@@ -105,6 +105,9 @@ PERMISSIONS: dict[str, str] = {
     # up work" without "you may teach the correlator", which is a real shift arrangement — a
     # junior triager — that one capability makes unreachable.
     "situation.promote": "editor",
+    # ADR #606: what a device logged is free text that carries addresses and user names, which no
+    # rule can promise to coarsen as it does a field. So it begins at editor, not at viewer.
+    "syslog.read": "editor",
     # administer (admin only)
     "users.manage": "admin",
     "entity.reset": "admin",  # v0.3.0: reset an NE's learned entity key (audited)
@@ -222,6 +225,9 @@ PERMISSIONS: dict[str, str] = {
     "plugins.read": "editor",
     "plugins.write": "editor",
     "plugins.trust": "admin",
+    # How long a customer's closed cases are kept, and its part of the audit log (ADR #611): the
+    # customer's own admin's too, so not among `ESTATE_ADMIN` either.
+    "records.manage": "admin",
     # The NOC's agents (ADRs #465-#467). Seeing the organization and each agent's runs is the
     # NOC's (`editor`). Waking, pausing and resuming one is too — pausing is a kill switch, and a
     # kill switch is cheap to grant and dangerous to withhold (#412); an agent may do it only to
@@ -273,6 +279,8 @@ AUDITED_DENIED_PERMISSIONS: frozenset[str] = frozenset(
         "secrets.write",
         "secrets.reveal",
         "secrets.grants",
+        # ADR #611: reaching for how long a customer's cases are kept, or for its audit rows.
+        "records.manage",
         # ADR #465: reaching for the agents' configuration — their instructions and their keys.
         "agents.manage",
     }

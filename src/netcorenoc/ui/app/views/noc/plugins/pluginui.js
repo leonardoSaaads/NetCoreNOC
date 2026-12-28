@@ -9,7 +9,7 @@ import { relative, timeTitle } from "../../../core/format.js";
 import { BRAND_NAMES, BrandMark } from "../../../widgets/brands.js";
 import { Icon } from "../../../widgets/icons.js";
 
-const ICONS = { webhook: "transfer", "rest-api": "code", "mcp-server": "network" };
+const ICONS = { webhook: "transfer", "rest-api": "code", "mcp-server": "network", netbox: "database" };
 
 /** Where a customer's plugins live. A plugin is its customer's, so every address names it. */
 export const api = (customer, rest = "") => `/api/noc/customers/${customer}/plugins${rest}`;

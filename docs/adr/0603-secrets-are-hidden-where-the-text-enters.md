@@ -4,7 +4,7 @@ Release: v0.34.0
 
 - **Context**: `show running-config` answers with password hashes, SNMP communities and routing keys. The answer went
   to the feed, to the agents and so to an AI provider. Files make it worse: they are downloaded and forwarded.
-- **Decision**: `engine/noc/hiding.py` writes `<hidden>` in place of each, once, where a text enters: a command over
+- **Decision**: `crosscutting/sealing/hiding.py` writes `<hidden>` in place of each, once, where a text enters: a command over
   SSH or Telnet, a plugin's answer, a file that a routine brings or a person attaches. **What is hidden is never
   stored**, so no role, export or backup can give it back. The case says how many were hidden.
 - **What it knows**: how Cisco, Juniper, Nokia, Huawei, Arista, Ciena and MikroTik write them, JSON, XML and

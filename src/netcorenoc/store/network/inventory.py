@@ -8,6 +8,7 @@ builds the whole table in a fixed number of grouped reads, whatever the estate's
 * its active alarms, by severity band — resolved with the census's precedence, like every count;
 * how many components (ports, ONUs, slots) the appliance learned beneath it;
 * how many live situations it is in;
+* whether it answers when it is asked (ADR #605);
 * the totals the screen leads with.
 
 Scoped in the WHERE clause (F35): an element outside the caller's scope is not a row, and the totals
@@ -22,9 +23,6 @@ from typing import Any
 
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store.network.active import ALL_BANDS, ActiveMixin
-
-#: An element that has sent nothing for this long is counted as silent.
-SILENT_S = 24 * 60 * 60.0
 
 
 def _in(column: str, ids: frozenset[int] | None) -> tuple[str, tuple[int, ...]]:
@@ -85,6 +83,7 @@ class InventoryMixin(ActiveMixin):
         situations = {int(r[0]): int(r[1]) for r in await cur.fetchall() if r[0] is not None}
         markers = await self.window_markers(at, ne_ids)  # type: ignore[attr-defined]
         names = dict(await self._ne_names(list(rows)))
+        reach = await self.reach_of()  # type: ignore[attr-defined]
         out = []
         for ne_id, row in rows.items():
             per = bands.get(ne_id, Counter())
@@ -101,7 +100,7 @@ class InventoryMixin(ActiveMixin):
                     "organization": row["organization"],
                     "first_seen": row["first_seen"],
                     "last_seen": row["last_seen"],
-                    "silent": row["last_seen"] is None or at - float(row["last_seen"]) > SILENT_S,
+                    "reach": reach[ne_id],
                     "active": sum(per.values()),
                     "bands": {band: per.get(band, 0) for band in ALL_BANDS},
                     "components": components.get(ne_id, 0),
@@ -115,11 +114,10 @@ class InventoryMixin(ActiveMixin):
                 "elements": len(out),
                 "alarming": sum(1 for r in out if r["active"]),
                 "critical": sum(1 for r in out if r["bands"]["critical"]),
-                "silent": sum(1 for r in out if r["silent"]),
+                "silent": sum(1 for r in out if r["reach"]["state"] == "silent"),
                 "maintenance": sum(1 for r in out if r["maintenance"]),
                 "components": sum(r["components"] for r in out),
             },
-            "silent_after_s": SILENT_S,
         }
 
     async def components(self, ne_id: int, limit: int = 200) -> dict[str, Any]:

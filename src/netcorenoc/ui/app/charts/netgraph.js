@@ -175,8 +175,12 @@ export class NetGraph extends Component {
     if (this.props.onSelect) this.props.onSelect(id);
   }
 
-  render({ nodes, edges, selected, compact, label }, { view }) {
+  /** `wired`: the lines are cables, drawn alike but for one between two elements in alarm, which
+   *  is where a cut shows; else affinities, by their weight. */
+  render({ nodes, edges, selected, compact, label, wired }, { view }) {
+    const tie = wired ? "cable" : "learned relationship";
     const known = new Set(nodes.map((n) => n.id));
+    const alarmed = new Set(nodes.filter((n) => n.active_alarms > 0).map((n) => n.id));
     const drawn = edges.filter((e) => known.has(e.a_id) && known.has(e.b_id));
     const placed = placeAll(nodes, drawn, this.aspect).nodes;
     this.placed = placed;
@@ -198,7 +202,7 @@ export class NetGraph extends Component {
          style=${`aspect-ratio:${this.aspect}`} role="group" tabIndex=${compact ? null : 0}
          ref=${(node) => { this.box = node; }}
          aria-label=${label || `Network graph: ${plural(nodes.length, "element")}, ${
-           plural(drawn.length, "learned relationship")}. Each element is a button.` +
+           plural(drawn.length, tie)}. Each element is a button.` +
            (compact ? "" : " Zoom with + and -, move with the arrow keys, 0 to reset.")}
          onWheel=${compact ? null : (e) => this.onWheel(e)}
          onPointerDown=${compact ? null : (e) => this.onDown(e)}
@@ -213,10 +217,12 @@ export class NetGraph extends Component {
           const a = at(placed[e.a_id]);
           const b = at(placed[e.b_id]);
           const lit = selected != null && (e.a_id === selected || e.b_id === selected);
-          return html`<line key=${`${e.a_id}-${e.b_id}`} class=${cx("gedge", lit && "gedge-lit")}
+          const weight = wired ? 0.3 : e.weight;
+          return html`<line key=${`${e.a_id}-${e.b_id}`} class=${cx("gedge", wired && "gedge-cable",
+              wired && alarmed.has(e.a_id) && alarmed.has(e.b_id) && "gedge-hurt", lit && "gedge-lit")}
             x1=${a.x} y1=${a.y} x2=${b.x} y2=${b.y}
-            style=${`stroke-width:${(1 + 2.5 * e.weight).toFixed(2)}px;` +
-                    `stroke-opacity:${(0.3 + 0.6 * e.weight).toFixed(2)}`} />`;
+            style=${`stroke-width:${(1 + 2.5 * weight).toFixed(2)}px;` +
+                    `stroke-opacity:${wired ? 0.85 : (0.3 + 0.6 * weight).toFixed(2)}`} />`;
         })}
       </svg>
       ${order.map((node) => {
@@ -232,7 +238,7 @@ export class NetGraph extends Component {
                        alarms >= URGENT_AT && "gnode-urgent", selected === node.id && "gnode-on")}
             style=${pos} aria-pressed=${selected === node.id ? "true" : "false"}
             aria-label=${`${name(node)}: ${plural(alarms, "active alarm")}, ${
-              plural(links, "learned relationship")}`}
+              plural(links, tie)}`}
             title=${`${name(node)} — ${plural(alarms, "active alarm")}`}
             onClick=${() => this.pick(node.id)}></button>
           <span key=${`l${node.id}`} aria-hidden="true"

@@ -23,7 +23,7 @@ import { session, can, passwordPolicy } from "../../../core/session.js";
 import { CapGrid, sameSet, isFixed } from "./capgrid.js";
 import { PasswordReset, TwoFactorReset } from "./personsecurity.js";
 import { FollowsGroups, SignInWay, ThroughBadge } from "./personsignin.js";
-import { StepUpFields, stepupBody } from "../../../signin/stepup.js";
+import { StepUpFields, enrolment, stepupBody } from "../../../signin/stepup.js";
 import { AccessScope, AccessBadge } from "./custscope.js";
 
 export const ROLES = [["viewer", "Viewer"], ["editor", "Editor"], ["admin", "Admin"]];
@@ -58,7 +58,6 @@ export function RoleSwitch({ value, onChange, disabled, name }) {
 }
 
 /** Whether the admin at the keyboard has an authenticator: the step-up asks for its code. */
-const enrolment = () => ((session() || {}).twoFactor || {}).enrolled ? "enrolled" : "not-enrolled";
 
 function sameList(a, b) {
   return (a == null && b == null) || (a != null && b != null && a.join(",") === b.join(","));

@@ -11,10 +11,11 @@ import { get, post, failureText } from "../../../core/api.js";
 import { plural, relative, timeTitle } from "../../../core/format.js";
 import { Destructive } from "../../../widgets/destructive.js";
 import { Icon } from "../../../widgets/icons.js";
-import { Toggle } from "../secrets/vaultui.js";
+import { Toggle } from "../../../widgets/toggle.js";
 import { PluginDocument } from "./plugindoc.js";
 import { PluginForm } from "./pluginform.js";
 import { PluginLog } from "./pluginlog.js";
+import { PluginStock } from "./pluginstock.js";
 import { PluginTrust } from "./plugintrust.js";
 import { Origin, PluginMark, PluginState, api, page, sentence } from "./pluginui.js";
 
@@ -115,6 +116,7 @@ export class PluginPage extends Component {
       ${said ? html`<p class="ok-note" role="status"><${Icon} name="check" /> ${said}</p>` : null}
       ${wrong ? html`<p class="warnbox" role="alert">${sentence(wrong)}</p>` : null}
       ${this.lent(p)}
+      <${PluginStock} p=${p} customer=${c.id} busy=${busy} onRead=${() => this.act("/again", {}, null)} />
       <div class="tabs-line" role="tablist" aria-label=${p.name}>${TABS.map(([id, word, icon]) => html`<button type="button" role="tab" key=${id}
         aria-selected=${tab === id} class=${cx("tab-line", tab === id && "on")} onClick=${() => this.setState({ tab: id })}>
         <${Icon} name=${icon} /> ${word}</button>`)}</div>

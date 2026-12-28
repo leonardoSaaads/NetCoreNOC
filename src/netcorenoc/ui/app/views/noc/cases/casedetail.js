@@ -23,8 +23,10 @@ import { Milestones } from "./casemilestones.js";
 import { Assignment, MoveForm } from "./caseassign.js";
 import { CaseTickets } from "./casetickets.js";
 import { CaseCircuits } from "./casecircuits.js";
+import { CaseImpact } from "./caseimpact.js";
 import { Measurements } from "./casereadings.js";
 import { CaseFiles } from "../files/casefiles.js";
+import { DeviceLog } from "../../../widgets/devicelog.js";
 
 const PATH = [
   ["queue", "Pending assignment"], ["working", "Working"], ["pending", "Pending"],
@@ -37,6 +39,7 @@ const REFRESH_MS = 5000;
 /** What the step the case is on asks of the NOC — Salesforce's guidance, in the handbook's words. */
 /** Why no workflow button shows: said as the reason, not as a lock the reader does not have. */
 function idle(c) {
+  if (c.erased_at) return "Closed, and its records erased.";
   if (c.frozen || c.super_state === "closed") return "Closed: nothing more to do.";
   if (c.super_state === "resolved") return "Resolved: nothing more to do.";
   if (c.owner && !c.owner.you) return `Owned by ${c.owner.name}.`;
@@ -53,6 +56,7 @@ function guidance(c) {
   }
   // ADR #601: taken to be confirmed, it is worked, and what is left to do is the same.
   const over = c.situation && c.situation.status === "resolved";
+  if (c.erased_at) return `What was written in it was erased ${relative(c.erased_at)}, as its customer asks. Its dates and outages stay.`;
   return {
     queue: `Take it${take ? ` within ${span(take.target_s)} of entering the queue` : ""}: the take is the NOC's first promise.`,
     working: "Fill the customer update within 30 minutes of the take, and say when the next one comes.",
@@ -189,7 +193,9 @@ export class CaseDetail extends Component {
           onClick=${() => this.setState({ tab: id })}>${label}</button>`)}
       </div>
       ${tab === "feed" ? html`<${CaseFeed} id=${c.id} version=${c.version} newest=${c.newest_post} files=${c.files} asked=${this.state.asked}
-        running=${c.running} canRun=${c.actions.includes("run")} now=${this.state.now} onRequeued=${() => this.read()} />` : null}
+        running=${c.running} erased=${c.erased_at} canRun=${c.actions.includes("run")} now=${this.state.now} onRequeued=${() => this.read()} />` : null}
+      ${tab === "files" && can("cases.work") ? html`<${DeviceLog} from=${`/api/noc/cases/${c.id}/log`} device=${true}
+        version=${this.state.asked} title="What its devices logged" />` : null}
       ${tab === "files" ? html`<${CaseFiles} sid=${c.id} version=${`${c.newest_post}/${c.files}`} asked=${this.state.asked}
         frozen=${c.frozen} onChanged=${() => this.read()} />` : null}
       ${tab === "update" ? html`<div class="case-update">
@@ -207,6 +213,7 @@ export class CaseDetail extends Component {
     const s = c.situation;
     return html`<aside class="record-side">
       <${Milestones} c=${c} now=${now} />
+      <${CaseImpact} sid=${c.id} asked=${this.state.asked} frozen=${c.frozen} />
       <${Measurements} sid=${c.id} newest=${c.newest_post} asked=${this.state.asked} />
       <${Assignment} c=${c} onMode=${(mode) => this.open(mode)} />
       <${CaseTickets} c=${c} onChanged=${(desks) => this.setState({ c: { ...this.state.c, desks } })} />
@@ -247,7 +254,7 @@ export class CaseDetail extends Component {
       </header>
       ${this.highlights(c)}
       <${StatusPath} c=${c} now=${now} />
-      ${c.frozen ? html`<p class="frozen-banner" role="status"><${Icon} name="lock" />
+      ${c.frozen && !c.erased_at ? html`<p class="frozen-banner" role="status"><${Icon} name="lock" />
         <span><b>Closed — kept as it was.</b> Nothing more can be posted, sent or changed on this
         case; it stays here, and in the database, as the record of what happened.</span></p>` : null}
       ${note || error ? html`<p class="err" role="alert">${note || error}</p>` : null}

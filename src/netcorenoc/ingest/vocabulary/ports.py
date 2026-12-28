@@ -53,6 +53,8 @@ def of(alarms: Iterable[Mapping[str, Any]]) -> dict[str, str | None]:
         if name := known_oids.port_name(instance, alarm.get("varbinds")):
             return {"interface": name, "port": position(name), "index": instance}
         if row := _row(alarm):  # its instance is the name itself, or a part learned from traffic
-            return {"interface": row[1], "port": position(row[1]), "index": row[0]}
+            # No interface is 0 (IF-MIB): a collector that knows only the name says `ifDescr.0`.
+            at = row[0] if row[0] != "0" else None
+            return {"interface": row[1], "port": position(row[1]), "index": at}
         index = index or (instance if instance.isdigit() else None)
     return {"interface": None, "port": None, "index": index}

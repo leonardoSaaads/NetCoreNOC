@@ -1,4 +1,4 @@
-"""Whose a case is, asked one way everywhere (ADR #586).
+"""Whose a case is, and which device a credential is for, asked one way everywhere (ADR #586).
 
 A case is the customers' who own the elements in it, whatever broker heard them: an element is its
 broker's customer's until somebody says otherwise. The heading, the queue, the agents that may work
@@ -8,7 +8,7 @@ of them can answer for a different customer than another. Constants, no query of
 
 from __future__ import annotations
 
-__all__ = ["CUSTOMERS", "WHOSE"]
+__all__ = ["COVERS", "CUSTOMERS", "WHOSE"]
 
 _OWNERS = (
     "SELECT COALESCE(wn.organization_id, wb.organization_id) AS customer FROM situation_alarm wa "
@@ -21,4 +21,10 @@ CUSTOMERS = f"ARRAY(SELECT DISTINCT w.customer FROM ({_OWNERS}) w ORDER BY 1)"  
 WHOSE = (
     "(SELECT CASE WHEN min(w.customer) = max(w.customer) THEN min(w.customer) END "  # nosec B608
     f"FROM ({_OWNERS}) w)"
+)
+#: Whether the credential ``s`` is for the device at ``{ip}`` (an inet; NULL when all that is known
+#: is a name), called ``{name}``. An SNMP credential may be a whole network's (ADR #608).
+COVERS = (
+    "CASE WHEN s.host LIKE '%/%' THEN COALESCE({ip} <<= s.host::cidr, false) "
+    "ELSE s.host = {name} END"
 )

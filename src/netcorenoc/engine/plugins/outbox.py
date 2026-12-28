@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.mailing import mail
 from netcorenoc.engine.noc.kpi import TAKE_TARGET_S
-from netcorenoc.engine.plugins import fanout, live, tickets, values
+from netcorenoc.engine.plugins import fanout, inventory, live, tickets, values
 from netcorenoc.engine.plugins.call import CallError
 from netcorenoc.engine.plugins.listen import hear_once
 from netcorenoc.engine.plugins.live import Live, NotTrustedError
@@ -176,8 +176,8 @@ class _Given:
 
 
 class Courier:
-    """One worker for each plugin that has something waiting, one for each that listens and one for
-    each that has tickets."""
+    """One worker for each plugin that has something waiting, one for each that listens, one for
+    each that has tickets and one for each that has an inventory to read."""
 
     def __init__(self, store: Store) -> None:
         self.store = store
@@ -202,6 +202,9 @@ class Courier:
                     continue
                 self.asked[what, plugin_id] = now
                 self._start(what, plugin_id, self._hear if what == "hear" else self._follow)
+            stock = manifest.inventory
+            if stock is not None and inventory.due(row, stock.every, now):
+                self._start("stock", plugin_id, self._stock)
 
     def _start(self, what: str, plugin_id: int, work: Callable[[int], Awaitable[None]]) -> None:
         if (what, plugin_id) not in self.working:
@@ -224,6 +227,9 @@ class Courier:
 
     async def _follow(self, plugin_id: int) -> None:
         await self._ask(tickets.follow_once, plugin_id)
+
+    async def _stock(self, plugin_id: int) -> None:
+        await self._ask(inventory.read_once, plugin_id)
 
     async def _ask(self, read: Callable[[Store, int], Awaitable[int]], plugin_id: int) -> None:
         """Read the other side once; a plugin at fault waits."""

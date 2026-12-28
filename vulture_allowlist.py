@@ -501,3 +501,16 @@ case_file_text  # unused function (netcorenoc/api/cases/case_files.py) — a rou
 case_file_changes  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #602
 attach  # unused function (netcorenoc/api/cases/case_attach.py) — a route, ADR #602
 remove  # unused function (netcorenoc/api/cases/case_attach.py) — a route, ADR #602
+set_broker_signals  # unused function (netcorenoc/api/brokers/broker_signals.py) — a route, ADR #605
+watch_element  # unused function (netcorenoc/api/brokers/broker_signals.py) — a route, ADR #605
+try_message  # unused function (netcorenoc/api/brokers/broker_syslog.py) — a route, ADR #606
+save_message  # unused function (netcorenoc/api/brokers/broker_syslog.py) — a route, ADR #606
+delete_message  # unused function (netcorenoc/api/brokers/broker_syslog.py) — a route, ADR #606
+element_syslog  # unused function (netcorenoc/api/brokers/broker_syslog.py) — a route, ADR #606
+situation_syslog  # unused function (netcorenoc/api/brokers/broker_syslog.py) — a route, ADR #606
+case_log  # unused function (netcorenoc/api/cases/case_signals.py) — a route, ADR #606
+case_impact  # unused function (netcorenoc/api/cases/case_signals.py) — a route, ADR #609
+read_records  # unused function (netcorenoc/api/customers/records.py) — a route, ADR #611
+keep_records  # unused function (netcorenoc/api/customers/records.py) — a route, ADR #611
+add_cable  # unused function (netcorenoc/api/network/cables.py) — a route, ADR #608
+remove_cable  # unused function (netcorenoc/api/network/cables.py) — a route, ADR #608

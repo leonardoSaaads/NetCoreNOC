@@ -27,7 +27,7 @@ import { readNocAccess } from "../../../core/roster.js";
 import { RoutineForm } from "./routineform.js";
 import { Step, pathText } from "./routinetree.js";
 import { Contract, RunNow } from "./routinerun.js";
-import { Toggle } from "../secrets/vaultui.js";
+import { Toggle } from "../../../widgets/toggle.js";
 
 const TIER_WORD = { 1: "Any agent", 2: "Tier 2 and above", 3: "Tier 3 and above", 4: "Tier 4 only" };
 

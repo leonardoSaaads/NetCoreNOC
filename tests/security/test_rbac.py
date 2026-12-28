@@ -490,6 +490,10 @@ def test_every_capability_names_the_role_it_was_designed_for() -> None:
         "plugins.read": "editor",
         "plugins.write": "editor",
         "plugins.trust": "admin",
+        # ADR #611: what is kept of a customer, and its audit rows: its own admin's too.
+        "records.manage": "admin",
+        # ADR #606: what a device logged may name people and commands: whoever works cases.
+        "syslog.read": "editor",
         # ADRs #465-#467: the NOC's agents, and the MCP door.
         "agents.read": "editor",
         "agents.run": "editor",

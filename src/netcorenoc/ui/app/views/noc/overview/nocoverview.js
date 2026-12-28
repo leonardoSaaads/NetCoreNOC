@@ -11,10 +11,10 @@
  * loading state. A reader below editor is told the counts and not who holds them (the server
  * withholds the names, `named: false`).
  *
- * **Equipment reachability** (ADR #476): which elements stopped answering on management. No case
- * says it — a switch that loses power or its management path sends no trap — so the vault's
- * endpoint checks do, here, beside the clocks, each a link to the element (and, for a custodian,
- * to the credential).
+ * **Equipment reachability** (ADR #476): which elements a stored credential no longer reaches, by
+ * the vault's endpoint checks. An element that answers nobody is an alarm of its own (ADR #605);
+ * one whose management alone is gone shows here, each a link to the element (and, for a
+ * custodian, to the credential).
  */
 
 import { html, cx } from "../../../core/dom.js";
@@ -189,8 +189,7 @@ function Reach({ r }) {
   return html`<section class=${cx("panel-block nov-panel nov-reach", down && "nov-reach-alert")}
       aria-labelledby="nov-reach">
     <h3 id="nov-reach"><${SectionMark} icon="signal" />Equipment reachability</h3>
-    <p class="muted nov-sub">The management endpoints the vault checks every few minutes. A switch
-      that loses power or its management path sends no trap: this is where it shows.</p>
+    <p class="muted nov-sub">The endpoints of the credentials in Access, checked every few minutes.</p>
     <p class="nov-reach-sum"><b>${count(r.answering)}</b> of ${plural(r.monitored, "element")} answer${
       shaky ? html`${" · "}<b>${count(shaky)}</b> intermittent` : null}${
       down ? html`${" · "}<b class="nov-reach-bad">${count(down)}</b> not answering` : null}</p>

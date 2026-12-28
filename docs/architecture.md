@@ -197,6 +197,10 @@ through `asyncpg` (`store/core/db.py`), in one schema (`NETCORENOC_DB_SCHEMA`).
   lock, recorded with its checksum in `schema_migrations`.
 * **Two roles** (#453): the schema owner migrates; the appliance runs as a role that owns nothing
   and may not alter, truncate or delete an audit row.
+* **The database keeps customers apart too** (#610). Each statement says for whom it runs
+  (`store/core/rows.py`, a `ContextVar`): everybody in the engine's loops, nobody at the start of a
+  request, the reader's customers once `perimeter.scope_for` knows them. What must be written
+  whoever asked, the audit log's row, is under `rows.appliance()`.
 * **Every list is ordered.** A query that returns or `LIMIT`s a list has a complete `ORDER BY`.
 
 The schema starts at `migrations/0031_postgresql.sql`; its header states each choice of type,
@@ -231,6 +235,15 @@ A **broker** is one monitored network, owned by one customer, with its own **lan
 spans two brokers. A trap reaches its lane by the socket it arrived on (the standard port, a
 broker's own port, or a remote proxy's batch) and an immutable routing snapshot rebuilt at the reload
 point. An element is **(broker, address)**.
+
+**What sends no trap** enters by the same door. `engine/watch/` asks each element whether it is there
+(`ingest/wire/echo.py`; behind a remote proxy, the proxy asks) and puts a silence on the queue as an alarm
+(#605). Syslog is chosen at the socket (`sysgate.py`), read by whole sentences (`syslogpack.py`) and becomes an
+alarm or a line kept beside its device (#606). gNMI is a collector's work, which sends traps (#607).
+
+**What is wired to what** (`element_link`, #608) comes from the devices by LLDP (`engine/noc/wiring.py`), from a
+customer's inventory (`engine/plugins/inventory.py`) or by hand. `engine/noc/impact.py` reads it with the
+circuits' own paths to say whom a case reaches (#609). It informs: neither correlation nor priority reads it.
 
 ## The NOC plane (#454–#539)
 

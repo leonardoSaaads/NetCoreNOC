@@ -1,0 +1,91 @@
+# NetBox: the customer's own record of its network, read into the console and never written to.
+# https://netboxlabs.com/docs/netbox/integrations/rest-api/
+# Made for NetBox 4.5 and later, whose tokens begin with nbt_. An older one signs in with
+# `Token {token}` in place of `Bearer {token}`: change it under "What it says".
+plugin: 1
+id: netbox
+name: NetBox
+version: "1.0"
+about: Names, cables and circuits from the customer's NetBox.
+for: [access]
+
+fields:
+  address:
+    label: Address
+    type: url
+    placeholder: https://netbox.example.com
+  token:
+    label: API token
+    secret: true
+    placeholder: nbt_…
+    help: One with write turned off, of an account that sees this customer alone.
+    link: {text: About tokens, url: "https://netboxlabs.com/docs/netbox/models/users/token"}
+  tenant:
+    label: Tenant
+    required: false
+    placeholder: rede-planalto
+    help: The tenant's slug, when the same NetBox holds others.
+
+requests:
+  headers: {Authorization: "Bearer {token}", Accept: application/json}
+
+answers:
+  error: [detail]
+
+actions:
+  version:
+    label: Ask it how it is
+    changes: false
+    request: {url: "{address}/api/status/"}
+    answer: [netbox-version]
+
+test: {do: version}
+
+inventory:
+  every: 3600
+  devices:
+    request:
+      url: "{address}/api/dcim/devices/"
+      query: {limit: "500", ordering: id, "tenant?": "{tenant}", exclude: config_context}
+    items: results
+    next: next
+    take: {id: id, name: name, address: [primary_ip4.address, primary_ip6.address]}
+  links:
+    request:
+      url: "{address}/api/dcim/interfaces/"
+      query: {limit: "500", ordering: id, "tenant?": "{tenant}", connected: "true"}
+    items: results
+    next: next
+    take:
+      a: device.id
+      a_port: name
+      z: connected_endpoints.0.device.id
+      z_port: connected_endpoints.0.name
+  circuits:
+    request:
+      url: "{address}/api/circuits/circuits/"
+      query: {limit: "500", ordering: id, "tenant?": "{tenant}"}
+    items: results
+    next: next
+    take:
+      id: id
+      designation: cid
+      a_end: termination_a.termination.display
+      z_end: termination_z.termination.display
+      service: type.display
+      status: status.label
+      owner: tenant.display
+      provider: provider.display
+      rfs_date: install_date
+      cease_date: termination_date
+  ends:
+    request:
+      url: "{address}/api/circuits/circuit-terminations/"
+      query: {limit: "500", ordering: id}
+    items: results
+    next: next
+    take:
+      circuit: circuit.id
+      side: term_side
+      device: link_peers.0.device.id
+      port: link_peers.0.name

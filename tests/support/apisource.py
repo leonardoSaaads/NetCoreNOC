@@ -48,10 +48,12 @@ MODULE_ORDER: tuple[str, ...] = (
     "models/sso.py",  # ADR #570: the identity provider's configuration and a sign-in's start
     "models/plugins.py",  # ADR #579: a customer's plugin, as its screen sends it
     "models/sla.py",  # ADR #587: a customer's service level, and one circuit's outage
+    "models/records.py",  # ADR #611: how long a customer's closed cases are kept
     "core/public_paths.py",  # v0.26.0: the unauthenticated-path allowlist, off `declare.py`
     "core/reference.py",  # v0.30.0: one sentence per route, for the API reference
     "core/reference_sso.py",  # ADR #570: the same, for single sign-on and SCIM
     "core/reference_plugins.py",  # ADR #579: the same, for a customer's plugins
+    "core/reference_brokers.py",
     "core/reference_circuits.py",  # ADR #587: the same, for its circuits and service level
     "customers/plugin_view.py",  # ADR #579: a plugin as the console sees it
     "customers/plugin_desk.py",  # ADR #581: who may do what to one
@@ -65,6 +67,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "core/advisor_gate.py",  # ADR #519: an advising agent's refusals, which the perimeter imports
     "core/perimeter.py",
     "core/ratelimit.py",  # ADR #508: the perimeter's token bucket, split at the size guard
+    "core/denied.py",  # ADR #611: what a refused attempt is called in the log
     "core/body_limit.py",  # v0.28.0: the request-body ceiling, wrapped by the perimeter
     "core/declare.py",
     # v0.16.7 (F115): the live statistics payload, which `situations/read.py` and
@@ -99,6 +102,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "agents/agent_settings.py",  # ADR #531: what an admin sets on an agent, checked
     "agents/agent_view.py",
     "agents/asgi_call.py",
+    "agents/mcp_schema.py",
     "agents/mcp_tools.py",
     "agents/mcp.py",
     # ADR #471: what both in-process adapters share, and the OpenAI-compatible one; ADR #537: what
@@ -159,6 +163,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "network/host.py",
     "network/activity.py",
     "network/elements.py",
+    "network/cables.py",
     "cases/attention.py",
     "network/catalogue.py",
     "situations/events.py",
@@ -189,15 +194,19 @@ MODULE_ORDER: tuple[str, ...] = (
     "customers/agent_release.py",  # ADR #515
     "customers/circuits.py",
     "customers/sla.py",  # ADR #587
+    "customers/records.py",  # ADR #611
     "customers/customer_mail.py",
     # ADRs #579-#583: each customer's plugins.
     "customers/customer_plugins.py",
     "customers/plugin_runs.py",
     "cases/case_plugins.py",
+    "cases/case_signals.py",  # ADR #606: what a case's devices logged
     "cases/case_tickets.py",  # ADR #584
     "customers/customer_mailbox.py",  # ADR #510
     # ADR #494: the proxy's door before `POST /api/brokers/{broker_id}`, which would read it.
     "brokers/broker_ingest.py",
+    "brokers/broker_signals.py",
+    "brokers/broker_syslog.py",
     "brokers/brokers.py",
     "brokers/broker_admin.py",  # ADR #511
     "brokers/broker_snmp.py",  # ADR #525: each broker's own SNMP policy
