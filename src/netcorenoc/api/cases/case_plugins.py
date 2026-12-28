@@ -20,13 +20,13 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.cases.case_view import actor_of
+from netcorenoc.api.cases.case_view import actor_of, reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.models.plugins import PluginUseIn
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import cases, evidence
+from netcorenoc.engine.noc import cases, evidence, feed
 from netcorenoc.engine.plugins import use
 
 NO_SUCH = "no such case"
@@ -76,8 +76,15 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=409, detail=cases.FROZEN_DETAIL)
         if customer is None:
             raise HTTPException(status_code=409, detail="this case's customer has no plugins")
+        reader = reader_of(request, principal)
         outcome, plugin_id = await use.use(
-            store, customer, body.use, body.action, body.inputs, sid=sid
+            store,
+            customer,
+            body.use,
+            body.action,
+            body.inputs,
+            sid=sid,
+            sees=lambda row: feed.visible(row, reader),
         )
         actor = actor_of(principal)
         async with write_txn():

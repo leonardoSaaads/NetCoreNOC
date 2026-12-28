@@ -321,6 +321,25 @@ waits for it, brings the trace and draws it on the case with the distance to the
 3. *When it runs*: critical, on interfaces that start with `Ots`. It then runs on every case of that kind, before
    anybody opens it, and by hand from **Run a routine**.
 
+**The log, the configuration, a capture: the same way** (ADR #602). The template *Log and configuration* keeps both
+as files of the case; change its commands and phrases, or add steps. As a document:
+
+```json
+{"name": "Evidence of a BGP fault", "start": "log",
+ "match": {"severities": ["critical"]},
+ "steps": {
+  "log": {"do": {"ssh": {"command": "show logging last 2000"}},
+          "keep": {"as": "{ip}.log", "mark": ["{interface}", "BGP"], "hide": ["customer id"]},
+          "next": [{"go": "capture"}]},
+  "capture": {"do": {"fetch": {"path": "/harddisk:/export/bgp.pcapng"}}, "next": [{"go": "end"}]},
+  "end": {"end": "queue", "note": "The evidence is in the case."}}}
+```
+
+* ask for the last lines of a log: an answer over 12 MB keeps its first part, and the fault is at the end;
+* `hide` is for what this customer's equipment writes in its own way; passwords are hidden anyway (ADR #603);
+* to **read** a capture or a BGP dump on the screen, give the customer a plugin that takes a file
+  ([`plugins.md`](plugins.md#files-of-a-case)).
+
 A sent customer update is then emailed to the customer, its subject tagged with the case; the
 customer's reply lands on the case's feed, and a case waiting on the customer goes back to the
 queue for whichever agent at its tier has the fewest cases.

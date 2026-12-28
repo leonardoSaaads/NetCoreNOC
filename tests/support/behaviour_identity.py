@@ -306,6 +306,9 @@ UNDRIVEN_QUERY_PARAMS: dict[tuple[str, str], tuple[str, ...]] = {
     ("GET", "/api/noc/secrets"): ("customer_id", "unassigned"),
     ("GET", "/api/noc/cases/kpis"): ("days",),
     ("GET", "/api/noc/cases/{sid}/feed"): ("before", "limit"),
+    # ADR #602: a file's part, and its name and post; `tests/api/cases/test_noc_case_files.py`.
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"): ("find", "first", "lines"),
+    ("POST", "/api/noc/cases/{sid}/files"): ("name", "post"),
     # ADR #500: an email's draft — a reply's, a reply all's, the customer update's — recorded at
     # its defaults (the record's cases have no customer); driven in
     # `tests/api/customers/test_noc_customer_mail.py`.

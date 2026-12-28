@@ -132,7 +132,8 @@ def validate(document: Any) -> dict[str, Any]:
     if clash or not all(NAME.match(v) for v in saved):
         raise PlaybookError(f"save: {(clash or sorted(saved))[0]!r} — a new lower-case name")
     judged = {n for s in steps.values() if isinstance(s, dict) for n in limited(s.get("save"))}
-    names = Names(set(inputs), saved, acts, frozenset(judged))
+    keeping = {n for n, s in steps.items() if isinstance(s, dict) and "keep" in s}
+    names = Names(set(inputs), saved, acts, frozenset(judged), frozenset(keeping))
     graph = {name: routine_steps.step(name, raw, names, set(steps)) for name, raw in steps.items()}
     _acyclic(graph, doc["start"])
     if len(canonical(doc).encode()) > MAX_DOCUMENT:

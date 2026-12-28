@@ -20,6 +20,9 @@ rules are in [`README.md`](README.md).
 - [599](0599-one-trap-for-every-fault-is-one-alarm-for-each.md) One trap for every fault is one alarm for each
 - [600](0600-a-routine-says-which-interfaces-it-is-for.md) A routine says which interfaces it is for
 - [601](0601-the-noc-is-asked-once-whether-a-fault-is-over.md) The NOC is asked once whether a fault is over
+- [602](0602-any-file-may-go-in-a-case.md) Any file may go in a case, and no format needs a module
+- [603](0603-secrets-are-hidden-where-the-text-enters.md) Secrets are hidden where the text enters
+- [604](0604-a-plugin-is-given-a-file-or-brings-one.md) A plugin is given a file, or brings one
 
 ## v0.33.0
 

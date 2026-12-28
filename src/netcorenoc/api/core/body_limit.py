@@ -12,10 +12,11 @@ import, capped at about 0.5 MiB by its own route — so it changes no answer a r
 A declared `Content-Length` over it is refused at once; a chunked body is counted as it arrives
 and refused the moment it passes it, never buffered beyond it.
 
-**One route takes more** (ADR #473): a customer's document, up to 12 MiB (`WIDER`). Its body is not
-buffered here but passed through as it arrives, counted, so the route's own authentication runs
-before any of it is read — an anonymous request is refused without its body ever being held — and
-the route reads it under its own cap; past `WIDER`'s, the stream ends as a disconnect.
+**Two routes take more** (ADRs #473, #602): a customer's document and a file of a case, up to
+12 MiB each (`WIDER`). Their body is not buffered here but passed through as it arrives, counted, so
+the route's own authentication runs before any of it is read — an anonymous request is refused
+without its body ever being held — and the route reads it under its own cap; past `WIDER`'s, the
+stream ends as a disconnect.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ MAX_BODY_BYTES = 1024 * 1024
 #: The routes that read a larger body themselves, under their own cap: method, path, ceiling.
 WIDER: tuple[tuple[str, re.Pattern[str], int], ...] = (
     ("POST", re.compile(r"^/api/noc/customers/[0-9]{1,10}/docs$"), 13 * 1024 * 1024),
+    ("POST", re.compile(r"^/api/noc/cases/[0-9]{1,18}/files$"), 13 * 1024 * 1024),
 )
 
 Scope = MutableMapping[str, Any]

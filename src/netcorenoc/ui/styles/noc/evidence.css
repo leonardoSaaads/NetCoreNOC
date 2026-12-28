@@ -1,5 +1,5 @@
-/* What a check brought to a case (ADRs #594, #595, #596): its numbers, the OTDR trace drawn, the
- * measurements beside the feed, the refresh button. One accent for a curve, the alarm colour for
+/* What a check or a person brought to a case (ADRs #594, #595, #596, #602): its numbers, its files,
+ * the OTDR trace drawn, the measurements beside the feed, the refresh button. One accent for a curve, the alarm colour for
  * the one thing that is wrong — the end of a fibre, a broken limit — always beside its word.
  */
 
@@ -29,6 +29,65 @@
 .ev-facts { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: var(--space-1) 0 var(--space-2); }
 .ev-picture img { display: block; max-width: 100%; height: auto; border-radius: var(--radius-1); }
 .ev-picture figcaption { margin-top: var(--space-1); color: var(--fg-muted); font-size: var(--fs-xs); }
+
+/* A file (ADR #602): its line on the feed, its row in the list, and what it says. */
+.fc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-2); }
+.fc-open { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); max-width: 100%; padding: var(--space-1) var(--space-3); text-align: left; overflow-wrap: anywhere; }
+.fc-found { min-height: 24px; padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--fg-muted); font-size: var(--fs-xs); }
+.fc-gone { margin: var(--space-2) 0 0; }
+.fc-gone .icon-svg, .fc-open .icon-svg, .cf-name .icon-svg, .cf-get .icon-svg, .fv-get .icon-svg, .fa-button .icon-svg, .fa-chosen .icon-svg { width: 16px; height: 16px; flex: none; }
+
+.cf, .feed-compose { outline: 2px dashed transparent; outline-offset: 2px; }
+.cf-over { outline-color: var(--accent); }
+.cf-bar, .fv-bar, .ft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cf-bar { margin-bottom: var(--space-3); }
+table.data.cf-list td { vertical-align: middle; }
+table.data.cf-list td:nth-last-child(2) { white-space: nowrap; }
+.cf-name { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; text-align: left; overflow-wrap: anywhere; }
+.cf-facts { display: block; padding-left: calc(16px + var(--space-2)); font-size: var(--fs-xs); }
+.cf-get { display: inline-grid; place-items: center; width: 32px; height: 32px; color: var(--fg-muted); }
+.cf-get:hover { color: var(--accent); }
+
+.fa-button, .fv-get { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-1); color: var(--fg); font-size: var(--fs-sm); text-decoration: none; cursor: pointer; }
+.fa-button:hover, .fv-get:hover { border-color: var(--accent); }
+.fa-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fa-chosen { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.fa-chosen li { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-raised); overflow-wrap: anywhere; }
+
+.fv-bar .seg { margin-bottom: 0; }
+.fv-bar .danger-link { margin-left: auto; }
+.fv-bar > button .icon-svg { width: 14px; height: 14px; }
+.fv-bar > .fp-row, .fv-bar > .destructive { flex-basis: 100%; order: 1; }
+.fv-bar .fp-row > p { margin: 0; }
+.fv-picture { max-width: 100%; height: auto; justify-self: center; border-radius: var(--radius-1); }
+.fv-sealed { display: flex; align-items: flex-start; gap: var(--space-2); max-width: 60ch; color: var(--fg-muted); }
+.fv-sealed .icon-svg { width: 18px; height: 18px; flex: none; }
+
+.fp-asks { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.fp-answer { max-height: 24rem; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); margin: var(--space-1) 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }
+
+.ft { display: grid; gap: var(--space-2); min-width: 0; }
+.ft-bar { position: sticky; top: -2px; z-index: 1; padding: var(--space-1) 0; background: var(--bg-raised); }
+.ft-find { flex: 0 1 20rem; min-width: 10rem; }
+.ft-mark { min-height: 32px; font-size: var(--fs-sm); }
+.ft-mark.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.ft-said { margin-left: auto; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.ft-lines { margin: 0; padding: var(--space-2) 0; border: 1px solid var(--line); border-radius: var(--radius-1); background: var(--bg-sunken); list-style: none; font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.6; }
+.ft-lines li { display: flex; align-items: baseline; padding-right: var(--space-2); }
+.ft-lines li:hover { background: var(--accent-soft); }
+.ft-lines code { flex: 1; min-width: 0; padding: 0; background: none; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+.ft-no { flex: none; width: 5.5em; padding: 0 var(--space-3) 0 0; color: var(--fg-dim); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
+button.ft-no { min-height: 0; border: 0; background: none; font: inherit; line-height: inherit; text-decoration: underline; cursor: pointer; }
+.ft-lines mark { border-radius: 2px; background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); color: inherit; }
+.ft-lines .ft-here { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.ft-more { justify-self: center; }
+.ft-since { margin: 0; }
+.ft-sign { flex: none; width: 1.5em; user-select: none; }
+.ft-changes .ft-new { background: color-mix(in srgb, var(--quiet) 16%, transparent); }
+.ft-changes .ft-gone { background: color-mix(in srgb, var(--alarm) 12%, transparent); }
+.ft-changes .ft-skip { padding-left: 5.5em; color: var(--fg-dim); }
+.rt-file { margin: var(--space-2) 0; }
+.rt-file .ft-lines { max-height: 24rem; overflow: auto; }
 
 .otdr { margin: 0; padding: 0 var(--space-2) 0 26px; }
 .otdr-plot { position: relative; height: 220px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; cursor: crosshair; }

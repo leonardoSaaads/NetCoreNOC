@@ -24,6 +24,7 @@ import { Assignment, MoveForm } from "./caseassign.js";
 import { CaseTickets } from "./casetickets.js";
 import { CaseCircuits } from "./casecircuits.js";
 import { Measurements } from "./casereadings.js";
+import { CaseFiles } from "../files/casefiles.js";
 
 const PATH = [
   ["queue", "Pending assignment"], ["working", "Working"], ["pending", "Pending"],
@@ -180,15 +181,17 @@ export class CaseDetail extends Component {
   main(c, catalogue) {
     const { tab } = this.state;
     const edit = can("cases.work") && c.actions.includes("edit");
-    const tabs = [["feed", "Feed"], ["update", "Customer update"], ["history", `In the queue (${(c.cycles || []).length})`]];
+    const tabs = [["feed", "Feed"], ["files", `Files (${c.files || 0})`], ["update", "Customer update"], ["history", `In the queue (${(c.cycles || []).length})`]];
     return html`<section class="record-main">
       <div class="tabs-line" role="tablist" aria-label="The case">
         ${tabs.map(([id, label]) => html`<button type="button" role="tab" key=${id}
           aria-selected=${tab === id} class=${cx("tab-line", tab === id && "on")}
           onClick=${() => this.setState({ tab: id })}>${label}</button>`)}
       </div>
-      ${tab === "feed" ? html`<${CaseFeed} id=${c.id} version=${c.version} newest=${c.newest_post} asked=${this.state.asked}
+      ${tab === "feed" ? html`<${CaseFeed} id=${c.id} version=${c.version} newest=${c.newest_post} files=${c.files} asked=${this.state.asked}
         running=${c.running} canRun=${c.actions.includes("run")} now=${this.state.now} onRequeued=${() => this.read()} />` : null}
+      ${tab === "files" ? html`<${CaseFiles} sid=${c.id} version=${`${c.newest_post}/${c.files}`} asked=${this.state.asked}
+        frozen=${c.frozen} onChanged=${() => this.read()} />` : null}
       ${tab === "update" ? html`<div class="case-update">
         ${edit && c.missing.length ? html`<p class="hint">Still to fill before it can wait on
           someone: ${c.missing.map((m) => (catalogue.fields[m] ? catalogue.fields[m].label : "Next update")).join(", ")}.</p>` : null}

@@ -6,6 +6,10 @@ is read; the others make it a **reading**: the case shows it with its unit, agai
 a branch asks ``{"within": false}`` instead of repeating the numbers. A limit is a number or a
 value's name, so one routine serves channels whose limits differ: ``"min": "osnr_min"``, an input.
 
+``"keep": {"as": "{entity}.conf", "hide": ["license udi"], "mark": ["{port}"]}`` keeps the whole
+answer as a file of the case (ADR #602): its name, what else to hide in it beside the secrets every
+file loses, and the phrases to look for, whose lines the case shows first.
+
 Pure.
 """
 
@@ -15,11 +19,22 @@ from collections.abc import Mapping
 from typing import Any
 
 from netcorenoc.engine.noc.routine_eval import ABOUT, COMMON_FIELDS, FIELDS, REF
-from netcorenoc.engine.noc.routine_names import OPEN, Names, PlaybookError, keys, number, text
+from netcorenoc.engine.noc.routine_names import (
+    OPEN,
+    Names,
+    PlaybookError,
+    keys,
+    number,
+    strings,
+    text,
+)
 
-__all__ = ["CAPTURES", "limited", "saves"]
+__all__ = ["CAPTURES", "KEEPS", "keeps", "limited", "saves"]
 
 MAX_SAVES = 10
+#: The actions whose answer can be a file of the case.
+KEEPS = ("ssh", "fetch", "plugin")
+MAX_PHRASES = 12
 CAPTURES = ("after", "number_after", "line_with", "count", "field", "oid")
 
 
@@ -53,6 +68,19 @@ def saves(where: str, save: Any, action: str, names: Names) -> None:
         elif kind not in ("field", "oid"):
             names.check(f"{at}.{kind}", raw)
         _reading(at, kind, how, names)
+
+
+def keeps(where: str, raw: Any, action: str | None, names: Names) -> None:
+    """How a step keeps its answer as a file of the case (ADR #602)."""
+    if action not in KEEPS:
+        raise PlaybookError(f"{where}: only {', '.join(KEEPS)} bring something to keep")
+    raw = keys(where, raw, {"as", "hide", "mark"})
+    names.check(f"{where}.as", text(f"{where}.as", raw.get("as", ""), 120))
+    strings(f"{where}.hide", raw.get("hide", []), most=MAX_PHRASES, longest=80)
+    for phrase in strings(f"{where}.mark", raw.get("mark", []), most=MAX_PHRASES, longest=80):
+        names.check(f"{where}.mark", phrase)
+    if not all(p.strip() for key in ("hide", "mark") for p in raw.get(key, [])):
+        raise PlaybookError(f"{where}: each phrase has something in it")
 
 
 def _reading(at: str, kind: str, how: Mapping[str, Any], names: Names) -> None:

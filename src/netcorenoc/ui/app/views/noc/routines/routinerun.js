@@ -9,7 +9,10 @@
 import { html, Component } from "../../../core/dom.js";
 import { post, failureText } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
-import { Readings, TraceCard } from "../cases/caseevidence.js";
+import { Readings } from "../cases/caseevidence.js";
+import { Lines } from "../files/filetext.js";
+import { facts } from "../files/fileviewer.js";
+import { TraceCard } from "../files/trace.js";
 
 export function Contract({ contract }) {
   const inputs = Object.entries(contract.inputs || {});
@@ -78,7 +81,9 @@ export class RunNow extends Component {
         <p><span class="badge">${answer.result}</span> ${answer.summary}</p>
         ${answer.recommend ? html`<p><b>Next</b> ${answer.recommend}</p>` : null}
         ${(answer.readings || []).length ? html`<${Readings} readings=${answer.readings} />` : null}
-        ${(answer.files || []).filter((f) => f.points).map((f) => html`<${TraceCard} key=${f.name} name=${f.name} about=${f.about} drawn=${f} />`)}
+        ${(answer.files || []).map((f, i) => (f.points ? html`<${TraceCard} key=${i} name=${f.name} about=${f.about} drawn=${f} />`
+          : html`<details key=${i} class="rt-file"><summary><b>${f.name}</b> <span class="muted">${facts(f)}</span></summary>
+            ${f.lines ? html`<${Lines} at=${f.at} lines=${f.lines} label=${f.name} />` : null}</details>`))}
         ${Object.keys(answer.values || {}).length ? html`<p class="muted">${Object.entries(answer.values)
           .map(([k, v]) => `${k} = ${v}`).join(" · ")}</p>` : null}
         <details><summary>Each step's answer (${answer.steps.length})</summary>

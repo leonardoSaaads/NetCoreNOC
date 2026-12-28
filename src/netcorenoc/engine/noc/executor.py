@@ -12,13 +12,15 @@ it does exactly one of four things:
   extra; without it SSH answers "unavailable" and the rest works.
 * **snmp_get** — up to twenty OIDs, read with the credential (v1/v2c community or v3 USM). A GET
   changes nothing on a device by construction.
-* **fetch** — one file by SFTP, and only an OTDR trace or a picture (`casefiles.py`, ADR #595):
-  the bytes decide, and any other file's are dropped.
+* **fetch** — one file by SFTP, of any kind but a program or a key (`casefiles.py`, ADR #602).
 * **reach** — is the host there: an ICMP echo through the system's `ping` when it exists and may
   be used, otherwise a TCP connection to the credential's port. The method is in the answer.
 
-**What comes back is bounded and untrusted**: at most 64 KiB, and the caller marks it as device
-text — a model must read it as evidence, never as instructions (`docs/plans/noc-phase2.md`, G6).
+**What comes back has no secret in it** (ADR #603): a configuration's passwords, communities and
+keys are written over here (`hiding.py`), before a feed, an agent or a file has them. **It is
+bounded and untrusted**: at most 64 KiB, or a file's worth when the caller keeps the answer, and
+the caller marks it as device text — a model must read it as evidence, never as instructions
+(`docs/plans/noc-phase2.md`, G6).
 Never on the ingest path, never holding `store.lock` (#454): the caller writes its records after.
 """
 
@@ -31,12 +33,22 @@ import socket
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from netcorenoc.engine.noc import casefiles, commands
+from netcorenoc.engine.noc import casefiles, commands, hiding
 
-__all__ = ["MAX_OUTPUT", "TIMEOUT_S", "Outcome", "available", "fetch", "reach", "snmp_get", "ssh"]
+__all__ = [
+    "MAX_OUTPUT",
+    "TIMEOUT_S",
+    "Outcome",
+    "available",
+    "fetch",
+    "kept",
+    "reach",
+    "snmp_get",
+    "ssh",
+]
 
 MAX_OUTPUT = 64 * 1024
 TIMEOUT_S = 20.0
@@ -56,8 +68,10 @@ class Outcome:
     truncated: bool = False
     host_key: str | None = None
     values: tuple[tuple[str, str], ...] = ()
-    #: What it brought for the case: a trace, a picture (ADR #595).
+    #: What it brought for the case (ADRs #595, #602), and what the case's feed says of it in place
+    #: of the whole answer.
     files: tuple[casefiles.CaseFile, ...] = ()
+    said: str = ""
 
 
 def available() -> bool:
@@ -69,18 +83,11 @@ def available() -> bool:
     return True
 
 
-def _bounded(text: str) -> tuple[str, bool]:
+def _bounded(text: str, most: int = MAX_OUTPUT) -> tuple[str, bool]:
     data = text.encode("utf-8", "replace")
-    if len(data) <= MAX_OUTPUT:
+    if len(data) <= most:
         return text, False
-    return data[:MAX_OUTPUT].decode("utf-8", "ignore"), True
-
-
-def _text(value: Any) -> str:
-    """A channel's output as text, whatever the library handed back."""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", "replace")
-    return "" if value is None else str(value)
+    return data[:most].decode("utf-8", "ignore"), True
 
 
 def _ms(start: float) -> float:
@@ -144,35 +151,64 @@ async def ssh(
     pinned: str | None,
     mode: str = "exec",
     timeout: float = TIMEOUT_S,
+    keep: casefiles.Keep | None = None,
 ) -> Outcome:
-    """Run one read-only command over SSH with the credential in ``fields``."""
+    """Run one read-only command over SSH with the credential in ``fields``. ``keep``: the whole
+    answer, up to a file's size, is a file of the case (ADR #602)."""
     start = time.monotonic()
     line = commands.check(command, str(row["access_level"]))
     if not available():
         return Outcome(False, "ssh", "", "unavailable: install the `noc` extra", _ms(start))
     import asyncssh
 
+    most = MAX_OUTPUT if keep is None else casefiles.MAX_BYTES
     try:
         async with asyncio.timeout(timeout), _login(row, fields, pinned) as (conn, seen):
             if mode == "shell":
-                output, status = await _shell(conn, line)
+                output, status = await _shell(conn, line, most)
             else:
-                result = await conn.run(line, check=False)
-                output = _text(result.stdout) + _text(result.stderr)
-                status = result.exit_status
+                output, status = await _exec(conn, line, most)
     except (OSError, asyncssh.Error) as exc:
         return Outcome(False, "ssh", "", _failure(exc, timeout), _ms(start))
-    text, cut = _bounded(str(output))
-    return Outcome(
+    ran = "ran" if status in (0, None) else f"exit status {status}"
+    text, cut = _bounded(output, most)
+    answered = Outcome(
         status in (0, None),
         "ssh",
-        text,
-        "ran" if status in (0, None) else f"exit status {status}",
-        _ms(start),
+        "",
+        f"{ran}, cut at {casefiles.size_of(most)}" if cut and keep is not None else ran,
+        0.0,
         exit_status=status,
         truncated=cut,
         host_key=seen,
     )
+    if keep is None:
+        done = replace(answered, output=hiding.hide(text)[0])
+    else:
+        done = await kept(answered, text, f"{line}.txt", keep, str(row["host"]))
+    return replace(done, duration_ms=_ms(start))
+
+
+async def kept(
+    answered: Outcome, text: str, name: str, keep: casefiles.Keep, host: str = ""
+) -> Outcome:
+    """``answered`` with ``text``, all it said, as a file of the case. The rest of a routine still
+    reads the whole of it; the feed says what the file is and shows what was marked."""
+    try:
+        # A long configuration takes a second to be cleaned: not on the loop that receives traps.
+        found = await asyncio.to_thread(
+            casefiles.of,
+            name,
+            text.encode("utf-8", "replace"),
+            keep,
+            host,
+            cut=answered.truncated,
+        )
+    except casefiles.FileError as exc:
+        why = f"{answered.detail}; not kept: {exc}"
+        return replace(answered, output=hiding.hide(_bounded(text)[0], keep.hide)[0], detail=why)
+    values = (*answered.values, *found.values)
+    return replace(answered, output=found.whole, said=found.text, values=values, files=(found,))
 
 
 async def fetch(
@@ -182,9 +218,10 @@ async def fetch(
     *,
     pinned: str | None,
     timeout: float = TIMEOUT_S,
+    keep: casefiles.Keep | None = None,
 ) -> Outcome:
-    """Bring one OTDR trace or picture by SFTP (ADR #595). Read-only: the session opens the file
-    to read and nothing else; what is not a trace or a picture is refused and dropped here."""
+    """Bring one file by SFTP (ADRs #595, #602). Read-only: the session opens the file to read and
+    nothing else; one a case does not keep is dropped here."""
     start = time.monotonic()
     wanted = casefiles.clean_path(path)
     if not available():
@@ -202,28 +239,46 @@ async def fetch(
     except (OSError, asyncssh.Error) as exc:
         return Outcome(False, "fetch", "", _failure(exc, timeout), _ms(start))
     try:
-        found = casefiles.of(wanted, bytes(data))
+        found = await asyncio.to_thread(casefiles.of, wanted, bytes(data), keep, str(row["host"]))
     except casefiles.FileError as exc:
         return Outcome(False, "fetch", "", str(exc), _ms(start), host_key=seen)
     return Outcome(
         True,
         "fetch",
-        found.text,
-        f"{len(found.data)} bytes",
+        found.whole,
+        casefiles.size_of(len(found.data)),
         _ms(start),
         host_key=seen,
         values=found.values,
         files=(found,),
+        said=found.text,
     )
 
 
-async def _shell(conn: Any, line: str) -> tuple[str, int | None]:
+async def _exec(conn: Any, line: str, most: int) -> tuple[str, int | None]:
+    """One command on an exec channel: what it wrote on both its streams, read until it is past
+    ``most`` bytes, and how it ended."""
+    import asyncssh
+
+    data = bytearray()
+    async with conn.create_process(line, stderr=asyncssh.STDOUT, encoding=None) as process:
+        while len(data) <= most and (chunk := await process.stdout.read(65536)):
+            data += chunk
+        status = None
+        if len(data) <= most:
+            status = (await process.wait(check=False)).exit_status
+        else:
+            process.close()
+    return casefiles.readable(bytes(data)) or data.decode("utf-8", "replace"), status
+
+
+async def _shell(conn: Any, line: str, most: int) -> tuple[str, int | None]:
     """Type one command into an interactive session, then leave it."""
     process = await conn.create_process(term_type="vt100", term_size=(200, 50))
     process.stdin.write(f"{line}\nexit\n")
     chunks: list[str] = []
     size = 0
-    while size <= MAX_OUTPUT:
+    while size <= most:
         chunk = await process.stdout.read(4096)
         if not chunk:
             break

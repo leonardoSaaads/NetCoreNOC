@@ -270,7 +270,13 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/secrets/nocgrants.js",
         # Cases (ADRs #459-#461): the queue, the KPIs and one case's parts.
         "/app/views/noc/cases/cases.js",
-        "/app/views/noc/cases/otdrpicture.js",
+        "/app/views/noc/files/attach.js",
+        "/app/views/noc/files/casefiles.js",
+        "/app/views/noc/files/fileplugin.js",
+        "/app/views/noc/files/filetext.js",
+        "/app/views/noc/files/fileviewer.js",
+        "/app/views/noc/files/otdrpicture.js",
+        "/app/views/noc/files/trace.js",
         "/app/views/noc/overview/nockpis.js",
         "/app/views/noc/cases/caseclock.js",
         "/app/views/noc/cases/caseform.js",
@@ -328,6 +334,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         # ADR #483: the Overview before the first trap.
         "/app/views/broker/overview/firstrun.js",
         "/app/views/noc/routines/routineform.js",
+        "/app/views/noc/routines/routinekeep.js",
         "/app/views/noc/routines/routinemeasure.js",
         "/app/views/noc/routines/routineplugin.js",
         "/app/views/noc/routines/routinerun.js",

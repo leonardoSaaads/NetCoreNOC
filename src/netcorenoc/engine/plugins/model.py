@@ -17,6 +17,7 @@ __all__ = [
     "CASE_VALUES",
     "EVENTS",
     "FIELD_TYPES",
+    "FILE_WORDS",
     "FORMAT",
     "PLACES",
     "SECRET_TYPES",
@@ -111,6 +112,12 @@ FIELD_TYPES: dict[str, str] = {
     "many": "Any of a list",
     "image": "A picture, up to 300 KB",
 }
+#: What an action says to take a file of the case, or to bring one (ADR #604).
+FILE_WORDS: dict[str, str] = {
+    "type: file": "An input that is a file of the case",
+    "ends: [pcap, pcapng]": "How the names of the files it reads end",
+    "brings: now.pcapng": "Its answer is a file, kept by this name",
+}
 #: The kinds of field that may hold a secret.
 SECRET_TYPES = frozenset({"text", "long", "url"})
 
@@ -161,7 +168,8 @@ class Request:
     headers: Mapping[str, str] = field(default_factory=dict)
     json: Any = None
     form: Mapping[str, str] | None = None
-    files: Mapping[str, str] = field(default_factory=dict)  # part's name → an image field
+    files: Mapping[str, str] = field(default_factory=dict)  # part → an image field or a file input
+    file: str = ""  # a file input whose bytes are the whole body
     text: str | None = None
     basic: tuple[str, str] | None = None
     sign: str = ""  # a Standard Webhooks secret
@@ -184,6 +192,8 @@ class Input:
     about: str = ""
     required: bool = True
     default: str = ""
+    file: bool = False  # a file of the case, not a text (ADR #604)
+    ends: tuple[str, ...] = ()  # how the names of the files it reads end; empty: any
 
 
 @dataclass(frozen=True)
@@ -200,6 +210,7 @@ class Action:
     reading: Reading = Reading()
     save: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     answer: tuple[str, ...] = ()
+    brings: str = ""  # its answer is a file, by this name
     changes: bool = True  # it writes, sends or switches something there
     offer: bool = False  # routines and agents may be let use it, not only the document
 

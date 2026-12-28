@@ -27,7 +27,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 
 from netcorenoc.api.cases import case_mentions, people_view
 from netcorenoc.api.cases.case_email import mail_view
-from netcorenoc.api.cases.case_files import file_view, reading_view
+from netcorenoc.api.cases.case_files import file_view, known_to, reading_view
 from netcorenoc.api.cases.case_view import actor_of, post_view, reader_of
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -38,6 +38,8 @@ from netcorenoc.engine.noc import case_ops, cases, feed
 from netcorenoc.engine.noc.cases import CaseError
 
 NO_SUCH = "no such case"
+#: What of a post says who may read the files under it.
+_ITS = ("visibility", "author_ref", "readers")
 #: The newest posts read before filtering by visibility; a page is cut from what is visible.
 SCAN = 500
 
@@ -79,7 +81,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     ) -> dict[str, Any]:
         """The posts you may read, newest first; ``before`` (a post id) pages back. A closed case
         is frozen (ADR #524): nothing may be posted on it, so ``can_post`` is empty."""
-        case = await visible_case(sid, await scope_for(principal))
+        scope = await scope_for(principal)
+        case = await visible_case(sid, scope)
         reader = reader_of(request, principal)
         async with store.reading():
             rows = await store.noc_posts(sid, limit=SCAN, before=before)
@@ -98,8 +101,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             view = post_view(row, reader, names, faces)
             if int(row["id"]) in mails:  # ADR #500: the message the post shows
                 view["mail"] = mail_view(mails[int(row["id"])], works=reader.works)
-            if int(row["id"]) in files:  # ADR #595: the trace or picture brought with it
-                view["files"] = [file_view(f) for f in files[int(row["id"])]]
+            its = [{**f, **{k: row[k] for k in _ITS}} for f in files.get(int(row["id"]), ())]
+            if kept := [file_view(f, reader) for f in its if known_to(f, reader, scope, case)]:
+                view["files"] = kept  # ADRs #595, #602: what was brought or attached with it
             if int(row["id"]) in read:  # ADR #594: the numbers read with it
                 view["readings"] = [reading_view(r, reader) for r in read[int(row["id"])]]
             posts.append(view)

@@ -20,7 +20,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { post, del } from "../../../core/api.js";
-import { save } from "../../../core/files.js";
+import { save, taken } from "../../../core/files.js";
 import { count, plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 
@@ -179,7 +179,7 @@ export class ImportBox extends Component {
           onDragOver=${(e) => { e.preventDefault(); if (!over) this.setState({ over: true }); }}
           onDragLeave=${() => this.setState({ over: false })} onDrop=${(e) => this.drop(e)}>
           <input type="file" class="visually-hidden" accept=".csv,.txt,text/csv,text/plain"
-            onChange=${(e) => this.pick(e.currentTarget.files && e.currentTarget.files[0])} />
+            onChange=${(e) => this.pick(taken(e)[0])} />
           <span class="ib-drop-icon"><${Icon} name="upload" /></span>
           <span><b>Drop a CSV here</b> or <u>browse</u></span>
           <small class="muted">CSV or TXT · commas, semicolons or tabs · up to 5,000 rows · not a MIB</small>

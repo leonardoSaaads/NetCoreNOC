@@ -1,8 +1,8 @@
-"""What a routine puts in a case beside its words: files and readings (ADRs #594, #595).
+"""What stands in a case beside its words: files and readings (ADRs #594, #595, #602).
 
-Storage only, and append-only as the post each belongs to. **Whoever may read the post may read
-them**: every query here answers the post's visibility, author and readers, and the route asks
-`engine/noc/feed.py` as it does for the post itself.
+Storage only, and append-only as the post each belongs to; a file's bytes may be taken out,
+once. **Whoever may read the post may read them**: every query here answers the post's visibility,
+author and readers, and the route asks `engine/noc/feed.py` as it does for the post itself.
 """
 
 from __future__ import annotations
@@ -11,11 +11,22 @@ from collections.abc import Sequence
 from typing import Any, Protocol
 
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import WHOSE
 
 #: Who may read a file or a reading: its post's columns, as `noc_posts` answers them.
 _SEEN_BY = (
     "p.visibility, p.author_ref, COALESCE((SELECT array_agg(r.user_id) FROM noc_case_post_reader r "
     "WHERE r.post_id = p.id), '{}') AS readers"
+)
+
+
+#: A file as a list shows it, and the customer whose device it came from: in a case with equipment
+#: of two, the route shows each its own.
+_LISTED = (
+    "f.id, f.post_id, f.kind, f.name, f.size, f.about, f.host, f.created_at, f.removed_at, "
+    "f.removed_by, (SELECT COALESCE(fn.organization_id, fb.organization_id) FROM situation fs "
+    "JOIN ne fn ON fn.broker_id = fs.broker_id AND host(fn.ip) = f.host "
+    "JOIN broker fb ON fb.id = fn.broker_id WHERE fs.id = f.situation_id LIMIT 1) AS customer"
 )
 
 
@@ -34,6 +45,8 @@ class KeptFile(Protocol):
     def sha256(self) -> str: ...
     @property
     def about_json(self) -> str: ...
+    @property
+    def host(self) -> str: ...
 
 
 class KeptReading(Protocol):
@@ -56,20 +69,24 @@ class KeptReading(Protocol):
 
 
 class NocEvidenceMixin(StoreBase):
-    async def noc_case_file_count(self, situation_id: int) -> int:
+    async def noc_case_file_usage(self, situation_id: int) -> tuple[int, int]:
+        """How many files a case has, and their bytes; one taken out no longer counts."""
         cur = await self.conn.execute(
-            "SELECT count(*) FROM noc_case_file WHERE situation_id = ?", (situation_id,)
+            "SELECT count(*), COALESCE(sum(size), 0)::bigint FROM noc_case_file "
+            "WHERE situation_id = ? AND removed_at IS NULL",
+            (situation_id,),
         )
         row = await cur.fetchone()
         assert row is not None
-        return int(row[0])
+        return int(row[0]), int(row[1])
 
     async def noc_add_case_file(
         self, situation_id: int, post_id: int, found: KeptFile, now: float
     ) -> int:
         cur = await self.conn.execute(
             "INSERT INTO noc_case_file (situation_id, post_id, kind, name, mime, size, sha256, "
-            "content, about, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "content, about, host, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "RETURNING id",
             (
                 situation_id,
                 post_id,
@@ -80,6 +97,7 @@ class NocEvidenceMixin(StoreBase):
                 found.sha256,
                 found.data,
                 found.about_json,
+                found.host,
                 now,
             ),
         )
@@ -92,8 +110,8 @@ class NocEvidenceMixin(StoreBase):
         if not posts:
             return {}
         cur = await self.conn.execute(
-            "SELECT id, post_id, kind, name, size, about FROM noc_case_file "
-            "WHERE post_id = ANY(?::bigint[]) ORDER BY id",
+            f"SELECT {_LISTED} FROM noc_case_file f "  # nosec B608
+            "WHERE f.post_id = ANY(?::bigint[]) ORDER BY f.id",
             (list(posts),),
         )
         out: dict[int, list[dict[str, Any]]] = {}
@@ -115,16 +133,49 @@ class NocEvidenceMixin(StoreBase):
             out.setdefault(int(row["post_id"]), []).append(dict(row))
         return out
 
+    async def noc_files_of(self, situation_id: int) -> list[dict[str, Any]]:
+        """A case's files, newest first, without their bytes, each with who may read it."""
+        cur = await self.conn.execute(
+            f"SELECT {_LISTED}, p.author_name AS author, {_SEEN_BY} "  # nosec B608
+            "FROM noc_case_file f JOIN noc_case_post p ON p.id = f.post_id "
+            "WHERE f.situation_id = ? ORDER BY f.id DESC",
+            (situation_id,),
+        )
+        return [{**dict(r), "readers": list(r["readers"])} for r in await cur.fetchall()]
+
     async def noc_case_file(self, situation_id: int, file_id: int) -> dict[str, Any] | None:
         """One file of that case with its bytes, and who may read it."""
         cur = await self.conn.execute(
-            f"SELECT f.id, f.kind, f.name, f.mime, f.sha256, f.content, {_SEEN_BY} "  # nosec B608
+            f"SELECT {_LISTED}, f.mime, f.sha256, f.content, {_SEEN_BY} "  # nosec B608
             "FROM noc_case_file f JOIN noc_case_post p ON p.id = f.post_id "
             "WHERE f.situation_id = ? AND f.id = ?",
             (situation_id, file_id),
         )
         row = await cur.fetchone()
         return {**dict(row), "readers": list(row["readers"])} if row else None
+
+    async def noc_file_before(self, file_id: int, customer_id: int) -> dict[str, Any] | None:
+        """The one before a file: the same name from the same device, in any case of the same one
+        customer, with who may read it."""
+        cur = await self.conn.execute(
+            f"SELECT b.id, b.situation_id, b.content, b.created_at, {_SEEN_BY} "  # nosec B608
+            "FROM noc_case_file f "
+            "JOIN noc_case_file b ON b.host = f.host AND b.name = f.name AND b.id < f.id "
+            "JOIN noc_case_post p ON p.id = b.post_id "
+            "WHERE f.id = ? AND f.host <> '' AND b.content IS NOT NULL AND b.kind = f.kind "
+            f"AND {WHOSE.format(case='b.situation_id')} = ? ORDER BY b.id DESC LIMIT 1",
+            (file_id, customer_id),
+        )
+        row = await cur.fetchone()
+        return {**dict(row), "readers": list(row["readers"])} if row else None
+
+    async def noc_remove_case_file(self, file_id: int, by: str, now: float) -> None:
+        """Take a file's bytes out; the row stays, and says who did."""
+        await self.conn.execute(
+            "UPDATE noc_case_file SET content = NULL, removed_at = ?, removed_by = ? "
+            "WHERE id = ? AND removed_at IS NULL",
+            (now, by, file_id),
+        )
 
     async def noc_add_readings(
         self, situation_id: int, post_id: int, readings: Sequence[KeptReading], now: float

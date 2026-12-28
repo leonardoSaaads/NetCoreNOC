@@ -7,13 +7,14 @@ line on the case's feed.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.engine.noc import case_ops, casefiles, stepact
+from netcorenoc.engine.noc import case_ops, casefiles, filelines, stepact
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.readings import told
 from netcorenoc.engine.noc.routine_walk import Loader, Run, base_values, walk
@@ -27,6 +28,8 @@ log = logging.getLogger("netcorenoc")
 
 #: ADR #492: the longest a run may take while the request that asked for it waits.
 ON_DEMAND_S = 120
+#: The lines of a text file answered by a run that has no case to keep it in.
+_FIRST_LINES = 200
 
 
 async def _conclude(
@@ -47,6 +50,15 @@ async def _conclude(
     async with store.lock:
         await case_ops.event(store, sid, text, now, actor)
         await store.commit()
+
+
+def _opened(file: casefiles.CaseFile) -> dict[str, Any]:
+    """What a screen shows of a file that is kept nowhere: a trace's curve, a text's beginning."""
+    if file.kind == "otdr":
+        return casefiles.drawn(file.data)
+    if file.kind in filelines.TEXTS:
+        return filelines.part(filelines.lines_of(file.kind, file.data), most=_FIRST_LINES)
+    return {}
 
 
 async def advise(
@@ -124,9 +136,10 @@ async def advise(
         "values": {k: v for k, v in run.values.items() if "." not in k},
         "advice": leaf,
         "readings": [{**vars(r), "state": r.state} for r in run.readings],
-        # With a case they are on its feed; without one this is the only place they are.
+        # With a case they are in it; without one this is the only place they are.
         "files": [
-            {"name": f.name, "kind": f.kind, "about": f.about, **casefiles.drawn(f.data)}
+            {"name": f.name, "kind": f.kind, "about": f.about}
+            | (await asyncio.to_thread(_opened, f) if sid is None else {})
             for f in run.files
         ],
         "steps": [

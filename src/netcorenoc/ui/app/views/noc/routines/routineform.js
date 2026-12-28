@@ -16,8 +16,13 @@ import { severityTone } from "../../../widgets/widgets.js";
 import {
   ACTIONS, BARE, BLANK, MEASURES, SEVERITIES, TEMPLATES, TESTS, TIER_WORD, compile, fromRoutine, limited, task,
 } from "./routinedoc.js";
+import { KEEPING, KeepRow, brings } from "./routinekeep.js";
 import { PluginStep } from "./routineplugin.js";
 import { Numbers, OTDR, TraceStep } from "./routinemeasure.js";
+
+/** What a step that takes one line asks for, and an example of it. */
+const ASKS = { ssh: ["Command", "show alarm active"], snmp_get: ["OIDs", "1.3.6.1.2.1.2.2.1.8.{index}"],
+  fetch: ["File on the device", "/var/log/messages"] };
 
 /** The guide's examples, one press each: read when the JSON editor opens. */
 class Examples extends Component {
@@ -145,19 +150,20 @@ export class RoutineForm extends Component {
       <section class="panel-block rt-sec"><h3><span class="rt-n">3</span> Steps</h3>
         <ol class="rt-tasks">${st.tasks.map((t, i) => html`<li key=${i} class="rt-task">
           <div class="rt-task-head"><span class="rt-task-n">${i + 1}</span>
-            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value, arg: "", inputs: {}, numbers: [], otdr: OTDR, test: "ok" })}>
+            <select aria-label="What it does" value=${t.action} onChange=${(e) => this.setTask(i, { action: e.currentTarget.value, arg: "", inputs: {}, numbers: [], keep: null, otdr: OTDR, test: "ok" })}>
               ${ACTIONS.map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>
             ${t.action === "plugin" ? html`<${PluginStep} key=${st.customer} customer=${st.customer} task=${t}
+              files=${st.tasks.slice(0, i).map((one, j) => (brings(one) ? j + 1 : 0)).filter(Boolean)}
               onChange=${(patch) => this.setTask(i, patch)} />` : t.action === "otdr" ? null : BARE.has(t.action) ? html`<span class="muted">${t.action === "reach" ? "a TCP connection to its credential's port"
               : "from the appliance, to the alarm's element"}</span>` : html`<input class="mono" required
-              aria-label=${t.action === "ssh" ? "Command" : "OIDs"} value=${t.arg}
-              placeholder=${t.action === "ssh" ? "show alarm active" : "1.3.6.1.2.1.2.2.1.8.{index}"}
+              aria-label=${ASKS[t.action][0]} value=${t.arg} placeholder=${ASKS[t.action][1]}
               onInput=${(e) => this.setTask(i, { arg: e.currentTarget.value })} />`}
             ${st.tasks.length > 1 ? html`<button type="button" class="btn-ghost" aria-label=${`Remove step ${i + 1}`}
               onClick=${() => this.set({ tasks: st.tasks.filter((_, j) => j !== i) })}><${Icon} name="cross" /></button>` : null}
           </div>
           ${t.action === "otdr" ? html`<${TraceStep} otdr=${t.otdr} onChange=${(otdr) => this.setTask(i, { otdr })} />` : null}
           ${MEASURES.has(t.action) ? html`<${Numbers} rows=${t.numbers} action=${t.action} onChange=${(numbers) => this.setTask(i, { numbers })} />` : null}
+          ${KEEPING.has(t.action) ? html`<${KeepRow} row=${t.keep} action=${t.action} onChange=${(keep) => this.setTask(i, { keep })} />` : null}
           <div class="rt-task-rule"><span>If</span>
             <select aria-label="Test" value=${t.test} onChange=${(e) => this.setTask(i, { test: e.currentTarget.value })}>
               ${TESTS.filter(([k]) => k !== "within" || st.tasks.slice(0, i + 1).some(limited)).map(([k, w]) => html`<option key=${k} value=${k}>${w}</option>`)}</select>

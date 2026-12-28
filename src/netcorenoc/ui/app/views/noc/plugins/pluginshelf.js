@@ -9,6 +9,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post, failureText } from "../../../core/api.js";
+import { taken } from "../../../core/files.js";
 import { can } from "../../../core/session.js";
 import { plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
@@ -39,7 +40,7 @@ function Picker({ place, shelf, busy, onAdd, onFile, onCancel }) {
       <label class=${cx("kind-card plg-choice", busy && "is-off")}>${tile("upload")}
         <span class="kind-card-text"><b>Import a file</b><span>A plugin somebody shared, YAML or JSON.</span></span>
         <input type="file" class="visually-hidden" accept=".yaml,.yml,.json" disabled=${busy} aria-label="Import a plugin's file"
-          onChange=${(e) => onFile(e.currentTarget.files[0])} /></label>
+          onChange=${(e) => onFile(taken(e)[0])} /></label>
     </div>
     <div class="stepup-acts"><button type="button" onClick=${onCancel}>Cancel</button></div>
   </section>`;

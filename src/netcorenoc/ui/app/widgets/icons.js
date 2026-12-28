@@ -201,6 +201,8 @@ const ICONS = {
   // ADR #507: rename in place, and a copy of a circuit to edit.
   edit: { d: ["M4.5 19.5l1-4L15.5 5.5l3 3-10 10-4 1Z", "M13.5 7.5l3 3"] },
   clone: { d: ["M8.5 8.5h11v11h-11v-11Z", "M15.5 8.5v-4h-11v11h4", "M14 11.5v5M11.5 14h5"] },
+  // ADR #602: a file put in a case.
+  clip: { d: ["M19 11.5l-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5l8-8a3.1 3.1 0 0 1 4.4 4.4l-7.9 7.9a1.6 1.6 0 0 1-2.2-2.2l7.2-7.2"] },
   // ADR #596: a case read again, now.
   refresh: { d: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v3.8h-3.8"] },
 };

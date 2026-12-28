@@ -5,14 +5,17 @@
  * cannot draw (inputs, values kept as text, other routines, reports: ADR #533), which is then
  * edited as JSON; `compile` writes the tasks back as the routine tree the server validates
  * (`engine/noc/playbook.py`). Split from `routineform.js` when the form gained *Check* and
- * *Edit as JSON*. The numbers a step reads and the OTDR trace are `routinemeasure.js`'s.
+ * *Edit as JSON*. The numbers a step reads and the OTDR trace are `routinemeasure.js`'s,
+ * the file it keeps `routinekeep.js`'s.
  */
 
+import { KEEPING, compileKeep, keep, keepOf } from "./routinekeep.js";
 import { OTDR, compileNumbers, compileTrace, number, rowsOf, traceOf } from "./routinemeasure.js";
 
 export const SEVERITIES = ["critical", "major", "minor", "warning"];
 export const ACTIONS = [["ssh", "Run a command (SSH)"], ["snmp_get", "Read SNMP values"], ["ping", "Ping (no credential)"],
-  ["trace", "Trace the path (no credential)"], ["reach", "Reach the management port"], ["otdr", "OTDR trace into the case"], ["plugin", "Use a plugin"]];
+  ["trace", "Trace the path (no credential)"], ["reach", "Reach the management port"], ["fetch", "Bring a file (SFTP)"], ["otdr", "OTDR trace into the case"],
+  ["plugin", "Use a plugin"]];
 export const BARE = new Set(["reach", "ping", "trace"]);
 /** What a number is read from: a command's answer or an SNMP value. */
 export const MEASURES = new Set(["ssh", "snmp_get"]);
@@ -22,9 +25,10 @@ export const TESTS = [["ok", "it worked"], ["contains", "the answer contains"], 
 export const limited = (t) => (t.action === "otdr" ? t.otdr.km !== "" : t.numbers.some((n) => n.min !== "" || n.max !== ""));
 export const TIER_WORD = { 1: "Any agent may run it", 2: "Tier 2 agents and above", 3: "Tier 3 agents and above", 4: "Tier 4 agents only" };
 
-/** `arg` is the command, the OIDs or, for a plugin, `handle action`; `inputs` is what that takes;
- * `numbers` is what a command or an SNMP read keeps, and `otdr` how a trace is taken. */
-export const task = (over = {}) => ({ action: "ssh", arg: "", inputs: {}, numbers: [], otdr: OTDR, test: "ok", text: "", then: "next", else: "noc", ...over });
+/** `arg` is the command, the OIDs, a file's path or, for a plugin, `handle action`; `inputs` is what
+ * that takes; `numbers` is what a command or an SNMP read keeps, `otdr` how a trace is taken and
+ * `keep` the file its answer becomes. */
+export const task = (over = {}) => ({ action: "ssh", arg: "", inputs: {}, numbers: [], otdr: OTDR, keep: null, test: "ok", text: "", then: "next", else: "noc", ...over });
 
 /** Ready-made starting points: the commands a first line runs most, in a working order. */
 export const TEMPLATES = [
@@ -46,6 +50,10 @@ export const TEMPLATES = [
   { key: "otdr", title: "OTDR trace", icon: "pulse",
     fill: { name: "Fibre cut — the OTDR trace into the case", interfaces: "Ots", severities: ["critical"], timeout: 600, tasks: [
       task({ action: "otdr", then: "noc", else: "noc" })] } },
+  { key: "files", title: "Log and configuration", icon: "doc",
+    fill: { name: "Log and configuration into the case", severities: ["critical", "major"], tasks: [
+      task({ arg: "show logging", keep: keep({ as: "{ip}.log", mark: "{interface}, error" }), then: "next", else: "noc" }),
+      task({ arg: "show running-config", keep: keep({ as: "{ip}.conf" }), then: "noc", else: "noc" })] } },
 ];
 
 /** The checks a tree reaches, each before those it leads to: the order the form lists them in. */
@@ -107,8 +115,8 @@ export function fromRoutine(r) {
     const [first, last] = [s.next[0], s.next[s.next.length - 1]];
     const cond = s.next.length === 2 ? first.if : { ok: true };
     if (Object.keys(cond).some((k) => !["ok", "contains", "not_contains", "within"].includes(k)) || cond.within === false) return null;
-    const numbers = action === "otdr" ? [] : rowsOf(s.save);
-    if (!numbers) return null;
+    const numbers = action === "otdr" ? [] : rowsOf(s.save), keeps = keepOf(s.keep);
+    if (!numbers || keeps === undefined) return null;
     const test = cond.within ? "within" : "contains" in cond ? "contains" : "not_contains" in cond ? "lacks" : "ok";
     const then = s.next.length === 2 ? where(first.go) : where(last.go);
     const otherwise = where(last.go);
@@ -116,8 +124,8 @@ export function fromRoutine(r) {
     const plain = Object.values(args.inputs || {}).every((v) => typeof v === "string");
     if (action === "plugin" && !plain) return null;
     const norm = (w) => (w === `t${i + 1}` ? "next" : w);
-    tasks.push(task({ action, inputs: args.inputs || {}, numbers, otdr: traces[name] || OTDR,
-      arg: action === "ssh" ? args.command : action === "snmp_get" ? args.oids.join(", ") : action === "plugin" ? `${args.use} ${args.action}` : "",
+    tasks.push(task({ action, inputs: args.inputs || {}, numbers, keep: keeps, otdr: traces[name] || OTDR,
+      arg: action === "ssh" ? args.command : action === "fetch" ? args.path : action === "snmp_get" ? args.oids.join(", ") : action === "plugin" ? `${args.use} ${args.action}` : "",
       test, text: cond.contains || cond.not_contains || "", then: norm(then), else: norm(otherwise) }));
   }
   const end = (kind) => Object.values(doc.steps).find((s) => s.end === kind) || {};
@@ -148,7 +156,7 @@ export function compile(st) {
   };
   const target = (w, i) => first(w === "next" ? (i + 1 < st.tasks.length ? `t${i + 1}` : "noc") : w);
   st.tasks.forEach((t, i) => {
-    const args = t.action === "ssh" ? { command: t.arg.trim() }
+    const args = t.action === "ssh" ? { command: t.arg.trim() } : t.action === "fetch" ? { path: t.arg.trim() }
       : t.action === "snmp_get" ? { oids: t.arg.split(/[\s,]+/).filter(Boolean) }
         : t.action === "plugin" ? pluginArgs(t) : {};
     const cond = t.test === "contains" ? { contains: t.text.trim() } : t.test === "lacks" ? { not_contains: t.text.trim() }
@@ -160,7 +168,8 @@ export function compile(st) {
       return;
     }
     const save = MEASURES.has(t.action) ? compileNumbers(t.numbers, t.action, used) : undefined;
-    steps[called(i)] = { do: { [t.action]: args }, ...(save ? { save } : {}), next };
+    const kept = KEEPING.has(t.action) ? compileKeep(t.keep) : undefined;
+    steps[called(i)] = { do: { [t.action]: args }, ...(save ? { save } : {}), ...(kept ? { keep: kept } : {}), next };
   });
   // Only the ends some step leads to: the server refuses a step nothing reaches.
   const led = new Set(Object.values(steps).flatMap((s) => s.next.map((b) => b.go)));

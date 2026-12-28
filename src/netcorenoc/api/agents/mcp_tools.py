@@ -96,6 +96,8 @@ def _t(
 
 
 _READ: dict[str, bool] = {"read_only": True, "idempotent": True}
+_SAID: dict[str, bool] = {**_READ, "untrusted": True}
+_CASE_FILE = "/api/noc/cases/{sid}/files/{file_id}"  # ADR #602: a log is read a part at a time
 
 #: The routes an agent works through. Order is the order `tools/list` answers in.
 TOOLS: tuple[Tool, ...] = (
@@ -103,6 +105,21 @@ TOOLS: tuple[Tool, ...] = (
     _t("noc_list_cases", "GET", "/api/noc/cases", "List cases", **_READ),
     _t("noc_get_case", "GET", "/api/noc/cases/{sid}", "Get a case", **_READ),
     _t("noc_case_feed", "GET", "/api/noc/cases/{sid}/feed", "Read a case's feed", **_READ),
+    _t("noc_case_files", "GET", "/api/noc/cases/{sid}/files", "List a case's files", **_READ),
+    _t(
+        "noc_read_case_file",
+        "GET",
+        f"{_CASE_FILE}/text",
+        "Read or search a text file",
+        **_SAID,
+    ),
+    _t(
+        "noc_file_changes",
+        "GET",
+        f"{_CASE_FILE}/changes",
+        "What changed in a file",
+        **_SAID,
+    ),
     _t("noc_overview", "GET", "/api/noc/overview", "The NOC at a glance", **_READ),
     _t("noc_case_kpis", "GET", "/api/noc/cases/kpis", "The NOC's clocks", **_READ),
     _t("noc_take_case", "POST", "/api/noc/cases/{sid}/take", "Take a case", idempotent=True),
@@ -252,8 +269,7 @@ TOOLS: tuple[Tool, ...] = (
         "GET",
         "/api/noc/customers/{customer_id}/docs/{doc_id}",
         "Read a customer's document",
-        untrusted=True,
-        **_READ,
+        **_SAID,
     ),
     _t("noc_find_circuits", "GET", "/api/noc/circuits", "Find a circuit", **_READ),
     _t(

@@ -3,7 +3,7 @@
  * A topology in PDF, a shelf layout in Excel, a rack photo — grouped by what each is about. Each
  * opens two ways: **Read** shows the text the appliance read from it (what an agent reads over
  * MCP), and **Download** gives the file itself, as an attachment. Uploading is a person's
- * (`upload_docs`): the file is sent as it is, up to 12 MiB, and kept only when its first bytes are
+ * (`upload_docs`): the file is sent as it is, up to 12 MB, and kept only when its first bytes are
  * what its name says.
  */
 
@@ -12,6 +12,7 @@ import { api, get, post } from "../../../core/api.js";
 import { can } from "../../../core/session.js";
 import { AgentRelease } from "../overview/nocui.js";
 import { relative, timeTitle } from "../../../core/format.js";
+import { fileSize } from "../../../core/files.js";
 import { Icon } from "../../../widgets/icons.js";
 import { InfoTip } from "../../../widgets/info.js";
 import { Empty } from "../../../widgets/widgets.js";
@@ -23,12 +24,6 @@ const DOC_ICONS = { pdf: "doc", docx: "doc", pptx: "doc", txt: "doc", md: "doc",
   xls: "sheet", csv: "sheet", tsv: "sheet", vsdx: "network", png: "image", jpg: "image", jpeg: "image" };
 const MAX_BYTES = 12 * 1024 * 1024;
 
-export function size(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
 class Upload extends Component {
   constructor(props) {
     super(props);
@@ -38,7 +33,7 @@ class Upload extends Component {
   async send(event) {
     event.preventDefault();
     const { file, title, category } = this.state;
-    if (file.size > MAX_BYTES) { this.setState({ error: `${file.name} is larger than 12 MiB.` }); return; }
+    if (file.size > MAX_BYTES) { this.setState({ error: `${file.name} is larger than 12 MB.` }); return; }
     this.setState({ busy: true, error: null });
     const query = new URLSearchParams({ name: file.name, title, category });
     try {
@@ -59,7 +54,7 @@ class Upload extends Component {
         <div class="pe-field case-wide"><label for=${`${p}-file`}>File</label>
           <input id=${`${p}-file`} type="file" required accept=${types.map((t) => `.${t}`).join(",")}
             onChange=${(e) => this.setState({ file: e.currentTarget.files[0] || null, error: null })} />
-          <p class="hint">${types.join(", ").toUpperCase()} — up to 12 MiB.</p></div>
+          <p class="hint">${types.join(", ").toUpperCase()} — up to 12 MB.</p></div>
         <div class="pe-field"><label for=${`${p}-title`}>Title</label>
           <input id=${`${p}-title`} maxlength="200" value=${title} placeholder=${file ? file.name : "SILA PoP rack layout"}
             onInput=${(e) => this.setState({ title: e.currentTarget.value })} /></div>
@@ -114,7 +109,7 @@ export class CustomerDocs extends Component {
       <span class=${cx("doc-mark", `doc-${DOC_ICONS[doc.type] || "doc"}`)}><${Icon} name=${DOC_ICONS[doc.type] || "doc"} /></span>
       <div class="doc-what">
         <b>${doc.title}</b>
-        <span class="muted">${doc.name} · ${doc.type_label} · ${size(doc.size)} · <span title=${timeTitle(doc.created_at)}>${relative(doc.created_at)}</span>${doc.created_by ? ` by ${doc.created_by}` : ""}</span>
+        <span class="muted">${doc.name} · ${doc.type_label} · ${fileSize(doc.size)} · <span title=${timeTitle(doc.created_at)}>${relative(doc.created_at)}</span>${doc.created_by ? ` by ${doc.created_by}` : ""}</span>
       </div>
       <span class="doc-acts">
         <${AgentRelease} customer=${c.id} kind="doc" item=${doc} may=${can("cases.work")} />

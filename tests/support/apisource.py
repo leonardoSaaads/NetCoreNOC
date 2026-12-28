@@ -176,6 +176,7 @@ MODULE_ORDER: tuple[str, ...] = (
     "noc/noc_overview.py",
     "cases/case_feed.py",
     "cases/case_files.py",
+    "cases/case_attach.py",
     "cases/case_email.py",  # ADR #500
     "noc/noc_exec.py",
     "cases/routine_tools.py",  # ADR #533: the guide, a draft's check, a run asked for

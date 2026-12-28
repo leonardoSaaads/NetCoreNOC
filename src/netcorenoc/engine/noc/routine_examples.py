@@ -1,9 +1,10 @@
 """The routines the guide shows, each one that works (ADRs #533, #594, #595).
 
 The owner's own — a Zayo circuit on XCVR 32 —, a ping before SSH, two devices compared, a routine
-built from another, and the two an optical network asks for first: is this channel within its
-limits, and where does this fibre end. An agent reads them before it writes one, and the console
-offers them as a start. The tests validate them all.
+built from another, the two an optical network asks for first — is this channel within its limits,
+and where does this fibre end — and a device's log and configuration brought to the case. An agent
+reads them before it writes one, and the console offers them as a start. The tests validate them
+all.
 
 Pure.
 """
@@ -332,6 +333,39 @@ OTDR_TRACE: dict[str, Any] = {
     },
 }
 
+#: What a case needs beside its numbers: the device's log and its configuration, as files. The
+#: configuration goes without its passwords and is shown beside the one kept before it.
+LOG_AND_CONFIG: dict[str, Any] = {
+    "name": "Log and configuration into the case",
+    "description": "Puts the device's log and its configuration in the case as files, with the "
+    "log's lines about the alarm's interface first.",
+    "inputs": {"host": {"type": "host", "description": "the device", "default": "{ip}"}},
+    "start": "log",
+    "steps": {
+        "log": {
+            "do": {"ssh": {"host": "{host}", "command": "show logging"}},
+            "keep": {"as": "{host}.log", "mark": ["{interface}", "error", "changed state"]},
+            "next": [{"if": {"ok": False}, "go": "no_access"}, {"go": "config"}],
+        },
+        "config": {
+            "do": {"ssh": {"host": "{host}", "command": "show running-config"}},
+            "keep": {"as": "{host}.conf"},
+            "next": [{"go": "kept"}],
+        },
+        "kept": {
+            "end": "report",
+            "result": "kept",
+            "summary": "{log.lines} lines of log, {log.marked} of them worth reading, and the "
+            "configuration of {host} are in the case.",
+        },
+        "no_access": {
+            "end": "report",
+            "result": "no_access",
+            "summary": "Could not read {host}: {log.detail}.",
+        },
+    },
+}
+
 EXAMPLES: dict[str, dict[str, Any]] = {
     "zayo_port_down": ZAYO_PORT,
     "ping_then_port": PING_THEN_PORT,
@@ -339,4 +373,5 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "reuse_a_routine": REUSE,
     "optical_channel": OPTICAL_CHANNEL,
     "otdr_trace": OTDR_TRACE,
+    "log_and_config": LOG_AND_CONFIG,
 }

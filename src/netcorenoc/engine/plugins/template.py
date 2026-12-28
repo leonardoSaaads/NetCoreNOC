@@ -6,6 +6,8 @@ document can say what to put where and nothing else. Where a value goes decides 
 (`call.py`): into an address it is percent-encoded, into JSON it is one JSON value, whatever it
 holds. A filter is for the text inside — HTML that Telegram reads, Slack's own marks.
 
+A file of the case (:class:`Sent`) is its name in a text, and its bytes through ``base64``.
+
 A condition is a mapping from a value's name to what it must be; all of it must hold::
 
     if: {case.priority: [critical, major], event.name: {in: tell}, talk: true}
@@ -15,6 +17,7 @@ Pure.
 
 from __future__ import annotations
 
+import base64
 import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
@@ -25,6 +28,7 @@ __all__ = [
     "FILTERS",
     "FILTER_WORDS",
     "FULL_NAME",
+    "Sent",
     "Values",
     "fill",
     "holds",
@@ -41,6 +45,29 @@ FULL_NAME = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?")
 _HOLE = re.compile(r"\{\{|\}\}|\{([^{}]*)\}|[{}]")
 #: The longest any one filled text may be; past it the text is cut.
 MAX_FILLED = 16_000
+
+
+class Sent(str):
+    """A file of the case given to a plugin (ADR #604): its name, wherever a text names it, and
+    the bytes behind it."""
+
+    __slots__ = ("data",)
+    data: bytes
+
+    @classmethod
+    def of(cls, name: str, data: bytes) -> Sent:
+        sent = cls(name)
+        sent.data = data
+        return sent
+
+
+def _base64(text: str) -> str:
+    raw = text.data if isinstance(text, Sent) else text.encode()
+    return base64.b64encode(raw).decode("ascii")
+
+
+def _contents(text: str) -> str:
+    return text.data.decode("utf-8", "replace") if isinstance(text, Sent) else text
 
 
 def slug(text: str) -> str:
@@ -73,6 +100,8 @@ FILTERS: dict[str, Callable[[str], str]] = {
     "number": lambda t: t,
     "path": lambda t: "/".join(p for p in t.split("/") if p not in ("", ".", "..")),
     "last": lambda t: re.split(r"[?#]", t, maxsplit=1)[0].rstrip("/").rpartition("/")[2],
+    "base64": _base64,
+    "contents": _contents,
     "csv": lambda t: ",".join(p.strip() for p in t.split(",")),
 }
 #: What each does, for the console's reference and `docs/plugins.md`.
@@ -88,12 +117,16 @@ FILTER_WORDS: dict[str, str] = {
     "number": "As a number in JSON, not a text",
     "path": "As an address's path, which cannot climb out of it",
     "last": "The last part of an address: NOC-12 of …/browse/NOC-12?focusedId=1",
+    "base64": "In base64; of a file, its bytes",
+    "contents": "What is written in a file, in place of its name",
     "csv": "A list with nothing but commas between",
 }
 
 
 def written(value: Any) -> str:
-    """A value as it reads inside a text."""
+    """A value as it reads inside a text; a file stays one, for a filter that wants its bytes."""
+    if isinstance(value, Sent):
+        return value
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -142,7 +175,12 @@ def fill(text: str, values: Values, write: Callable[[str, Sequence[str]], str] =
             said = FILTERS[one_of](said)
         return write(said, through)
 
-    return _HOLE.sub(one, text)[:MAX_FILLED]
+    filled = _HOLE.sub(one, text)
+    if len(filled) > MAX_FILLED and not any(
+        isinstance(values.get(name), Sent) for name, _through in names(text)
+    ):  # half a file is no file
+        return filled[:MAX_FILLED]
+    return filled
 
 
 def _number(said: str) -> int | float | None:

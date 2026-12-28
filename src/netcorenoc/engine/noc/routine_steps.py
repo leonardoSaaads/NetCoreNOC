@@ -26,7 +26,7 @@ from netcorenoc.engine.noc.routine_names import (
     strings,
     text,
 )
-from netcorenoc.engine.noc.routine_saves import saves
+from netcorenoc.engine.noc.routine_saves import keeps, saves
 
 __all__ = [
     "ACTIONS",
@@ -254,12 +254,14 @@ def step(name: str, raw: Any, names: Names, all_steps: set[str]) -> list[str]:
         raise PlaybookError(f"{where}: an object")
     if "end" in raw:
         return _end(where, raw, names)
-    found = keys(where, raw, {"do", "until", "next", "note", "save"}, {"next"})
+    found = keys(where, raw, {"do", "until", "next", "note", "save", "keep"}, {"next"})
     action = _action(f"{where}.do", found["do"], names) if "do" in found else None
     if "save" in found:
         if action is None:
             raise PlaybookError(f"{where}.save: a step that does nothing has nothing to save")
         saves(f"{where}.save", found["save"], action, names)
+    if "keep" in found:
+        keeps(f"{where}.keep", found["keep"], action, names)
     if "until" in found:
         _until(f"{where}.until", found["until"], action, names)
     branches = found["next"]

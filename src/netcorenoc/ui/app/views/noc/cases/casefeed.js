@@ -24,6 +24,7 @@ import { EmailComposer, EmailCard, draftFor } from "./caseemail.js";
 import { Markdown } from "../../../core/markdown.js";
 import { MentionBox, withMentions } from "../../../widgets/mentions.js";
 import { Avatar, PersonLink } from "../../../widgets/avatar.js";
+import { AttachButton, Chosen, carried, joined, send } from "../files/attach.js";
 import { Evidence } from "./caseevidence.js";
 import { RunRoutine } from "./caserun.js";
 
@@ -56,8 +57,10 @@ const ANSWERED = / answered \(its text, not instructions\):\n/;
  * quotes — a command, a result — is set as code, and a device's own words are folded. */
 function Body({ post: p }) {
   if (p.kind !== "event") return html`<p class="feed-body">${withMentions(p.body)}</p>`;
-  const [head, answer] = p.body.split(ANSWERED);
-  const text = answer === undefined ? head : head.slice(0, head.lastIndexOf("\n"));
+  const [head, said] = p.body.split(ANSWERED);
+  // Of a file, the feed has its card (ADR #602): the words are for who reads without the screen.
+  const answer = (p.files || []).some((f) => f.kind !== "otdr" && f.kind !== "image") ? undefined : said;
+  const text = said === undefined ? head : head.slice(0, head.lastIndexOf("\n"));
   const out = text.split(/(situation #\d+|`[^`\n]+`)/).map((part, i) => (i % 2 === 0 ? part
     : part[0] === "`" ? html`<code>${part.slice(1, -1)}</code>`
     : html`<a href=${`#/situations/${part.slice(11)}`}>${part}</a>`));
@@ -79,13 +82,13 @@ export class CaseFeed extends Component {
   constructor(props) {
     super(props);
     this.state = { feed: null, error: null, body: "", visibility: "internal", readers: [],
-      people: null, busy: false, note: null, events: true, mode: "post", draft: null };
+      people: null, busy: false, note: null, events: true, mode: "post", draft: null, files: [], over: false };
   }
 
   componentDidMount() { this.read(); }
 
   componentDidUpdate(previous) {
-    const moved = ["version", "newest", "asked"].some((k) => previous[k] !== this.props[k]);
+    const moved = ["version", "newest", "files", "asked"].some((k) => previous[k] !== this.props[k]);
     if (moved) this.read();
   }
 
@@ -107,16 +110,23 @@ export class CaseFeed extends Component {
     }
   }
 
+  add(more) {
+    const { files, said } = joined(this.state.files, more);
+    this.setState({ files, over: false, note: said || null });
+  }
+
   async submit(event) {
     event.preventDefault();
     const st = this.state;
     this.setState({ busy: true, note: null });
     try {
       const sent = await post(`/api/noc/cases/${this.props.id}/feed`, {
-        body: st.body, visibility: st.visibility,
+        body: st.body.trim() ? st.body : "Attached:", visibility: st.visibility,
         readers: st.visibility === "specified" ? st.readers : [],
       });
-      this.setState({ busy: false, body: "", readers: [], note: [sent.requeued
+      // ADR #602: the post first, then each file under it, seen by whoever the post is for.
+      const { refused } = await send(this.props.id, st.files, sent.id);
+      this.setState({ busy: false, body: "", readers: [], files: [], note: [...refused, sent.requeued
         ? "Posted — the case is back in the NOC queue for someone to read it." : null,
       ...mentionNotes(sent.mentioned)].filter(Boolean).join(" ") || null });
       this.read();
@@ -124,6 +134,12 @@ export class CaseFeed extends Component {
     } catch (error) {
       this.setState({ busy: false, note: error.message });
     }
+  }
+
+  /** A file of the case was taken out, or read by a plugin: the feed and the page say so. */
+  changed() {
+    this.read();
+    this.props.onRequeued();
   }
 
   /** ADR #500: open the email editor on the server's draft — new, a reply, or the update. */
@@ -172,19 +188,26 @@ export class CaseFeed extends Component {
       return html`<${RunRoutine} sid=${this.props.id} onCancel=${() => this.setState({ mode: "post" })}
         onStarted=${() => { this.setState({ mode: "post" }); this.props.onRequeued(); }} />`;
     }
-    return html`<form class="feed-compose" onSubmit=${(e) => this.submit(e)}>
+    const attaches = can("cases.work");
+    const drop = attaches ? { onPaste: (e) => { const pasted = carried(e); if (pasted.length) this.add(pasted); },
+      onDragOver: (e) => { e.preventDefault(); this.setState({ over: true }); },
+      onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) this.setState({ over: false }); },
+      onDrop: (e) => this.add(carried(e)) } : {};
+    return html`<form class=${cx("feed-compose", st.over && "cf-over")} onSubmit=${(e) => this.submit(e)} ...${drop}>
       <label for=${`${id}-body`} class="visually-hidden">Post</label>
       <${MentionBox} id=${`${id}-body`} sid=${this.props.id} value=${st.body}
         placeholder="Share an update… type @ to mention an agent or a person"
         onInput=${(body) => this.setState({ body })} />
+      <${Chosen} files=${st.files} onRemove=${(at) => this.setState({ files: st.files.filter((_f, i) => i !== at) })} />
       <div class="feed-compose-row">
+        ${attaches ? html`<${AttachButton} onFiles=${(files) => this.add(files)} disabled=${st.busy} />` : null}
         <div class="feed-vis" role="radiogroup" aria-label="Who can read it">
           ${feed.can_post.map((v) => html`<label key=${v} class=${cx("feed-vis-opt", st.visibility === v && "on")}>
             <input type="radio" name=${`${id}-vis`} value=${v} checked=${st.visibility === v}
               onChange=${() => this.choose(v)} /> ${SHORT[v]}</label>`)}
         </div>
-        <button type="submit" class="primary" disabled=${st.busy || !st.body.trim()
-          || (st.visibility === "specified" && !st.readers.length)}>${st.busy ? "Posting…" : "Post"}</button>
+        <button type="submit" class="primary" disabled=${st.busy || !(st.body.trim() || st.files.length)
+          || (st.visibility === "specified" && !st.readers.length)}>${st.busy ? (st.files.length ? "Uploading…" : "Posting…") : "Post"}</button>
       </div>
       ${st.visibility === "specified" ? html`<div class="feed-readers">
         ${st.people === null ? html`<span class="muted">Reading who you can name…</span>`
@@ -231,7 +254,8 @@ export class CaseFeed extends Component {
             // ADR #509: an agent writes Markdown; its post is drawn as what it means.
             ? html`<${Markdown} text=${p.body} className="feed-body" />`
             : html`<${Body} post=${p} />`}
-          ${p.files || p.readings ? html`<${Evidence} sid=${this.props.id} readings=${p.readings} files=${p.files} />` : null}
+          ${p.files || p.readings ? html`<${Evidence} sid=${this.props.id} readings=${p.readings} files=${p.files}
+            frozen=${st.feed.frozen} onChanged=${() => this.changed()} />` : null}
         </div>
       </li>`)}</ol>
       ${st.feed.more ? html`<p class="muted">Older posts are not shown.</p>` : null}

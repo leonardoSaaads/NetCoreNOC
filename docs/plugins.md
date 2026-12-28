@@ -191,7 +191,7 @@ request. That is why NetCoreNOC can run one somebody else wrote.
 
 **Filters**, after a bar, as in `{case.title|html}`: `html`, `slack` (safe inside that formatting), `upper`,
 `lower`, `slug` (`caso-exemplo`), `line`, `short` (300 characters), `long` (3000), `number`, `path`, `last` (the last
-part of an address), `csv` (a list, with commas).
+part of an address), `csv` (a list, with commas), `base64`, `contents` (what is written in a file).
 
 **A path** into an answer, in `save`, `answer` and the like, is `result.message_id`; `items.0.id`; or, of a list, the
 one that is what you ask, `transitions[to.name=Done].id`. A list of paths takes the first that is there.
@@ -223,6 +223,37 @@ signin:
   token: access_token                     # where it is in the answer
   lasts: expires_in                       # and its seconds
 ```
+
+### Files of a case
+
+A plugin may be given a file, or bring one: that is how a capture or a BGP dump is read, with a small service of
+yours around `tshark` or `bgpdump`.
+
+```yaml
+actions:
+  read:
+    label: Read the messages
+    inputs: {capture: {about: The capture, type: file, ends: [pcap, pcapng]}}
+    offer: true
+    changes: false
+    request: {url: "{url}/read", files: {file: capture}}
+    answer: summary
+  now:
+    label: Capture the BGP session
+    offer: true
+    changes: false
+    request: {method: GET, url: "{url}/capture"}
+    brings: "{case.id}-bgp.pcapng"
+```
+
+| | |
+|---|---|
+| `type: file` | An input that is a file of the case the plugin is used on, and of no other |
+| `ends: [pcap, pcapng]` | How the names of the files it reads end. Its button is on those files alone |
+| `brings: now.pcapng` | Its answer is a file, kept by this name |
+
+In a request, `files:` sends it in a form and `file: capture` as the whole body. `{capture}` is its name,
+`{capture|base64}` its bytes and `{capture|contents}` its text. A file is at most 12 MB, and a program is refused.
 
 ### A ticket desk
 
@@ -276,9 +307,12 @@ looks for the ticket before the one that opens it.
 ## In routines and with agents
 
 In a routine, a step may be **Use a plugin**: choose the action and what it takes. `{ip}` and the routine's
-other inputs work there, and the answer is read by the steps after it as any other. An answer that is an OTDR trace, a
-PNG or a JPEG goes into the case, and is drawn there: that is how a fibre monitoring system (EXFO, VIAVI) or an
-element manager with an API gives its trace, with no SSH at all.
+other inputs work there, and the answer is read by the steps after it as any other. An input that is a file takes what
+an earlier step brought, `{capture.file}`. An answer that is an OTDR trace, a PNG or a JPEG goes into the case, and is
+drawn there: that is how a fibre monitoring system (EXFO, VIAVI) or an element manager with an API gives its trace,
+with no SSH at all. So does an image or a resource that an MCP server answers with.
+
+A person uses one from a file of the case: **Read the messages**, beside *Download*.
 
 The NOC's agents have two tools for the case they are on: `noc_list_plugins` says what its customer's plugins
 can do, and `noc_use_plugin` does one. They are the actions an admin ticked when trusting the plugin, and those

@@ -125,6 +125,8 @@
 .rt-inputs input { flex: none; }
 /* ADRs #594, #595: the numbers a step reads, the OTDR trace, and the guide's examples. */
 .rt-nums { display: grid; gap: var(--space-2); justify-items: start; padding-left: var(--space-4); }
+.rt-task > .rt-keep { grid-template-columns: minmax(8rem, 1fr) minmax(8rem, 1.5fr) minmax(8rem, 1fr) auto; margin-left: var(--space-4); width: auto; }
+.rt-task > .rt-keep-add { justify-self: start; margin-left: var(--space-4); }
 .rt-num { display: grid; grid-template-columns: repeat(2, minmax(9rem, 2fr)) repeat(3, minmax(4.5rem, 1fr)) auto; gap: var(--space-2); align-items: end; width: 100%; }
 .rt-trace { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); padding-left: var(--space-4); }
 .rt-trace .pe-field { grid-column: span 2; }
@@ -137,8 +139,9 @@
   .rt-trace, .rt-trace .pe-field { display: flex; flex-direction: column; }
   .rt-num { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rt-num-find { grid-column: 1 / -1; }
+  .rt-task > .rt-keep { grid-template-columns: 1fr; margin-left: 0; }
 }
 /* What a command may name of the alarm, each with what it becomes. */
 .rt-values { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; margin: 0; font-size: var(--fs-sm); }
-.rt-values dt { font-family: var(--font-mono); background: var(--bg-hover); border-radius: var(--radius-1); padding: 0 var(--space-1); }
+.rt-values dt { font-family: var(--mono); background: var(--bg-hover); border-radius: var(--radius-1); padding: 0 var(--space-1); }
 .rt-values dd { margin: 0 var(--space-3) 0 0; color: var(--fg-muted); }

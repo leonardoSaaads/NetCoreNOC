@@ -71,3 +71,4 @@ Numbers start at 0031: 0001–0030 were SQLite's, and 0031 is the schema they ha
 | `0066_service_level.sql` | A customer's service level and its circuits' outages; whose a closed case was | #586, #587 |
 | `0067_case_evidence.sql` | What a routine puts in a case: the numbers it read and the files it brought | #594, #595 |
 | `0068_case_confirmation.sql` | When the NOC was asked to confirm that a case's fault is over | #601 |
+| `0069_case_files.sql` | Any file in a case, the device it came from, and one taken out | #602 |

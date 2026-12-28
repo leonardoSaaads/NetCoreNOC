@@ -1451,6 +1451,9 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
         "scope_ne_ids(principal)",
         "permitted_targets(",
         "visible_or_404(",
+        # ADR #602: a case's files, read and written behind one check (`api/cases/case_files.py`).
+        "case_in_scope(ctx, sid, principal)",
+        "file_of(ctx, sid, file_id, request, principal)",
     )
     handlers = {
         ("POST", "/api/situations/{sid}/feedback"): "async def feedback(",
@@ -1516,6 +1519,9 @@ def test_f34_every_mutating_route_below_admin_resolves_scope() -> None:
         ("POST", "/api/noc/cases/{sid}/plugins"): "async def use_plugin(",
         # ADR #584: the case's ticket in its customer's own desk.
         ("POST", "/api/noc/cases/{sid}/tickets"): "async def case_ticket(",
+        # ADR #602: a file put in a case, or taken out of it.
+        ("POST", "/api/noc/cases/{sid}/files"): "async def attach(",
+        ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "async def remove(",
     }
     unprotected: list[str] = []
     for (method, path), capability in sorted(rbac.ROUTE_PERMISSIONS.items()):
@@ -1580,6 +1586,12 @@ def test_every_indirect_scope_call_really_resolves_the_scope() -> None:
         assert call.removeprefix("self.").rstrip("(") in resolvers, (
             f"{name} delegates to a method this test does not read the source of"
         )
+    # ADR #602: the two a case's files are reached through, held to the same rule.
+    from netcorenoc.api.cases import case_files
+
+    source = inspect.getsource(case_files.case_in_scope)
+    assert "scope_for(principal)" in source and "situation_in_scope(sid, scope)" in source
+    assert "case_in_scope(ctx, sid, principal)" in inspect.getsource(case_files.file_of)
 
 
 def test_f35_no_resolver_input_is_writable_by_a_scopable_role() -> None:

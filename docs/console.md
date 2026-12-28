@@ -171,6 +171,16 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **An OTDR trace on the feed** (ADR #595) is drawn from the equipment's own file: where the fibre ends, what it
   loses, each event in a table, and the value under the pointer. *Picture* saves it as an image to send to a carrier,
   *SOR file* is the original, for any OTDR program.
+* **Files of any kind** (ADR #602): **Attach**, drop them on the case, or paste a screenshot. A log, a configuration,
+  JSON, a capture (`.pcapng`), a BGP dump (`.mrt`), a backup… up to 12 MB each; a program is refused. **Files** lists
+  them all. A press opens one:
+  * a text is searched whole, a part on the screen at a time, and the number of a line opens the file around it. The
+    phrases a routine looked for are a press away, on the feed too;
+  * **What changed** compares it with the one of the same name that last came from the same device, in any case of it;
+  * a file that is not text is downloaded, or read by a plugin of the customer's, with a button here (ADR #604);
+  * **Take it out…**, for who attached it or an admin, erases it; its name and who did it stay.
+* **Passwords, keys and communities read `<hidden>`** (ADR #603), in files and in what a command answers. They are
+  taken out before anything is stored; the case says how many. Inside a file that is not text they are not.
 * **Routines are written by a lead or an agent** (ADR #492) — in the console's guided form or
   through the API — for one customer or for every customer, with a tier: a tier-1 agent never sees
   a tier-2 routine. One is active as soon as it is stored and acts only through read-only commands
@@ -201,9 +211,10 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   `{index}` (the `ifIndex`) and `{entity}` go into a command. **Interfaces**, in *When it runs*, is how the
   interface's name starts: a routine for `Ots` runs on the span and one for `Optics` on the channel, though both are
   in one situation (ADR #600).
-* **It brings a file into the case** (ADR #595): an OTDR trace (`.sor`), a PNG or a JPEG, by SFTP with the device's
-  credential, or as the answer of a plugin. Nothing else is kept. A scan takes its time, so a step may **ask again
-  until** the equipment says it is done.
+* **It brings a file into the case** (ADR #602): *Bring a file* fetches one by SFTP, with the device's credential, and
+  **Keep the answer as a file** does it for a command or a plugin. There you write its name (`{ip}.log`), the phrases
+  to look for, and other words after which something is to be hidden. The template *Log and configuration* does both.
+  A scan takes its time, so a step may **ask again until** the equipment says it is done.
 
 ## NOC — Customers
 

@@ -89,7 +89,7 @@ def _changed(change: dict[str, Any], step: str = "wait") -> dict[str, Any]:
         ("wait", {"save": {"file": {"line_with": "SOR", "min": 1}}}, "no limits"),
         ("trace", {"save": {"e": {"field": "end_km", "min": "nobody"}}}, "nobody"),
         ("trace", {"save": {"e": {"field": "end_km", "scale": 0}}}, "scale"),
-        ("trace", {"do": {"fetch": {"path": "/etc/shadow"}}}, "OTDR trace"),
+        ("trace", {"do": {"fetch": {"path": "/etc/shadow"}}}, "password file"),
         ("scan", {"do": {"routine": {"id": 1}}, "until": {"if": {"ok": True}}}, "only a step that"),
     ],
 )

@@ -294,11 +294,19 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   feed post introduced as the device's text, not instructions — SNMPv1/v2c data is
   attacker-controllable and must never steer an agent. A playbook branches on fixed tests of that
   text (contains, a number above or below), never on an evaluated expression.
-* **A routine brings a trace or a picture, and nothing else** (ADR #595). A file fetched by SFTP, or answered by a
-  plugin, is kept only when its bytes are an OTDR trace the appliance itself can read, a PNG or a JPEG, of at most
-  4 MiB; anything else is dropped where it arrived, so a routine cannot copy a configuration or a key out of a device.
-  The trace's reader is in Python and bounded: it reads only inside the file, and every count in it has a ceiling. A
-  file and a number are read by whoever reads the post they came with, and served as the documents are, never run.
+* **Secrets are hidden where a text enters** (ADR #603): the answer of a command or of a plugin, a file a routine
+  brings, one a person attaches. Passwords and their hashes, SNMP communities, routing and private keys and tokens
+  become `<hidden>` before anything is stored, so neither an agent, an AI provider, an export nor a backup has them. It
+  knows the ways of the common vendors and is **not a proof**: name your own under `hide`, and treat a case's files as
+  internal. What is not text (a capture, a binary backup) cannot be cleaned: the screen says so, and no agent reads it.
+* **A case keeps any file but a program** (ADR #602), of at most 12 MiB, 60 files and 96 MiB a case. What it is comes
+  from its bytes, not from what its name says. A picture aside, it is served as a download, always with
+  `nosniff` and a closed CSP, and nothing in it is run. One reader is in the appliance, the OTDR trace's: in
+  Python, bounded, with a ceiling on every count. A capture's reader is the customer's own service (ADR #604).
+* **A file is read by whoever reads the post it came with**, in the case's scope; to anybody else, a plugin and an
+  agent included, it does not exist. A configuration is compared only with the same customer's.
+* Attaching and taking out are audited (`noc.case.file.add`, `noc.case.file.remove`), with the file's SHA-256. Taking
+  one out erases its bytes, and the feed never quoted them.
 * **A measurement is not a change**: `otdr-start` and `start-otdr-trace` send light on the supervisory side of the
   fibre. They need the *Diagnostic* level and are refused with `force`, which would take the OTDR from its user.
 * **A routine acts on the case's customer alone** (ADR #600): in a situation with equipment of two customers it is

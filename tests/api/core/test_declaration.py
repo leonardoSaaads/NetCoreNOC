@@ -812,7 +812,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
     # ADRs #594-#596: 565 -> 575 — what a check brought to a case (a file, its trace, the readings),
     # six UI modules (the trace, its picture, the evidence, numbers, the run, a step's), a sheet.
-    assert len(served) == 575, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #602-#604: 575 -> 587 — any file in a case: five /api pairs (its list, a file's text and
+    # what changed, attaching, taking out) and seven UI modules, six of them in `views/noc/files`.
+    assert len(served) == 587, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -826,7 +828,9 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
     # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
-    assert len(api_pairs) == 289, (
+    # ADRs #594-#595: 286 -> 289, a case's readings, a file on it and its trace.
+    # ADR #602: 289 -> 294, a case's files: listed, read, compared, attached, taken out.
+    assert len(api_pairs) == 294, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1088,7 +1092,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # `mergebox`, `sections`, `networks`, `providers`, `availroutes`) and a stylesheet.
     # ADRs #594-#596: 565 -> 575 — what a check brought to a case (a file, its trace, the readings),
     # six UI modules (the trace, its picture, the evidence, numbers, the run, a step's), a sheet.
-    assert len(served) == 575, f"the served surface moved: {len(served)} method/path pairs"
+    # ADRs #602-#604: 575 -> 587 — any file in a case: five /api pairs (its list, a file's text and
+    # what changed, attaching, taking out) and seven UI modules, six of them in `views/noc/files`.
+    assert len(served) == 587, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1102,7 +1108,9 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #579-#583: 266 -> 280, a customer's plugins: twelve, and their use on a case, two.
     # ADR #584: 280 -> 281, a case's ticket.
     # ADR #587: 281 -> 286, a customer's service level and its circuits' outages.
-    assert len(api_pairs) == 289, (
+    # ADRs #594-#595: 286 -> 289, a case's readings, a file on it and its trace.
+    # ADR #602: 289 -> 294, a case's files: listed, read, compared, attached, taken out.
+    assert len(api_pairs) == 294, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1515,7 +1523,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #584: 110 -> 111. A case's ticket names its case (targeted).
     # ADR #587: 111 -> 116. A customer's service level and its outages name a customer (targeted).
     # ADRs #594, #595: 116 -> 119. A case's readings, a file on it and its trace (targeted).
-    assert len(SCOPED) == 119, SCOPED
+    # ADR #602: 119 -> 124. A case's files, the text of one, what changed, one more and one less.
+    assert len(SCOPED) == 124, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1777,6 +1786,12 @@ SCOPED_TARGETED = [
     ("GET", "/api/noc/cases/{sid}/files/{file_id}"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"),
     ("GET", "/api/noc/cases/{sid}/readings"),
+    # ADR #602: a case's files, read, compared, attached and taken out.
+    ("GET", "/api/noc/cases/{sid}/files"),
+    ("POST", "/api/noc/cases/{sid}/files"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"),
+    ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"),
     # ADR #473: every route naming one customer — its book, a contact, a document, a circuit —
     # 404s on a customer none of whose elements the caller can see, as on one that does not exist.
     # Ending one (ADR #477) is an admin's act, `admin_only`, and so not in this list.
@@ -1791,6 +1806,10 @@ SCOPED_TARGETED = [
     # ADR #522: one broker's models, autonomy, search and judge — named by `?broker_id=`.
     *BROKER_QUERY_ROUTES,
 ]
+ATTACHES = {
+    ("POST", "/api/noc/customers/{customer_id}/docs"),
+    ("POST", "/api/noc/cases/{sid}/files"),
+}
 SCOPED_COLLECTION = [r for r in SCOPED if r not in SCOPED_TARGETED]
 
 
@@ -1864,7 +1883,7 @@ async def test_scoped_routes_404_an_out_of_scope_target(
         .replace("{broker_id}", str(out_of_scope_ne["broker"]))
         .replace("{file_id}", str(file_id))
     )
-    if path == "/api/noc/customers/{customer_id}/docs":
+    if route in ATTACHES:
         concrete += "?name=guard.txt"  # the file's name is a required query parameter
     if route in BROKER_QUERY_ROUTES:
         concrete += f"?broker_id={out_of_scope_ne['broker']}"

@@ -53,8 +53,8 @@ a.plg-card:hover, button.plg-card:hover { border-color: var(--accent); backgroun
 .plg-form > * { margin: 0; }
 .plg-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
 .plg-field { margin: 0; }
-.plg-field label { font-size: var(--fs-sm); font-weight: 600; color: var(--fg); }
-.plg-field .pw-field { margin: 0; }
+.plg-field label { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--fg); }
+.plg-field .pw-field { display: grid; gap: 4px; margin: 0; }
 .plg-field .pw-row { min-height: 0; }
 .plg-field > input, .plg-field select, .plg-field textarea, .plg-find input { width: 100%; }
 .plg-field small .icon-svg { font-size: 12px; }

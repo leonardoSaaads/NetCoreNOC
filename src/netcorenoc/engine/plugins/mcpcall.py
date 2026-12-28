@@ -62,18 +62,22 @@ def pin(tool: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _files(tool: str, parts: Iterable[Mapping[str, Any]]) -> tuple[CaseFile, ...]:
-    """The traces and pictures among an answer's parts (ADR #595): an ``image``, or a ``resource``
-    that carries its bytes. What its bytes say it is counts, not the type it is sent with."""
+    """The files among an answer's parts (ADRs #595, #604): an ``image``, or a ``resource`` that
+    carries its bytes or its text. What the bytes say counts, not the type they are sent with."""
     out: list[CaseFile] = []
     for part in parts:
         held = part.get("resource") if isinstance(part.get("resource"), Mapping) else part
         assert isinstance(held, Mapping)
         raw = held.get("blob") if held is not part else part.get("data")
-        if not isinstance(raw, str) or len(out) >= MAX_FILES:
+        text = held.get("text") if held is not part else None
+        if not isinstance(raw or text, str) or len(out) >= MAX_FILES:
             continue
         try:
             name = str(held.get("name") or held.get("uri") or tool)
-            out.append(casefiles.of(name, base64.b64decode(raw, validate=True)))
+            data = base64.b64decode(raw, validate=True) if raw else str(text).encode()
+            if held is part and not casefiles.looks(data):
+                continue  # it said a picture
+            out.append(casefiles.of(name, data))
         except casefiles.FileError, ValueError:
             continue
     return tuple(out)

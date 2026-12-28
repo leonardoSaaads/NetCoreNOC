@@ -8,23 +8,19 @@ of a routine's business.
 from __future__ import annotations
 
 import asyncio
-import copy
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-import asyncssh
 import pytest
-import test_noc_automation as automation
 
+import equipment
 import plugenv
 import sor
 from netcorenoc.engine.noc import casefiles, routine_examples
 from plugenv import Estate
 
 estate, chat = plugenv.estate, plugenv.chat
-PASSWORD = "s3cret-optical"
-STEP = automation.STEP
 #: What the trap calls the line port; its commands take the place alone (ADR #598).
 LINE = "Ots0/0/0/0"
 OPTICS = "RX Power = {rx} dBm\nOptical Signal to Noise Ratio = {osnr}\n"
@@ -53,69 +49,15 @@ class Device:
         return DSP.format(ber=self.ber) if "DSP" in line else "started\n"
 
 
-class _Server(asyncssh.SSHServer):
-    def begin_auth(self, username: str) -> bool:
-        return True
-
-    def password_auth_supported(self) -> bool:
-        return True
-
-    def validate_password(self, username: str, password: str) -> bool:
-        return username == "noc" and password == PASSWORD
-
-
 @pytest.fixture
 async def device(tmp_path: Path) -> AsyncIterator[Device]:
     found = Device(tmp_path)
-
-    async def answer(process: Any) -> None:
-        process.stdout.write(found.says(process.command or ""))
-        process.exit(0)
-
-    server = await asyncssh.create_server(
-        _Server,
-        "127.0.0.1",
-        0,
-        server_host_keys=[asyncssh.generate_private_key("ssh-ed25519")],
-        process_factory=answer,
-        sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=str(tmp_path).encode()),
-    )
-    found.port = int(server.sockets[0].getsockname()[1])
-    try:
+    async with equipment.serving(tmp_path, found.says) as found.port:
         yield found
-    finally:
-        server.close()
-        await server.wait_closed()
-
-
-async def _credential(estate: Estate, port: int, level: str = "diagnostic") -> None:
-    made = await estate.admin.post(
-        "/api/noc/secrets",
-        json={
-            "name": "line system",
-            "kind": "ssh_password",
-            "access_level": level,
-            "host": "127.0.0.1",
-            "port": port,
-            "monitor": False,
-            "fields": {"username": "noc", "password": PASSWORD},
-        },
-    )
-    assert made.status_code == 200, made.text
-    on = await estate.admin.post(
-        f"/api/noc/secrets/{made.json()['id']}/agents", json={"enabled": True, "stepup": STEP}
-    )
-    assert on.status_code == 200, on.text
 
 
 async def _stored(estate: Estate, example: str, **changed: Any) -> int:
-    doc = copy.deepcopy(routine_examples.EXAMPLES[example])
-    doc["inputs"]["host"]["default"] = "127.0.0.1"
-    for step, change in changed.items():
-        doc["steps"][step].update(change)
-    made = await estate.admin.post("/api/noc/playbooks", json={"document": doc})
-    assert made.status_code == 200, made.text
-    return int(made.json()["id"])
+    return await equipment.stored(estate, routine_examples.EXAMPLES[example], **changed)
 
 
 @pytest.fixture
@@ -143,7 +85,7 @@ async def _until_done(estate: Estate, sid: int) -> dict[str, Any]:
 async def test_a_routine_measures_waits_and_puts_the_trace_in_the_case(
     estate: Estate, device: Device, measured: asyncio.Event
 ) -> None:
-    await _credential(estate, device.port)
+    await equipment.credential(estate, device.port)
     rid, sid = await _stored(estate, "otdr_trace"), await estate.case(port=LINE)
     before = (await estate.admin.get(f"/api/noc/cases/{sid}")).json()
     assert "run" in before["actions"] and before["running"] == []
@@ -194,7 +136,7 @@ async def test_a_routine_measures_waits_and_puts_the_trace_in_the_case(
 async def test_a_channel_is_judged_by_its_limits_and_its_numbers_move(
     estate: Estate, device: Device
 ) -> None:
-    await _credential(estate, device.port, "view_only")
+    await equipment.credential(estate, device.port, "view_only")
     rid, sid = await _stored(estate, "optical_channel"), await estate.case(port="Optics0/0/0/1")
     run = f"/api/noc/playbooks/{rid}/run"
 
@@ -220,8 +162,10 @@ async def test_a_channel_is_judged_by_its_limits_and_its_numbers_move(
     assert [v for _at, v in osnr["history"]] == [18.2, 18.2, None]
 
 
-async def test_only_a_trace_or_a_picture_leaves_the_device(estate: Estate, device: Device) -> None:
-    await _credential(estate, device.port)
+async def test_a_file_that_is_not_what_its_name_says_stays_on_the_device(
+    estate: Estate, device: Device
+) -> None:
+    await equipment.credential(estate, device.port)
     fetch = {"do": {"fetch": {"host": "{host}", "path": "/otdr/running.sor"}}}
     rid, sid = await _stored(estate, "otdr_trace", trace=fetch), await estate.case(port=LINE)
     device.waits = 0
@@ -237,7 +181,7 @@ async def test_only_a_trace_or_a_picture_leaves_the_device(estate: Estate, devic
 async def test_a_run_with_no_case_answers_with_the_trace_drawn(
     estate: Estate, device: Device
 ) -> None:
-    await _credential(estate, device.port)
+    await equipment.credential(estate, device.port)
     device.waits = 0
     rid = await _stored(estate, "otdr_trace")
     ran = (
@@ -254,7 +198,7 @@ async def test_another_customer_and_a_customers_reader_see_no_file(
 ) -> None:
     """The file is under an internal post of Acme's case: Vivo's people have no such case, and
     Acme's own reader has the case and not the post. Neither learns that a file exists."""
-    await _credential(estate, device.port)
+    await equipment.credential(estate, device.port)
     device.waits = 0
     rid, sid = await _stored(estate, "otdr_trace"), await estate.case("Acme", port=LINE)
     other = await estate.case("Vivo")
@@ -279,7 +223,7 @@ async def test_another_customer_and_a_customers_reader_see_no_file(
 async def test_a_case_keeps_so_many_files_and_says_so(
     estate: Estate, device: Device, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    await _credential(estate, device.port)
+    await equipment.credential(estate, device.port)
     device.waits = 0
     monkeypatch.setattr("netcorenoc.engine.noc.evidence.MAX_IN_CASE", 1)
     rid, sid = await _stored(estate, "otdr_trace"), await estate.case(port=LINE)

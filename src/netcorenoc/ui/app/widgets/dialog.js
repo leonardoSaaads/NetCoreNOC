@@ -31,7 +31,7 @@ export class Dialog extends Component {
   }
 
   render({ title, sub, icon, wide, onClose, onSubmit, acts, children }) {
-    return html`<dialog class=${cx("modal", wide && "modal-wide")} ref=${(el) => { this.box = el; }}
+    return html`<dialog class=${cx("modal", wide && `modal-${wide === true ? "wide" : wide}`)} ref=${(el) => { this.box = el; }}
         aria-labelledby=${this.id} onCancel=${(e) => { e.preventDefault(); onClose(); }}
         onMouseDown=${(e) => { if (e.target === this.box) onClose(); }}>
       <form class="modal-form" onSubmit=${(e) => { e.preventDefault(); if (onSubmit) onSubmit(); }}>

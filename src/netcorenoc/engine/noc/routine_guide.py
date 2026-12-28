@@ -61,11 +61,12 @@ _ACTIONS: dict[str, dict[str, Any]] = {
         "credential": True,
         "args": {
             "host": "default {ip}",
-            "path": "the file on the device: .sor, .png or .jpg; {name} fills a plain value",
+            "path": "the file on the device; {name} fills a plain value",
         },
-        "about": "an OTDR trace or a picture, by SFTP with the host's SFTP or SSH credential, put "
-        f"in the case (at most {casefiles.MAX_BYTES // (1024 * 1024)} MiB; any other file is "
-        "refused). Of a trace: end_km (where the fibre ends), loss_db, worst_km, worst_loss_db",
+        "about": "a file of any kind — log, configuration, backup, capture, picture, OTDR trace — "
+        "by SFTP with the host's SFTP or SSH credential, put in the case (at most "
+        f"{casefiles.MAX_BYTES // (1024 * 1024)} MiB; no program, no key file). Of a trace: "
+        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db",
     },
     "plugin": {
         "credential": False,
@@ -128,6 +129,16 @@ _READING = {
     "a saved number is a reading: the case shows it with its limits and how it moved",
 }
 
+_KEEP = {
+    "as": "the file's name: '{host}.conf'. The same name from the same device each time is what "
+    "lets the case show what changed",
+    "mark": "phrases to look for: the case shows their lines first and counts them ({step.marked})",
+    "hide": "phrases after which the rest of the line is hidden, beside the passwords and keys "
+    "every text loses",
+    "about": "on an ssh, fetch or plugin step: the whole answer is a file of the case, which "
+    "{step.file} gives to a plugin's input of type file",
+}
+
 _ENDS = {
     "report": "the answer to whoever called it: result (a short code) and summary (required), "
     "recommend (the next step)",
@@ -171,6 +182,7 @@ def guide() -> dict[str, Any]:
         "actions": _ACTIONS,
         "save": _CAPTURES,
         "readings": _READING,
+        "keep": _KEEP,
         "until": "on a step that reads: {if, every_s, for_s} — ask again until the answer passes "
         "the test, as a measurement takes its time. Only the last answer is recorded, and `ok` is "
         "false when the time ran out",

@@ -38,6 +38,7 @@ __all__ = [
     "BUILT_IN",
     "CASE_VALUES",
     "FIELDS",
+    "KEPT_FIELDS",
     "REF",
     "UNREAD",
     "VALUE_TEXT",
@@ -94,6 +95,9 @@ FIELDS: dict[str, frozenset[str]] = {
     "routine": frozenset({"result", "end", "summary"}),
 }
 COMMON_FIELDS = frozenset({"ok", "detail", "ms"})
+#: What a step that keeps its answer as a file also reports (ADR #602): `{running.lines}`, and
+#: `{running.file}`, the file itself, to give to a plugin.
+KEPT_FIELDS = casefiles.PLAIN
 #: What makes a saved value a reading (ADR #594): how it is shown, and the limits it should keep.
 ABOUT = frozenset({"label", "unit", "min", "max", "scale"})
 

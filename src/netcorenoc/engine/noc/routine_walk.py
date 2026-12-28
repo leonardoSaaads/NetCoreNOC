@@ -105,14 +105,17 @@ async def _record(
     if run.sid is not None and "routine" not in step["do"]:
         async with store.lock:
             text = stepact.event_text(run.prefix + name, step["do"], outcome, host)
-            await evidence.put(
+            kept = await evidence.put(
                 store, run.sid, text, now(), run.actor, files=outcome.files, readings=readings
             )
             await store.commit()
+        if kept:  # what a later step gives to a plugin: `{running.file}`
+            run.values[f"{name}.file"] = str(kept[0])
     elif run.sid is None:
         run.files.extend(outcome.files)
     if run.seen is not None:
-        run.seen.append({"step": run.prefix + name, "output": outcome.output[:ADVICE_EXCERPT]})
+        answer = outcome.said or outcome.output
+        run.seen.append({"step": run.prefix + name, "output": answer[:ADVICE_EXCERPT]})
     run.trace.append(
         {
             "step": run.prefix + name,
@@ -266,6 +269,7 @@ async def _acted(
             max(1.0, run.deadline - time.monotonic()),
             customers=run.customers,
             use=run.use,
+            keep=_kept_as(step, run.values),
         )
         if wait is None or routine_eval.test(
             wait["if"],
@@ -281,6 +285,23 @@ async def _acted(
                 outcome, ok=False, detail=f"still waiting when time ran out: {outcome.detail}"
             )
         await asyncio.sleep(every)
+
+
+def _kept_as(step: Mapping[str, Any], values: Mapping[str, str]) -> casefiles.Keep | None:
+    """How the step keeps its answer as a file, its name and its phrases filled; one that names a
+    value this run has not is left out."""
+    if "keep" not in step:
+        return None
+    raw = step["keep"]
+
+    def said(text: str) -> str:
+        return routine_eval.substitute(text, values, plain=False, missing="").strip()
+
+    return casefiles.Keep(
+        name=said(raw.get("as", "")),
+        hide=tuple(raw.get("hide", ())),
+        mark=tuple(dict.fromkeys(m for m in map(said, raw.get("mark", ())) if m)),
+    )
 
 
 def _filled(do: Mapping[str, Any], values: Mapping[str, str]) -> dict[str, Any]:
@@ -310,6 +331,8 @@ def _keep(
         "detail": outcome.detail,
         "ms": f"{outcome.duration_ms:g}",
     }
+    if outcome.exit_status is not None:
+        fields["exit_status"] = str(outcome.exit_status)
     action = next(iter(step["do"]))
     for key, value in outcome.values:
         fields["oid:" + key.lstrip(".") if action == "snmp_get" else key] = str(value)

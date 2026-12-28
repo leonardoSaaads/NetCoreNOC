@@ -579,7 +579,6 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/cases/casereadings.js"),
     ("GET", "/app/views/noc/cases/caserun.js"),
     ("GET", "/app/views/noc/cases/cases.js"),
-    ("GET", "/app/views/noc/cases/otdrpicture.js"),
     ("GET", "/app/views/noc/customers/circuitedit.js"),
     ("GET", "/app/views/noc/customers/circuits.js"),
     ("GET", "/app/views/noc/customers/custaccess.js"),
@@ -594,6 +593,13 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/customers/sla.js"),
     ("GET", "/app/views/noc/customers/slaform.js"),
     ("GET", "/app/views/noc/customers/slareport.js"),
+    ("GET", "/app/views/noc/files/attach.js"),
+    ("GET", "/app/views/noc/files/casefiles.js"),
+    ("GET", "/app/views/noc/files/fileplugin.js"),
+    ("GET", "/app/views/noc/files/filetext.js"),
+    ("GET", "/app/views/noc/files/fileviewer.js"),
+    ("GET", "/app/views/noc/files/otdrpicture.js"),
+    ("GET", "/app/views/noc/files/trace.js"),
     ("GET", "/app/views/noc/overview/nockpis.js"),
     ("GET", "/app/views/noc/overview/nocoverview.js"),
     ("GET", "/app/views/noc/overview/nocstart.js"),
@@ -609,6 +615,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/plugins/pluginui.js"),
     ("GET", "/app/views/noc/routines/routinedoc.js"),
     ("GET", "/app/views/noc/routines/routineform.js"),
+    ("GET", "/app/views/noc/routines/routinekeep.js"),
     ("GET", "/app/views/noc/routines/routinemeasure.js"),
     ("GET", "/app/views/noc/routines/routineplugin.js"),
     ("GET", "/app/views/noc/routines/routinerun.js"),
@@ -849,9 +856,14 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("POST", "/api/noc/cases/{sid}/customer-update"),
     ("GET", "/api/noc/cases/{sid}/mentionable"),
     ("GET", "/api/noc/people"),
+    ("GET", "/api/noc/cases/{sid}/files"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"),
     ("GET", "/api/noc/cases/{sid}/readings"),
+    ("POST", "/api/noc/cases/{sid}/files"),
+    ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"),
     ("POST", "/api/noc/cases/{sid}/email"),
     ("GET", "/api/noc/cases/{sid}/email/draft"),
     ("POST", "/api/noc/customers/{customer_id}/mail/try"),
@@ -1151,7 +1163,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #584: the case's ticket, a concrete segment below a case's id — 281.
     # ADR #587: a customer's service level and its outages, literals below a customer's id — 286.
     # ADRs #594, #595: a case's readings and its files, concrete segments below a case's id — 289.
-    assert len(live) == 289, (
+    # ADR #602: a case's files listed, attached, read in part, compared and taken out — 294.
+    assert len(live) == 294, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "

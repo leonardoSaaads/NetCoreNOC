@@ -164,5 +164,6 @@ def vocabulary() -> dict[str, Any]:
         "values": [{"name": k, "about": v} for k, v in model.VALUES.items()],
         "filters": [{"name": k, "about": v} for k, v in template.FILTER_WORDS.items()],
         "field_types": [{"name": k, "about": v} for k, v in model.FIELD_TYPES.items()],
+        "files": [{"name": k, "about": v} for k, v in model.FILE_WORDS.items()],
         "places": [{"name": k, "about": v} for k, v in model.PLACES.items()],
     }

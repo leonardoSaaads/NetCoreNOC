@@ -67,11 +67,10 @@ def test_what_a_file_is_comes_from_its_bytes() -> None:
     for data, mime in ((PNG, "image/png"), (JPEG, "image/jpeg")):
         picture = casefiles.of("trace.sor", data)
         assert (picture.kind, picture.mime) == ("image", mime)
-        assert picture.about == {"width": 640, "height": 360}
+        assert (picture.about["width"], picture.about["height"]) == (640, 360)
 
     for data in (
         b"hostname core-1\nusername noc secret 5 x\n",
-        b"",
         b"<svg onload=x>",
         b"%PDF-1.7",
     ):
@@ -86,6 +85,6 @@ def test_what_a_file_is_comes_from_its_bytes() -> None:
     "path",
     ["/etc/passwd", "/otdr/../../etc/shadow.sor", "/otdr/a.sor;reboot", "x.sor\n", "a.svg", ""],
 )
-def test_a_path_is_a_traces_or_a_pictures(path: str) -> None:
+def test_a_path_that_is_not_asked_for(path: str) -> None:
     with pytest.raises(casefiles.FileError, match=r"path:"):
         casefiles.clean_path(path if path != "x.sor\n" else "x\n.sor")

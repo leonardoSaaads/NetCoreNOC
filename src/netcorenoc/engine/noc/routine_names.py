@@ -14,7 +14,13 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from netcorenoc.engine.noc.routine_eval import CASE_VALUES, COMMON_FIELDS, FIELDS, references
+from netcorenoc.engine.noc.routine_eval import (
+    CASE_VALUES,
+    COMMON_FIELDS,
+    FIELDS,
+    KEPT_FIELDS,
+    references,
+)
 
 __all__ = ["NAME", "OPEN", "Names", "PlaybookError", "bounded", "keys", "number", "strings", "text"]
 
@@ -65,11 +71,14 @@ class Names:
         saved: set[str],
         steps: Mapping[str, str | None],
         limited: frozenset[str] = frozenset(),
+        keeping: frozenset[str] = frozenset(),
     ):
         self.plain = set(CASE_VALUES) | inputs | saved
         self.steps = steps  # step name → its action (None for an end)
         #: The readings that have a limit: what `within` may ask about (ADR #594).
         self.limited = limited
+        #: The steps whose answer is a file of the case (ADR #602).
+        self.keeping = keeping
 
     def check(self, where: str, text: str) -> str:
         try:
@@ -92,8 +101,12 @@ class Names:
         action = self.steps.get(step)
         if action is None:
             raise PlaybookError(f"{where}: {{{name}}} — no step {step!r} that acts")
-        if action not in OPEN and field not in FIELDS[action] | COMMON_FIELDS:
+        if action in OPEN or field in FIELDS[action] | COMMON_FIELDS:
+            return
+        if field not in KEPT_FIELDS:
             raise PlaybookError(f"{where}: a {action} step has no field {field!r}")
+        if step not in self.keeping:
+            raise PlaybookError(f"{where}: {{{name}}} — step {step!r} does not `keep` its answer")
 
 
 def number(where: str, value: Any) -> None:

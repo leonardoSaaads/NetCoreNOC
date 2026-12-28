@@ -205,7 +205,6 @@ UI_MODULES = (
     "app/views/noc/cases/casereadings.js",
     "app/views/noc/cases/caserun.js",
     "app/views/noc/cases/cases.js",
-    "app/views/noc/cases/otdrpicture.js",
     # app/views/noc/customers/
     "app/views/noc/customers/circuitedit.js",
     "app/views/noc/customers/circuits.js",
@@ -221,6 +220,14 @@ UI_MODULES = (
     "app/views/noc/customers/sla.js",
     "app/views/noc/customers/slaform.js",
     "app/views/noc/customers/slareport.js",
+    # app/views/noc/files/
+    "app/views/noc/files/attach.js",
+    "app/views/noc/files/casefiles.js",
+    "app/views/noc/files/fileplugin.js",
+    "app/views/noc/files/filetext.js",
+    "app/views/noc/files/fileviewer.js",
+    "app/views/noc/files/otdrpicture.js",
+    "app/views/noc/files/trace.js",
     # app/views/noc/overview/
     "app/views/noc/overview/nockpis.js",
     "app/views/noc/overview/nocoverview.js",
@@ -239,6 +246,7 @@ UI_MODULES = (
     # app/views/noc/routines/
     "app/views/noc/routines/routinedoc.js",
     "app/views/noc/routines/routineform.js",
+    "app/views/noc/routines/routinekeep.js",
     "app/views/noc/routines/routinemeasure.js",
     "app/views/noc/routines/routineplugin.js",
     "app/views/noc/routines/routinerun.js",

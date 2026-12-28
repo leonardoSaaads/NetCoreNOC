@@ -23,8 +23,8 @@ function Card({ p, on, onOpen }) {
   return html`<button type="button" class=${cx("rt-card", on && "is-on", !p.enabled && "is-off")} onClick=${onOpen}>
     <span class="rt-card-top"><${TierBadge} tier=${p.tier} /><b>${p.name}</b>
       <span class=${cx("run-state", p.enabled ? "run-ok" : "run-off")}>${p.enabled ? "On" : "Off"}</span></span>
-    <span class="rt-card-when">${matchText(p.match) || "—"}</span>
-    <span class="rt-card-foot"><span>v${p.version}</span><span>${plural(p.checks, "check")}</span><span>${count(p.runs || 0)} runs</span>
+    <span class="rt-card-when">${matchText(p.match) || "on demand"}</span>
+    <span class="rt-card-foot"><span>v${p.version}</span><span>${plural(p.checks, "check")}</span><span>${plural(p.runs || 0, "run")}</span>
       <span title=${timeTitle(p.last_run_at)}>${p.last_run_at ? relative(p.last_run_at) : "never run"}</span></span>
   </button>`;
 }

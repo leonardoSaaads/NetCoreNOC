@@ -10,14 +10,23 @@ to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 ## [Unreleased]
 
 **The optical network, measured in the case**: a routine reads power, OSNR and error rate, and brings the OTDR trace
-by itself. **The console, screen by screen**: less text, one place for what is set, and nothing left half drawn.
-Migrations 0067 and 0068 add two tables and a column at boot; no setting is renamed and every old address still opens its screen.
+by itself. **Any file in a case**: a log, a configuration, a capture, a BGP dump, a backup, brought by a routine or a
+plugin, or attached. **The console, screen by screen**: less text, one place for what is set, and nothing left half
+drawn. Migrations 0067, 0068 and 0069 add two tables and four columns at boot; no setting is renamed and every old
+address still opens its screen.
 
 ### Added
 
 - **The OTDR trace comes to the case.** For a fibre cut, a routine starts the scan on the equipment, waits for it,
   brings the file and draws it on the feed, with the distance to the break. *Picture* saves it as an image, *SOR file*
   is the original. A plugin may bring one from a fibre monitoring system, or a PNG or JPEG (#595).
+- **Files of any kind in a case.** Attach them, drop them or paste a screenshot, up to 12 MB each, or let a routine keep
+  what a command answered or bring a file by SFTP: `.log`, `.conf`, `.json`, `.pcapng`, `.mrt`, `.backup`, any. A text
+  opens on the screen and is searched whole, with the phrases the routine looked for a press away; **What changed**
+  compares a configuration with the one before. A file attached by mistake is taken out. Agents list, search and
+  compare them too. The template *Log and configuration* is a start (#602).
+- **A plugin reads a file, or brings one**: `type: file`, `ends`, `brings`, and the filters `base64` and `contents`. A
+  capture is read by the customer's own service, with a button on the file (#604).
 - **Routines that measure**: numbers with their unit and the limits you write, one test for *every number is within
   limits*, and **Measurements** on the case, with how each one moved. Two templates for Cisco: *Optical channel* and
   *OTDR trace* (#594).
@@ -32,6 +41,8 @@ Migrations 0067 and 0068 add two tables and a column at boot; no setting is rena
 
 ### Changed
 
+- **Passwords, SNMP communities, hashes and keys read `<hidden>`** in what a device answers and in a case's files, for
+  people and agents alike, and are never stored. A routine names others with `hide` (#603).
 - **A routine you ask for goes on by itself**: the case says which one is running, and its conclusion is a line on the
   feed with the numbers, those out of their limits first. It held the page before, and a long one was lost (#596).
 - **An agent is told what the routines already measured** when it takes a case (#594).
@@ -49,6 +60,11 @@ Migrations 0067 and 0068 add two tables and a column at boot; no setting is rena
 
 ### Fixed
 
+- **What a device answered went to the feed and to the agents with its secrets in it**: password hashes, SNMP
+  communities and keys of a `show running-config`, and so to the AI provider. Answers already on the feed are not
+  rewritten: change those secrets if somebody they were not meant for read the case (#603).
+- **Choosing the same file again did nothing**, after correcting it: importing a plugin, its document, or a list of
+  traps.
 - **Clears that cleared nothing**, by the names vendors use: Nokia's *RaisedNotif* and *ClearedNotif*, Cisco's
   *Asserted* and *Cleared*, and others. The pairs known from the start went from 1 445 to 2 974 (#597).
 - **Two faults on one port of a Cisco optical device were one alarm**, and the clear of either ended both. Such an
