@@ -120,6 +120,20 @@ def test_a_line_that_came_is_made_an_alarm_without_writing_a_pattern() -> None:
 
 
 @dom_test
+def test_every_broker_says_where_its_traps_go_and_opens_what_it_accepts() -> None:
+    """ADR #612: receiving is *Traps*, reading is *Access*; whatever the way its traps arrive."""
+    ways = {"port": ":1163", "cidr": ":162", "proxy": "to its proxy, which passes them on"}
+    for intake, told in ways.items():
+        routes = _routes()
+        broker = BROKER | {"intake": intake, "udp_port": 1163 if intake == "port" else None}
+        routes["/api/brokers"] = routes["/api/brokers"] | {"brokers": [broker]}
+        routes["/api/brokers/7"] = {"status": 200, "json": broker}
+        home = _run(routes, "#/brokers/7", ["see", "home"])["home"]
+        assert "SNMP traps" in home["screen"] and told in home["screen"], intake
+        assert "Set up" in home["screen"] and "#/brokers/7/snmp" in home["links"], intake
+
+
+@dom_test
 def test_gnmi_is_four_steps_with_this_brokers_address() -> None:
     ran = _run(_routes(), "#/brokers/7", ["press", "Set up"], ["see", "steps"])
     screen = ran["steps"]["screen"]

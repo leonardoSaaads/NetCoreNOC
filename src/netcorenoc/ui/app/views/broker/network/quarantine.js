@@ -2,7 +2,7 @@
  *
  * Grouped, as Zabbix shows its unsupported items: for the last hour, day or week, how many were
  * refused, from how many sources, and **why** — each reason in words, with what to do about it and
- * the screen that fixes it (an unknown community or SNMPv3 user is SNMP settings). Choosing a reason
+ * the screen that fixes it (an unknown community or SNMPv3 user is the broker's Traps). Choosing a reason
  * narrows the table of sources to it. The newest datagrams themselves, by hash and length only,
  * are folded under the table. Reading any of it is recorded in the audit log, and the screen says
  * so first.

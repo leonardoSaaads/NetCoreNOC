@@ -104,7 +104,7 @@ Then, either way:
    up two-factor sign-in: scan the QR code with an authenticator app, keep the recovery codes, type
    the code.
 2. Point the devices' **SNMP trap destination** at the trap address, UDP **162** (Kubernetes:
-   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **the broker → SNMP**). For
+   `kubectl -n noc get svc netcorenoc-traps`; v1/v2c; SNMPv3 users go in **the broker → Traps**). For
    a remote network, a **broker proxy** resends what a failover would lose.
 3. Watch **Situations**.
 

@@ -54,7 +54,9 @@ export class BrokerSignals extends Component {
   render({ broker: b }, { data, busy, error, lines, gnmi }) {
     return html`<section class="panel-block sig-panel" aria-labelledby="sig-h">
       <h3 id="sig-h"><${Icon} name="signal" /> How it hears its devices</h3>
-      ${b.intake === "port" ? html`<${Row} icon="router" name="SNMP traps"><${TrapAddress} port=${b.udp_port} /><//>` : null}
+      <${Row} icon="router" name="SNMP traps" end=${html`<a class="btn-ghost" href=${partHref(b.id, "snmp")}>Set up</a>`}>
+        ${b.intake === "proxy" ? html`<span class="muted">Its devices send them to its proxy, which passes them on.</span>`
+          : html`<${TrapAddress} port=${b.udp_port} />`}<//>
       ${data ? html`<${Watched} broker=${b} watch=${data.watch} busy=${busy}
         onSave=${(change) => this.save("watch", change)} />
       <${Syslog} syslog=${data.syslog} busy=${busy} onSave=${(change) => this.save("syslog", change)}

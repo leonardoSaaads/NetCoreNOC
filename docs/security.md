@@ -32,7 +32,7 @@ authentication and zero-config means accepting traps from equipment that was nev
 The defences there are shape-based — defensive parsing into quarantine, a bounded queue that counts
 overflow rather than awaiting, and a source-IP allowlist you should set. Since v0.30.0 you can also
 switch v1/v2c off and accept only **SNMPv3** traps from configured users, authenticated (HMAC) and
-optionally encrypted, with RFC 3414 replay protection (the broker → SNMP, decision #444). Syslog, off
+optionally encrypted, with RFC 3414 replay protection (the broker → Traps, decision #444). Syslog, off
 until an admin turns it on for a broker, enters by the same port and has no authentication either:
 its level and its quota are applied at the socket, and it never takes a trap's place (ADR #606). **The HTTP
 side is the security perimeter** and is where the controls live.

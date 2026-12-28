@@ -45,7 +45,7 @@ each showing **that network alone**:
 | View | The question it answers |
 |---|---|
 | **All brokers** | Every network, as Zabbix lists its proxies: its customer, how its traps arrive (its own UDP port, a remote proxy, or its ranges), whether they are arriving (*Listening*, *Receiving*, *Proxy silent*, a port error), its elements, live situations and last trap. An admin **adds a broker** on one screen — how its traps arrive (own port + ranges is preselected) and its name; a remote proxy's token and the command that starts it are shown once |
-| **A broker** | What it is and how to send it traps; **Who answers**, **Syslog**, **gNMI** and **Wiring**, each a card with its state and its switch ([`configure.md`](configure.md#whether-a-device-is-there-syslog-gnmi-and-wiring-v0340)); **Access**, what it reads its devices with and whether the NOC may read through it (ADRs #612, #613); for an admin, *Change*, *Switch off* (its port closes, or its proxy keeps its traps on its own disk; its map and situations stay readable), *Issue a new token* (a proxy) and *Remove* (only while it has received nothing) |
+| **A broker** | What it is and how to send it traps; **Who answers**, **Syslog**, **gNMI** and **Wiring**, each a card with its state and its switch ([`configure.md`](configure.md#whether-a-device-is-there-syslog-gnmi-and-wiring-v0340)); **Access**, what it reads its devices with and whether the NOC may read through it (ADRs #612, #613); **Traps**, what its devices may send it; for an admin, *Change*, *Switch off* (its port closes, or its proxy keeps its traps on its own disk; its map and situations stay readable), *Issue a new token* (a proxy) and *Remove* (only while it has received nothing) |
 | **Network graph** | Learned affinity between network elements, drawn the same way every time. Zoom with the wheel, `+`/`−`, double-click or pinch; drag or the arrow keys pan; `0` fits. *Find* centres an address or name. Select an element (click, or Tab and Enter) for its panel: situations and the last day's traps. *Elements by load* ranks the estate exactly |
 | **Timeline** | Raises and clears over the window you pick, per element, with repeats of one trap folded into one row. Narrow by organization, element, trap (a name, or an OID meaning its branch) and kind; every filter is in the address and shown as a removable chip. From a situation card, the timeline opens as that situation's **sequence of events** |
 | **Entities** | The estate as an inventory: counts that filter, search and sort, one row per element with its severity mix, situations, components and last trap. Open one for its last day and busiest components — and, for whoever may, to **name it** and **put it in its customer** (ADR #476); the identification evidence is behind a disclosure |
@@ -378,9 +378,9 @@ appliance's own OpenAPI schema, so it is never out of date. The schema itself is
 no token, `python -m netcorenoc openapi --output openapi.json` on any host with the release.
 `/openapi.json` redirects there.
 
-### SNMP and Email (v0.30.0)
+### Traps and Email (v0.30.0)
 
-**Brokers → a broker → SNMP** (each broker's own since ADR #525): every v1 and v2c trap is accepted
+**Brokers → a broker → Traps** (each broker's own since ADR #525; *SNMP* before v0.34.0): every v1 and v2c trap is accepted
 out of the box. Switch off a version you do not use; accept only listed communities (each shown
 afterwards by its first letter and length); add SNMPv3 users — name, security level, authentication
 and privacy protocols and passphrases, and optionally an engine ID — with the Cisco IOS and Net-SNMP

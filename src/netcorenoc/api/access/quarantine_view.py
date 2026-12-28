@@ -15,7 +15,7 @@ from typing import Any
 
 __all__ = ["REASONS", "describe", "summary"]
 
-_SNMP = ("#/brokers/1/snmp", "SNMP settings")
+_SNMP = ("#/brokers/1/snmp", "Trap settings")
 #: reason code -> (label, what to do, (screen, its name) or None).
 REASONS: dict[str, tuple[str, str, tuple[str, str] | None]] = {
     "community-not-accepted": (
@@ -59,7 +59,7 @@ REASONS: dict[str, tuple[str, str, tuple[str, str] | None]] = {
     "v3-not-in-time-window": (
         "SNMPv3 outside its time window",
         "The device's clock or engine boots disagree with what was seen before (replay "
-        "protection). Check the device's clock; the window can be relaxed in SNMP settings.",
+        "protection). Check the device's clock; the window can be relaxed there.",
         _SNMP,
     ),
     "v3-unknown-engine-id": (

@@ -1,5 +1,5 @@
 /* What is each broker's own, from the Config area (ADR #590): a card a broker, and the way to its
- * access, SNMP, availability and models.
+ * access, traps, availability and models.
  *
  * Those are set on the broker's pages because each network has its own (ADR #525); someone looking
  * for them starts where settings are, so they are listed here and opened there.
@@ -14,7 +14,7 @@ import { INTAKE, brokerIcon, brokerList, onBrokers, partHref, refreshBrokers } f
 /** Its settings: name, mark, the broker's screen, its query, what opening it needs. */
 const OWN = [
   ["Access", "key", "access", "", "config.read"],
-  ["SNMP", "signal", "snmp", "", "config.read"],
+  ["Traps", "signal", "snmp", "", "config.read"],
   ["Availability", "pulse", "availability", "", "brokers.read"],
   ["Models", "cpu", "learning", "view=models", "scorer.read"],
   ["Autonomy", "promotion", "learning", "view=autonomy", "config.read"],

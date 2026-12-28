@@ -74,6 +74,8 @@ A backup tool of your own must dump as the schema's owner
 
 ### Changed
 
+- **The broker's *SNMP* page is called *Traps***, for what it does: which traps its devices may send. What the broker reads
+  them with is *Access*. Its address and its API are the same (#612).
 - **Passwords, SNMP communities, hashes and keys read `<hidden>`** in what a device answers and in a case's files, for
   people and agents alike, and are never stored. A routine names others with `hide` (#603).
 - **A routine you ask for goes on by itself**: the case says which one is running, and its conclusion is a line on the

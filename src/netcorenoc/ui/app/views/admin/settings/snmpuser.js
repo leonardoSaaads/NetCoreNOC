@@ -119,7 +119,7 @@ export class SnmpUser extends Component {
       <div class="roles-foot">
         <button type="submit" class="primary">${saved ? "Keep changes" : "Add user"}</button>
         <button type="button" onClick=${onCancel}>Cancel</button>
-        <span class="muted">Nothing is stored until you save the SNMP settings.</span>
+        <span class="muted">Nothing is stored until you save the trap settings.</span>
       </div>
     </form>`;
   }

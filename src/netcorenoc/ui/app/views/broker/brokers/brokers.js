@@ -121,7 +121,7 @@ function BrokerPart({ id, part, query, navigate }) {
   const allowed = partsFor().find(([key]) => key === part);
   if (!allowed) {
     return html`<${Empty} icon="network" title="Not a screen you can open here"
-      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning, Access, SNMP and Availability." />`;
+      will="A broker's screens are its Network graph, Timeline, Entities, Maintenance, Learning, Access, Traps and Availability." />`;
   }
   const base = partHref(id, part);
   const shared = { brokerId: id, base, query, navigate, params: [] };

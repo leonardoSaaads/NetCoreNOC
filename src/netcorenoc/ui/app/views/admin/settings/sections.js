@@ -16,7 +16,7 @@ const SECTIONS = [
   ["email", "Email", "mail", "The mailbox recovery links and case messages are sent from."],
   ["environment", "Environment", "bolt", "What is read at start-up: every variable and where it came from."],
   ["guarantees", "Guarantees", "lock", "What is enforced, and cannot be loosened."],
-  ["networks", "Brokers", "network", "What is each broker's own: SNMP, availability and models.", "brokers.read", "broker"],
+  ["networks", "Brokers", "network", "What is each broker's own: access, traps, availability and models.", "brokers.read", "broker"],
 ];
 
 /** Names a section had before it had its own address. */

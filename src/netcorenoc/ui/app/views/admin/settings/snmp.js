@@ -1,4 +1,4 @@
-/* A broker's SNMP: what its devices' traps may be (v0.30.0, ADR #444; each broker's own, ADR #525).
+/* A broker's Traps: what its devices may send it (v0.30.0, ADR #444; each broker's own, ADR #525).
  *
  * The default needs nothing: every SNMPv1 and v2c trap is accepted, whatever its community — the
  * appliance's zero-configuration promise. This screen is where an admin narrows that for one
@@ -17,6 +17,7 @@ import { get, post, failureText } from "../../../core/api.js";
 import { Loading, Failed, SectionHeading } from "../../../widgets/widgets.js";
 import { InfoTip } from "../../../widgets/info.js";
 import { can } from "../../../core/session.js";
+import { partHref } from "../../../core/brokers.js";
 import { SnmpUser, LEVELS } from "./snmpuser.js";
 
 /** Why the receiver refused a datagram, in words, keyed by the quarantine reason. */
@@ -104,8 +105,8 @@ export class SnmpPanel extends Component {
   }
 
   render(_props, { data, error, form, busy, outcome, community, editing }) {
-    if (error) return html`<${Failed} error=${error} retry=${() => this.load()} what="the SNMP settings" />`;
-    if (!data) return html`<${Loading} label="Reading the SNMP settings" />`;
+    if (error) return html`<${Failed} error=${error} retry=${() => this.load()} what="the trap settings" />`;
+    if (!data) return html`<${Loading} label="Reading the trap settings" />`;
     const writable = can("config.write");
     const hints = Object.fromEntries(data.communities.entries.map((e) => [e.id, e.hint]));
     const refusals = Object.entries(data.refusals || {}).sort((a, b) => b[1] - a[1]);
@@ -113,7 +114,8 @@ export class SnmpPanel extends Component {
     return html`<div class="settingsview snmp">
       <div class="settings-intro"><p><b>What this network's devices may send.</b> Out of the box
         every SNMPv1 and v2c trap is accepted, whatever its community, and SNMPv3 traps from the
-        users listed here. Changes apply at once — no restart.</p></div>
+        users listed here. Changes apply at once — no restart.${this.props.brokerId ? html` What the broker reads
+        them with is its <a href=${partHref(this.props.brokerId, "access")}>Access</a>.` : null}</p></div>
       ${data.follows ? html`<p class="snmp-follows" role="note"><b>Follows the ${data.follows} broker's policy.</b> What
         you see is that policy; saving gives this broker its own, and the ${data.follows} broker's
         stays as it is.</p>` : null}
@@ -227,7 +229,7 @@ export class SnmpPanel extends Component {
 
       ${writable ? html`<div class="roles-foot save-bar">
         <button type="button" class="primary" disabled=${busy} onClick=${() => this.save()}>
-          ${busy ? "Saving…" : data.follows ? "Give this broker its own policy" : "Save SNMP settings"}</button>
+          ${busy ? "Saving…" : data.follows ? "Give this broker its own policy" : "Save trap settings"}</button>
         <button type="button" disabled=${busy} onClick=${() => this.setState({ form: draft(data), outcome: null })}>Discard</button>
         ${outcome && outcome.ok ? html`<span class="ok-note" role="status">Saved — the receiver uses it now.</span>` : null}
         ${outcome && !outcome.ok ? html`<span class="err" role="alert">${outcome.text}</span>` : null}

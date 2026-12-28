@@ -77,8 +77,8 @@ export class GnmiSetup extends Component {
           ${origin.startsWith("http://") ? html`<span class="warn-text"><${Icon} name="warn" /> The devices' passwords are only given over
             https://, or to this same host.</span>` : null}</li>
         <li><b>Trust that host</b>
-          <span class="muted">Add its address under Trap forwarders in <a href=${partHref(broker.id, "snmp")}>this broker's SNMP</a>,
-            so that each alarm is the device's and not the collector's.</span></li>
+          <span class="muted">Add its address under Trap forwarders in <a href=${partHref(1, "snmp")}>the Default broker's Traps</a>, which
+            holds for every broker: each alarm is then the device's and not the collector's.</span></li>
       </ol>`}
       <p class="muted">Ports that go down and BGP sessions that are lost. They open the same alarms as the devices' own traps.</p>
     <//>`;

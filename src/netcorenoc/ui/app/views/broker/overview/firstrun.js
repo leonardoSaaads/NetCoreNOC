@@ -117,7 +117,7 @@ export class FirstRun extends Component {
       <details class="fr-test">
         <summary>Send a test trap from a Linux machine</summary>
         <pre class="mono">snmptrap -v 2c -c public ${target.host}:${target.port} '' 1.3.6.1.6.3.1.1.5.3 ifIndex i 3</pre>
-        <p class="muted">The screen changes by itself as soon as it arrives. Nothing arriving? Check the broker → SNMP (which sources and communities are accepted) and that UDP ${target.port} reaches this host.</p>
+        <p class="muted">The screen changes by itself as soon as it arrives. Nothing arriving? Check the broker → Traps (which sources and communities are accepted) and that UDP ${target.port} reaches this host.</p>
       </details>
     </section>`;
   }

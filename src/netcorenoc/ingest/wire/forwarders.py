@@ -4,7 +4,8 @@ A trap's device is the address it came from, never an address it claims (DECISIO
 claim in the PDU is spoofable. Between a device and this appliance, though, a trap may pass through
 an SNMP forwarder — an aggregator, `snmptrapd` forwarding, another NMS — and RFC 3584 §3.1 has the
 forwarder name the original agent in ``snmpTrapAddress.0``. From a forwarder the admin listed in
-the broker → SNMP (and only from one), that name is the device; from anyone else it stays a varbind.
+the broker → Traps (and only from one), that name is the device; from anyone else it stays a
+varbind.
 
 A load balancer that rewrites source addresses (SNAT) is no forwarder: it adds nothing to the PDU,
 and the device's address is gone before the trap arrives. Availability warns about that case

@@ -23,7 +23,7 @@ let timer = null;
 let last = null;
 const listeners = new Set();
 
-/** A broker's screens, in the order the sidebar shows them, with what each one reads (SNMP: admins). */
+/** A broker's screens, in the order the sidebar shows them, with what each one reads (Traps: admins). */
 export const PARTS = [
   ["graph", "Network graph", "graph", ["graph.read"]],
   ["timeline", "Timeline", "timeline", ["timeline.read"]],
@@ -31,7 +31,7 @@ export const PARTS = [
   ["maintenance", "Maintenance", "maintenance", ["mw.read"]],
   ["learning", "Learning", "labelling", ["situations.read", "model.read"]],
   ["access", "Access", "key", ["config.read"]],  // ADR #612: what it reads its devices with
-  ["snmp", "SNMP", "signal", ["config.read"]],  // ADR #525: what its devices may send, an admin's
+  ["snmp", "Traps", "signal", ["config.read"]],  // ADR #525: what its devices may send, an admin's
   ["availability", "Availability", "pulse", ["config.read"]],  // ADR #540: is it still arriving
 ];
 

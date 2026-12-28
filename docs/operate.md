@@ -83,7 +83,7 @@ Point each device's **SNMPv2c or v1 trap destination** at the appliance (UDP 162
 `NETCORENOC_TRAP_PORT`). Nothing is configured on this side: devices and trap types appear as their
 traps arrive. Set `NETCORENOC_ALLOWLIST` to your equipment's networks so nothing else is accepted.
 
-**SNMPv3** needs one thing on this side: the user, under **the broker → SNMP** (name, security level,
+**SNMPv3** needs one thing on this side: the user, under **the broker → Traps** (name, security level,
 protocols, passphrases). The form prints the Cisco IOS lines and a Net-SNMP test command for it.
 One user serves every device configured with it; the appliance localizes the keys to each device's
 engine ID itself.
@@ -402,7 +402,7 @@ open each and choose its customer with **Change…**.
 | One account per person | **People & access**: `viewer` (read), `editor` (work situations), `admin` (everything). A visibility scope narrows what someone sees, but it is **not tenant isolation** — [`security.md`](security.md) |
 | A second admin | so a forgotten password never locks the team out |
 | Password recovery by email | **Config → Email** and a recovery address per person |
-| Accept only what you expect | **the broker → SNMP**: switch off unused versions, list communities, or require SNMPv3 users |
+| Accept only what you expect | **the broker → Traps**: switch off unused versions, list communities, or require SNMPv3 users |
 | Programs use service tokens | **People & access → Service tokens**; the value is shown once |
 | Back up the database and both key files | section 8 above |
 | Cannot use port 162 | `NETCORENOC_TRAP_PORT=1162` in `.env`, then `docker compose up -d` — [`install.md`](install.md) |

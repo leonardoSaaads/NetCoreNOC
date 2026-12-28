@@ -57,7 +57,7 @@ export class BrokerAccess extends Component {
         <div class="part-head">
           <h3 id="brk-access-h">What it reads its devices with</h3>
           <${InfoTip} label="How this access is kept">This broker's own, to read and never to change a device. It is sealed
-            here, apart from the NOC's credentials, and no page shows it again.<//>
+            here, apart from the NOC's credentials, and no page shows it again. What its devices may send it is under Traps.<//>
           ${may ? html`<button type="button" class="primary" onClick=${() => this.setState({ doing: { kind: "edit" } })}>
             <${Icon} name="plus" /> Add access</button>` : null}
         </div>

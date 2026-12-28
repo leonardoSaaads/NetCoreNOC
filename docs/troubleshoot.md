@@ -225,7 +225,7 @@ gateway, the pods' network — and names the fix (ADR #546):
 * **A NAT or trap relay** in the path. Send traps directly, or relay without rewriting the source.
   A relay that sends from its own address but names the device in `snmpTrapAddress.0` (net-snmp's
   `snmptrapd` forwarding, most trap concentrators) is read correctly once its address is listed
-  under **Trap forwarders**, on the Default broker's **SNMP** screen (it holds for every broker).
+  under **Trap forwarders**, on the Default broker's **Traps** screen (it holds for every broker).
   List only relays you run: the device is then whatever the trap says it is.
 
 ### `denied` keeps climbing
@@ -235,17 +235,17 @@ real source address, which behind NAT is not the device's.
 
 ### `quarantined` keeps climbing
 
-Open **Quarantine**: each entry says why it was refused, and **the broker → SNMP** counts the
+Open **Quarantine**: each entry says why it was refused, and **the broker → Traps** counts the
 refusals by reason since the start. Common causes:
 
 | Reason | What to check |
 |---|---|
-| `v3-unknown-user` | the SNMPv3 user is not configured on the broker → SNMP, or its name differs |
+| `v3-unknown-user` | the SNMPv3 user is not configured on the broker → Traps, or its name differs |
 | `v3-authentication-failed` | the authentication passphrase or protocol differs from the device's |
 | `v3-decryption-failed` | the privacy passphrase or protocol differs (AES-256 vs Cisco's AES-256-C) |
 | `v3-not-in-time-window` | a replay, or a device whose engine boots counter resets on reboot — fix it, or switch replay protection off |
-| `community-not-accepted` | the broker → SNMP accepts only listed communities, and this is not one |
-| `snmp-v1-not-accepted` / `v2c` / `v3` | that version is switched off on the broker → SNMP |
+| `community-not-accepted` | the broker → Traps accepts only listed communities, and this is not one |
+| `snmp-v1-not-accepted` / `v2c` / `v3` | that version is switched off on the broker → Traps |
 
 Truncated packets and oversized values are the other usual causes. Reading this list is audited.
 
