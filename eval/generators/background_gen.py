@@ -55,7 +55,7 @@ NO_PRUNE_DAYS = 3650.0
 
 
 def scenario_events(path: Path, base: float) -> list[TrapEvent]:
-    """Fixture -> wire encoding -> the real parser, as `tools/corpus_census.py` does."""
+    """Fixture -> wire encoding -> the real parser."""
     data = json.loads(path.read_text(encoding="utf-8"))
     events: list[TrapEvent] = []
     for entry in sorted(data["events"], key=lambda e: float(e.get("delay", 0.0))):

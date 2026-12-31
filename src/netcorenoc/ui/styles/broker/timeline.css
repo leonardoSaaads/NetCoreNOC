@@ -118,4 +118,3 @@
   color: var(--fg-dim); cursor: pointer;
 }
 .mw-outlived-ack:hover { color: var(--accent); }
-.disclosure-badge:has(.notice-muted-count) { background: var(--fg-dim); }

@@ -32,9 +32,6 @@ const listeners = new Set();
 /** The screens a NOC grant opens, and the grant (ADR #470). */
 const GATED = { kpis: "lead", routines: "lead", playbooks: "lead" };
 
-/** The caller's NOC grants as last read, or null before the first read. */
-export function nocAccess() { return access; }
-
 /** The grants, read now when they have not been yet. */
 export async function readNocAccess() {
   if (access === null && can("cases.read")) {

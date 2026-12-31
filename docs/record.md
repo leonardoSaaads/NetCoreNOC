@@ -42,13 +42,12 @@ tree and the suite is green, so every one of them is a sentence rather than a de
 F70 for why the figure moved from the 67 that finding first recorded).
 
 Where a deleted document was a **runtime** dependency — a test that *opened* it and asserted on its
-contents, rather than citing it — the test changed with the file. There are five such places, and
+contents, rather than citing it — the test changed with the file. There are four such places, and
 each moved to the live document that now holds what the deleted one held:
 
 | Test | Read | Now reads |
 |---|---|---|
 | `test_preregistration.py` | the four hashes' second home in the phase gates | this page |
-| `test_simulation.py` | the registered seed in `v0.14.0-phase-6.md` | this page |
 | `test_documentation.py` | the release table in `ROADMAP-0.8-TO-0.13.md` | `plans/releases.md`, itself removed in December 2026 (below) |
 | `test_documentation.py` | a build report, for a claim's provenance | the release table, plus a red demonstration and its control |
 | `test_governance.py` | *"not tenant isolation"* in three deleted documents | [`security.md`](security.md), `README.md`, `MIGRATION.md` |
@@ -186,8 +185,9 @@ pushed: no tag is on the remote before `v0.31.0` (F74), and nothing rests on the
 
 `PREREGISTRATION-0.14.0.md` §5.1 registers *"a fixed seed recorded in the gate"* without writing the
 number, so the gate document was the only place it existed outside the code. Same discipline, same
-move: the seed is **`20140000`**, copied from `docs/gates/v0.14.0-phase-6.md` §1 at `3ecf237`, and
-`tests/evaluation/test_simulation.py::test_the_seed_is_the_registered_one` reads it here.
+move: the seed is **`20140000`**, copied from `docs/gates/v0.14.0-phase-6.md` §1 at `3ecf237`. The
+network, its operator and the ten-increment loop left the tree in v0.34.1: the loop had returned its
+verdict, and nothing ran it. They are at `29823cd`, under `eval/simulation/`.
 
 ## The frozen `eval` output
 

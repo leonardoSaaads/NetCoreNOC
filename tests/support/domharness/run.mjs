@@ -612,7 +612,6 @@ const scenarios = {
         drawn: c.querySelectorAll(".chart").length > 0,
       })),
       tiles: block.querySelectorAll(".versus").map((t) => t.textContent.trim()),
-      notes: block.querySelectorAll(".judge-caption").map((n) => n.textContent.trim()),
     }));
     return {
       blocks,

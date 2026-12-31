@@ -253,7 +253,6 @@
 /* The refusal, when the appliance has placed nothing. It is a `warnbox` and not a `hint` on
    purpose: an operator who reads "0 critical" over an estate the appliance cannot grade has been
    told something false unless this line is as loud as the number above it. */
-.severity-none { margin-block: var(--space-2); }
 /* The glyph leads the label, so the band is legible by SHAPE before colour or width — the fourth
    encoding the accessibility floor asks for, and the one that survives a greyscale monitor. */
 .severity-band .chart-bar-label { font-variant-numeric: tabular-nums; overflow: visible; }
@@ -311,7 +310,6 @@
   display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
   margin: var(--space-2) 0;
 }
-.bulkclear-hint { margin: 0; }
 .bulkclear-confirm {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--warn); border-radius: var(--radius-2);

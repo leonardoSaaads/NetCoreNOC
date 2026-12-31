@@ -38,19 +38,19 @@ scheduling:
 networkPolicy:
   egress:
     restrict: true                # Calico enforces it; DNS, the database, the API server only
-# Two customers' servers, the example's (examples/plugins/mqtt): ci.sh checks neither reaches the other.
+# Two customers' servers, stand-ins that only listen: ci.sh checks neither reaches the other.
 plugins:
   servers:
     - name: acme-mqtt
       customer: acme
-      image: plugin-mqtt:ci
+      image: plugin-server:ci
       env: {MQTT_HOST: 192.0.2.10}
       secret: acme-mqtt
       secretFiles: [PLUGIN_TOKEN]
       egress: [{cidr: 192.0.2.10/32, port: 1883}]
     - name: vivo-mqtt
       customer: vivo
-      image: plugin-mqtt:ci
+      image: plugin-server:ci
       env: {MQTT_HOST: 192.0.2.20}
       secret: vivo-mqtt
       secretFiles: [PLUGIN_TOKEN]

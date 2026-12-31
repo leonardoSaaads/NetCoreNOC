@@ -25,12 +25,6 @@ export const KINDS = {
   other: { icon: "more", family: "other", help: "Anything else: a web console, a jump host, a vendor portal." },
 };
 
-/** The list's filter: each family of device credential, with its mark. */
-export const FAMILIES = [
-  ["ssh", "SSH & SFTP", "terminal"], ["snmp", "SNMP", "signal"], ["telnet", "Telnet", "terminal"],
-  ["api", "API", "code"], ["mail", "Mail", "mail"], ["other", "Other", "more"],
-];
-
 /** What each access level lets its holder do on the device, with a mark. */
 export const ACCESS = {
   view_only: { icon: "eye", short: "View only" },

@@ -1,39 +1,10 @@
-/* **The three parameter classes, as data** (draft §6, §V.3).
- *
- * > `resolved = max(project floor, deployment policy)` — harden always, soften never.
- *
- * This module is where principle 9 either lives or dies quietly. An "all the parameters" screen
- * shows a sufficiency floor beside a sampling rate; an admin lowers the floor because the field
- * allowed it, and nine releases of evidence discipline die to an input box.
- *
- * So the class is a property of the parameter, declared once, here — not a styling decision taken
- * per screen. Three classes, and the third is what makes the screen educate:
- *
- *   **mechanism**   freely settable, with the cost shown.
- *   **hardening**   raise only. The UI shows the project floor, accepts stricter values, and
- *                   REFUSES looser ones with all four things §6.2 requires.
- *   **structural**  displayed for transparency, no edit control. Not a disabled input — a
- *                   *fact*. "seal: intact, 0 queries" with no control to change it teaches an
- *                   admin something true: it is a guarantee, not a preference.
- *
- * ## What is honestly settable today, and what is not (ADR #178)
+/* **Harden always, soften never** (ADR #178): `resolved = max(project floor, deployment policy)`.
  *
  * The client's refusal is an affordance; the server's is the control. For the scorer's degeneracy
- * bounds **both exist**: `scoring.validate_params` refuses out-of-bounds parameters at the API and
- * `hardeningRefusal` below refuses them before the request is sent. That pair is real, live, and
- * is what `tests/ui/test_ui_invariants.py` demonstrates red.
- *
- * The pre-registered sufficiency floors (`asserting_bags >= 50`, `asserting_incidents >= 30`) are
- * module constants in `routes_promotion.py` with **no write path at all**. This release does not
- * invent one: persisting them would change the promotion gate's inputs, which is evidence-chain
- * work and not UI work. They are therefore shown as hardening-only with `settable: false` and the
- * reason stated on screen, and "give the deployment a way to raise them" is a ROADMAP line.
- * Showing a control that cannot work would be the empty placeholder §2 forbids.
+ * bounds both exist: `scoring.validate_params` refuses out-of-bounds parameters at the API, and
+ * `hardeningRefusal` below refuses them before the request is sent, with all four things §6.2
+ * requires. `tests/ui/test_ui_invariants.py` demonstrates it red.
  */
-
-export const MECHANISM = "mechanism";
-export const HARDENING = "hardening";
-export const STRUCTURAL = "structural";
 
 /**
  * A floor's direction.
@@ -125,31 +96,6 @@ export function scorerRefusals(candidate, bounds) {
 
   return refusals;
 }
-
-/**
- * The settings table.
- *
- * `source` says where the value comes from, which is what makes the three-column precedence
- * meaningful; `restart` says honestly whether a change takes effect without one; `impact` is the
- * sentence an operator reads before they change it.
- */
-export const SETTINGS = [
-  {
-    key: "allowlist", label: "Trap allowlist", klass: MECHANISM, live: true,
-    env: "NETCORENOC_ALLOWLIST",
-    impact: "Which source addresses the receiver accepts traps from. An empty value accepts " +
-            "every source. Narrowing it silently drops traps from anything outside it — they " +
-            "are not quarantined, they are refused at the socket.",
-    restart: null,
-  },
-  {
-    key: "retention_days", label: "Operational retention", klass: MECHANISM, live: true,
-    env: "NETCORENOC_RETENTION_DAYS", unit: "days", destructive: true,
-    impact: "How long cleared and closed history is kept. **Lowering this deletes rows and there " +
-            "is no rollback.** The maintenance loop applies it in the background.",
-    restart: null,
-  },
-];
 
 /** Settings read once at startup. `Settings` is frozen after construction (`settings.py`). */
 export const RESTART_REQUIRED = [

@@ -10,7 +10,7 @@ PYTEST_PARALLEL = -n $(PYTEST_WORKERS) --dist loadgroup
 .PHONY: install lock adr-index pins identity qa lint typecheck test coverage security scan deadcode checksums linkcheck run replay replay-list storm \
 	fmt migrate pg-test-up pg-test-down db-bench audit-verify dist dist-image release-check eval eval-baseline corpus sim train train-validate train-verify \
 	lab lab-demo lab-cut lab-repair lab-status \
-	bias-report dataset-stats agreement-report shadow-report census
+	bias-report dataset-stats agreement-report shadow-report
 
 qa: lint typecheck deadcode scan test eval
 
@@ -268,14 +268,6 @@ shadow-report:
 # operator is blind about what the appliance is storing.
 dataset-stats:
 	$(PYTHON) -m netcorenoc dataset stats
-
-# The corpus census (v0.11.0): what the promotion gate decides on real data, stated in advance.
-# Beside `make eval` and the three dataset reports for their reason — a deterministic offline
-# measurement over a frozen input, byte-identical across two runs and two processes. It carries its
-# own CONTROL and EXITS NON-ZERO if the control comes back empty, because a census whose zero could
-# be a property of the query rather than of the corpus is worse than no census.
-census:
-	$(PYTHON) tools/corpus_census.py
 
 # Walk the audit hash chain and report the first broken link.
 audit-verify:

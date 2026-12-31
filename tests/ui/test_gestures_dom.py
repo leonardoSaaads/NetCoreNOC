@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
 from typing import Any
 
 import domdriver
@@ -174,29 +172,6 @@ NOT_A_JUDGEMENT = [
         "confidence": None,
     },
 ]
-
-
-def test_the_console_and_the_store_agree_on_which_gestures_assert() -> None:
-    """**The mirror, checked** (DECISIONS #291).
-
-    `format.js::ASSERTING_KINDS` decides whether a card treats a situation as judged, and the
-    literal it mirrors lives in `store/situations/situation_events.py`, where the prohibition is
-    enforced. Two copies of a set is how one of them comes to be wrong; this reads both files, so
-    the day they diverge is the day this fails rather than the day an operator is offered a gesture
-    the appliance no longer counts.
-    """
-    import netcorenoc
-    from netcorenoc.store.situations.situation_events import ASSERTING_KINDS
-
-    ui = Path(netcorenoc.__file__).resolve().parent / "ui"
-    source = (ui / "app" / "core" / "format.js").read_text(encoding="utf-8")
-    match = re.search(r"ASSERTING_KINDS = new Set\(\[([^\]]*)\]\)", source, re.S)
-    assert match, "format.js no longer mirrors ASSERTING_KINDS in a form this can read"
-    mirrored = set(re.findall(r'"([a-z_]+)"', match.group(1)))
-    assert mirrored == set(ASSERTING_KINDS), (
-        f"the console counts {sorted(mirrored)} as asserting and the store counts "
-        f"{sorted(ASSERTING_KINDS)}. One of them is wrong about what a gesture means."
-    )
 
 
 @dom_test

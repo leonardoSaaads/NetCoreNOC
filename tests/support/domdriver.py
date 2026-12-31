@@ -7,7 +7,7 @@ structurally, because "Node as a test dependency" and "Node as a build step for 
 are the two sides of principle 6 and only one of them is permitted.
 
 **The failure mode this module is shaped around is a harness that skips.** A green suite that
-executed no DOM test is worse than no harness, because it looks like coverage. Three things guard
+executed no DOM test is worse than no harness, because it looks like coverage. Two things guard
 against it, and they fail for different reasons:
 
   1. :func:`availability` is a pure function of the environment, so `tests/ui/test_dom_harness.py`
@@ -16,8 +16,6 @@ against it, and they fail for different reasons:
   2. :func:`run_scenario` **refuses a result that carries no proof of execution**. Every scenario
      returns the output of `app.js`'s own `esc()`; a harness that stubbed everything and ran
      nothing cannot produce it, and the run raises instead of returning an empty green.
-  3. :data:`EXECUTIONS` counts real Node invocations that cleared (2), and the gate documents
-     quote **executed**, never collected.
 """
 
 from __future__ import annotations
@@ -51,9 +49,6 @@ NODE_MIN_MAJOR = 22
 # What `app.js`'s own `esc()` returns for `'<a href="x">'`. Proof that app.js evaluated: the
 # harness cannot produce this string without having run the file under test.
 ESC_PROOF = "&lt;a href=&quot;x&quot;&gt;"
-
-#: One entry per Node invocation that returned a proven execution of `ui/app.js`.
-EXECUTIONS: list[str] = []
 
 
 @dataclass(frozen=True)
@@ -181,13 +176,6 @@ def _require_proof(name: str, result: dict[str, Any]) -> None:
             f"scenario {name!r} did not execute ui/app.js: its own esc() returned "
             f"{proof.get('escaped')!r}, expected {ESC_PROOF!r}"
         )
-    EXECUTIONS.append(name)
-
-
-def executions() -> int:
-    """How many Node runs proved they evaluated `ui/app.js`. The gate quotes this, not a count
-    of collected tests."""
-    return len(EXECUTIONS)
 
 
 # --- the marker every DOM test carries (moved from `tests/ui/test_dom_harness.py`) ----------

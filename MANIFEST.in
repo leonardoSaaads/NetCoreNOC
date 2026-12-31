@@ -13,7 +13,6 @@ prune tests
 prune eval
 prune tools
 prune docs
-prune examples
 prune deploy
 prune .github
 exclude docker-compose.yml .env.example .dockerignore .editorconfig .gitignore

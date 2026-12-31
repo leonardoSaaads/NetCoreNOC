@@ -10,7 +10,7 @@ eval/
 ├── baselines/        frozen expected metrics and the log of every re-cut
 ├── corpus/           thirteen labelled scenarios, 3 223 events (the gate's input)
 ├── generators/       scripts that rebuild `corpus/` and the attribution background set
-├── simulation/       scenario DSL and the driver that runs scenarios against a live appliance
+├── simulation/       scenario DSL, and a real appliance booted as a process for the tests
 └── synth/            synthetic estates and incidents; trains the shipped model league
 ```
 
@@ -73,10 +73,8 @@ changes a scenario fails a test instead of passing silently.
 ## The simulation — `simulation/`
 
 `scenario_dsl.py` describes trap scenarios declaratively and deterministically; `tools/trap_sim.py`
-sends them. The other modules boot a real appliance as a process and drive it over UDP and HTTP
-(`appliance.py`, `drive.py`), with a simulated network (`generator.py`, `shapes.py`), a simulated
-operator (`labelling.py`) and a diagnosis of the results (`diagnose.py`). They are used by
-`tests/evaluation/test_simulation.py` and `tests/ops/test_operation.py`.
+sends them. `appliance.py` boots a real appliance as a process and speaks to it over UDP and HTTP,
+for `tests/ops/test_operation.py`.
 
 ## Model training — `synth/`
 

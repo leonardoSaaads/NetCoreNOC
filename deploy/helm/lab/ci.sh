@@ -8,7 +8,7 @@
 #
 # usage: deploy/helm/lab/ci.sh   KIND_CLUSTER (noc-ci) names the cluster, deleted at the end unless
 #        KEEP=1; IMAGE=<an image already built> skips the build; PYTHON_IMAGE is the base of the
-#        example plugin's; KIND_IMAGE picks the node image;
+#        plugin servers' stand-in; KIND_IMAGE picks the node image;
 #        KIND_CONFIG replaces kind.yaml (a cgroup v1 host needs `failCgroupV1: false`, KEP-5573);
 #        REUSE=1 installs into the cluster KIND_CLUSTER names, Calico and CloudNativePG already in
 #        it, and keeps it.
@@ -54,9 +54,10 @@ fi
 
 group "the image, from this tree"
 if [ -n "${IMAGE:-}" ]; then docker tag "$IMAGE" netcorenoc:ci; else docker build -q -t netcorenoc:ci "$ROOT"; fi
-docker build -q -t plugin-mqtt:ci ${PYTHON_IMAGE:+--build-arg PYTHON_IMAGE="$PYTHON_IMAGE"} \
-  "$ROOT/examples/plugins/mqtt"
-kind load docker-image netcorenoc:ci plugin-mqtt:ci --name "$NAME"
+# A customer's server, for the policies alone: it listens, and serves an empty folder.
+printf 'FROM %s\nWORKDIR /srv\nCMD ["python","-m","http.server","8080"]\n' \
+  "${PYTHON_IMAGE:-python:3.14.11-slim-trixie}" | docker build -q -t plugin-server:ci -
+kind load docker-image netcorenoc:ci plugin-server:ci --name "$NAME"
 endgroup
 
 group "namespace and secrets"

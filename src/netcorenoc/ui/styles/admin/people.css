@@ -104,8 +104,6 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 /* ADR #490: one person, shaped like Your account — the header with the photo, then tabs of cards. */
 .person-editor { display: grid; gap: var(--space-4); }
 .person-editor .access-tabs { margin-bottom: 0; }
-.pe-head { display: flex; justify-content: space-between; align-items: center; }
-.pe-head h3 { margin: 0; }
 .pe-header .pe-close { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 .pe-role { margin-top: var(--space-1); }
 .pe-role .seg { width: max-content; max-width: 100%; }
