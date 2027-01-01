@@ -30,6 +30,17 @@ SHARED = (
     "session) or a direct connection"
 )
 
+#: How soon the server notices that the leader's node is gone (ADR #623): probed after 5 s of
+#: silence, given up within 11 s. Without it the system's own limits hold, from minutes to hours,
+#: and the lock was free only at the fence, after a minute. A server on a system without one of
+#: them, or a socket that is not TCP, leaves it unset.
+LOST_PEER = {
+    "tcp_keepalives_idle": "5",
+    "tcp_keepalives_interval": "2",
+    "tcp_keepalives_count": "3",
+    "tcp_user_timeout": "11000",
+}
+
 
 def name(*, reader: bool) -> str:
     """How the connection shows in ``pg_stat_activity``."""
@@ -52,6 +63,7 @@ def settings(schema: str, *, reader: bool, read_timeout_s: float, fence_s: float
     if fence_s:  # ADR #542: a hung leader's session ends, and its lock with it
         ms = str(int(fence_s * 1000))
         values["idle_session_timeout"] = values["idle_in_transaction_session_timeout"] = ms
+        values |= LOST_PEER
     return values
 
 

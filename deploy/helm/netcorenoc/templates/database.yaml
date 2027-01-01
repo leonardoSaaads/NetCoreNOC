@@ -14,7 +14,9 @@
 {{- end }}
 {{- end }}
 # The database (CloudNativePG): a primary and two replicas on three nodes, one replica synchronous,
-# so a failover loses no committed trap. The operator promotes a replica in about 30 s; the
+# so a failover loses no committed trap. Which of the two confirmed the last commit, only both can
+# say: with one of them away too, `failoverQuorum` keeps the operator from promoting the other, which
+# may be behind (ADR #623); it waits, or a person decides. The operator promotes a replica in about 30 s; the
 # appliance's watchdog (appliance.watchdogSeconds) is longer, so the leader rides it out. A primary
 # cut off from the API server and from the other instances stops itself (the operator's isolation
 # check): it cannot go on accepting writes nobody replicates.
@@ -58,6 +60,7 @@ spec:
       method: any
       number: {{ $db.synchronous.number }}
       dataDurability: {{ $db.synchronous.dataDurability }}
+      failoverQuorum: {{ eq $db.synchronous.dataDurability "required" }}
     {{- end }}
     {{- /* One instance (k3s, a lab) has no replica to wait for: the operator refuses a synchronous
     configuration it cannot meet, so none is written (ADR #553). */}}

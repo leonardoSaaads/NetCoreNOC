@@ -19,6 +19,7 @@ Two things in this file are load-bearing rather than cosmetic:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
@@ -140,6 +141,7 @@ def create_app(
     app = FastAPI(
         title="NetCoreNOC", version=__version__, docs_url=None, redoc_url=None, openapi_url=None
     )
+    app.state.stopping = asyncio.Event()  # set by `QuietServer.stop`: the live streams end
     # v0.24.0 (ADR #400): read the built-in trap pack now, so the first screen that resolves a
     # class does not pay for decompressing it. Cached: every later call is free.
     trappack.pack()

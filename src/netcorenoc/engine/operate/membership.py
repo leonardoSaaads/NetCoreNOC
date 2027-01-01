@@ -130,7 +130,7 @@ def split(engine: Engine, situation_id: int, new_situation: int, departing: set[
 
 async def reroot(engine: Engine, *situations: int) -> None:
     """The probable root of each, picked again from the members it has now, by the rule an arriving
-    alarm uses. Until v0.34.1 the root stayed the one it was: a merge kept the destination's own
+    alarm uses. Until v0.35.0 the root stayed the one it was: a merge kept the destination's own
     when the other's explained both, and a split or a move could leave it on an alarm that had gone.
     The caller holds the transaction of the rows it moved."""
     brokers = await engine.store.situation_brokers(list(situations))

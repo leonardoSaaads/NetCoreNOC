@@ -20,6 +20,7 @@ import { html, Component } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { Loading, Failed } from "../../../widgets/widgets.js";
 import { Icon } from "../../../widgets/icons.js";
+import { keepFresh } from "../../../core/live.js";
 import { can } from "../../../core/session.js";
 import { count, relative, timeTitle } from "../../../core/format.js";
 import { SetCard } from "./setrows.js";
@@ -30,6 +31,9 @@ import { Topology, nodeTone, podTone } from "./availtopo.js";
 import { Detail } from "./availdetail.js";
 
 export { CheckList, STATES, StateChip };
+
+/** What the server itself checks again no sooner than (`availability.FRESH_S`). */
+const LOOK_MS = 10000;
 
 /** How many checks are in each state, worst first. */
 function Tally({ checks }) {
@@ -70,18 +74,30 @@ export function firstPick(t, inputs) {
   return warn ? warn.id : `c:${t.me}`;
 }
 
+/** Whether what somebody picked is still there: a pod or a node can go while the screen is open. */
+function stands(t, pick) {
+  if (!pick || !t) return false;
+  const [kind, name] = [pick.slice(0, pick.indexOf(":")), pick.slice(pick.indexOf(":") + 1).split("/")[0]];
+  const among = { node: t.nodes, pod: t.pods, ctr: t.pods, c: t.containers }[kind];
+  return !among || among.some((x) => x.name === name);
+}
+
 export class AvailabilitySettings extends Component {
   constructor(props) {
     super(props);
     this.state = { data: null, error: null, busy: false, pick: null };
-    this.reload = this.reload.bind(this);
+    this.reload = () => { this.setState({ busy: true }); return this.read(); };
     this.pick = (pick) => this.setState({ pick });
   }
 
-  componentDidMount() { this.reload(); }
+  componentDidMount() {
+    this.reload();
+    this.stop = keepFresh(() => this.read(), LOOK_MS);  // while a leader or a node is replaced
+  }
 
-  async reload() {
-    this.setState({ busy: true });
+  componentWillUnmount() { this.stop(); }
+
+  async read() {
     try {
       this.setState({ data: await get("/api/availability"), error: null, busy: false });
     } catch (error) {
@@ -94,11 +110,12 @@ export class AvailabilitySettings extends Component {
     if (!data) return html`<${Loading} label="Checking availability" />`;
     const writable = can("config.write");
     const inputs = inputsOf(data);
-    const picked = pick || firstPick(data.topology, inputs);
+    const picked = stands(data.topology, pick) ? pick : firstPick(data.topology, inputs);
     const backups = data.backups || {};
     return html`<div class="set-stack avl">
       <div class="avl-head">
         <${Tally} checks=${data.checks} />
+        ${error ? html`<span class="avl-tally avl-warn" role="alert" title=${error.message}>No answer now</span>` : null}
         <span class="muted">Checked <span title=${timeTitle(data.at)}>${relative(data.at)}</span></span>
         <button type="button" disabled=${busy} onClick=${this.reload}><${Icon} name="pulse" />
           ${busy ? "Checking…" : "Check now"}</button>

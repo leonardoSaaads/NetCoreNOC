@@ -62,8 +62,6 @@ from netcorenoc.engine.operate import pods as keeper
 
 #: A screen read within this long of the last refresh is served from it.
 FRESH_S = 10.0
-#: ADR #542: a standby seen within this long is waiting (it reports every `REPORT_EVERY_S`).
-WAITING_S = 3 * takeover.REPORT_EVERY_S
 #: ADR #542: how long a saved size waits for the pods to be resized before it answers.
 APPLY_WAIT_S = 15.0
 #: ADR #556: the request's kind for each act a check's button asks for.
@@ -102,7 +100,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "led_since": store.led_since,
             "instances": instances,
             "standby_waiting": any(
-                i["role"] == "standby" and i["seen_s"] < WAITING_S for i in instances
+                i["role"] == "standby" and i["seen_s"] < checks.SEEN_S for i in instances
             ),
             "handoff_waiting": waiting,
             "resources": pods.status(size),

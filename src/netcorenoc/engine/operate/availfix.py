@@ -87,11 +87,11 @@ def _fix(check: dict[str, Any], where: str, backups: bool, pod: str) -> dict[str
 def attach(
     checks: list[dict[str, Any]], where: str, backups: bool, pod: str = ""
 ) -> list[dict[str, Any]]:
-    """``checks`` with a ``fix`` on each one that has one: ``where`` is `topology.platform`'s
-    word (``kubernetes``, or :data:`MANAGED` with the ``pod`` a command runs in, as ``kubectl
-    exec`` takes it), ``backups`` whether a backup service is configured at all."""
+    """``checks`` with a ``fix`` on each one that has one and does not bring its own: ``where`` is
+    `topology.platform`'s word (``kubernetes``, or :data:`MANAGED` with the ``pod`` a command runs
+    in, as ``kubectl exec`` takes it), ``backups`` whether a backup service is configured at all."""
     out = []
     for check in checks:
-        fix = _fix(check, where, backups, pod)
+        fix = check.get("fix") or _fix(check, where, backups, pod)
         out.append({**check, "fix": fix} if fix else check)
     return out

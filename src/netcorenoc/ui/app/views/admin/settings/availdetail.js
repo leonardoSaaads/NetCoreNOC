@@ -101,17 +101,22 @@ export function Detail({ id, data, writable, onSaved }) {
   if (id.startsWith("node:")) {
     const n = (t.nodes || []).find((x) => `node:${x.name}` === id);
     if (!n) return null;
-    return html`<${Head} icon="server" title=${n.name} tone=${nodeTone(n)} words=${n.ready === false ? "Not ready" : null} />
+    return html`<${Head} icon="server" title=${n.name} tone=${nodeTone(n)} words=${n.ready === false ? "Not ready" : n.unschedulable ? "Cordoned" : null} />
       <${Facts} rows=${[["System", n.os && `${shortOs(n.os)} · ${n.arch}`], ["Kubernetes", n.kubelet],
         ["Runtime", n.runtime], ["Address", n.address && html`<code>${n.address}</code>`], ["Zone", n.zone],
         ["Size", n.cpu_m != null && `${cores(n.cpu_m)} · ${mib(n.memory_mib)}`],
-        ["Roles", (n.roles || []).join(", ")], ["Pressure", (n.pressure || []).join(", ")],
-        ["Scheduling", n.unschedulable ? "Cordoned: no new pod starts here" : null]]} />`;
+        ["Roles", (n.roles || []).join(", ")], ["Pressure", (n.pressure || []).join(", ")]]} />
+      ${n.ready && n.unschedulable ? html`<p class="muted">No new pod starts here until its maintenance is over:</p>
+        <${CopyFix} label="Open it again" text=${`kubectl uncordon ${n.name}`} />` : null}
+      ${n.ready === false ? html`<p class="muted">Its pods stay where they are until it answers. If it is off for good,
+        let them start elsewhere:</p><${CopyFix} label="Only once it is really off"
+        text=${`kubectl taint nodes ${n.name} node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`} />` : null}`;
   }
   if (id.startsWith("ctr:")) {
     const [pod, name] = id.slice(4).split("/");
-    const c = (((t.pods || []).find((p) => p.name === pod) || {}).containers || []).find((x) => x.name === name);
-    return c ? html`<${Head} icon="box" title=${`${pod} / ${name}`} tone=${ctrTone(c)} /><${Container} c=${c} />` : null;
+    const of = (t.pods || []).find((p) => p.name === pod) || {};
+    const c = (of.containers || []).find((x) => x.name === name);
+    return c ? html`<${Head} icon="box" title=${`${pod} / ${name}`} tone=${ctrTone(c, of)} /><${Container} c=${c} />` : null;
   }
   const pod = (t.pods || []).find((p) => `pod:${p.name}` === id);
   const box = (t.containers || []).find((c) => `c:${c.name}` === id);
@@ -121,14 +126,14 @@ export function Detail({ id, data, writable, onSaved }) {
   const kind = item.kind;
   const leads = kind === "appliance" && (item.role === "leader" || item.name === t.me);
   return html`<${Head} icon=${kind === "database" ? "database" : kind === "backup" ? "download" : "box"}
-      title=${item.name} tone=${tone} words=${item.role} />
-    <${Facts} rows=${[["Node", pod && pod.node], ["Since", item.since && when(item.since)],
+      title=${item.name} tone=${tone} words=${item.lost ? "its node does not answer" : item.role} />
+    <${Facts} rows=${[["Node", pod && pod.node], ["Waits for", pod && pod.waits_for], ["Since", item.since && when(item.since)],
       ["Version", kind === "database" ? null : item.version], ["Size", pod && pod.cpu_m != null && `${cores(pod.cpu_m)} · ${mib(pod.memory_mib)}`],
       ["Containers", pod && (pod.containers || []).map((c) => `${c.name}${c.restarts ? ` (${c.restarts} restarts)` : ""}`).join(", ")]]} />
     ${kind === "database" && (!pod || item.role === "primary") ? html`<${Database} database=${data.database || {}} />` : null}
     ${kind === "backup" ? html`<${Facts} rows=${[["Streaming", item.state || "unknown"],
       ...Object.entries((data.backups || {}).last_good || {}).map(([k, r]) => [`Last ${k.replace("_", " ")}`, when(r.finished_at)])]} />` : null}
-    ${leads && data.cluster ? html`<${HandOver} cluster=${data.cluster} writable=${writable} />` : null}
+    ${leads && data.cluster ? html`<${HandOver} key=${item.name} cluster=${data.cluster} writable=${writable} />` : null}
     ${leads && data.cluster?.resources?.available ? html`<${PodSize} resources=${data.cluster.resources}
       writable=${writable} onSaved=${onSaved} />` : null}`;
 }

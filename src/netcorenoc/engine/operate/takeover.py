@@ -72,11 +72,14 @@ log = logging.getLogger("netcorenoc")
 #: This process's name: the pod's, under Kubernetes (a StatefulSet's are stable).
 INSTANCE = (socket.gethostname() or "netcorenoc")[:253]
 #: The standby: between two tries for the lock, and between two reports (and hand-overs).
-POLL_S = 2.0
+POLL_S = 1.0
 #: A standby that cannot open the store yet — the database or the schema not there — tries again.
 OPEN_RETRY_S = 5.0
-#: How long a new leader waits for its labels before going on (the leader's loop retries).
+#: How long a new leader waits for its labels before it goes on, the tries going on beside it: a
+#: node lost takes an API server with it, and etcd may be choosing a leader of its own (ADR #623).
 LABEL_WAIT_S = 3.0
+#: One try of it: each is a new connection, which may lead to an API server that is there.
+LABEL_TRY_S = 1.0
 #: A leader that stopped goes on receiving until its successor holds the traps' Service: at most
 #: this long, then this long after its label moved, while kube-proxy and the load balancer follow.
 LINGER_MAX_S = 20.0
@@ -84,6 +87,7 @@ LINGER_AFTER_S = 2.0
 #: How long a new leader's ``/healthz`` stays alive while its engine warms up and replays its spool
 #: (the chart's five minutes to start): past it, a start that hangs fails liveness and is restarted.
 WARMUP_S = 300.0
+_labelling: list[asyncio.Task[None]] = []  # `Standby.lead`, while the API does not answer
 _probes: list[standby_http.ProbeServer] = []
 _leading: list[Standby] = []  # the lock taken, the receiver not bound yet: `lead`
 _receivers: list[tuple[IngestProcess, Kube]] = []  # the lock still held: `close_receiver`
@@ -200,18 +204,31 @@ class Standby:
         """Label this pod the leader, and every other pod a standby, the moment its receiver is
         bound (ADR #542). The traps' Service then sends here before the engine has warmed up, where
         waiting for the leader's loop cost the lab ~9 s of lost traps; and the leader that stopped,
-        which goes on receiving until its label moves (`linger`), stops. The loop labels them
-        again if this fails."""
+        which goes on receiving until its label moves (`linger`), stops. An API that does not
+        answer yet is asked again every second, and the start goes on meanwhile; the leader's loop
+        (`pods.py`) keeps the labels from then on."""
         if self.kube is None:
             return
-        try:
-            async with asyncio.timeout(LABEL_WAIT_S):
-                await self.kube.label(INSTANCE, "leader")
-                for name in sorted(set(self.kube.pods) - {INSTANCE}):
-                    with contextlib.suppress(KubeError):  # scaled down, or not ours to label
-                        await self.kube.label(name, "standby")
-        except (KubeError, TimeoutError) as exc:
-            log.warning("could not label this pod the leader yet: %s", exc or "no answer")
+        task = asyncio.create_task(self._lead(self.kube))
+        _labelling.append(task)
+        if not (await asyncio.wait({task}, timeout=LABEL_WAIT_S))[0]:
+            log.warning("could not label this pod the leader yet: the Kubernetes API is silent")
+
+    async def _lead(self, kube: Kube) -> None:
+        while True:
+            try:
+                await asyncio.wait_for(kube.label(INSTANCE, "leader"), LABEL_TRY_S)
+                break
+            except TimeoutError:
+                continue
+            except KubeError as exc:
+                if 0 < exc.status < 500:  # an answer, and a refusal: the loop says it again
+                    log.warning("could not label this pod the leader: %s", exc)
+                    return
+            await asyncio.sleep(LABEL_TRY_S)
+        for name in sorted(set(kube.pods) - {INSTANCE}):
+            with contextlib.suppress(KubeError):  # scaled down, or not ours to label
+                await kube.label(name, "standby")
 
     async def _label(self) -> None:
         """Take the leader's label off this pod: a container restarted in place keeps its labels,
@@ -269,6 +286,8 @@ async def close_receiver(transport: Any, settings: Settings) -> None:
     the leader's address while it terminates, so what arrives meanwhile is spooled, not lost, and
     handed over when this pod next starts; the lab lost ~3 s of traps without it. One replica has
     no successor: waiting for it added its 20 s to every restart (ADR #563)."""
+    while _labelling:
+        _labelling.pop().cancel()
     kube = Kube.from_environment(settings.kube_pods) if settings.standby else None
     alone = kube is not None and set(kube.pods) == {INSTANCE}
     if kube is not None and not alone and isinstance(transport, IngestProcess):

@@ -36,6 +36,8 @@ SHOWN = (
     "timezone",
     "statement_timeout",
     "idle_session_timeout",
+    "tcp_keepalives_idle",
+    "tcp_user_timeout",
     "idle_in_transaction_session_timeout",
     "synchronous_commit",
 )
@@ -70,6 +72,8 @@ async def test_the_store_holds_its_settings_behind_a_pooler(db_url: str) -> None
         assert writer["search_path"] == "netcorenoc" and writer["timezone"] == "UTC"
         assert writer["idle_session_timeout"] == "1min", "the fence of ADR #542"
         assert writer["idle_in_transaction_session_timeout"] == "1min"
+        # ADR #623: a leader whose node is gone is noticed in seconds, not at the fence.
+        assert (writer["tcp_keepalives_idle"], writer["tcp_user_timeout"]) == ("5", "11000")
         assert writer["statement_timeout"] == "0", "a provider's limit would cut a migration"
         assert store._db.pool is not None
         async with store._db.pool.acquire() as raw:

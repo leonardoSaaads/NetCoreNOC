@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from netcorenoc.crosscutting.process import hostnet
-from netcorenoc.engine.operate import availdb, breakglass, trapsources
+from netcorenoc.engine.operate import availdb, breakglass, takeover, trapsources
 from netcorenoc.engine.operate.availdb import age as _age
 from netcorenoc.engine.operate.availdb import check as _check
 from netcorenoc.engine.operate.availplugins import check_plugins
@@ -48,6 +48,8 @@ __all__ = ["REFRESH_EVERY_S", "Availability", "ProbeLog", "save_thresholds", "th
 log = logging.getLogger("netcorenoc")
 
 REFRESH_EVERY_S = 60.0
+#: A standby seen within this long is waiting (ADR #542).
+SEEN_S = 3 * takeover.REPORT_EVERY_S
 #: What an outside monitor calls. A call from this host itself (the container's own health check)
 #: is not an outside view, and is not counted.
 PROBED = ("/healthz", "/readyz", "/api/metrics")
@@ -103,8 +105,9 @@ class Availability:
         resources: ResourceSampler | None = None,
         clock: Callable[[], float] = lambda: time.time(),  # read per call: a frozen clock holds
         database: availdb.CloudNativePG | None = None,  # on Kubernetes, the chart's (ADR #542)
+        standbys: tuple[str, ...] = (),  # the other pods of the chart's StatefulSet
     ) -> None:
-        self.engine, self.database = engine, database
+        self.engine, self.database, self.standbys = engine, database, standbys
         self.store = engine.store
         self.resources = resources
         self.clock = clock
@@ -130,6 +133,7 @@ class Availability:
         sources: list[dict[str, Any]] = []
         emergency: dict[str, Any] | None = None
         plugins: list[dict[str, Any]] = []
+        instances: list[dict[str, Any]] = []
         try:
             async with self.store.reading():
                 limits = await thresholds(self.store)
@@ -140,6 +144,7 @@ class Availability:
                 sources = await self.store.recent_trap_sources(now - trapsources.WINDOW_S)
                 emergency = await breakglass.read(self.store)
                 plugins = await self.store.plugins_health()
+                instances = await self.store.instances()
         except STORAGE_ERRORS as exc:
             error = type(exc).__name__
         failover = self.store.failover_status()
@@ -151,6 +156,7 @@ class Availability:
             *self._backups(limits, good, now, error, cluster),
             availdb.archive(role, error),
             availdb.failover(failover, role, error, now, cluster),
+            *self._standby(instances, error),
             *self._brokers(brokers, now),
             trapsources.check_sources(sources, self.platform),
             *breakglass.check_access(emergency, now),
@@ -171,6 +177,20 @@ class Availability:
         return self.last
 
     # -- the checks ---------------------------------------------------------------------------
+
+    def _standby(self, instances: list[dict[str, Any]], error: str | None) -> list[dict[str, Any]]:
+        """Whether a pod of the chart waits to take over (ADR #623): with none, the next fault of
+        this one stops everything, and until now only the picture's empty place said so."""
+        if not self.standbys or error:
+            return []
+        seen = {i["name"] for i in instances if i["role"] == "standby" and i["seen_s"] < SEEN_S}
+        waiting = [name for name in self.standbys if name in seen]
+        if waiting:
+            detail = f"{' and '.join(waiting)} waiting to take over."
+            return [_check("standby", "ok", "Standby", detail)]
+        names = " or ".join(self.standbys)
+        detail = f"None is waiting: if this leader stops, so do the traps, until {names} is back."
+        return [_check("standby", "warn", "Standby", detail)]
 
     def _probe(self, limits: dict[str, float], now: float) -> dict[str, Any]:
         last, limit = self.probes.last(), limits["probe_max_age_s"]

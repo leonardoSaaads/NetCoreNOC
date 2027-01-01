@@ -8,7 +8,8 @@
  *     several on top of each other;
  *   * trunks that share a gap stand apart, in the order that keeps them from crossing;
  *   * lines that arrive at one side of a box arrive at different heights;
- *   * where the two boxes stand level, the line is straight.
+ *   * where the two boxes stand level, the line is straight;
+ *   * a trunk's word stands on its longest stretch clear of other lines and of the nodes' names.
  */
 
 /** The lines: the server's relations, and what is sent to whoever receives. */
@@ -24,6 +25,7 @@ export function lineList(t, inputs) {
 const PORT = 12; // between two lines arriving at the same side of a box
 const EDGE = 9; // how near a box's corner a line may leave or arrive
 const TURN = 7; // a corner's radius
+const WORD = 20; // half the width of a word
 
 const middle = (r) => r.top + r.height / 2;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -42,18 +44,24 @@ export function rounded(points) {
   return `${d} L${x} ${y}`;
 }
 
-/** The middle of the longest stretch of a trunk no line leaves it in: where its word may stand. */
-function clearing(turns) {
-  const ys = [...turns].sort((p, q) => p - q);
-  let best = [ys[0], ys[0]];
-  for (let i = 1; i < ys.length; i += 1) if (ys[i] - ys[i - 1] > best[1] - best[0]) best = [ys[i - 1], ys[i]];
+/** The middle of the longest stretch of a trunk where no line leaves it and no name (`names`, each
+ *  its top and bottom) is written over it: where its word may stand. */
+function clearing(turns, names) {
+  const [top, end] = [Math.min(...turns), Math.max(...turns)];
+  let at = top; let best = [top, top];
+  for (const [from, to] of [...turns.map((y) => [y, y]), ...names].sort((p, q) => p[0] - q[0])) {
+    const until = Math.min(from, end);
+    if (until - at > best[1] - best[0]) best = [at, until];
+    at = Math.max(at, to);
+  }
   return (best[0] + best[1]) / 2;
 }
 
 /** Each line's path. A line brings the rectangles of its boxes (`a`, `b`) and its gap (`gap`: the
  *  two x between which it may turn); `back` says that both boxes stand in the same column, so it
- *  leaves and arrives by the right. The first line of a trunk carries the trunk's word. */
-export function routes(lines) {
+ *  leaves and arrives by the right. The first line of a trunk carries the trunk's word, kept off
+ *  the rectangles of `heads`. */
+export function routes(lines, heads = []) {
   // Where each line arrives: side by side, in the order they come from, one above the other.
   const arriving = new Map();
   for (const l of lines) arriving.set(l.to, [...(arriving.get(l.to) || []), l]);
@@ -79,8 +87,10 @@ export function routes(lines) {
     if (fall >= 0) ordered.reverse(); // going down, the lower one turns first
     ordered.forEach((group, i) => {
       const [x0, x1] = group[0].gap;
-      for (const l of group) trunkOf.set(l, Math.round(x0 + ((i + 1) * (x1 - x0)) / (ordered.length + 1)));
-      spoken.set(group[0], clearing([middle(group[0].a), ...group.map((l) => portOf.get(l))]));
+      const x = Math.round(x0 + ((i + 1) * (x1 - x0)) / (ordered.length + 1));
+      for (const l of group) trunkOf.set(l, x);
+      const over = heads.filter((h) => h.left < x + WORD && h.right > x - WORD).map((h) => [h.top, h.bottom]);
+      spoken.set(group[0], clearing([middle(group[0].a), ...group.map((l) => portOf.get(l))], over));
     });
   }
   return lines.map((l) => {

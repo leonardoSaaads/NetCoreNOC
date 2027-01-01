@@ -21,7 +21,7 @@ import pytest
 
 import kubefake
 from netcorenoc.crosscutting.process import standby_http
-from netcorenoc.crosscutting.process.kube import Kube
+from netcorenoc.crosscutting.process.kube import Kube, KubeError
 from netcorenoc.crosscutting.process.settings import Settings, SettingsError
 from netcorenoc.engine.operate import spoolid, takeover, watchdog
 from netcorenoc.ingest.pipeline import records, spool
@@ -313,6 +313,43 @@ async def test_a_new_leader_is_labelled_once_its_receiver_is_bound_and_its_peers
         pass
     _close(await takeover.release_probes())
     await takeover.lead()  # refused: logged, and the leader's loop tries again
+
+
+async def test_a_silent_api_is_asked_again_for_the_leaders_label_while_the_start_goes_on(
+    store: Store, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """ADR #623, on k3s with the leader's node off: the API server and etcd's leader went with it,
+    one try of 3 s ended unanswered, and the next was the leader's loop's, 15 s later — 27 s in
+    which traps went to no pod. It is asked again each second, and the start does not wait."""
+    api = kubefake.FakeApi(kubefake.pod(takeover.INSTANCE))
+    client = kubefake.kube(api, tmp_path, pods=(takeover.INSTANCE,))
+    monkeypatch.setattr(Kube, "from_environment", lambda *_: client)
+    monkeypatch.setattr(takeover, "LABEL_WAIT_S", 0.05)
+    monkeypatch.setattr(takeover, "LABEL_TRY_S", 0.02)
+    answers, label = iter(["silent", "unready", "silent"]), client.label
+
+    async def asked(name: str, role: str) -> dict[str, Any]:
+        how = next(answers, "label")
+        if how == "silent":
+            await asyncio.sleep(60)
+        if how == "unready":
+            raise KubeError("apiserver not ready", 503)
+        return await label(name, role)
+
+    monkeypatch.setattr(client, "label", asked)
+    here = dataclasses.replace(
+        Settings(), http_host="127.0.0.1", http_port=_free_port(), standby=True
+    )
+    async with takeover.waiting(store, here):
+        pass
+    _close(await takeover.release_probes())
+    began = time.monotonic()
+    await takeover.lead()
+    assert time.monotonic() - began < 5 and "labels" not in api.pods[takeover.INSTANCE]["metadata"]
+    async with asyncio.timeout(10):
+        while "labels" not in api.pods[takeover.INSTANCE]["metadata"]:
+            await asyncio.sleep(0.01)
+    assert api.pods[takeover.INSTANCE]["metadata"]["labels"] == {"netcorenoc-role": "leader"}
 
 
 def _with_ready(pod: dict[str, Any], ready: str, deleting: bool = False) -> dict[str, Any]:

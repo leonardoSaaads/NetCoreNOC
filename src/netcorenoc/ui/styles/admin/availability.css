@@ -12,6 +12,10 @@
 /* ADR #542: the one act on the appliance's instances, under their table. */
 .avl-handover { margin-top: var(--space-3); }
 .avl-handover > button { display: inline-flex; align-items: center; gap: var(--space-1); }
+.avl-size { display: grid; gap: var(--space-2); justify-items: start; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.avl-size h4, .avl-size .topo-facts { margin: 0; justify-self: stretch; }
+.avl-size > button { display: inline-flex; align-items: center; gap: var(--space-1); }
+.avl-size .avl-form { padding: 0; justify-self: stretch; }
 .avl-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }
 .avl-tally { padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sm); font-weight: 600; }
 .avl-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
@@ -74,7 +78,8 @@
 .topo-tier-name { color: var(--fg-muted); font-size: var(--fs-xs); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
 .topo-frame { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: 14px; background: color-mix(in srgb, var(--accent) 4%, transparent); }
 .topo-lanes { display: grid; gap: var(--space-2); }
-.topo-cells { display: grid; grid-template-columns: repeat(var(--tiers, 1), minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+/* A database pod's name and role are the longer ones (`netcorenoc-db-3`, `Replica · sync`). */
+.topo-cells { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: var(--gap); align-items: center; }
 /* Lanes keep room on their right for what the primary streams to a replica in another lane. */
 .topo-lanes .topo-cells { padding-right: 3rem; }
 .topo-has-out .topo-lanes .topo-cells { padding-right: 0; }
@@ -96,6 +101,7 @@
 .topo-box .icon-svg { color: var(--fg-muted); }
 .topo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .topo-badge { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.topo-box:not(.topo-ok) > .topo-badge, .topo-ctr > .topo-badge { background: color-mix(in srgb, var(--fg-muted) 18%, transparent); color: var(--fg); }
 .topo-sub { grid-column: 3 / -1; color: var(--fg-muted); font-size: var(--fs-xs); }
 .topo-box.topo-ctr { grid-template-columns: auto minmax(0, 1fr) auto; background: color-mix(in srgb, var(--fg-muted) 16%, var(--bg-raised)); border-color: transparent; font-size: var(--fs-xs); }
 .topo-box.topo-ctr.topo-warn { border-color: var(--warn); }
@@ -122,5 +128,5 @@
   /* A phone reads it top to bottom: the columns' names say what the lines did. */
   .topo, .topo.topo-has-out { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .topo-lines, .topo-cell-names { display: none; }
-  .topo-cells, .topo-lanes .topo-cells { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: 0; }
+  .topo-cells, .topo-lanes .topo-cells { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); gap: var(--space-3); padding: 0; }
 }
