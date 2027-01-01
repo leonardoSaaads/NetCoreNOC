@@ -23,7 +23,7 @@ import asyncpg
 import pytest
 
 from netcorenoc.store import STORAGE_ERRORS, Store, StoreRefusedError
-from netcorenoc.store.core import runtime_role
+from netcorenoc.store.core import runtime_role, session
 from netcorenoc.store.core.failover import NoServerError, connect, targets
 from netcorenoc.store.core.runtime_role import RuntimeRoleError, ensure, scram_verifier
 
@@ -72,8 +72,10 @@ async def test_the_store_holds_its_settings_behind_a_pooler(db_url: str) -> None
         assert writer["search_path"] == "netcorenoc" and writer["timezone"] == "UTC"
         assert writer["idle_session_timeout"] == "1min", "the fence of ADR #542"
         assert writer["idle_in_transaction_session_timeout"] == "1min"
-        # ADR #623: a leader whose node is gone is noticed in seconds, not at the fence.
-        assert (writer["tcp_keepalives_idle"], writer["tcp_user_timeout"]) == ("5", "11000")
+        # PostgreSQL keeps these for TCP alone: a Unix socket has no node to lose, and reads zero.
+        by_tcp = await store._db.writer_raw().fetchval("SELECT inet_server_addr() IS NOT NULL")
+        noticed = (writer["tcp_keepalives_idle"], writer["tcp_user_timeout"])
+        assert noticed == (("5", "11000") if by_tcp else ("0", "0"))
         assert writer["statement_timeout"] == "0", "a provider's limit would cut a migration"
         assert store._db.pool is not None
         async with store._db.pool.acquire() as raw:
@@ -90,6 +92,21 @@ async def test_the_store_holds_its_settings_behind_a_pooler(db_url: str) -> None
         assert store._db.writer_commit == writer["synchronous_commit"] == own, "not the reader's"
     finally:
         await store.close()
+
+
+def test_only_the_leaders_session_asks_to_be_missed_in_seconds() -> None:
+    """ADR #623: a leader whose node is gone is noticed within 11 s, and not at the fence. A reader
+    holds no lock, and a tool's writer (no fence) may be silent for as long as it works."""
+
+    def asked(reader: bool, fence_s: float) -> set[tuple[str, str]]:
+        values = session.settings("noc", reader=reader, read_timeout_s=30, fence_s=fence_s)
+        return values.items() & session.LOST_PEER.items()
+
+    assert asked(reader=False, fence_s=60) == set(session.LOST_PEER.items())
+    assert not asked(reader=True, fence_s=60) and not asked(reader=False, fence_s=0)
+    probes = {name: int(value) for name, value in session.LOST_PEER.items()}
+    given_up = probes["tcp_keepalives_interval"] * probes["tcp_keepalives_count"]
+    assert probes["tcp_keepalives_idle"] + given_up == 11 == probes["tcp_user_timeout"] // 1000
 
 
 @pytest.mark.usefixtures("pooler")
