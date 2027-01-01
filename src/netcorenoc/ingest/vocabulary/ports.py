@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.ingest.vocabulary import known_oids
-from netcorenoc.ingest.vocabulary.trappack import KIND_MARK
+from netcorenoc.ingest.vocabulary.columns import KIND_MARK
 
 #: The kind of interface before its place: `HundredGigE`, `xe-`, Huawei's `25GE`.
 _KIND = re.compile(r"\d*[A-Za-z][A-Za-z_ -]*(?=\d)")

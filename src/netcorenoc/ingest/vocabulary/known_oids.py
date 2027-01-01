@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from netcorenoc.ingest.vocabulary import own, trappack
+from netcorenoc.ingest.vocabulary import columns, own, trappack
 
 ENTERPRISE_PREFIX = "1.3.6.1.4.1."
 SNMP_TRAP_OID = "1.3.6.1.6.3.1.1.4.1.0"
@@ -96,6 +96,7 @@ IANA_ENTERPRISES: dict[int, str] = {
     4874: "Juniper (Unisphere)",
     4881: "Ruijie Networks",
     5003: "AudioCodes",
+    5504: "Zhone (DZS)",
     5875: "FiberHome",
     5951: "Citrix (NetScaler)",
     6027: "Dell (Force10)",
@@ -111,6 +112,7 @@ IANA_ENTERPRISES: dict[int, str] = {
     8691: "Moxa",
     8741: "SonicWall",
     8886: "Raisecom",
+    10072: "GW Delight",
     10876: "Supermicro",
     11863: "TP-Link",
     12356: "Fortinet",
@@ -119,6 +121,7 @@ IANA_ENTERPRISES: dict[int, str] = {
     14823: "Aruba (HPE)",
     14988: "MikroTik",
     17163: "Riverbed",
+    17409: "NSCRTV",
     17713: "Cambium Networks",
     19046: "Lenovo",
     21296: "Infinera",
@@ -129,6 +132,9 @@ IANA_ENTERPRISES: dict[int, str] = {
     29671: "Cisco Meraki",
     30065: "Arista Networks",
     33049: "Mellanox (NVIDIA)",
+    34592: "C-Data",
+    37950: "V-SOL",
+    40418: "SNR (NAG)",
     41112: "Ubiquiti",
     41263: "Nutanix",
     42229: "Coriant (Infinera)",
@@ -166,7 +172,7 @@ def port_name(instance: str, varbinds: Any) -> str | None:
     `5` — from its own ifName, else ifDescr, varbind (RFC 2863), or None. ``varbinds`` is the
     alarm's stored list of ``{oid, value}``, or its JSON text. An operator reads `ether5`; `5` they
     look up (ADR #476). The kind of fault beside the place is not part of it (ADR #599)."""
-    instance, kind, _ = instance.partition(trappack.KIND_MARK)
+    instance, kind, _ = instance.partition(columns.KIND_MARK)
     if isinstance(varbinds, str):
         try:
             varbinds = json.loads(varbinds)
@@ -281,7 +287,9 @@ def standard_severity(varbinds: list[dict[str, Any]]) -> tuple[str, int, str] | 
         if not isinstance(raw, str):
             continue
         oid = str(vb.get("oid", ""))
-        word = trappack.column_severity(oid, raw) or raw  # ADR #597: a number its MIB spells
+        if columns.is_over(oid, raw):
+            return "cleared", SEVERITY_VOCAB["cleared"], oid
+        word = columns.word(oid, raw) or raw  # ADR #597: a number its MIB spells
         rank = severity_rank(word)
         if rank is None:
             continue

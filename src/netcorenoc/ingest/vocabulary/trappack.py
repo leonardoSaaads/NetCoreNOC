@@ -29,6 +29,7 @@ from __future__ import annotations
 import bisect
 import gzip
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -43,10 +44,17 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     # LAST word, so `hwPowerFailResume` is a recovery and `upsBatteryLow` is not.
     (
         "cleared",
-        r"\b(resume|resumed|recover|recovered|recovery|restore|restored|clear|cleared|"
+        r"\b(resume|resumed|recov|recover|recovered|recovery|restore|restored|clear|cleared|"
         r"normal|ok|up|online|insert|inserted|back|resolved|return|returned|established|"
         r"present|good|end|ended|disappear|disappeared|deassert|deasserted|clr|falling|"
         r"cancel|cancelled|finish|finished|succeed|succeeded|success|recover(ed)?)$",
+    ),
+    # The server behind a login is equipment: with a concentrator's RADIUS away nobody signs in,
+    # and `hwRadiusAuthServerDown` read as a notice about a login (ADR #620).
+    (
+        "major",
+        r"\b(server( group)? (down|dead|unavailable|unreachable)|no server available|"
+        r"(peer|neighbou?r) (unavailable|not responding))\b",
     ),
     # Notices whose words would otherwise read as a fault: a refused login is an event, not a
     # failure of the equipment.
@@ -113,8 +121,13 @@ _FILLER = frozenset(
         "ind",
         "info",
         "msg",
+        "cp",
     }
 )
+
+#: Opposites that say a recovery only beside each other (ADR #620): `…ServerAvailable` ends
+#: `…ServerUnavailable`, while `…RecordsAvailable`, with no opposite in its module, is news.
+OPPOSITES = (("Available", "Unavailable"), ("Connected", "Disconnected"), ("Detected", "Lost"))
 
 
 def grade(name: str) -> str | None:
@@ -127,6 +140,15 @@ def grade(name: str) -> str | None:
         if pattern.search(text):
             return severity
     return None
+
+
+def ends_its_opposite(name: str, module: Container[str]) -> bool:
+    """Whether ``name`` is the better half of a pair its module declares (`OPPOSITES`)."""
+    head, ending = _parted(name)
+    return any(
+        head.endswith(good) and head.removesuffix(good) + bad + ending in module
+        for good, bad in OPPOSITES
+    )
 
 
 @dataclass(frozen=True)
@@ -236,61 +258,33 @@ CLEAR_SWAPS: tuple[tuple[str, str], ...] = (
     ("Recover", "Fault"),
     ("Recover", "Fail"),
     ("Recover", "Alarm"),
+    ("RecoverAlarm", "Alarm"),
     ("Restore", "Fault"),
     ("Recovery", ""),
     ("Normal", "Alarm"),
     ("Normal", ""),
     ("OK", "Failed"),
+    ("Recov", ""),
+    ("ClearAlarm", "Alarm"),
+    ("Resumed", "Failed"),
+    ("Recovery", "Exceed"),
+    *OPPOSITES,
 )
 
-#: What some vendors end every notification's name with: `…RaisedNotif`, `…ClearedNotif` (ADR #597).
-#: The words that say which is which stand before it.
-_ENDING = re.compile(r"(?:Notification|Notif|Traps?)$")
-
-#: Severity columns that carry a number, and what their MIB says each stands for (ADR #597). The
-#: trap's own statement, as an X.733 word would be; a number the table does not have says nothing.
-#: CISCO-ENTITY-ALARM-MIB `ceAlarmHistSeverity`: critical(1), major(2), minor(3), info(4).
-SEVERITY_COLUMNS: dict[str, dict[str, str]] = {
-    "1.3.6.1.4.1.9.9.138.1.3.3.1.5": {"1": "critical", "2": "major", "3": "minor"},
-}
-
-#: State columns whose protocol has **one** notification for a session lost and for its return, and
-#: the values that say it is back (ADR #615). RFC 4750 sends `ospfNbrStateChange` when a neighbour
-#: regresses and when it "progresses to a terminal state (e.g., 2-Way or Full)"; RFC 5643 repeats
-#: it for OSPFv3; Cisco sends its own for every step of a BGP session. Any other value ends nothing.
-_NEIGHBOUR = {"4": "cleared", "8": "cleared"}  # twoWay, full
-_PEER = {"6": "cleared"}  # established
-STATE_COLUMNS: dict[str, dict[str, str]] = {
-    "1.3.6.1.2.1.14.10.1.6": _NEIGHBOUR,  # OSPF-MIB ospfNbrState
-    "1.3.6.1.2.1.14.11.1.5": _NEIGHBOUR,  # OSPF-MIB ospfVirtNbrState
-    "1.3.6.1.2.1.191.1.9.1.8": _NEIGHBOUR,  # OSPFV3-MIB ospfv3NbrState
-    "1.3.6.1.2.1.191.1.11.1.8": _NEIGHBOUR,  # OSPFV3-MIB ospfv3VirtNbrState
-    "1.3.6.1.2.1.15.3.1.2": _PEER,  # BGP4-MIB bgpPeerState
-    "1.3.6.1.4.1.9.9.187.1.2.5.1.3": _PEER,  # CISCO-BGP4-MIB cbgpPeer2State
-}
-_SPELLED = {**SEVERITY_COLUMNS, **STATE_COLUMNS}
+#: What some vendors end every notification's name with: `…RaisedNotif`, `…ClearedNotif` (ADR #597),
+#: `…ServerDownCp` of a concentrator's control plane. The words that say which stand before it.
+_ENDING = re.compile(r"(?:Notification|Notif|Traps?|Cp)$")
 
 
-#: The column that says **which** fault a trap reports, where a MIB has one notification for all of
-#: them (ADR #599), as a prefix. CISCO-ENTITY-ALARM-MIB `ceAlarmHistAlarmType`.
-KIND_COLUMNS = ("1.3.6.1.4.1.9.9.138.1.3.3.1.4.",)
-#: Between the place and that kind in an alarm's instance: `1040 type 34`.
-KIND_MARK = " type "
-
-
-def column_severity(oid: str, value: str) -> str | None:
-    """The X.733 word for a numeric severity or state, when its column is one of the above."""
-    column = next((c for c in _SPELLED if oid.startswith(f"{c}.")), None)
-    return _SPELLED[column].get(value.strip()) if column else None
+def _parted(name: str) -> tuple[str, str]:
+    """A name's words, and the ending its vendor gives every name."""
+    ending = _ENDING.search(name)
+    return (name[: ending.start()], ending[0]) if ending else (name, "")
 
 
 def _fault_name(recovery: str, names: dict[str, str]) -> str | None:
     """The name, among one module's, of the fault that ``recovery`` ends."""
-    ending = _ENDING.search(recovery)
-    forms = [(recovery, "")]
-    if ending:
-        forms.append((recovery[: ending.start()], ending[0]))
-    for name, rest in forms:
+    for name, rest in dict.fromkeys(((recovery, ""), _parted(recovery))):
         for tail, head in CLEAR_SWAPS:
             if len(name) > len(tail) and name.endswith(tail):
                 fault = name[: -len(tail)] + head + rest

@@ -215,11 +215,12 @@ async def test_a_cleared_with_nothing_to_clear_creates_no_alarm(store: Store) ->
 
 def test_a_severity_word_is_never_the_instance() -> None:
     """With the severity first, raise and clear got the instances `major` and `cleared`: two rows
-    for one fault, and a clear that could never find its raise."""
+    for one fault, and a clear that could never find its raise. A trap that says nothing else is
+    about the device (ADR #620), and its clear is too."""
     raised, cleared = otm2(0), otm2(1, severity="cleared")
     assert raised.instance == cleared.instance == "1/5/1"
-    lone = trap(0, OTM2, [(SEVERITY, "str", "critical")])
-    assert lone.instance == "critical", "with nothing else to key on, the old answer stands"
+    lone = [trap(0, OTM2, [(SEVERITY, "str", said)]) for said in ("critical", "cleared")]
+    assert [event.instance for event in lone] == ["", ""]
 
 
 # --- ADR #433: notifications with no clear, and intermittent faults ------------------------------

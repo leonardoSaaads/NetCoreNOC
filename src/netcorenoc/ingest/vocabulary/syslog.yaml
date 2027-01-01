@@ -7,7 +7,8 @@
 # which is never used again for another message.
 #
 # Sources: Cisco IOS, IOS XE, IOS XR and NX-OS system message guides; Junos System Log Explorer;
-# Huawei VRP log reference; Nokia SR OS log events guide; the profiles of napalm-logs (Apache-2.0)
+# Huawei VRP log reference; Nokia SR OS log events guide; the source of accel-ppp and FreeRADIUS
+# for what a broadband concentrator and its RADIUS say; the profiles of napalm-logs (Apache-2.0)
 # were read for which messages matter, and nothing of them is copied here.
 
 - id: 1
@@ -123,3 +124,17 @@
   raise:
     - "SYS-5-RESTART: System restarted"
     - "PLATFORM-5-SYSTEM_RESTART"
+
+- id: 11
+  name: RADIUS server not responding
+  severity: major
+  raise:
+    - "radius: server({server}) not responding"
+
+- id: 12
+  name: RADIUS home server down
+  severity: major
+  raise:
+    - "Marking home server {server} port {*} as dead"
+  clear:
+    - "Marking home server {server} port {*} alive"
