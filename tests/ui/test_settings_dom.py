@@ -269,7 +269,7 @@ async def test_availability_draws_the_cluster_and_a_fix_is_one_click(store: Stor
         '"Debian 13"',
         '"Ubuntu 24.04"',
         '"RHEL 10.1"',
-        'aria-label="rhel: needs attention"',
+        'aria-label="rhel, Not ready: needs attention"',
         'aria-label="netcorenoc-0, Leader: healthy"',
         'aria-label="netcorenoc-db-1, Primary: healthy"',
         'aria-label="netcorenoc-1, Standby: needs attention"',
@@ -295,6 +295,47 @@ async def test_availability_draws_the_cluster_and_a_fix_is_one_click(store: Stor
     dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
     assert "Outside the cluster" in dump and "Not placed yet" not in dump
     assert 'aria-label="db.example.net, Primary: healthy"' in dump and "v17.12" in dump
+
+
+@dom_test
+async def test_a_lost_node_is_drawn_so_and_says_what_frees_its_pods(store: Store) -> None:
+    """ADR #623, seen on k3s with a server's plug pulled: Kubernetes keeps what it last knew of
+    that node's pods, so their containers were drawn healthy, and nothing said that they wait for
+    a person. A node put out of use by one says that, and a pod without a place says why."""
+    routes = copy.deepcopy((await uifixtures.all_routes(store))["admin"])
+    lost, waiting = "No answer", "0/3 nodes are available: 1 node(s) were unschedulable"
+    routes["/api/availability"]["json"]["topology"] = {
+        "platform": "kubernetes", "distribution": "k3s", "version": "v1.37.4+k3s1",
+        "namespace": "noc", "me": "netcorenoc-0", "error": None,
+        "nodes": [_node("one", "K3s v1.37.4+k3s1"),
+                  _node("two", "K3s v1.37.4+k3s1", ready=False) | {"unschedulable": True},
+                  _node("three", "K3s v1.37.4+k3s1") | {"unschedulable": True}],
+        "pods": [_pod("netcorenoc-0", "appliance", "leader", "one"),
+                 _pod("netcorenoc-1", "appliance", "standby", "two") | {"lost": True},
+                 _pod("netcorenoc-db-2", "database", "primary", "three"),
+                 _pod("netcorenoc-db-3", "database", "", None, ready=False)
+                 | {"waits_for": waiting}],
+        "links": [{"from": "netcorenoc-0", "to": "netcorenoc-db-2", "kind": "writes"}],
+    }  # fmt: skip
+    where = "#/settings?tab=system&section=availability"
+    dump = domdriver.run_scenario("render", {"routes": routes, "navigate": where})["dump"]
+    for text in (
+        f'aria-label="netcorenoc-1, {lost}: unknown"',
+        'aria-label="netcorenoc: unknown"',
+        'aria-label="three, Cordoned: needs attention"',
+        'aria-label="two, Not ready: needs attention"',  # out of use too, and that matters less
+        "kubectl taint nodes two node.kubernetes.io/out-of-service",
+        "Only once it is really off",
+    ):
+        assert text in dump, text
+    clicked = domdriver.run_scenario(
+        "submitForm", {"routes": routes, "navigate": where, "click": ["netcorenoc-db-3"]}
+    )["dump"]
+    assert "Not placed yet" in clicked and waiting in clicked
+    clicked = domdriver.run_scenario(
+        "submitForm", {"routes": routes, "navigate": where, "click": ["threeCordonedK3s 1.37"]}
+    )["dump"]
+    assert "kubectl uncordon three" in clicked
 
 
 @dom_test

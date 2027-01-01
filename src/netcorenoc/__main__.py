@@ -292,7 +292,10 @@ def _openapi(output: str | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="netcorenoc", description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="netcorenoc",
+        description="NetCoreNOC's command line. See `netcorenoc COMMAND --help` for each one.",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     audit_parser = sub.add_parser("audit", help="audit-log tooling")
     audit_sub = audit_parser.add_subparsers(dest="audit_command", required=True)

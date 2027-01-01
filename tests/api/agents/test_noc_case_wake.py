@@ -185,11 +185,14 @@ async def test_access_granted_wakes_the_case_that_waited_for_it(store: Store) ->
         run = {"id": 1, "trigger": "assignment", "situation_id": sid}
         brief = await agent_tools.briefing(store, run)
         assert brief is not None
-        assert brief["devices"][0]["address"] == DEVICE and brief["devices"][0]["credential"]
+        assert brief["devices"][0]["address"] == DEVICE
         text = agent_tools.first_message(run, brief)
         assert "Why it is back: The agents were given access" in text
         assert f"{DEVICE} (Ciena)" in text, "the vendor, from its traps' enterprise arc"
         assert "a credential you may lease covers it" in text
+        # A model has no clock: told none, one set the next update in a year gone by.
+        [clock] = re.findall(r"^It is now (\S+Z)\. You were woken", text)
+        assert abs(datetime.fromisoformat(clock).timestamp() - time.time()) < 60
         assert f"get_situation {sid}" in text
         # The hour is this fault's: its alarm's row is as old as the first time it was ever raised.
         [day] = re.findall(r"the first raised (\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d UTC", text)
@@ -223,9 +226,8 @@ async def test_a_person_posting_on_a_pending_case_wakes_its_agent(store: Store) 
             store, {"id": 2, "trigger": "assignment", "situation_id": sid}
         )
         assert brief is not None and brief["reason"] == "customer_post"
-        assert not brief["devices"][0]["credential"]
         text = agent_tools.first_message({"id": 2, "trigger": "assignment"}, brief)
-        assert "A person posted on the feed" in text and "no credential you may lease" in text
+        assert "A person posted on the feed" in text and "no credential you may use" in text
     finally:
         await agent.aclose()
         await viewer.aclose()
@@ -322,3 +324,63 @@ def test_a_local_model_server_at_loopback_in_a_container_is_explained(monkeypatc
     assert providers.loopback_hint("10.0.0.9") == ""
     monkeypatch.setattr(providers, "in_container", lambda: False)
     assert providers.loopback_hint("127.0.0.1") == ""
+
+
+async def test_a_networks_access_is_a_routines_and_another_customers_is_nobodys(
+    store: Store,
+) -> None:
+    """Told only of its device's own credential, an agent waited for an access its routines had; and
+    one of another customer, whose device has the same address, was counted as this one's."""
+    _engine, _queue, app = await authutil.make_env(store)
+    hired = await _hire_entry(app)
+    sid = await _open_case(store)
+    await agent_loop.tick(store)
+    agent = authutil.new_client(app)
+    agent.headers["Authorization"] = f"Bearer {hired['token']}"
+    admin = await authutil.client_as(app, "admin")
+
+    async def grant(**said: Any) -> list[int]:
+        made = await admin.post(
+            "/api/noc/secrets", json={"name": said["kind"], "access_level": "diagnostic", **said}
+        )
+        assert made.status_code == 200, made.text
+        on = await admin.post(
+            f"/api/noc/secrets/{made.json()['id']}/agents", json={"enabled": True, "stepup": STEP}
+        )
+        return list(on.json()["cases_woken"])
+
+    async def told() -> str:
+        run = {"id": 1, "trigger": "assignment", "situation_id": sid}
+        return agent_tools.first_message(run, await agent_tools.briefing(store, run))
+
+    try:
+        await agent.post(f"/api/noc/cases/{sid}/take")
+        await agent.post(f"/api/noc/cases/{sid}", json=COMPLETE)
+        await agent.post(f"/api/noc/cases/{sid}/status", json={"status": "pending_connectivity"})
+        other = (
+            await admin.post("/api/organizations", json={"name": "Other", "slug": "other"})
+        ).json()["id"]
+        password = {"username": "noc", "password": "Hub-Passw0rd-2026"}
+        woken = await grant(kind="ssh_password", host=DEVICE, fields=password, customer_id=other)
+        assert woken == [] and "no credential you may use covers it" in await told()
+        woken = await grant(
+            kind="snmp_community", host="10.0.0.0/24", fields={"community": "a-lab-community"}
+        )
+        assert woken == [sid] and "a routine can read it by SNMP" in await told()
+    finally:
+        await agent.aclose()
+        await admin.aclose()
+
+
+async def test_a_next_update_in_the_past_is_refused_with_the_hour(store: Store) -> None:
+    _engine, _queue, app = await authutil.make_env(store)
+    sid = await _open_case(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        said = await admin.post(
+            f"/api/noc/cases/{sid}", json={"next_update_at": "2025-01-01T00:00:00Z"}
+        )
+        assert said.status_code == 400
+        assert f"it is now {datetime.now(UTC):%Y-%m-%dT%H}" in said.json()["detail"]
+    finally:
+        await admin.aclose()

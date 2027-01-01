@@ -15,6 +15,6 @@ Release: v0.34.0
   history is and at most 200 000 rows for each broker. A case shows what its devices wrote around it.
 - **What a line may hold is hidden first** (ADR #603), and a limited reader sees its own elements' lines.
 - **Trade-off**: a trap names an interface by its number and a line by its name, so a fault told both ways is two alarms
-  of one situation, each cleared by its own recovery.
+  of one situation, each cleared by its own recovery. Since v0.35.0 it is one alarm (#615).
 - **Trade-off**: UDP only. RFC 5425's TLS and RFC 6587's TCP need a listener and certificates of their own; a relay
   (rsyslog, syslog-ng) beside the devices gives both today.

@@ -139,6 +139,31 @@ async def test_the_cluster_its_nodes_and_the_pods_on_each(tmp_path: Path) -> Non
     ]
 
 
+async def test_what_a_lost_node_holds_is_not_drawn_as_running(tmp_path: Path) -> None:
+    """ADR #623, seen on k3s with the leader's node off: the API goes on repeating what the node
+    last said, so its containers were drawn running, and the primary streaming to a replica that
+    nobody heard. A pod no node takes says why, in the scheduler's words."""
+    api = _cluster()
+    _, stopped = _appliance("noc-1", "standby", "rhel"), _database("noc-db-3", "replica", "rhel")
+    api.pods["noc-db-3"] = stopped
+    waiting = _database("noc-db-4", "replica", "deb")
+    del waiting["spec"]["nodeName"]
+    words = "0/3 nodes are available: 1 node(s) were unschedulable."
+    waiting["status"]["conditions"] = [
+        {"type": "PodScheduled", "status": "False", "reason": "Unschedulable", "message": words}
+    ]
+    api.pods["noc-db-4"] = waiting
+    client = kube(api, tmp_path / "sa")
+    for replicas in ([], [{"name": "noc-db-2", "sync_state": "quorum"}]):
+        view = await topology.cluster_view(client, "noc-0", "noc-db", {}, {"replicas": replicas})
+        pods = {p["name"]: p for p in view["pods"]}
+        assert {name for name, p in pods.items() if p["lost"]} == {"noc-1", "noc-db-3"}
+        assert pods["noc-db-4"]["waits_for"] == words and pods["noc-0"]["waits_for"] == ""
+        to = {link["to"] for link in view["links"] if link["kind"] == "streams"}
+        # A server that hides who it streams to (no `pg_monitor`) leaves the line, as before.
+        assert to == ({"noc-db-2"} if replicas else {"noc-db-2", "noc-db-4"})
+
+
 async def test_a_managed_database_is_drawn_outside_the_cluster(tmp_path: Path) -> None:
     """ADR #576: `database.mode: external` left the map without the server everything waits on."""
     api = FakeApi(_appliance("noc-0", "leader", "deb"))

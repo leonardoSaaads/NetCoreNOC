@@ -24,18 +24,11 @@
 .param-mechanism { border-left: 3px solid var(--accent); }
 .param-hardening { border-left: 3px solid var(--warn); }
 .param-structural { border-left: 3px solid var(--line-strong); background: var(--bg-sunken); }
-.structural-note { font-size: var(--fs-sm); color: var(--fg-muted); max-width: 78ch; }
 .facts { margin: 0; }
 .fact { display: grid; grid-template-columns: 220px 1fr; gap: var(--space-2); padding: var(--space-1) 0; border-bottom: 1px solid var(--line); }
 .fact dt { color: var(--fg-muted); font-size: var(--fs-sm); }
 .fact dd { margin: 0; }
 .fact .why { display: block; color: var(--fg-muted); font-size: var(--fs-xs); margin-top: var(--space-1); }
-.class-legend { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
-.class-legend dt { font-weight: 600; padding-left: var(--space-2); }
-.class-legend dt.param-mechanism { border-left: 3px solid var(--accent); }
-.class-legend dt.param-hardening { border-left: 3px solid var(--warn); }
-.class-legend dt.param-structural { border-left: 3px solid var(--line-strong); }
-.class-legend dd { margin: 0; color: var(--fg-muted); font-size: var(--fs-sm); }
 
 .impact { font-size: var(--fs-sm); color: var(--fg-muted); max-width: 78ch; }
 .destructive { border-left: 3px solid var(--alarm); }
@@ -68,22 +61,11 @@ pre.refusal-reason {
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); }
 .grid-form .wide { grid-column: 1 / -1; }
 .role-control { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.inline-confirm { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); }
-.kv dt { color: var(--fg-muted); }
-/* `min-width: 0` because a grid item defaults to `min-width: auto`, which refuses to shrink below
-   its content's min-content width. That is what actually put the account screen's capability list
-   2 443 px off a 390 px phone (F80): the column could not narrow, so the text never got the chance
-   to wrap. Fixing it here rather than with an aggressive `overflow-wrap` on the text is the
-   difference between wrapping at the spaces and breaking `classes.read` in half. */
-.kv dd { margin: 0; min-width: 0; }
 .cap { color: var(--fg-muted); }
 .mini-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
 .mini-list li { display: flex; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
-.computed-at { font-size: var(--fs-xs); color: var(--fg-dim); }
 .outcome-ok { color: var(--quiet); }
 .outcome-denied, .outcome-error { color: var(--alarm); }
 .ts-abs { font-variant-numeric: tabular-nums; }
 .ts-rel { display: block; color: var(--fg-dim); font-size: var(--fs-xs); }
 .govjson { min-height: 160px; }
-.policy-editor { margin-top: var(--space-2); }

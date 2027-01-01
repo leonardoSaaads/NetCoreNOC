@@ -8,6 +8,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
+import { keepFresh } from "../../../core/live.js";
 import { count, plural, relative, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { PortCharts, bits, errors, light } from "../../../charts/portchart.js";
@@ -49,10 +50,10 @@ export class AffectedCircuits extends Component {
 
   componentDidMount() {
     this.load();
-    this.timer = setInterval(() => { if (!globalThis.document?.hidden) this.load(); }, EVERY_MS);
+    this.stop = keepFresh(() => this.load(), EVERY_MS);
   }
 
-  componentWillUnmount() { clearInterval(this.timer); }
+  componentWillUnmount() { this.stop(); }
 
   async load() {
     try { this.setState({ now: (await get("/api/noc/circuits/state")).customers[this.props.c.id] || null }); } catch { /* not shown */ }
@@ -103,10 +104,10 @@ export class CircuitLive extends Component {
 
   componentDidMount() {
     this.load();
-    this.timer = setInterval(() => { if (!globalThis.document?.hidden) this.load(); }, EVERY_MS);
+    this.stop = keepFresh(() => this.load(), EVERY_MS);
   }
 
-  componentWillUnmount() { clearInterval(this.timer); }
+  componentWillUnmount() { this.stop(); }
 
   componentDidUpdate(previous) { if (previous.circuit !== this.props.circuit) this.load(); }
 

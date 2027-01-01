@@ -140,6 +140,19 @@ async def test_an_unreachable_provider_resumes_the_run(
     assert outcome.status == "failed" and outcome.resume_after == 60.0
     assert "Connection refused" in outcome.error
 
+    # The agent's own limit is not a provider that does not answer: found in the lab, a run past
+    # its time said *unreachable* and began again.
+    async def cut(*_args: Any, timeout: float, **_kwargs: Any) -> dict[str, Any]:
+        await asyncio.sleep(timeout)
+        raise ProviderCallError("unreachable: timed out", unreachable=True)
+
+    outcome = await agent_openai.openai_runner(None, store, chat=cut)(
+        {"id": 1, "situation_id": sid, "trigger": "assignment"},
+        {**agent, "adapter_config": json.dumps(config), "run_timeout_s": 1},
+    )
+    assert (outcome.status, outcome.resume_after) == ("timed_out", None)
+    assert outcome.error == "past the agent's time limit"
+
 
 async def _case_and_agent(store: Store) -> tuple[int, dict[str, Any]]:
     _e, _q, app = await authutil.make_env(store)

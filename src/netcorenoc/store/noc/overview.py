@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.cases import IN_SCOPE
+from netcorenoc.store.noc.whose import IN_SCOPE
 
 _LIVE = "c.status NOT IN ('resolved', 'closed')"
 

@@ -5,8 +5,8 @@
  *
  *   * **Hand over to the standby** behind a question and a step-up; never *force*: with no standby
  *     waiting it is not offered;
- *   * **Pod size** (Kubernetes only) — the CPU and memory every appliance pod is resized to in
- *     place, each pod's size asked and applied, and a resize the node could not make.
+ *   * **Pod size** (Kubernetes only) — the CPU and memory every appliance pod runs with and is
+ *     resized to in place, and a resize the node could not make.
  *
  * The state chip lives here, and `availability.js` re-exports it, so neither imports the other.
  */
@@ -16,7 +16,6 @@ import { post } from "../../../core/api.js";
 import { Icon } from "../../../widgets/icons.js";
 import { StepUp, enrolment } from "../../../signin/stepup.js";
 import { plural } from "../../../core/format.js";
-import { SetCard, SetRow, Value } from "./setrows.js";
 
 /** A check's state: tone, words, icon. */
 export const STATES = {
@@ -46,7 +45,7 @@ export class HandOver extends Component {
     const waiting = cluster.standby_waiting;
     return html`<div class="avl-handover">
       ${cluster.handoff_waiting ? html`<p class="set-warn"><${Icon} name="warn" /> ${plural(cluster.handoff_waiting, "trap")} handed over, waiting for this leader</p>` : null}
-      ${stopping ? html`<p class="ok" role="status">This leader is stopping. The standby takes over within seconds; reload the page then.</p>`
+      ${stopping ? html`<p class="ok" role="status">This leader is stopping. The standby takes over within seconds.</p>`
         : !writable || !waiting ? null
         : stage === null ? html`<button type="button" onClick=${() => this.setState({ stage: "ask" })}>
             <${Icon} name="transfer" /> Hand over to the standby…</button>`
@@ -65,16 +64,16 @@ export class HandOver extends Component {
   }
 }
 
-const cores = (m) => `${m} m (${(m / 1000).toFixed(m % 1000 ? 2 : 0)} cores)`;
-const sizeOf = (s) => (s ? `${cores(s.cpu_m)} · ${s.memory_mib} MiB` : "—");
+const sizeOf = (s) => (s ? `${(s.cpu_m / 1000).toFixed(s.cpu_m % 1000 ? 2 : 0)} CPU · ${s.memory_mib} MiB` : "—");
 
 /** ADR #542: on Kubernetes, the size the leader keeps every appliance pod at (in place, without a
- * restart); off it, the container runtime's limits, shown on System → Environment. */
+ * restart); off it, the container runtime's limits, shown on System → Environment. One line while
+ * the pods agree; a pod that differs, or that its node could not resize, has its own. */
 export class PodSize extends Component {
   constructor(props) {
     super(props);
-    const saved = props.resources.saved || {};
-    this.state = { cpu: saved.cpu_m || "", mem: saved.memory_mib || "", stage: null };
+    const now = props.resources.saved || (props.resources.pods.find((p) => p.spec) || {}).spec || {};
+    this.state = { cpu: now.cpu_m || "", mem: now.memory_mib || "", stage: null };
   }
 
   render({ resources: r, writable, onSaved }, { cpu, mem, stage }) {
@@ -82,20 +81,19 @@ export class PodSize extends Component {
     const [memLo, memHi] = r.bounds.memory_mib;
     const ok = cpu >= cpuLo && cpu <= cpuHi && mem >= memLo && mem <= memHi;
     const body = stage === "clear" ? {} : { cpu_m: Number(cpu), memory_mib: Number(mem) };
-    return html`<${SetCard} id="avl-podsize" title="Pod size" tag="mechanism"
-        note="Every appliance pod, resized in place: no restart.">
-      <${SetRow} label="Saved size" help=${r.saved ? `By ${r.saved.set_by}.` : "None: each pod keeps the chart's size."}>
-        <${Value}>${r.saved ? sizeOf(r.saved) : "The chart's"}<//>
-      <//>
-      ${r.pods.length ? html`<table class="data avl-table"><thead><tr><th scope="col">Pod</th>
-          <th scope="col">Asked</th><th scope="col">Running with</th><th scope="col">Resize</th></tr></thead>
-        <tbody>${r.pods.map((p) => html`<tr key=${p.name}><td class="mono">${p.name}</td>
-          <td>${sizeOf(p.spec)}</td><td>${sizeOf(p.applied)}</td>
-          <td>${p.error ? html`<span class="err">${p.error}</span>` : p.resize
-            ? html`<${StateChip} state="warn" /> ${p.resize.reason || p.resize.state}<br /><small>${p.resize.message}</small>`
-            : html`<${StateChip} state="ok" />`}</td></tr>`)}</tbody></table>`
-        : html`<p class="muted">Not checked yet: the leader checks every pod every half minute.</p>`}
-      ${!writable ? null : stage ? html`<${StepUp} secondFactor=${enrolment()}
+    const same = new Set(r.pods.map((p) => sizeOf(p.applied))).size === 1 && r.pods.every((p) => !p.error && !p.resize);
+    return html`<section class="avl-size" aria-labelledby="avl-size-h">
+      <h4 id="avl-size-h">Pod size</h4>
+      ${!r.pods.length ? html`<p class="muted">The leader checks every pod each half minute.</p>`
+        : html`<dl class="topo-facts">${same
+            ? html`<div><dt>${r.pods.length > 1 ? "Every pod" : r.pods[0].name}</dt><dd>${sizeOf(r.pods[0].applied)}</dd></div>`
+            : r.pods.map((p) => html`<div key=${p.name}><dt class="mono">${p.name}</dt>
+                <dd>${p.applied ? sizeOf(p.applied) : html`<span class="muted">Not checked yet</span>`}${p.error ? html`<br /><span class="err">${p.error}</span>` : p.resize
+                  ? html`<br /><${StateChip} state="warn" /> ${p.resize.reason || p.resize.state}: ${sizeOf(p.spec)} asked <small>${p.resize.message}</small>` : null}</dd></div>`)}
+          <div><dt>Set by</dt><dd>${r.saved ? r.saved.set_by : "The chart"}</dd></div></dl>`}
+      ${!writable ? null : stage === null ? html`<button type="button" onClick=${() => this.setState({ stage: "edit" })}>
+          <${Icon} name="edit" /> Resize…</button>`
+        : stage !== "edit" ? html`<${StepUp} secondFactor=${enrolment()}
           title=${stage === "clear" ? "Confirm: back to the chart's size" : "Confirm: resize every appliance pod"}
           action=${stage === "clear" ? "Clear" : "Resize"} consequence=${stage === "clear"
             ? "Running pods keep their size until they are replaced." : `Then every pod runs with ${sizeOf(body)}.`}
@@ -105,15 +103,16 @@ export class PodSize extends Component {
             this.setState({ stage: null });
             onSaved();
           }} />`
-        : html`<form class="avl-form" aria-label="Pod size" onSubmit=${(e) => { e.preventDefault(); if (ok) this.setState({ stage: "set" }); }}>
+        : html`<form class="avl-form" aria-label="Every pod's size" onSubmit=${(e) => { e.preventDefault(); if (ok) this.setState({ stage: "set" }); }}>
           <label>CPU (millicores) <input type="number" min=${cpuLo} max=${cpuHi} step="50" value=${cpu} required
             onInput=${(e) => this.setState({ cpu: Number(e.currentTarget.value) })} /></label>
           <label>Memory (MiB) <input type="number" min=${memLo} max=${memHi} step="64" value=${mem} required
             onInput=${(e) => this.setState({ mem: Number(e.currentTarget.value) })} /></label>
           <div class="avl-actions">
+            <button type="submit" class="primary" disabled=${!ok}>Resize…</button>
+            <button type="button" onClick=${() => this.setState({ stage: null })}>Cancel</button>
             ${r.saved ? html`<button type="button" onClick=${() => this.setState({ stage: "clear" })}>Back to the chart's size…</button>` : null}
-            <button type="submit" class="primary" disabled=${!ok}><${Icon} name="edit" /> Resize…</button>
           </div></form>`}
-    <//>`;
+    </section>`;
   }
 }

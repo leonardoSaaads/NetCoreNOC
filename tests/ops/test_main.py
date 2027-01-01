@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import faulthandler
 import os
+import subprocess  # nosec B404 - runs this interpreter
+import sys
 
 import pytest
 
@@ -214,3 +216,34 @@ async def test_a_stop_is_bounded_and_a_second_signal_ends_it_at_once(
     with pytest.raises(SystemExit) as ended:
         stop()
     assert ended.value.code == 1 and dumped == [True]
+
+
+@pytest.mark.parametrize(
+    ("ends", "code"),
+    [
+        ("raise asyncio.CancelledError", 0),
+        ("raise entry.StepDownError('the lock is lost')", 2),
+        ("raise ValueError('a defect')", 1),
+    ],
+)
+def test_the_end_does_not_wait_for_an_answer_nobody_needs(ends: str, code: int) -> None:
+    """Found in the lab: the stop was done, and the process stayed for as long as an agent's model
+    took to answer. A leader that had stepped down stayed too, with nothing to end it."""
+    script = f"""
+import asyncio, time
+import netcorenoc.main as entry
+
+async def run(settings):
+    asyncio.get_running_loop().run_in_executor(None, time.sleep, 60)
+    await asyncio.sleep(0.05)
+    {ends}
+
+entry.run = run
+entry.main([])
+"""
+    ended = subprocess.run(  # nosec B603 - this test's own script
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=30, check=False
+    )
+    assert ended.returncode == code, ended.stderr
+    assert "without waiting for an answer" in ended.stderr + ended.stdout
+    assert ("a defect" in ended.stderr) is (code == 1), "a defect still leaves its traceback"

@@ -197,6 +197,31 @@ async def test_the_top_bar_holds_the_warnings_and_the_health_it_used_to_spend_a_
 
 
 @dom_test
+async def test_a_live_stream_that_ended_is_tried_again(routes: dict[str, Any]) -> None:
+    """Found in the lab: a new leader ended it, and the console polled until it was reloaded."""
+    news = {name: routes["viewer"][f"/api/{name}"]["json"] for name in ("stats", "graph")}
+    update = {**news, "situations": []}
+    params = {
+        "routes": routes["viewer"],
+        "at": "#/overview",
+        "steps": [
+            ["stream", update],
+            ["see", "live"],
+            ["stream", "lost"],
+            ["see", "lost"],
+            ["stream", "again"],
+            ["see", "trying"],
+            ["stream", update],
+            ["see", "back"],
+        ],
+    }
+    seen = domdriver.run_scenario("plugins", params)
+    said = {name: seen[name]["live"] for name in ("live", "lost", "trying", "back")}
+    assert said == {"live": "live", "lost": "polling", "trying": "polling", "back": "live"}
+    assert seen["back"]["streams"] == ["closed", "open"], "one stream at a time"
+
+
+@dom_test
 async def test_the_bells_lines_are_put_away_one_by_one_and_all_at_once(
     routes: dict[str, Any],
 ) -> None:

@@ -23,6 +23,8 @@ from netcorenoc.engine.watch import ports as watching
 from netcorenoc.engine.watch.interfaces import Counts
 from netcorenoc.engine.watch.ports import LINK_DOWN, LINK_UP, Ports
 from netcorenoc.engine.watch.reader import Reader
+from netcorenoc.ingest.wire import sysline
+from netcorenoc.ingest.wire.events import Varbind
 from netcorenoc.store import Store
 
 import authutil
@@ -210,6 +212,69 @@ async def test_a_recovery_nobody_told_is_found_out_by_the_broker_alone(lab: Lab)
     await lab.turn()
     async with lab.store.reading():
         assert await lab.store.ports_watched() == [], "over, so it is read no more"
+
+
+async def syslog(lab: Lab) -> None:
+    out = await lab.admin.post("/api/brokers/1/signals", json={"syslog": {"on": True}})
+    assert out.status_code == 200, out.text
+
+
+async def test_what_a_syslog_line_raised_lasts_as_long_as_the_port_is_down(lab: Lab) -> None:
+    """Found in the lab, a fibre cut: the line's own text was taken for our mark, so its alarm was
+    ended a minute later as one of ours that nobody watched, with the port still down."""
+    await lab.agree()
+    await syslog(lab)
+    line = b"<187>1: %LINK-3-UPDOWN: Interface xe-0/0/1, changed state to down"
+    lab.queue.put_nowait(sysline.read(A, line, time.time() - 60))
+    await util.drive(lab.engine, lab.queue, [])
+    for _ in range(3):
+        await lab.turn(oper=2)
+    assert lab.said == [] and await lab.alarms() == [(LINK_DOWN, "active")]
+    async with lab.store.reading():
+        assert [p["port"] for p in await lab.store.ports_watched()] == ["ifIndex.xe-0/0/1"]
+        assert await lab.store.ports_of([lab.ne]) == [], "the broker's own: not the NOC's"
+    # The line that says it is back is lost: the broker finds out, as it does for a trap.
+    for _ in range(3):
+        await lab.turn(oper=1)
+    assert [(a.trap_oid, a.instance) for a in lab.said] == [(LINK_UP, "xe-0/0/1")]
+    assert (LINK_DOWN, "active") not in await lab.alarms()
+
+
+async def test_a_glance_shows_what_changed_and_raises_nothing(lab: Lab) -> None:
+    """The device spoke of a port: the circuit says how it is now, not at the next minute."""
+    cid = await lab.circuit("CID-1", HOP)
+    await lab.agree()
+    await lab.turn(oper=2)
+    before = (await lab.live(cid))["hops"][0]["ports"][0]
+    up = util.event(A, trap_oid=LINK_UP, instance="7", ts=time.time())
+    await util.drive(lab.engine, lab.queue, [up])
+    snmpagent.says(lab.agent, device(oper=1))
+    moved = lab.engine.lanes.one_port.take_moved()
+    assert moved == {lab.ne} and lab.engine.lanes.one_port.take_moved() == set(), "told once"
+    await lab.ports.glance(moved)
+    seen = await lab.live(cid)
+    assert seen["state"] == "up" and seen["since"] >= before["read_at"]
+    # A device that still answers what it knew ends no alarm by it, however often it is asked.
+    down = util.event(A, trap_oid=LINK_DOWN, instance="7", ts=time.time())
+    await util.drive(lab.engine, lab.queue, [down])
+    for _ in range(4):
+        await lab.ports.glance({lab.ne})
+    await lab.turn()
+    assert lab.said == [] and (LINK_DOWN, "active") in await lab.alarms()
+
+
+async def test_since_is_when_the_trap_came_and_not_when_the_port_was_read(lab: Lab) -> None:
+    cid = await lab.circuit("CID-1", HOP)
+    await lab.agree()
+    await lab.turn()
+    at = time.time() - 40
+    trap = util.event(A, trap_oid=LINK_DOWN, instance="7", ts=at)
+    named = Varbind(oid=f"{MORE}.1.7", kind="OctetString", value="xe-0/0/1")
+    trap = trap.model_copy(update={"varbinds": [*trap.varbinds, named]})
+    await util.drive(lab.engine, lab.queue, [trap])
+    await lab.turn(oper=2)
+    seen = await lab.live(cid)
+    assert seen["why"] == "xe-0/0/1 on core-a is down" and seen["since"] == pytest.approx(at, abs=1)
 
 
 async def test_a_port_somebody_switched_off_is_no_alarm(lab: Lab) -> None:

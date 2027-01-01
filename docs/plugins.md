@@ -376,9 +376,9 @@ A server that only signs people in with a browser cannot be used: nobody is ther
 
 ### A device NetCoreNOC does not speak to
 
-MQTT, Modbus, a vendor's own protocol: a small MCP server speaks it, and the plugin says where the server is.
-[`examples/plugins/mqtt/`](../examples/plugins/mqtt/README.md) is a whole one to copy: four tools over the
-customer's broker, its image, its Compose file and its plugin.
+MQTT, Modbus, a vendor's own protocol: a small MCP server speaks it, written with any of the
+[official SDKs](https://modelcontextprotocol.io/docs/sdk). It answers over HTTP at `/mcp`, asks for a token, and
+offers one tool for each thing worth looking at. Add it with the plugin **MCP server**: its address and its token.
 
 **Each customer has its own container**, with its own token and its own network. Nothing somebody wrote for
 one customer runs beside the appliance or beside another customer's:
@@ -386,7 +386,26 @@ one customer runs beside the appliance or beside another customer's:
 * **Kubernetes**: add it to `plugins.servers` in the chart's values. It gets a Deployment that writes nothing
   and holds no Kubernetes token, and a NetworkPolicy that lets only the appliance in and lets it out only to
   the addresses you list.
-* **Compose**: `compose.yaml` in the example, one service, network and pair of secrets for each customer.
+* **Compose**: one service and one network for each customer, in `docker-compose.override.yml`:
+
+```yaml
+services:
+  netcorenoc:
+    networks: [plugin-acme]
+  plugin-acme-mqtt:                 # its address: http://plugin-acme-mqtt:8080/mcp
+    image: registry.example.com/acme-mqtt@sha256:…
+    restart: unless-stopped
+    networks: [plugin-acme]
+    environment: {PLUGIN_TOKEN_FILE: /run/secrets/acme_mqtt_token}
+    secrets: [acme_mqtt_token]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  plugin-acme: {}
+secrets:
+  acme_mqtt_token: {file: ./secrets/acme_mqtt_token}
+```
 
 ## When the other side does not answer
 

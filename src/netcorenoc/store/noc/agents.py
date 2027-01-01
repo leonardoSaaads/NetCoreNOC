@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
+from netcorenoc.store.noc.whose import IN_SCOPE
 
 #: The agent row as every read returns it — never a sealed column.
 _AGENT = (
@@ -359,23 +360,27 @@ class NocAgentMixin(StoreBase):
         )
         return [dict(r) for r in await cur.fetchall()]
 
-    async def noc_agent_activity(self, agent_id: int, since: float) -> dict[str, Any]:
+    async def noc_agent_activity(
+        self, agent_id: int, since: float, ne_ids: frozenset[int] | None = None
+    ) -> dict[str, Any]:
         """The agent page's charts: runs per day by status, with what they cost and the tokens
-        they used (ADR #472), and its cases by priority and status."""
+        they used (ADR #472), and its cases by priority and status; ``ne_ids`` is the reader's
+        scope (``None``: all)."""
+        scope, args = (" AND " + IN_SCOPE, (sorted(ne_ids),)) if ne_ids is not None else ("", ())
         cur = await self.conn.execute(
             "SELECT to_char(queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, status, "
             "COUNT(*) AS n, COALESCE(SUM(cost_cents), 0) AS cost_cents, "
-            "COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens FROM noc_agent_run "
-            "WHERE agent_id = ? AND queued_at >= to_timestamp(?) GROUP BY 1, 2 ORDER BY 1",
-            (agent_id, since),
+            "COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens FROM noc_agent_run c "  # nosec B608 - fixed text
+            f"WHERE agent_id = ? AND queued_at >= to_timestamp(?){scope} GROUP BY 1, 2 ORDER BY 1",
+            (agent_id, since, *args),
         )
         runs = [dict(r) for r in await cur.fetchall()]
         cur = await self.conn.execute(
-            "SELECT c.priority, c.status, COUNT(*) AS n FROM noc_case c WHERE c.situation_id IN "
+            "SELECT c.priority, c.status, COUNT(*) AS n FROM noc_case c WHERE (c.situation_id IN "
             "(SELECT DISTINCT situation_id FROM noc_agent_run WHERE agent_id = ? "
-            "AND situation_id IS NOT NULL AND queued_at >= to_timestamp(?)) OR (c.agent_id = ?) "
-            "GROUP BY 1, 2",
-            (agent_id, since, agent_id),
+            "AND situation_id IS NOT NULL AND queued_at >= to_timestamp(?)) OR c.agent_id = ?)"
+            f"{scope} GROUP BY 1, 2",  # nosec B608 - fixed text
+            (agent_id, since, agent_id, *args),
         )
         return {"runs": runs, "cases": [dict(r) for r in await cur.fetchall()]}
 

@@ -21,7 +21,7 @@ from collections import deque
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import pairwise
-from typing import Any
+from typing import Any, NamedTuple
 
 from netcorenoc.ingest.vocabulary import cabling
 
@@ -42,11 +42,15 @@ __all__ = [
 AFFECTED, AT_RISK = "affected", "at_risk"
 #: The devices a longer way is looked for from; past it only a way that is gone is told.
 MAX_SOURCES = 500
-#: IF-MIB's own rows: what an OID under them ends in is the interface's number.
-_IF_ROWS = re.compile(r"1\.3\.6\.1\.2\.1\.(?:2\.2\.1|31\.1\.1\.1)\.\d+\.(\d+)")
+#: IF-MIB's own rows: what an OID under them ends in is the interface's number, where it has one: a
+#: syslog line knows the name alone.
+_IF_ROWS = re.compile(r"1\.3\.6\.1\.2\.1\.(?:2\.2\.1|31\.1\.1\.1)\.\d+(?:\.(\d+))?")
 _IF_INDEX = "1.3.6.1.2.1.2.2.1.1"
 #: Shelf, slot and port at the end of a port's name: 1/3/2, 1-3-2, 0.2.
 _PLACE = re.compile(r"\d+(?:[/.:-]\d+)+$")
+#: The same in what an alarm says besides its port: a power of -10.5, a cut at 18.4 km, a version,
+#: an address and the time of day end so too, and none is a port (ADR #615).
+_SAID_PLACE = re.compile(r"(?<![\d.:])\d+(?:[/-]\d+)+(?:\.\d+)?$")
 #: What a circuit's sheet calls each of them, in that order.
 _PLACES = (("shelf", "chassis", "rack", "fpc"), ("slot", "card", "module"), ("port", "interface"))
 _PORT = re.compile(r"port|interface|line|client|tributary|lane")
@@ -75,8 +79,8 @@ class Fault:
         return self.silent or (index is not None and index in self.indexes) or port in self.names
 
 
-def _place(name: str) -> tuple[int, ...]:
-    found = _PLACE.search(name)
+def _place(name: str, form: re.Pattern[str] = _PLACE) -> tuple[int, ...]:
+    found = form.search(name)
     return tuple(int(n) for n in re.findall(r"\d+", found.group(0))) if found else ()
 
 
@@ -92,18 +96,21 @@ def faults(alarms: Iterable[Mapping[str, Any]], silent_oid: str) -> dict[int, Fa
             fault.silent, fault.since = True, since
             continue
         said = [str(alarm["instance"] or "")]
+        ports = {0}  # which of them name the port, and not something about it
         for bound in alarm["varbinds"]:
             oid, value = str(bound.get("oid", "")), bound.get("value")
             if (row := _IF_ROWS.fullmatch(oid)) is not None:
-                fault.indexes.add(int(row.group(1)))
+                ports.add(len(said))
+                if row.group(1):
+                    fault.indexes.add(int(row.group(1)))
             if oid.startswith(_IF_INDEX) and str(value).isdigit():
                 fault.indexes.add(int(str(value)))
             if isinstance(value, str) and len(value) <= 300:
                 said.append(value)
-        for text in map(_said, said):
+        for n, text in enumerate(map(_said, said)):
             if len(text) > 1 and not text.isdigit():
                 fault.names[text] = min(fault.names.get(text, since), since)
-            if place := _place(text):
+            if place := _place(text, _PLACE if n in ports else _SAID_PLACE):
                 fault.places[place] = min(fault.places.get(place, since), since)
         fault.text += "\n" + "\n".join(map(_said, said))
     return out
@@ -193,6 +200,20 @@ class Reach:
     unplaced: int
 
 
+class Words(NamedTuple):
+    """How a reason reads: while its fault stands, and once it is over."""
+
+    alarm: str
+    silent: str
+    named: str
+    cut: str
+    longer: str
+
+
+_IS = Words("is in alarm", "does not answer", "names it", "no way left", "are joined")
+_WAS = Words("was in alarm", "did not answer", "named it", "no way was left", "were joined")
+
+
 class Names:
     """Which element a circuit's path means: one of its own customer's by address or name, else
     the only one anywhere with that name — a circuit sold over somebody else's backbone."""
@@ -264,6 +285,7 @@ def _state(
     names: Names,
     network: Network,
     called: Callable[[int], str],
+    say: Words,
 ) -> tuple[str, str, float] | None:
     path = []
     for hop, ne_id in placed:
@@ -271,21 +293,21 @@ def _state(
         if (fault := failed.get(ne_id)) is None:
             continue
         if fault.silent:
-            return AFFECTED, f"{called(ne_id)} does not answer", fault.since
+            return AFFECTED, f"{called(ne_id)} {say.silent}", fault.since
         if (hit := _hit(hop, fault, names.called[ne_id])) is not None:
-            return AFFECTED, f"{hit[0]} on {called(ne_id)} is in alarm", hit[1]
+            return AFFECTED, f"{hit[0]} on {called(ne_id)} {say.alarm}", hit[1]
     name = _said(circuit["designation"])
     if len(name) >= _NAMING:
         for ne_id, fault in failed.items():
             if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", fault.text):
-                return AFFECTED, f"an alarm on {called(ne_id)} names it", fault.since
+                return AFFECTED, f"an alarm on {called(ne_id)} {say.named}", fault.since
     longer = None
     for a, z in pairwise(path):
         lost = network.lost(a, z) if a != z else None
         if lost == AFFECTED:
-            return AFFECTED, f"no way left between {called(a)} and {called(z)}", 0.0
+            return AFFECTED, f"{say.cut} between {called(a)} and {called(z)}", 0.0
         if lost == AT_RISK and longer is None:
-            longer = f"{called(a)} and {called(z)} are joined by a longer way"
+            longer = f"{called(a)} and {called(z)} {say.longer} by a longer way"
     return (AT_RISK, longer, 0.0) if longer else None
 
 
@@ -300,9 +322,11 @@ def reached(
     cables: Iterable[Mapping[str, Any]],
     circuits: Sequence[Mapping[str, Any]],
     sees: Callable[[int], bool],
+    *,
+    past: bool = False,
 ) -> Reach:
     """The circuits the faults reach, the affected first. An element ``sees`` refuses is counted
-    with, and never named."""
+    with, and never named. ``past``: the faults are over, and ``why`` says what was."""
     network, names = Network(cables, failed), Names(elements)
     known = {int(e["id"]): str(e["label"] or e["sys_name"] or e["ip"]) for e in elements}
 
@@ -317,7 +341,7 @@ def reached(
         customer = int(circuit["customer_id"])
         hops = [(hop, names.of(customer, hop)) for hop in circuit["path"]]
         placed = [(hop, ne_id) for hop, ne_id in hops if ne_id is not None]
-        found = _state(circuit, placed, failed, names, network, called)
+        found = _state(circuit, placed, failed, names, network, called, _WAS if past else _IS)
         if found is not None:
             out.append(Reached(circuit, *found))
         elif not placed:

@@ -2,7 +2,6 @@
 /* Mobile first: one column at 390 px, two from 720, three from 1200. The grid, not a breakpoint per
    chart, decides — so the reading order is the same at every width. */
 .judgeview { display: flex; flex-direction: column; gap: var(--space-4); }
-.judge-now { margin: 0; font-size: var(--fs-sm); }
 .judge-block { border: 1px solid var(--line); border-radius: var(--radius-2); padding: var(--space-3); }
 .judge-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-3); }
 .judge-head h3 { margin: 0; font-size: var(--fs-lg); }
@@ -21,7 +20,6 @@
   margin: var(--space-4) 0 var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line);
   font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-muted);
 }
-.judge-record > summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; color: var(--accent); }
 
 /* The dataset every chart was drawn from, as a chip on each block's head: generated, site or live
    are different claims, and a colour alone would not say which. */
@@ -47,7 +45,7 @@
 .mchart-svg .chart-alarm { stroke: var(--alarm); }
 .mchart-svg .mchart-up { fill: var(--accent); }
 .mchart-svg .mchart-down { fill: var(--alarm); opacity: 0.8; }
-.chart-bars .chart-muted, .diverging .chart-muted { background: var(--fg-dim); }
+.chart-bars .chart-muted { background: var(--fg-dim); }
 .chart-legend .chart-muted { background: var(--fg-dim); }
 .mchart-axis { color: var(--fg-muted); font-family: var(--sans); }
 .mchart-ylabel { margin: 0 0 4px; font-size: var(--fs-xs); color: var(--fg-muted); }
@@ -55,16 +53,9 @@
 .mchart-pick { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-xs); color: var(--fg-muted); }
 .mchart-pick select { font-size: var(--fs-sm); }
 
-.shape-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: var(--space-3); }
 .mchart-shape-head { display: flex; justify-content: space-between; gap: var(--space-1); font-size: var(--fs-xs); }
 .mchart-shape-head span { font-family: var(--mono); color: var(--fg-dim); }
 .mchart-shape-plot { --chart-h: 64px; height: var(--chart-h); }
-
-.diverging { display: grid; gap: var(--space-1); }
-.diverging-track { position: relative; height: 10px; background: var(--bg-sunken); border-radius: 999px; }
-.diverging-track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; border-left: 1px solid var(--line-strong); }
-.diverging-track .chart-bar-fill { position: absolute; top: 0; }
-.diverging .chart-alarm { background: var(--alarm); }
 
 .mchart-cm { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px; margin-top: var(--space-2); font-size: var(--fs-sm); }
 .mchart-cm-h { font-size: var(--fs-xs); color: var(--fg-muted); align-self: center; padding: 0 var(--space-1); }
@@ -86,8 +77,6 @@
 
 /* Who decides: three families, one choice. Cards rather than a select, because each
    carries its sentence of consequence. */
-.decider-form { display: flex; flex-direction: column; gap: var(--space-2); }
-.decider-modes { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .decider-mode { display: grid; grid-template-columns: var(--tap) 1fr; gap: 0 var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-2); cursor: pointer; }
 .decider-mode.on { border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .decider-mode.off { opacity: 0.6; cursor: not-allowed; }
@@ -112,7 +101,6 @@ button.danger:hover { background: var(--alarm); color: var(--bg); }
   .autonomy-on a { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
   .fact { grid-template-columns: minmax(0, 1fr); }
 }
-.judge-caption { margin: var(--space-1) 0 0; font-size: var(--fs-xs); color: var(--fg-dim); line-height: 1.6; }
 .mchart-cm.chart { --chart-h: auto; }
 
 /* ---- v0.27.0: the league, Pending, and the desktop fixes ------------------------------------ */
@@ -191,7 +179,7 @@ button.danger:hover { background: var(--alarm); color: var(--bg); }
 .league-switch .chart-swatch { margin-right: var(--space-1); }
 .league-model { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .league-role { font-size: var(--fs-xs); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
-.league-champion-role, .league-champion.league-role { border-color: var(--accent); color: var(--accent); }
+.league-champion.league-role { border-color: var(--accent); color: var(--accent); }
 /* ADR #485: `league-role-*`, not `league-*` — `.league-champion` is the "who decides" line, and the
    pill picked up its layout and stood taller than its row. */
 .league-role.league-role-champion { border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -204,7 +192,6 @@ table.data.league-table td, table.data.league-table th { white-space: nowrap; }
 .proposal { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px dashed var(--warn); border-radius: var(--radius-2); background: var(--bg-raised); }
 .proposal b { font-variant-numeric: tabular-nums; }
 .proposal-acts { display: inline-flex; gap: var(--space-2); margin-left: auto; }
-.status-pending { color: var(--warn); border-color: var(--warn); }
 
 /* Settings: a page that explains itself. The intro spans the width; the body is a readable column
    on a desktop instead of the 500 px strip it used to be, and long identifiers wrap. */

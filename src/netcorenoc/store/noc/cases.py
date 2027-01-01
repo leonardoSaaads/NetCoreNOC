@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import CUSTOMERS
+from netcorenoc.store.noc.whose import CUSTOMERS, IN_SCOPE, NAMES
 
 #: The case row as every read returns it, with the situation's own facts beside it.
 _CASE = (
@@ -31,7 +31,7 @@ _CASE = (
     "AS agent_escalate_after_s, "
     "s.status AS situation_status, s.severity, "
     "s.resolution AS situation_resolution, "
-    "COALESCE(s.operator_name, s.model_name, s.derived_name) AS situation_name, "
+    f"{NAMES}, "  # nosec B608 - literals
     "(SELECT COUNT(*) FROM situation_alarm sa WHERE sa.situation_id = c.situation_id) AS members, "
     # ADR #586: the customers whose elements are in it — the one, when it is one's — and the broker.
     # One with no element left (merged, or closed and pruned before 0066) is its broker's.
@@ -61,15 +61,17 @@ EDITABLE = (
     "next_update_at",
     "priority",
 )
-IN_SCOPE = (
-    "EXISTS (SELECT 1 FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
-    "WHERE sa.situation_id = c.situation_id AND a.ne_id = ANY(?))"
+#: The service came back when the last alarm of its fault cleared (ADR #618), and not when the case
+#: heard of it: a quiet situation waits before it is over. One still on, and it is the move's own
+#: moment, which the trigger of 0036 writes; the trigger also empties it when the case goes on.
+_RESTORED = (
+    "restored_at = COALESCE(restored_at, (SELECT max(a.cleared_at) FROM situation_alarm sa "
+    "JOIN alarm a ON a.id = sa.alarm_id WHERE sa.situation_id = noc_case.situation_id "
+    "HAVING bool_and(a.status = 'cleared'))), "
 )
 
 
 class NocCaseMixin(StoreBase):
-    # -- the case itself -----------------------------------------------------------------------
-
     async def noc_case_open(self, situation_id: int, now: float) -> bool:
         """Open the situation's case (ADR #480): ``new``, its priority the situation's severity
         (critical, major, else minor — the mapping 0034's trigger used), its clocks from ``now``.
@@ -87,13 +89,16 @@ class NocCaseMixin(StoreBase):
 
     # -- reads ---------------------------------------------------------------------------------
 
-    async def noc_case(self, situation_id: int) -> dict[str, Any] | None:
+    async def noc_case(
+        self, situation_id: int, ne_ids: frozenset[int] | None = None
+    ) -> dict[str, Any] | None:
+        """One case; ``ne_ids``, its reader's scope, decides what its root is called to them."""
         cur = await self.conn.execute(
             f"SELECT {_CASE} {_CASE_FROM} WHERE c.situation_id = ?",  # nosec B608
             (situation_id,),
         )
-        row = await cur.fetchone()
-        return dict(row) if row else None
+        rows = [dict(r) for r in await cur.fetchall()]
+        return next(iter(await self.called_by_root(rows, ne_ids)), None)  # type: ignore[attr-defined]
 
     async def noc_cases(
         self,
@@ -130,7 +135,8 @@ class NocCaseMixin(StoreBase):
             "c.status_at, c.situation_id LIMIT ?",
             (*args, limit),
         )
-        return [dict(r) for r in await cur.fetchall()]
+        rows = [dict(r) for r in await cur.fetchall()]
+        return await self.called_by_root(rows, ne_ids)  # type: ignore[attr-defined,no-any-return]
 
     async def noc_case_counts(self, ne_ids: frozenset[int] | None = None) -> dict[str, int]:
         """How many cases are in each status, within the caller's scope."""
@@ -294,8 +300,9 @@ class NocCaseMixin(StoreBase):
             )
             return
         clear = "" if keep_owner else "owner_ref = NULL, owner_name = NULL, owner_kind = NULL, "
+        back = _RESTORED if status in ("validate", "resolved") else ""
         await self.conn.execute(
-            f"UPDATE noc_case SET status = ?, status_at = ?, {clear}"  # nosec B608 - literal
+            f"UPDATE noc_case SET {back}status = ?, status_at = ?, {clear}"  # nosec B608
             "version = version + 1, updated_at = ?, updated_by = ? WHERE situation_id = ?",
             (status, now, now, actor, situation_id),
         )
@@ -374,7 +381,8 @@ class NocCaseMixin(StoreBase):
         alarms_cleared: bool,
     ) -> None:
         await self.conn.execute(
-            "UPDATE noc_case SET status = 'resolved', status_at = ?, resolution = ?, cause = ?, "
+            f"UPDATE noc_case SET {_RESTORED}status = 'resolved', status_at = ?, "  # nosec B608
+            "resolution = ?, cause = ?, "
             "solution = ?, alarms_cleared = ?, resolved_at = ?, resolved_by = ?, "
             "version = version + 1, updated_at = ?, updated_by = ? WHERE situation_id = ?",
             (

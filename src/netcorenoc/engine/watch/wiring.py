@@ -123,9 +123,10 @@ class Wiring:
 
     async def turn(self, now: float) -> None:
         """The brokers that are due, together: one whose proxy is slow keeps no other waiting."""
+        asked = set(self.asked)
         due = {int(broker["id"]): broker for broker in await self.due(now)}
         self.reading |= set(due)
-        self.asked -= set(due)
+        self.asked -= asked  # and of one that reads none, nothing waits
         try:
             await asyncio.gather(*(self.round(broker, now) for broker in due.values()))
         finally:

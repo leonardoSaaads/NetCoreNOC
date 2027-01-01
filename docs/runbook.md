@@ -291,14 +291,17 @@ Nothing to do. Measured in the lab ([`deploy/helm/lab`](../deploy/helm/lab/READM
 | What happened | The standby leads after | Traps lost |
 |---|---|---|
 | the leader's pod deleted or restarted (an upgrade, a drain) | about 1.5 s | direct UDP: a fraction of a second while the load balancer's address moves; through a broker proxy: none |
-| the leader's node lost abruptly | about 2 s | direct UDP: about 2.5 s |
-| the leader's node **frozen** (hung, or powered off without closing its connections) | `appliance.watchdogSeconds` (60 s) | direct UDP: that long; through a broker proxy: none |
-| the database's primary lost | no switch: the leader reconnects (8 s) | none: the spool holds them |
+| the leader's node switched off or killed | about 5 s | direct UDP: about 1.5 s |
+| the leader's node cut from the network (ADR #623) | about 15 s | direct UDP: that long; through a broker proxy: none |
+| the leader **hung**, its connections alive | `appliance.watchdogSeconds` (60 s) | direct UDP: that long; through a broker proxy: none |
+| the database's primary lost | no switch: the leader reconnects (3 s for its pod, 30 s for its node) | none: the spool holds them |
+| one node with **both** the leader and the primary | about 80 s, or 45 s with [a shorter grace](install.md#how-soon-a-dead-server-is-noticed) | direct UDP: that long; through a broker proxy: none |
 
 The old leader keeps receiving until its successor holds the trap Service, then lets go; what it
-received and never classified is handed over through the database and classified once. A frozen
-leader stays silent, so the database ends its session after `watchdogSeconds` and the lock goes with
-it; if it wakes, it finds the lock taken and restarts as the standby. A trap that arrives late — a
+received and never classified is handed over through the database and classified once. A leader
+that does not answer the network loses its session in the database, and the lock with it, within 11 s;
+one that answers and does nothing, after `watchdogSeconds`; if it wakes, it finds the lock taken and
+restarts as the standby. A trap that arrives late — a
 proxy's spool, a hand-over — never reopens an alarm a later clear closed, and a clear that arrives
 before its raise closes it when the raise comes.
 
@@ -343,6 +346,17 @@ CloudNativePG promotes the synchronous replica, so no committed trap is lost, an
 Service; the appliance follows it. Check afterwards: `kubectl -n noc get cluster` shows every
 instance ready, and Config → Availability's *Database failover* says how many standbys a commit
 waits for. `kubectl cnpg promote` switches over on purpose.
+
+**It does not promote when the primary and a replica are both gone** (`failoverQuorum`, ADR #623): a
+commit is confirmed by one of the two replicas, and the one that is left may be the other. Traps go on
+being received and wait in the spool. Bring either node back and it goes on by itself. Only if neither
+will return, `kubectl cnpg promote -n noc netcorenoc-db <instance>` accepts that the last commits may
+be missing. Source: [CloudNativePG, failover quorum](https://cloudnative-pg.io/docs/1.30/failover).
+
+**A replica that never becomes ready again**, which *Database failover* names, has a history that parted
+from the primary's: it was the primary, or was ahead, when it went. CloudNativePG cannot always rewind
+it. Save what it has if it matters, then rebuild it from the primary with the command the check copies:
+`kubectl cnpg destroy -n noc netcorenoc-db <instance>`.
 
 ### Kubernetes: the backup archive
 

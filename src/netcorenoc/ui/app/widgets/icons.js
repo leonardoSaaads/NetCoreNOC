@@ -207,9 +207,6 @@ const ICONS = {
   refresh: { d: ["M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v3.8h-3.8"] },
 };
 
-/** Every name this module can draw. Read by `tests/ui/test_icons.py`, never for dispatch. */
-export const ICON_NAMES = Object.keys(ICONS);
-
 /**
  * One icon. `aria-hidden` always: every call site pairs it with a text label, and a call site that
  * did not would be relying on an icon to carry meaning alone.

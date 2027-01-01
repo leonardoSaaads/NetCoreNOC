@@ -133,7 +133,7 @@ def _now(
         if ne_id is not None and port["state"] in _WORDS:
             called = port["name"] or port["port"]
             why = f"{called} on {known[ne_id]} {_WORDS[port['state']]}"
-            return Now(AFFECTED, why, port["since"] or 0.0)
+            return Now(AFFECTED, why, _began(port["since"] or 0.0, hit))
     if hit is not None:
         return hit
     if fresh:
@@ -141,6 +141,12 @@ def _now(
         why = f"{len(fresh)} of its {every} ports read" if len(fresh) < every else ""
         return Now(UP, why, max(port["since"] or 0.0 for _ne, port in fresh))
     return Now(QUIET) if placed else Now(UNKNOWN)
+
+
+def _began(read: float, hit: Now | None) -> float:
+    """A port is read once a minute, and the alarm of the same fault says when it was."""
+    told = hit.since if hit is not None and hit.state == AFFECTED else 0.0
+    return told if 0.0 < told < read <= told + FRESH_S else read
 
 
 def counted(views: Iterable[View]) -> dict[str, int]:

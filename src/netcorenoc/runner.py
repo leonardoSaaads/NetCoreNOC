@@ -301,7 +301,10 @@ async def _serve(settings: Settings, store: Store) -> None:
     resources = ResourceSampler(path=str(settings.spool_path.parent), store=store)
     await resources.measure_database()
     resources.sample()  # one reading now, so CPU has a baseline to difference the next one against
-    watch = Availability(engine, resources, database=CloudNativePG.from_settings(settings))
+    kube = Kube.from_environment(settings.kube_pods)  # None outside a cluster
+    standbys = tuple(p for p in (kube.pods if kube else ()) if p != takeover.INSTANCE)
+    cnpg = CloudNativePG.from_settings(settings)
+    watch = Availability(engine, resources, database=cnpg, standbys=standbys)
 
     # **D2's startup self-check** (v0.21.0), against the `tzdata` this image actually has rather
     # than the build machine's (F131: a list validated where it was written, not where it runs).
@@ -316,11 +319,17 @@ async def _serve(settings: Settings, store: Store) -> None:
 
     supervisor = Supervisor(transient=STORAGE_ERRORS)  # ADR #540: a failover is no defect
     leader = watchdog.Leader(store, settings.watchdog_s)  # ADR #542: heartbeat, step-down
-    keeper = pods.Pods(store, Kube.from_environment(settings.kube_pods), leader.fresh)  # ADR #542
+    keeper = pods.Pods(store, kube, leader.fresh)  # ADR #542
 
     silence, reader = Watch(store, engine.queue.put), Reader(store)
     wiring = Wiring(store, reader)
-    ports = Ports(store, reader, engine.queue.put, lambda: circuitlive.wanted(store))
+    ports = Ports(
+        store,
+        reader,
+        engine.queue.put,
+        lambda: circuitlive.wanted(store),
+        engine.lanes.one_port.take_moved,
+    )
     app = create_app(
         engine,
         extra_stats=receiver_stats,

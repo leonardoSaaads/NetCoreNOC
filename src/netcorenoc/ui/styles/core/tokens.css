@@ -142,14 +142,11 @@
   --sev-unplaced-ink: #a1a1ab;
 
   /* ---- the sign-in artwork (v0.30.0) ------------------------------------------------
-   * `login-bg.svg` is dark in both themes — a NOC wall at night — so the words written straight
-   * on it have their own ink, defined once here and deliberately NOT redefined by the light theme.
-   * The card on top of it follows the theme like every other surface. */
-  --art-ink: #e8f0fc;
-  --art-ink-muted: #a9bad3;
+   * `login-bg.svg` is dark in both themes — a NOC wall at night — so what stands behind it is
+   * defined once here and deliberately NOT redefined by the light theme. The card on top of it
+   * follows the theme like every other surface. */
   --art-base: #050b16;
   --art-scrim: rgba(5, 11, 22, 0.62);
-  --art-accent: #6fb3ff;
   --shadow-2: 0 18px 50px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 import plugenv
-from netcorenoc.engine.noc import impact
+from netcorenoc.engine.noc import impact, samples
 from netcorenoc.ingest.vocabulary import own
 from netcorenoc.ingest.wire.events import Varbind
 
@@ -169,6 +169,7 @@ async def test_a_minor_alarm_reaches_nothing_and_a_past_one_says_so(estate: Esta
         await estate.store.commit()
     said = (await estate.admin.get(f"/api/noc/cases/{sid}/impact")).json()
     assert (said["over"], said["affected"]) == (True, 1)
+    assert said["circuits"][0]["why"] == "xe-0/0/1 on core-a was in alarm"
     other = await estate.case(device=D)
     vendor = "1.3.6.1.4.1.99999.1.2"
     bound = [Varbind(oid=IF_DESCR, kind="s", value="xe-0/0/1")]
@@ -226,6 +227,60 @@ def test_the_ports_number_is_read_from_the_mib_that_defines_it(
     alarm = {"ne_id": 1, "class_oid": "1.2", "instance": "3", "varbinds": []}
     alarm["varbinds"] = [{"oid": oid, "kind": "s", "value": value}]
     assert impact.faults([alarm], own.SILENT)[1].indexes == ({index} if index else set())
+
+
+@pytest.mark.parametrize(
+    ("oid", "value", "port"),
+    [
+        ("1.3.6.1.4.1.9.9.1.12", "-10.5", "10/5"),
+        ("1.3.6.1.4.1.9.9.1.12", "fibre cut at 18.4", "18/4"),
+        ("1.3.6.1.4.1.9.9.1.12", "10:05", "10/5"),
+        ("1.3.6.1.4.1.9.9.1.12", "10.0.1.2/3", "2/3"),
+    ],
+)
+def test_a_number_an_alarm_tells_is_no_port(oid: str, value: str, port: str) -> None:
+    assert _reached_by(oid, value, port) == [], "a power, a distance, an hour, a prefix"
+
+
+@pytest.mark.parametrize(
+    ("oid", "value"),
+    [
+        ("1.3.6.1.4.1.9.9.1.12", "Optics 0/3/1"),
+        ("1.3.6.1.4.1.9.9.1.12", "OTU2 1-0-3-1"),
+        ("1.3.6.1.2.1.31.1.1.1.1.4", "0.3.1"),
+        ("1.3.6.1.2.1.31.1.1.1.1", "ge.0.3.1"),
+    ],
+)
+def test_a_port_an_alarm_names_is_one_however_it_writes_it(oid: str, value: str) -> None:
+    port = "1/0/3/1" if value.startswith("OTU2") else "0/3/1"
+    assert _reached_by(oid, value, port) == ["X"]
+
+
+def _reached_by(oid: str, value: str, port: str) -> list[str]:
+    """The circuits that an alarm of one device reaches, when it says ``value`` under ``oid``."""
+    alarm = {"ne_id": 1, "class_oid": "1.2", "instance": "", "varbinds": []}
+    alarm["varbinds"] = [{"oid": oid, "kind": "OctetString", "value": value}]
+    elements = [{"id": 1, "organization_id": 1, "ip": A, "label": "core-a", "sys_name": ""}]
+    hop = {"site": "", "segment": "", "fields": {"Device": "core-a", "Port": port}}
+    one = {"customer_id": 1, "designation": "X", "status": "", "path": [hop]}
+    failed = impact.faults([alarm], own.SILENT)
+    found = impact.reached(failed, elements, [], [one], lambda _ne: True)
+    return [str(r.circuit["designation"]) for r in found.circuits]
+
+
+async def test_the_example_a_new_appliance_comes_with_is_no_circuit(estate: Estate) -> None:
+    await ring(estate)
+    sid = await estate.case(device=A, port="xe-0/0/1")
+    await circuit(estate, "REAL", {"Device": "core-a", "Port": "xe-0/0/1"})
+    left = await circuit(estate, samples.CIRCUIT["designation"], {"Port": "ge-0/0/1"})
+    for author, known in ((samples.ACTOR, 1), ("ana", 2)):
+        async with estate.store.lock:
+            await estate.store.conn.execute(
+                "UPDATE noc_circuit SET updated_by = ? WHERE id = ?", (author, left)
+            )
+            await estate.store.commit()
+        said = (await estate.admin.get(f"/api/noc/cases/{sid}/impact")).json()
+        assert (said["known"], said["unplaced"]) == (known, known - 1), "until somebody edits it"
 
 
 def test_a_trap_that_says_its_devices_name_does_not_reach_every_port_of_it() -> None:

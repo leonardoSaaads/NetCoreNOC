@@ -21,16 +21,12 @@ from typing import Any
 from netcorenoc.store.core.base import StoreBase
 
 __all__ = [
-    "BACKUP_KINDS",
     "DEFAULT_THRESHOLDS",
     "THRESHOLDS_KEY",
     "AvailabilityMixin",
     "merged_thresholds",
 ]
 
-#: What a record is of: a logical backup (`pg_dump`), a physical one (`pg_basebackup`), a restore
-#: rehearsed on a fresh host, and a check that the key files kept apart open this database.
-BACKUP_KINDS = ("backup", "base_backup", "restore_drill", "key_check")
 THRESHOLDS_KEY = "availability.thresholds"
 #: Each with the reason it is that value. ``0`` turns a check off.
 DEFAULT_THRESHOLDS: dict[str, float] = {

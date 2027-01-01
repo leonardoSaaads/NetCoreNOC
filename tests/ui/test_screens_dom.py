@@ -74,6 +74,19 @@ async def test_hiring_asks_for_a_name_and_shows_the_rest_as_answered(store: Stor
 
 
 @dom_test
+async def test_pressing_the_chosen_provider_keeps_its_server(store: Store) -> None:
+    """Found in the lab: it emptied the server and the model, and *Hire* could not be pressed."""
+    params = {
+        "routes": await _with_ollama(store),
+        "at": "#/agents?hire=1",
+        "steps": [["see", "before"], ["press", "Ollamalocal models"], ["see", "after"]],
+    }
+    seen = domdriver.run_scenario("plugins", params)
+    assert "Choose…" not in seen["before"]["screen"], "one server: it is chosen"
+    assert "Choose…" not in seen["after"]["screen"]
+
+
+@dom_test
 async def test_the_state_tabs_carry_what_waits_in_each(routes: dict[str, Any]) -> None:
     table = dict(routes["admin"])
     stats = {

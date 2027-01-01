@@ -1,37 +1,12 @@
-"""**A real appliance, booted as a process, spoken to over a socket and over HTTP.**
+"""A real appliance, booted as a process, spoken to over UDP and HTTP.
 
-`PREREGISTRATION-0.14.0.md` §5.3 step 1 is *"boot a real appliance on an empty database, real UDP,
-migrations applied at boot"*, and step 3 is *"label through `POST /api/situations/{sid}/feedback`,
-the route the console calls, **never by writing to the store**"*. This module makes those two
-sentences literal: `python -m netcorenoc.main` in a subprocess, traps over a UDP socket, labels over
-TCP with a real bearer token.
+`python -m netcorenoc.main` in a subprocess on an empty database, traps over a socket, everything
+else over TCP with a real token: `tests/ops/test_operation.py` drives a bounded scenario through it.
 
-`drive.py` drives the same loop **in process** — same parser, same `apply_feedback` — and is where
-the ten-increment census comes from, because ten increments over a real socket is half an hour of
-wall clock for a number that does not change.
-
-**This module's live consumer since v0.15.2 is `tests/ops/test_operation.py`**, which boots an
-appliance here and drives a bounded scenario over a real socket and over HTTP on every `make qa`.
-The ten-increment HTTP drive that used to live beside it, `drive_http.py`, was run by nothing and is
-deleted (DECISIONS #232).
-
-## The one thing this host cannot do, stated rather than hidden
-
-The generated devices are in `10.0.0.0/8`. A UDP source address must be **bindable**, and this host
-has no interface in that block, so `sendto` from `10.11.1.1` is `EADDRNOTAVAIL` — every trap would
-arrive from `127.0.0.1` and the whole network would collapse onto a single NE before the correlator
-saw it. `tools/trap_replay.py`'s `Sender` already swallows that failure with a
-`contextlib.suppress(OSError)`, which is right for a burst generator and wrong here.
-
-So the harness **translates the address for transport only**: `10.a.b.c` is sent from `127.a.b.c`,
-which is inside the loopback block and therefore bindable without any interface configuration. It is
-a bijection on a corpus whose second octet is always 11-19, the appliance sees exactly as many
-distinct devices in exactly the same topology, and `from_wire` maps back for the truth lookup.
-
-**This changes the transport and not the corpus.** The generated document is byte-identical either
-way; `drive.py` sends the unmodified `10.*` addresses through the same parser in process, and the
-census the two produce is compared rather than assumed equal. It is recorded here, in the gate, and
-in the release's list of what was not verified on real hardware.
+A scenario's devices are in `10.0.0.0/8`, which a host cannot bind, so every trap would arrive from
+`127.0.0.1` and the network would collapse onto one element. The address is translated for transport
+only: `10.a.b.c` is sent from `127.a.b.c`, bindable without any configuration, and `from_wire` maps
+it back. It is a bijection, and the scenario itself is unchanged.
 """
 
 from __future__ import annotations

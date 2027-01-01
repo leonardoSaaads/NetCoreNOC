@@ -15,7 +15,8 @@ export function pluginScenarios({ boot, proofOf }) {
      * `["type", label, value]`, `["choose", label, value]`, `["submit", form's class]`,
      * `["attach", label, files]` and `["drop", selector, files]` (each `{ name, size }`),
      * `["answer", route, value]` (what the server says from now on), `["tick", ms]` (the page's
-     * own next look) and `["see", name]` (keep what the screen shows).
+     * own next look), `["stream", "lost" | "again" | an update]` (the live stream ends, is tried
+     * again, or brings news) and `["see", name]` (keep what the screen shows).
      */
     async plugins(params) {
       const env = await boot(params);
@@ -65,6 +66,12 @@ export function pluginScenarios({ boot, proofOf }) {
           await timer.fn();
           await settle(env);
         },
+        stream: async (what) => {
+          if (what === "lost") env.eventSources.at(-1).onerror();
+          else if (what === "again") env.timers.findLast((t) => t.kind === "timeout" && t.ms >= 15000).fn();
+          else env.eventSources.at(-1).emit("update", what);
+          await settle(env);
+        },
         see: async (name) => {
           seen[name] = {
             screen: text(document.querySelector(".view")),
@@ -79,6 +86,8 @@ export function pluginScenarios({ boot, proofOf }) {
             options: all("option").map(text),
             buttons: all("button").map(text),
             pictures: all("img").length,
+            live: text(document.querySelector(".conn")),
+            streams: env.eventSources.map((e) => (e.closed ? "closed" : "open")),
             links: all(".view a").map((n) => n.getAttribute("href")),
           };
         },

@@ -319,6 +319,9 @@ async def test_one_access_reads_a_brokers_whole_network(store: Store) -> None:
         await _element(store, ip, theirs if ip == C else 1)
         agents[ip], port = await snmpagent.serve(ip, ESTATE[ip], port=port)
     await _access(admin, "127.0.0.0/8", port)
+    assert wiring.waiting(1), "it can be read now, and not at the next round, hours from now"
+    await wiring.turn(time.time())
+    assert not wiring.waiting(1) and agents[A].asked == 0, "where the wiring is read at all"
     await _access(admin, B, port, said="wrong")
     wired = (await admin.get("/api/brokers/1/signals")).json()["wiring"]
     assert (wired["elements"], wired["readable"]) == (2, 2)

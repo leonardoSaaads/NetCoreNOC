@@ -66,7 +66,9 @@ _ACTIONS: dict[str, dict[str, Any]] = {
         "about": "a file of any kind — log, configuration, backup, capture, picture, OTDR trace — "
         "by SFTP with the host's SFTP or SSH credential, put in the case (at most "
         f"{casefiles.MAX_BYTES // (1024 * 1024)} MiB; no program, no key file). Of a trace: "
-        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db",
+        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db. Of a RADIUS file "
+        "(FreeRADIUS detail, radacct or log, accel-ppp log): online, peak, ended, refused, "
+        "unanswered, and its worst moment: lost, lost_place, lost_cause, back",
     },
     "plugin": {
         "credential": False,
@@ -159,7 +161,9 @@ def guide() -> dict[str, Any]:
             "match": "optional — vendors, interfaces (how their name starts: Optics, Ots), "
             "trap_oids, severities: it runs on its own on matching cases (every input then needs "
             "a default), on the first alarm of that vendor and interface; without it, it is a "
-            "tool, run on demand",
+            "tool, run on demand on the element of the probable root",
+            "on_demand": "optional — true: it waits to be asked, and `match` still says which "
+            "cases it is for and the alarm it works on",
             "timeout_s": f"{playbook.TIMEOUT_RANGE[0]} to {playbook.TIMEOUT_RANGE[1]}, default "
             f"300 (on demand at most {ON_DEMAND_S})",
             "start": "the first step's name (required)",

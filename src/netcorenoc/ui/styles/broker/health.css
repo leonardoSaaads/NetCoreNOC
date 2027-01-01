@@ -79,49 +79,9 @@ p.verdict {
   align-items: center; gap: var(--space-2); margin-bottom: var(--space-2);
   font-size: var(--fs-sm);
 }
-.floor-label { color: var(--fg-dim); min-width: 0; }
-.floor-track {
-  display: block; height: 8px; border-radius: 4px; background: var(--bg-sunken);
-  border: 1px solid var(--line); overflow: hidden;
-}
-.models-bar {
-  display: flex; align-items: center; gap: var(--space-2);
-  margin-top: var(--space-2); font-size: var(--fs-xs);
-}
-.floor-wide { flex: 1 1 auto; }
-.floor-fill { display: block; height: 100%; background: var(--accent); }
-.floor-value { font-variant-numeric: tabular-nums; color: var(--fg-dim); white-space: nowrap; }
-.models-head {
-  margin: 0 0 var(--space-2); font-size: var(--fs-xs); text-transform: uppercase;
-  letter-spacing: .04em; color: var(--fg-muted);
-}
-.models-none { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg-muted); }
-.models-said { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg); }
-.models-acts {
-  margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line);
-  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
-}
 @media (max-width: 560px) {
   .floor { grid-template-columns: minmax(0, 1fr) auto; }
-  .floor-track { grid-column: 1 / -1; }
 }
-
-.models-next {
-  margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3);
-  background: var(--bg-raised); border-left: 3px solid var(--accent);
-  border-radius: var(--radius-1); font-size: var(--fs-sm);
-}
-.models-acts .models-none { flex: 1 1 100%; margin: 0; }
-
-/* --- the Overview's two-column grid and its range picker (v0.20.0) --------------------------
-   Every panel used to take a full row, so six short rows of severity counts occupied as much of
-   the screen as the estate grid. One column below 900 px, so the phone layout is unchanged. */
-.grid-2 {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4); align-items: start;
-}
-.grid-2 > .panel-block { margin: 0; }
-@media (max-width: 900px) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
 
 /* The window picker as one segmented control (ADR #479): a sunken track, the chosen window a
    raised chip on it — the shape Paperclip and every modern console uses for "one of these". */

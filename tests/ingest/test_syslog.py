@@ -108,6 +108,20 @@ HUAWEI = (
             BGP_DOWN,
             {"peer": "10.255.0.2"},
         ),
+        # ADR #621: a concentrator without its RADIUS, in accel-ppp's (and VyOS's) own words, and
+        # FreeRADIUS without the server it passes requests to.
+        (
+            b"<28>Dec 30 21:02:38 bng-01 accel-pppd: radius: server(1) not responding",
+            "raise",
+            f"{own.SYSLOG}.1.11",
+            {"server": "1"},
+        ),
+        (
+            b"<29>Dec 30 21:02:38 aaa radiusd[9]: Marking home server 192.0.2.5 port 1812 alive",
+            "clear",
+            f"{own.SYSLOG}.1.12",
+            {"server": "192.0.2.5"},
+        ),
     ],
 )
 def test_the_shipped_messages_read_each_vendors_line(

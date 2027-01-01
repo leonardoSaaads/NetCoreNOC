@@ -7,11 +7,17 @@ a lot pushed its older new ones out of that window. Each live state now brings i
 
 from __future__ import annotations
 
+import asyncio
 import time
+from typing import Any, cast
 
+import uvicorn
+
+from netcorenoc.api import QuietServer
 from netcorenoc.api.situations import events
 from netcorenoc.store import Store
 
+import authutil
 import util
 
 
@@ -46,3 +52,20 @@ async def test_older_new_situations_survive_a_window_full_of_resolved_ones(store
     assert stamps == sorted(stamps, reverse=True), "newest first, as before"
     resolved = sum(1 for r in live if r["status"] == "resolved")
     assert resolved == events.LIVE_PER_STATE, "the recent resolved ones the Resolved tab shows"
+
+
+async def test_an_open_console_does_not_hold_a_stop(store: Store) -> None:
+    """ADR #623: a console left open kept its stream through a planned stop, so the server waited
+    its whole limit and the traps waited with it. The stop ends the streams first."""
+    _engine, _queue, app = await authutil.make_env(store)
+    admin = await authutil.client_as(app, "admin")
+    try:
+        following = asyncio.create_task(admin.get("/api/events"))
+        await asyncio.sleep(0.5)
+        assert not following.done(), "the control: the stream stays open"
+        over = asyncio.create_task(asyncio.sleep(0))
+        await QuietServer(uvicorn.Config(cast(Any, app))).stop(over)
+        said = await asyncio.wait_for(following, 1.0)
+    finally:
+        await admin.aclose()
+    assert said.text.startswith(": connected") and "event: update" in said.text

@@ -328,6 +328,10 @@ async def test_a_routine_works_on_the_alarm_it_is_for_and_never_on_another_custo
     assert (there["ip"], there["port"]) == ("127.0.0.2", "0/0/0/1")
     assert playbook.located({"match": {"severities": ["major"]}}, facts)["ip"] == "127.0.0.1"
     assert playbook.located({}, facts) == facts
+    # Asked for by an agent or a person, it still works where its match says (ADR #616).
+    asked = for_optics | {"on_demand": True}
+    assert (playbook.runs_alone(for_optics), playbook.runs_alone(asked)) == (True, False)
+    assert playbook.located(asked, facts) == there
     assert not playbook.matches({"match": {"interfaces": ["Optics0/0/0/9"]}}, facts)
     assert not playbook.matches({"match": {"interfaces": ["Optics"], "vendors": ["Nokia"]}}, facts)
 

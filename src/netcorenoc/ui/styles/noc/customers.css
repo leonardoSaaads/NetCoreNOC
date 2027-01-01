@@ -155,23 +155,6 @@ td.ckt-acts .linkish + .linkish { margin-left: var(--space-3); }
 
 .cust-access { display: grid; gap: var(--space-3); }
 .cust-mail { display: grid; gap: var(--space-4); }
-.cm-form h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
-.cm-grid {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3); margin: var(--space-3) 0;
-}
-@media (max-width: 720px) { .cm-grid { grid-template-columns: 1fr; } }
-.cm-grid select, .cm-grid input { width: 100%; }
-.cm-cred-fixed { margin: 6px 0 0; font-size: var(--fs-sm); }
-.cm-toggles { display: grid; gap: 6px; margin: var(--space-2) 0 var(--space-3); }
-.cm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.cm-side { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-1); min-width: 0; }
-.cm-side legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; font-weight: 600; }
-.cm-side legend .icon-svg { width: 15px; height: 15px; }
-.cm-test { display: inline-flex; gap: var(--space-1); align-items: center; }
-.cm-test input { width: 15rem; }
-.cm-actions .icon-svg { width: 14px; height: 14px; }
-.cm-poll { margin: var(--space-3) 0 0; font-size: var(--fs-xs); }
 .cm-log h3 { margin: 0 0 var(--space-2); }
 .cm-dir { display: inline-flex; color: var(--fg-dim); }
 .cm-dir .icon-svg { width: 14px; height: 14px; }

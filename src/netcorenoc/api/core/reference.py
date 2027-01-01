@@ -272,6 +272,9 @@ REFERENCE: dict[tuple[str, str], Entry] = {
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): Entry(
         CASES, "An OTDR trace as its curve and events"
     ),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"): Entry(
+        CASES, "A concentrator's RADIUS file as its sessions along the time"
+    ),
     ("GET", "/api/noc/cases/{sid}/readings"): Entry(
         CASES, "The newest of each number read, with its limits"
     ),

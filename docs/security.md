@@ -289,7 +289,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
 * **Below editor**, every text of a case — its fields and its posts — shows device addresses as
   their network, by pattern rather than by word, and people as "NOC engineer", "NOC agent" or
   "Operator"; a scoped reader is not shown the situation's derived name, built from every member's
-  address.
+  address, and is told its probable root only when the device is one of theirs (ADR #622).
 * **Resolving clears alarms only when the resolver states they were verified clear on the device**,
   as the broker's own `manual_clear` gestures, and only the members the resolver can see.
 * Six audit actions (`noc.case.*`), under the actor's name, person or agent; the case loop's moves
@@ -324,7 +324,7 @@ that an editor can always stop it. Turning a grade on is admin-only (#412).
   internal. What is not text (a capture, a binary backup) cannot be cleaned: the screen says so, and no agent reads it.
 * **A case keeps any file but a program** (ADR #602), of at most 12 MiB, 60 files and 96 MiB a case. What it is comes
   from its bytes, not from what its name says. A picture aside, it is served as a download, always with
-  `nosniff` and a closed CSP, and nothing in it is run. One reader is in the appliance, the OTDR trace's: in
+  `nosniff` and a closed CSP, and nothing in it is run. Two readers are in the appliance, the OTDR trace's and the RADIUS file's: in
   Python, bounded, with a ceiling on every count. A capture's reader is the customer's own service (ADR #604).
 * **A file is read by whoever reads the post it came with**, in the case's scope; to anybody else, a plugin and an
   agent included, it does not exist. A configuration is compared only with the same customer's.

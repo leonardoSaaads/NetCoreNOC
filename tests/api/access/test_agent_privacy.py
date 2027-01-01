@@ -21,6 +21,9 @@ from netcorenoc.store import Store
 
 import authutil
 
+#: What a person does to an agent from its page.
+ACTS = ("pause", "resume", "invoke")
+
 
 def _as(app: Any, token: str) -> httpx.AsyncClient:
     client = authutil.new_client(app)
@@ -123,6 +126,40 @@ async def test_an_agent_serves_its_customers_and_reads_what_was_released(store: 
         json={"name": "Nobody", "role": "engineer", "adapter": "external", "customers": [99999]},
     )
     assert bad.status_code == 400
+
+
+async def test_a_person_of_one_customer_neither_stops_nor_counts_what_an_agent_does_for_another(
+    store: Store,
+) -> None:
+    """Found in the lab: someone limited to Claro could pause the agent that works everybody's
+    cases, and its page told them how many of Vivo's were open, and how urgent."""
+    env = await _estate(store)
+    app, admin, orgs = env["app"], env["admin"], env["orgs"]
+    job = {"role": "engineer", "adapter": "external", "entry": True}
+    hired = {}
+    for name, served in (("Everyone's", None), ("Claro's", [orgs["Claro"]])):
+        made = await admin.post("/api/noc/agents", json=job | {"name": name, "customers": served})
+        assert made.status_code == 200, made.text
+        hired[name] = f"/api/noc/agents/{made.json()['agent']['id']}"
+    cases = await _cases_by_customer(admin, store)
+    for sid in cases.values():
+        body = {"agent_id": int(hired["Everyone's"].rsplit("/", 1)[1])}
+        assert (await admin.post(f"/api/noc/cases/{sid}/assign", json=body)).status_code == 200
+    ana = await _person(store, app, admin, "ana", "editor", [orgs["Claro"]])
+
+    refused = {what: await ana.post(f"{hired["Everyone's"]}/{what}", json={}) for what in ACTS}
+    assert {r.status_code for r in refused.values()} == {403}, refused
+    assert "customers you do not see" in refused["pause"].json()["detail"]
+    for what in ("pause", "resume"):
+        own = await ana.post(f"{hired["Claro's"]}/{what}", json={})
+        assert own.status_code == 200, own.text
+
+    whole, seen = [(await who.get(hired["Everyone's"])).json() for who in (admin, ana)]
+    assert (whole["may_act"], seen["may_act"]) == (True, False)
+    assert (whole["agent"]["open_cases"], seen["agent"]["open_cases"]) == (2, 1)
+    assert [sum(int(c["n"]) for c in d["activity"]["cases"]) for d in (whole, seen)] == [2, 1]
+    listed = (await ana.get("/api/noc/agents")).json()["agents"]
+    assert {a["name"]: a["open_cases"] for a in listed} == {"Everyone's": 1, "Claro's": 0}
 
 
 async def test_whose_a_case_is_is_whose_equipment_it_is_whatever_broker_heard_it(

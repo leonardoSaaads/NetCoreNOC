@@ -74,7 +74,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def visible_case(sid: int, scope: shaping.Scope) -> dict[str, Any]:
         """The case, or the 404 that also answers "not in your scope"."""
         async with store.reading():
-            case = await store.noc_case(sid)
+            case = await store.noc_case(sid, None if scope.unrestricted else scope.ne_ids)
         if case is None or not await ctx.perimeter.situation_in_scope(sid, scope):
             raise HTTPException(status_code=404, detail=NO_SUCH)
         return case
@@ -330,7 +330,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     fields=fields,
                     summaries=summaries,
                     organizations=orgs,
-                    admin=manages(request),
                 )
                 names = sorted({*fields, *(f"summary:{o}" for o in summaries)})
                 await audited(request, principal, "noc.case.update", sid, fields=names)
@@ -366,7 +365,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                         fields={"next_update_at": when},
                         summaries={},
                         organizations=frozenset(),
-                        admin=admin,
                     )
                 await case_ops.pend(
                     store, case, actor, now, status=body.status, admin=admin, note=body.note

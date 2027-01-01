@@ -93,6 +93,9 @@ def test_an_arc_boundary_holds_for_object_names() -> None:
         ("risingAlarm", "minor"),
         ("fallingAlarm", "cleared"),
         ("authenticationFailure", "warning"),
+        ("hwRadiusAuthServerDown", "major"),
+        ("juniRadiusAuthClientNoServerAvailable", "major"),
+        ("hh3cDhcpServer2AddrExhaustRecov", "cleared"),
         ("coldStart", "warning"),
         ("ciscoConfigManEvent", "warning"),
         # Nothing to read in the name: ungraded, never guessed.
@@ -178,9 +181,31 @@ acmePortName OBJECT-TYPE
     STATUS current
     DESCRIPTION "the port"
     ::= { acmeObjects 1 }
+AcmeGrade ::= TEXTUAL-CONVENTION
+    STATUS current
+    DESCRIPTION "a word of its own"
+    SYNTAX INTEGER { urgent(1), critical(2), major(3), minor(4), cleared(9) }
+acmeAlarmSeverity OBJECT-TYPE
+    SYNTAX AcmeGrade
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "how bad"
+    ::= { acmeObjects 2 }
+acmeSlotIndex OBJECT-TYPE
+    SYNTAX Integer32
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "where"
+    ::= { acmeObjects 3 }
+acmeTrapTime OBJECT-TYPE
+    SYNTAX TimeTicks
+    MAX-ACCESS read-only
+    STATUS current
+    DESCRIPTION "when"
+    ::= { acmeObjects 4 }
 acmeTraps OBJECT IDENTIFIER ::= { acme 0 }
 acmePortFail NOTIFICATION-TYPE
-    OBJECTS { acmePortName }
+    OBJECTS { acmeTrapTime, acmeAlarmSeverity, acmeSlotIndex, acmePortName }
     STATUS current
     DESCRIPTION "a port failed"
     ::= { acmeTraps 1 }
@@ -210,6 +235,20 @@ END
     ]
     # RFC 3584: an SMIv1 trap's OID is enterprise.0.specific.
     assert "1.3.6.1.4.1.2011.99.0.7" in by_oid
+    # What each value is for (ADR #620), with the numbers its MIB spells.
+    columns = gzip.decompress((out / "trapcolumns.tsv.gz").read_bytes()).decode().splitlines()
+    objects = "1.3.6.1.4.1.2011.99.1."
+    assert [row.split("\t") for row in columns if row.startswith(objects)] == [
+        [f"{objects}1", "name", ""],
+        [f"{objects}2", "severity", "2=critical 3=major 4=minor 9=cleared"],
+        [f"{objects}3", "place", ""],
+        [f"{objects}4", "varies", ""],
+    ]
+    # A collection that dropped the module takes no name away from a pack that is added to.
+    kept, empty = tmp_path / "kept", tmp_path / "empty"
+    empty.mkdir()
+    assert build.main(["build", "--keep", str(out), str(kept), str(empty)]) == 0
+    assert (kept / "trappack.tsv.gz").read_bytes() == (out / "trappack.tsv.gz").read_bytes()
     # Deterministic: a second build writes the same bytes.
     first = (out / "trappack.tsv.gz").read_bytes()
     build.main(["build", str(out), str(tmp_path)])
@@ -246,6 +285,14 @@ NAMED_PAIRS = [
     ("hwEmmEmuHardwareFaultTrap", "hwEmmEmuHardwareRecoverTrap"),
     ("snTrapChasPwrSupplyFailed", "snTrapChasPwrSupplyOK"),
     ("dot3adAggLinkDownNotification", "dot3adAggLinkUpNotification"),
+    # ADR #620: a concentrator's servers, sessions and address pools, and an OLT's own card.
+    ("hwRadiusAuthServerDownCp", "hwRadiusAuthServerUpCp"),
+    ("juniRadiusAuthClientServerUnavailable", "juniRadiusAuthClientServerAvailable"),
+    ("hwPPPMaxUserAlarm", "hwPPPMaxUserClearAlarm"),
+    ("hh3cPPPLcpNegoFailed", "hh3cPPPLcpNegoResumed"),
+    ("hh3cDhcpServer2AddrExhaust", "hh3cDhcpServer2AddrExhaustRecov"),
+    ("hh3cNatIPPoolAddrUsageExceedTrap", "hh3cNatIPPoolAddrUsageRecoveryTrap"),
+    ("card-Lost", "card-Detected"),
 ]
 
 
@@ -253,6 +300,16 @@ NAMED_PAIRS = [
 def test_the_word_that_says_which_may_stand_before_the_ending(fault: str, recovery: str) -> None:
     by_name = {entry.name: oid for oid, entry in trappack.pack().notifications.items()}
     assert known_oids.clear_of(by_name[fault]) == by_name[recovery]
+
+
+def test_a_word_is_a_recovery_only_beside_its_opposite() -> None:
+    """`…RecordsAvailable` is news; `…ServerAvailable`, with `…ServerUnavailable` in its module, is
+    the end of a fault (ADR #620)."""
+    said = {entry.name: entry.severity for entry in trappack.pack().notifications.values()}
+    assert said["juniRadiusAcctClientServerAvailable"] == "cleared"
+    assert said["tmnxSysAppStatsWeekAvailable"] is None
+    assert trappack.ends_its_opposite("peerConnectedTrap", {"peerDisconnectedTrap"})
+    assert not trappack.ends_its_opposite("rogueOnuDetected", {"rogueOnuDetected"})
 
 
 def test_a_numeric_severity_is_read_by_what_its_mib_says() -> None:
@@ -269,6 +326,24 @@ def test_the_vendors_names_pair_a_fault_with_its_recovery(fault: str, recovery: 
     assert known_oids.clear_of(fault) == recovery
     assert known_oids.fault_of(recovery) == fault
     assert known_oids.clear_of(recovery) is None and known_oids.fault_of(fault) is None
+
+
+def test_a_name_is_resolved_beside_the_module_that_uses_it(tmp_path: Path) -> None:
+    """Two vendors ship a `HUAWEI-MIB`: by the first one found, 4 600 of Huawei's own objects got
+    3Com's OIDs and were named nowhere (ADR #620)."""
+    import trappack_build as build
+
+    for folder, number in (("a", 43), ("b", 2011)):
+        (tmp_path / folder).mkdir()
+        for module, body in (
+            ("SHARED-MIB", f"maker OBJECT IDENTIFIER ::= {{ enterprises {number} }}"),
+            (f"{folder.upper()}-MIB", f"{folder}Port OBJECT IDENTIFIER ::= {{ maker 7 }}"),
+        ):
+            opening = f"{module} DEFINITIONS" + " ::= " + "BEGIN"
+            (tmp_path / folder / module).write_text(f"{opening}\n{body}\nEND\n", encoding="utf-8")
+    tree, _found = build.scan([tmp_path])
+    assert tree.oid("A-MIB", "aPort") == "1.3.6.1.4.1.43.7"
+    assert tree.oid("B-MIB", "bPort") == "1.3.6.1.4.1.2011.7"
 
 
 def test_only_unambiguous_pairs_are_kept() -> None:

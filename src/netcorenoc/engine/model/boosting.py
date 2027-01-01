@@ -40,8 +40,6 @@ from netcorenoc.engine.model.cart import VARIANCE, Node, extremes, fit
 from netcorenoc.engine.model.training import TrainingRow
 
 __all__ = [
-    "DEFAULT_LEARNING_RATE",
-    "DEFAULT_N_ROUNDS",
     "KEYS",
     "KIND",
     "MIN_ROUNDS",
@@ -60,11 +58,6 @@ KEYS = ("base_score", "base_value", "learning_rate", "max_depth", "min_samples_l
 # fmt: on
 
 MIN_ROUNDS = 1
-# Twelve rounds at 0.10 shrinkage moves the accumulated output by at most 1.2 leaf-values, which is
-# a full traverse of the [0, 1] range a leaf can hold. Both are mechanism-class settings and an
-# operator may change either; these are the shipped defaults, not bounds.
-DEFAULT_N_ROUNDS = 12
-DEFAULT_LEARNING_RATE = 0.10
 
 
 def _members(

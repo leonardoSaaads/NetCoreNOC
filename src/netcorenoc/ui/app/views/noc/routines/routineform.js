@@ -109,7 +109,7 @@ export class RoutineForm extends Component {
         <button type="button" class="btn-ghost" onClick=${onCancel}><${Icon} name="cross" /> Cancel</button></header>
 
       ${routine ? null : html`<div class="rt-templates" aria-label="Start from">${TEMPLATES.map((t) => html`<button key=${t.key}
-          type="button" class="rt-template" onClick=${() => this.setState({ st: { ...BLANK, ...t.fill }, json: null })}>
+          type="button" class="rt-template" onClick=${() => this.setState({ st: { ...BLANK, ...t.fill, customer: st.customer }, json: null })}>
           <${Icon} name=${t.icon} /><b>${t.title}</b></button>`)}</div>`}
 
       <section class="panel-block rt-sec"><h3><span class="rt-n">1</span> Who it is for</h3>
@@ -134,6 +134,9 @@ export class RoutineForm extends Component {
           <textarea class="rt-json mono" rows="18" value=${json} onInput=${(e) => this.setState({ json: e.currentTarget.value })}></textarea>
         </section>` : html`
       <section class="panel-block rt-sec"><h3><span class="rt-n">2</span> When it runs</h3>
+        <div class="seg" role="radiogroup" aria-label="When it runs">${[[false, "By itself, on the cases it is for"], [true, "When asked"]].map(([asked, w]) => html`<button
+          key=${w} type="button" role="radio" aria-checked=${st.asked === asked} class=${cx("seg-btn", st.asked === asked && "on")}
+          onClick=${() => this.set({ asked })}>${w}</button>`)}</div>
         <div class="rt-grid">
           <label class="pe-field"><span>Vendors</span><input value=${st.vendors} placeholder="ciena, huawei"
             onInput=${(e) => this.set({ vendors: e.currentTarget.value })} /></label>

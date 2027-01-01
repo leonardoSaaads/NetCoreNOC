@@ -10,16 +10,31 @@ some customers therefore holds them twice, written in one transaction:
   cases, its customers' books, credentials, situations and elements, nothing of anyone else's.
 
 ``None`` is every customer, and removes the entry, so the token inherits again.
+
+The other way round, a person limited to some customers acts on an agent only when they see all of
+those it serves (`theirs`): pausing one that works for everybody would stop another's cases.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from fastapi import HTTPException
 
 from netcorenoc.api.access import scope_subject
+from netcorenoc.crosscutting.shaping.scope import Scope
 from netcorenoc.store import Store
 
-__all__ = ["apply"]
+__all__ = ["NOT_THEIRS", "apply", "theirs"]
+
+NOT_THEIRS = "it also serves customers you do not see: ask someone who sees them all"
+
+
+def theirs(agent: Mapping[str, Any], scope: Scope) -> bool:
+    """Whether the caller sees every customer the agent serves."""
+    served: list[int] = agent.get("customers") or []  # empty: every customer
+    return scope.unrestricted or (bool(served) and all(scope.allows_org(c) for c in served))
 
 
 async def apply(

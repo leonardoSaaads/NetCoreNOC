@@ -19,6 +19,20 @@ with `python -m netcorenoc db import-sqlite <file>`, run from commit `e55975d` �
 the importer ([`docs/record.md`](docs/record.md)) — then upgrade. The notes for every release up to
 v0.30.0 are in `git show e55975d:MIGRATION.md`.
 
+## v0.35.0 — what a trap says, and one server less (#615-#623)
+
+**No migration, and no setting changed.** What changes by itself:
+
+* **An alarm of some vendors active during the upgrade may have to be cleared by hand, once** (ADR #620): its place was
+  a time or a sequence number and is now the slot and port. The recovery that comes after looks for the new place.
+* **Recoveries stop opening alarms**, and a lost RADIUS server is *major* instead of *warning*: a maintenance window or a
+  notification that filters by severity may start to hear it.
+* **On Kubernetes, with `dataDurability: required`, the database waits** when its primary **and** a replica are gone,
+  instead of promoting the replica that is left (ADR #623). [The runbook](docs/runbook.md#the-database-fails-over) says
+  how a person decides.
+* **A case nobody titled is called by its probable root** in the console, in `GET /api/noc/cases`, and in what a plugin
+  sends (ADR #622). What matched the addresses in that text no longer does; the number of the case never changes.
+
 ## v0.34.0 — silence, syslog, impact, rows kept apart by the database (#588-#614)
 
 **Migrations 0067 to 0073 apply at boot.** No setting is renamed or removed. What changes by itself:

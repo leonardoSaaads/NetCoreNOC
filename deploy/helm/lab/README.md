@@ -195,6 +195,20 @@ held it also took the database's name away.
 The proxy held what the appliance could not take, and sent it when it answered. Straight UDP has no
 such buffer: with no leader there is nobody to receive it.
 
+**Straight UDP, one fault at a time (ADR #623).** Three k3s servers, every pod on two of them, ten numbered traps a
+second to each server's address, no proxy:
+
+| Failure | Traps stored | Console away |
+|---|---|---|
+| the leader's pod deleted | 133 of 133 | 4.5 s |
+| an upgrade of the appliance | 139 of 139 | 5 s |
+| the leader's server drained | 251 of 251 | 8 s |
+| the database primary's pod deleted | 113 of 113 | 2.5 s |
+| the database primary's server off | 475 of 475 | 30 s |
+| the leader's server off | 227 of 240 (before: 115 of 389) | 5 s (before: 20 s) |
+| the leader's server cut from the network | 193 of 339 | 17 s |
+| one server with the leader and the primary | 108 of 959 | 87 s, and 44 s with a node grace of 20 s |
+
 The owner's `send-test-trap-v2.sh` (a DWDM incident: 17 events raised, then cleared with
 `status` `ACTIVE`/`RESOLVED`) left its 17 alarms active before ADR #546; they clear now, on a
 broker by range (Docker Compose) and through the proxy on k3d.

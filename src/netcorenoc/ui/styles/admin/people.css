@@ -104,8 +104,6 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 /* ADR #490: one person, shaped like Your account — the header with the photo, then tabs of cards. */
 .person-editor { display: grid; gap: var(--space-4); }
 .person-editor .access-tabs { margin-bottom: 0; }
-.pe-head { display: flex; justify-content: space-between; align-items: center; }
-.pe-head h3 { margin: 0; }
 .pe-header .pe-close { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
 .pe-role { margin-top: var(--space-1); }
 .pe-role .seg { width: max-content; max-width: 100%; }
@@ -220,6 +218,7 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .acct-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; margin: var(--space-2) 0; }
 .acct-chips b { width: 100%; font-size: var(--fs-xs); font-weight: 500; color: var(--fg-muted); }
 .chip-static { font-size: var(--fs-xs); padding: 1px var(--space-2); border: 1px solid var(--line-strong); border-radius: 999px; }
+.chip-static .mono { font-size: inherit; }
 @media (max-width: 460px) { .acct-cats li { grid-template-columns: 8rem minmax(0, 1fr) 2.5rem; } }
 .danger-link { color: var(--alarm); }
 .token-row .destructive, .pe-foot .destructive { flex-basis: 100%; }

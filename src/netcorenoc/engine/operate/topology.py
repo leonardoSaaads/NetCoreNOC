@@ -65,6 +65,14 @@ def _true(conditions: list[dict[str, Any]] | None, kind: str) -> bool | None:
     return None if found is None else found.get("status") == "True"
 
 
+def _unplaced(conditions: list[dict[str, Any]] | None) -> str:
+    """Why no node takes the pod, in the scheduler's words; empty once one has."""
+    for c in conditions or []:
+        if c.get("type") == "PodScheduled" and c.get("status") == "False":
+            return str(c.get("message") or c.get("reason") or "")[:300]
+    return ""
+
+
 def _image(ref: Any) -> str:
     """``repo/name:tag@sha256:…`` → ``name:tag``: what a reader recognises, without the digest."""
     text = str(ref or "").split("@", 1)[0]
@@ -111,6 +119,7 @@ def _pod(doc: dict[str, Any], kind: str) -> dict[str, Any]:
         "phase": str(status.get("phase") or ""),
         "ready": bool(_true(status.get("conditions"), "Ready")),
         "deleting": bool(meta.get("deletionTimestamp")),
+        "waits_for": _unplaced(status.get("conditions")),
         "since": _epoch(status.get("startTime")),
         "cpu_m": cpu_m(limits.get("cpu")),
         "memory_mib": memory_mib(limits.get("memory")),
@@ -151,7 +160,8 @@ def _node(doc: dict[str, Any]) -> dict[str, Any]:
 
 def _links(pods: list[dict[str, Any]], replicas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The leader writes to the primary; the primary streams to each replica, synchronously or
-    not as the server says (``pg_stat_replication``, by application name: the pod's name)."""
+    not as the server says (``pg_stat_replication``, by application name: the pod's name). One it
+    does not list, or on a node that is gone, is streamed to by nobody."""
     sync = {str(r.get("name")): r.get("sync_state") for r in replicas}
     primary = next((p for p in pods if p["kind"] == "database" and p["role"] == "primary"), None)
     out: list[dict[str, Any]] = []
@@ -161,6 +171,8 @@ def _links(pods: list[dict[str, Any]], replicas: list[dict[str, Any]]) -> list[d
         if pod["kind"] == "appliance" and pod["role"] == "leader":
             out.append({"from": pod["name"], "to": primary["name"], "kind": "writes"})
         elif pod["kind"] == "database" and pod["name"] != primary["name"]:
+            if pod["lost"] or (sync and pod["name"] not in sync):
+                continue
             state = sync.get(pod["name"])
             out.append(
                 {"from": primary["name"], "to": pod["name"], "kind": "streams", "sync": state}
@@ -196,6 +208,9 @@ async def cluster_view(
         errors.append(f"nodes: {str(exc)[:200]}")
         names = sorted({p["node"] for p in pods if p["node"]})
         nodes = [{"name": n, "ready": None, "pressure": [], "roles": [], "os": ""} for n in names]
+    gone = {n["name"] for n in nodes if n["ready"] is False}
+    for pod in pods:  # what its node last said of it is no longer known to be true
+        pod["lost"] = pod["node"] in gone
     kubelets = sorted({str(n.get("kubelet")) for n in nodes if n.get("kubelet")})
     version = kubelets[0] if kubelets else ""  # the oldest kubelet: what the cluster can rely on
     return {

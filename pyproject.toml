@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netcorenoc"
-version = "0.34.0"
+version = "0.35.0"
 description = "Zero-configuration SNMP trap correlator: devices, topology, and root cause learned from the raw trap stream"
 readme = "README.md"
 license = "Apache-2.0"
@@ -110,6 +110,7 @@ netcorenoc = [
     # `tools/trappack_build.py`. Without these lines a wheel would ship a pack that is empty.
     "ingest/vocabulary/trappack.tsv.gz",
     "ingest/vocabulary/trapobjects.tsv.gz",
+    "ingest/vocabulary/trapcolumns.tsv.gz",
     "ingest/vocabulary/syslog.yaml",  # ADR #606: the syslog messages that are alarms
     # ADR #512: the proxy's installers, service unit, sample configuration and its guide — the
     # appliance serves them at /proxy/ for a customer's host to download.
@@ -156,7 +157,7 @@ known-local-folder = [
     # tests/lab/ (the simulated network element package)
     "ne",
     # tools/
-    "corpus_census", "db_bench", "login_art", "pgtemp", "storm_check", "trap_replay", "trappack_build",
+    "db_bench", "login_art", "pgtemp", "storm_check", "trap_replay", "trappack_build",
     # eval/
     "harness", "metrics", "simulation", "synth",
 ]
@@ -168,10 +169,6 @@ known-local-folder = [
 "src/netcorenoc/proxy/cli.py" = ["T20"]  # the proxy's test and status talk on stdout (ADR #512)
 "tests/support/pins.py" = ["T20"]  # `make pins` says what it wrote (ADR #559)
 "eval/synth/*" = ["T20"]  # `make train` reports each stage to the person running it (v0.26.0)
-# The CaboHOC lab's devices and mail server print what a device's CLI and a mail log print, in
-# their columns (ADR #518's lab); a line is as wide as the transcript it reproduces.
-"tests/lab/cabohoc.py" = ["E501"]
-"tests/lab/labmail.py" = ["E501"]
 
 [tool.mypy]
 strict = true

@@ -169,7 +169,7 @@ def case_view(
     whole: bool = True,
 ) -> dict[str, Any]:
     """``whole`` is False for a scoped reader: the situation's derived name is built from every
-    member's address, in scope or not, so it is withheld and the case reads by its own title."""
+    member's address, in scope or not, so they read its root's alone, when it is theirs."""
     text = _text(reader)
     status = str(case["status"])
     current = cycles[-1] if cycles else None
@@ -229,7 +229,7 @@ def case_view(
         "situation": {
             "status": case["situation_status"],
             "severity": case["severity"],
-            "name": text(case["situation_name"] or "") if whole else "",
+            "name": text(case["situation_name" if whole else "root_name"] or ""),
             "members": case["members"],
         },
         "clocks": {
@@ -241,6 +241,12 @@ def case_view(
             "restore": kpi.restore(case, now),
         },
         "missing": cases.missing(case, "pending_customer", now=now),
+        # The cause and the solution are asked for as it is resolved.
+        "missing_to_resolve": [
+            name
+            for name in cases.missing(case, "resolved", now=now)
+            if name not in ("cause", "solution")
+        ],
         "actions": actions(case, reader),
         # ADR #524: closed is frozen — kept as it was, nothing posted, sent or changed.
         "frozen": str(case["status"]) in cases.FROZEN,

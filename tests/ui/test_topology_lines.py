@@ -54,10 +54,16 @@ CLUSTER = [
 ]
 
 
-def _routes(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _routes(
+    lines: list[dict[str, Any]], heads: list[dict[str, float]] | None = None
+) -> list[dict[str, Any]]:
     result = domdriver.run_scenario(
         "moduleCalls",
-        {"routes": {}, "module": MODULE, "calls": {"drawn": {"fn": "routes", "args": [lines]}}},
+        {
+            "routes": {},
+            "module": MODULE,
+            "calls": {"drawn": {"fn": "routes", "args": [lines, heads or []]}},
+        },
     )
     drawn: list[dict[str, Any]] = result["out"]["drawn"]
     return drawn
@@ -125,3 +131,16 @@ async def test_boxes_that_stand_level_are_joined_by_a_straight_line() -> None:
     one = _line(("app", "db"), "writes", _box(260, 100), _box(520, 96))
     [path] = _routes([one])
     assert len(_points(path["d"])) == 2 and "Q" not in path["d"], path
+
+
+@dom_test
+async def test_a_trunks_word_is_not_written_over_a_nodes_name() -> None:
+    """Seen on k3s (ADR #623): `writes` stood on the version of a server whose name reached the
+    gap between the columns. A name that stops short of the line moves nothing."""
+    line = [_line(("app-1", "db-0"), "writes", APP[2], DB[0])]
+    (alone,) = _routes(line)
+    over = _box(260, alone["y"] - 20, 220, 32)
+    (moved,) = _routes(line, [over])
+    assert moved["y"] - 4 < over["top"] or moved["y"] - 4 > over["bottom"]
+    assert (moved["x"], moved["d"]) == (alone["x"], alone["d"])
+    assert _routes(line, [_box(260, alone["y"] - 20, 120, 32)]) == [alone]

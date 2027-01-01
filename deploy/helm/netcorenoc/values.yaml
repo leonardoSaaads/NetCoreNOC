@@ -128,7 +128,8 @@ database:
     synchronous:
       number: 1                   # one of the two replicas confirms every commit
       # required: a commit waits for that replica (no data lost, but writes stop if both replicas
-      # are down). preferred: writes go on alone then, and a failover may lose the last commits.
+      # are down, and no failover while the primary and one replica are). preferred: writes go on
+      # alone then, and a failover may lose the last commits.
       dataDurability: required
     resources:
       cpu: "1"
@@ -406,7 +407,7 @@ ollama:
   port: 11434
 
 # -- The servers customers' plugins use, one container each (ADR #583): an MCP server for a protocol
-# NetCoreNOC does not speak (examples/plugins/mqtt). A plugin is a document and needs none of this;
+# NetCoreNOC does not speak, MQTT say. A plugin is a document and needs none of this;
 # this is for the ones that bring code. Each runs alone — unprivileged, read-only, without a token of
 # the cluster — and its NetworkPolicy lets only the appliance in and only `egress` out, so one
 # customer's server reaches no other's. Needs networkPolicy.enabled and a cluster whose network

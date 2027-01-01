@@ -19,7 +19,13 @@ from typing import Any
 
 import pytest
 
-from netcorenoc.api.agents import agent_context, agent_openai, agent_view, mcp_tools
+from netcorenoc.api.agents import (
+    agent_context,
+    agent_openai,
+    agent_view,
+    mcp_schema,
+    mcp_tools,
+)
 from netcorenoc.api.agents.agent_context import (
     CLEAR_AT_LEAST,
     DEFERRED,
@@ -70,6 +76,20 @@ def test_a_definition_is_lean_and_a_field_called_title_stays(
     assert situations.startswith("Situations with") and "v0.22.0" not in situations
     deferred = {n for _why, names in DEFERRED.values() for n in names}
     assert deferred <= set(catalogue), "every deferred tool is one of the catalogue's"
+
+
+def test_an_answer_says_what_a_model_uses_and_nothing_a_screen_alone_reads() -> None:
+    """Found in the lab: how each pair of alarms was scored was three fifths of a situation, and
+    pushed its case past what a model is sent."""
+    alarm = {"id": 5, "port": "Ots0/0/0/0", "severity": "major", "held_by": None}
+    pair = {"alarm_a": 5, "alarm_b": 9, "score": 5.4, "phi": [2.1, 1.5]}
+    detail = {"id": 36, "alarms": [alarm], "links": [pair], "case": {"owner": None}}
+    assert mcp_schema.facts("get_situation", detail) == {
+        "id": 36,
+        "alarms": [{"id": 5, "port": "Ots0/0/0/0", "severity": "major"}],
+        "case": {"owner": None},  # nobody has it: that is news, a column with nothing in it is not
+    }
+    assert mcp_schema.facts("graph", {"links": [pair]}) == {"links": [pair]}, "cables, there"
 
 
 def test_the_toolset_shows_the_core_then_each_group_loaded(

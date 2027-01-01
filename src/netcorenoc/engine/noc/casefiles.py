@@ -14,8 +14,10 @@ here**: :func:`of` takes any, in four steps.
 4. **What it says** is a line of the feed (:attr:`CaseFile.text`) and values a routine tests
    (:attr:`CaseFile.values`).
 
-An OTDR trace is the one format read here, because its numbers decide what a routine does next: how
-far the fibre goes, what it loses and where.
+Two formats are read here, because their numbers decide what a routine does next: an OTDR trace,
+which says how far the fibre goes and where it loses, and what a broadband concentrator and its
+RADIUS server write (`radiusview.py`): how many subscribers fell, where and why. That one stays a
+text, read line by line like any other; what it says is added to it.
 
 Pure.
 """
@@ -31,7 +33,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from netcorenoc.crosscutting.sealing import hiding
-from netcorenoc.engine.noc import filetypes, otdr
+from netcorenoc.engine.noc import filetypes, otdr, radiusview
 from netcorenoc.engine.noc.readings import spelled
 
 __all__ = [
@@ -61,15 +63,11 @@ MAX_TOTAL = 96 * 1024 * 1024
 MAX_DRAWN = 4 * 1024 * 1024
 #: What a trace or a picture tells a routine, as ``step.field``, and what any file does.
 PLAIN = frozenset({"kind", "name", "size", "lines", "marked", "hidden", "file"})
-FIELDS = PLAIN | {
-    "end_km",
-    "loss_db",
-    "orl_db",
-    "events",
-    "worst_km",
-    "worst_loss_db",
-    "wavelength_nm",
-}
+FIELDS = (
+    PLAIN
+    | {"end_km", "loss_db", "orl_db", "events", "worst_km", "worst_loss_db", "wavelength_nm"}
+    | radiusview.FIELDS
+)
 #: The events of a trace, and the marked lines of a text, said in words; the screen has them all.
 _TOLD, _SHOWN = 40, 12
 _LINE = 240
@@ -287,7 +285,12 @@ def _text(name: str, data: bytes, text: str, keep: Keep, cut: bool = False) -> C
         "marked": str(marked),
         "hidden": str(hidden),
     }
-    about = {"label": kind.label, "icon": kind.icon, "lines": len(lines), "hidden": hidden}
+    about: dict[str, Any] = {"label": kind.label, "icon": kind.icon, "lines": len(lines)}
+    about["hidden"] = hidden
+    if radius := radiusview.of(clean):
+        about |= {"label": "RADIUS", "icon": "users", "radius": radius.about}
+        values |= radius.values
+        found.insert(0, radius.text)
     if cut:
         about["cut"] = size_of(MAX_BYTES)
     if marks:
@@ -378,6 +381,14 @@ def drawn(data: bytes) -> dict[str, Any]:
     }
 
 
+#: What each kind of event is called: told `reflection` alone, a model took a connector for the cut.
+_WHAT = {
+    "loss": "loss: a splice or a bend",
+    "reflection": "reflection: a connector",
+    "end": "the light ends here",
+}
+
+
 def _told(trace: otdr.Trace) -> str:
     """The trace in words: what an agent reads, and the feed's line."""
     ends = " to ".join(part for part in (trace.a_end, trace.z_end) if part)
@@ -386,14 +397,17 @@ def _told(trace: otdr.Trace) -> str:
     facts = [f"{trace.wavelength_nm:g} nm", f"pulse {trace.pulse_ns} ns", f"taken {when}"]
     lines = [f"OTDR trace {where}".rstrip() + ": " + ", ".join(facts) + "."]
     if trace.end_km is not None:
-        lines.append(f"The fibre ends at {spelled(trace.end_km)} km.")
+        lines.append(
+            f"The fibre ends at {spelled(trace.end_km)} km from where it was measured: a cut, when "
+            "it is longer than that. The light went through all that is listed before it."
+        )
     if trace.loss_db is not None:
         lines.append(f"Total loss {spelled(trace.loss_db)} dB.")
     if trace.events:
         lines.append("  km        loss dB   reflectance dB  what")
     for event in trace.events[:_TOLD]:
         back = "-" if event.reflectance_db is None else f"{event.reflectance_db:.1f}"
-        lines.append(f"  {event.km:<9.3f} {event.loss_db:<9.2f} {back:<15} {event.kind}")
+        lines.append(f"  {event.km:<9.3f} {event.loss_db:<9.2f} {back:<15} {_WHAT[event.kind]}")
     if len(trace.events) > _TOLD:
         lines.append(f"  … and {len(trace.events) - _TOLD} more")
     return "\n".join(lines)

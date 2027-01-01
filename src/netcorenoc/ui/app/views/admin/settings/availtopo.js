@@ -24,18 +24,19 @@ const ROLE = { leader: "Leader", standby: "Standby", primary: "Primary", replica
 const ICON = { appliance: "box", database: "database", backup: "download" };
 const WORD = { ok: "healthy", warn: "needs attention", off: "not set up", unknown: "unknown" };
 
-/** A node's state: Ready, NotReady (or under pressure), or unknown (no permission to read it). */
+/** A node's state: Ready, NotReady (under pressure, or closed to new pods), or unknown (no
+ *  permission to read it). */
 export function nodeTone(n) {
   if (n.ready === null || n.ready === undefined) return "unknown";
-  return n.ready && !(n.pressure || []).length ? "ok" : "warn";
+  return n.ready && !n.unschedulable && !(n.pressure || []).length ? "ok" : "warn";
 }
 
 export function podTone(p) {
-  if (p.deleting) return "unknown";
+  if (p.deleting || p.lost) return "unknown";
   return p.ready ? "ok" : "warn";
 }
 
-export function ctrTone(c) { return c.ready ? "ok" : c.state === "terminated" ? "unknown" : "warn"; }
+export function ctrTone(c, pod) { return pod?.lost ? "unknown" : c.ready ? "ok" : c.state === "terminated" ? "unknown" : "warn"; }
 
 /** "Debian GNU/Linux 13 (trixie)" → "Debian 13"; "Ubuntu 24.04.3 LTS" → "Ubuntu 24.04";
  * "Red Hat Enterprise Linux 10.1 (Coughlan)" → "RHEL 10.1". */
@@ -63,8 +64,11 @@ function Tier({ name, className, children }) {
   return html`<div class=${cx("topo-tier", className)}><span class="topo-tier-name">${name}</span>${children}</div>`;
 }
 
-/** "Replica · sync": the server's word for a replica the primary waits for. */
+/** "Replica · sync": the server's word for a replica the primary waits for. A pod whose node is
+ *  gone, or that is being taken away, has no role left to play. */
 function badgeOf(t, item) {
+  if (item.lost) return "No answer";
+  if (item.deleting) return "Stopping";
   const link = (t.links || []).find((l) => l.to === item.name && l.kind === "streams");
   const waits = link && (link.sync === "sync" || link.sync === "quorum");
   return `${ROLE[item.role] || item.role || ""}${waits ? " · sync" : ""}` || null;
@@ -75,7 +79,7 @@ function Pod({ pod, badge, selected, onPick }) {
     <${Box} id=${`pod:${pod.name}`} tone=${podTone(pod)} icon=${ICON[pod.kind]} title=${pod.name} badge=${badge}
       selected=${selected} onPick=${onPick} className="topo-pod-head" />
     <div class="topo-ctrs">${(pod.containers || []).map((c) => html`<${Box} key=${c.name}
-      id=${`ctr:${pod.name}/${c.name}`} tone=${ctrTone(c)} title=${c.name}
+      id=${`ctr:${pod.name}/${c.name}`} tone=${ctrTone(c, pod)} title=${c.name}
       badge=${c.restarts ? `${c.restarts}×` : null} selected=${selected} onPick=${onPick}
       className="topo-ctr" />`)}</div>
   </div>`;
@@ -92,12 +96,12 @@ function Cluster({ t, selected, onPick }) {
   const idle = t.nodes.filter((n) => !busy.includes(n));
   const loose = t.pods.filter((p) => !p.node && !p.external);
   const head = (n) => html`<${Box} key=${n.name} id=${`node:${n.name}`} tone=${nodeTone(n)} icon="server" title=${n.name}
-    badge=${mixed && plane(n) ? "control plane" : null} sub=${shortOs(n.os)} selected=${selected} onPick=${onPick}
+    badge=${n.ready === false ? "Not ready" : n.unschedulable ? "Cordoned" : mixed && plane(n) ? "control plane" : null} sub=${shortOs(n.os)} selected=${selected} onPick=${onPick}
     className="topo-node-head" />`;
   const cells = (pods) => html`<div class="topo-cells">${tiers.map((tier) => html`<div class="topo-cell" key=${tier}>
     ${pods.filter((p) => p.kind === tier).map((p) => html`<${Pod} key=${p.name} pod=${p} badge=${badgeOf(t, p)}
       selected=${selected} onPick=${onPick} />`)}</div>`)}</div>`;
-  return html`<div class="topo-frame" style=${`--tiers:${tiers.length}`}>
+  return html`<div class="topo-frame">
     <${Box} id="cluster" tone=${t.error ? "unknown" : "ok"} icon="network"
       title=${`Cluster · ${kind}`} sub=${[t.version, `${t.nodes.length} node${t.nodes.length === 1 ? "" : "s"}`,
         t.namespace].filter(Boolean).join(" · ")} selected=${selected} onPick=${onPick}
@@ -124,7 +128,7 @@ function Containers({ t, selected, onPick }) {
   const columns = [["Appliance", t.containers.filter((c) => c.kind === "appliance")],
     ["Database", t.containers.filter((c) => written.has(c.name))],
     ["Copies", t.containers.filter((c) => c.kind !== "appliance" && !written.has(c.name))]].filter(([, all]) => all.length);
-  return html`<div class="topo-frame" style=${`--tiers:${columns.length}`}>
+  return html`<div class="topo-frame">
     <${Box} id="cluster" tone="ok" icon="server" title=${host} selected=${selected} onPick=${onPick}
       className="topo-frame-head" />
     <div class="topo-cells topo-cells-only">${columns.map(([name, all]) => html`<div class="topo-cell" key=${name}>
@@ -181,7 +185,8 @@ export class Topology extends Component {
         : [ca ? (cb ? ca.right : frame.right) : a.right, cb ? (ca ? cb.left : frame.left) : b.left];
       return { ...l, a, b, gap, back };
     }).filter(Boolean);
-    const paths = routes(lines).map((r, i) => ({ ...r, kind: lines[i].kind, ends: [lines[i].from, lines[i].to] }));
+    const heads = [...root.querySelectorAll(".topo-node-head")].map(rect).filter(Boolean);
+    const paths = routes(lines, heads).map((r, i) => ({ ...r, kind: lines[i].kind, ends: [lines[i].from, lines[i].to] }));
     if (JSON.stringify(paths) !== JSON.stringify(this.state.paths)) this.setState({ paths });
   }
 

@@ -92,6 +92,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             if body.decision == "accept":
                 await store.operator_merge(target, sid, now)
                 membership.merged(engine, target, sid)
+                await membership.reroot(engine, target)
                 await gestures.record(
                     store,
                     gestures.Gesture(

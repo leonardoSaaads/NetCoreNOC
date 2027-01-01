@@ -107,6 +107,13 @@ export class Shell extends Component {
       this.lastViewId = viewId;
       if (this.headingRef && this.headingRef.focus) this.headingRef.focus();
     }
+    // Another page starts at its top: the work area is one element, and kept the last page's scroll.
+    const page = [viewId, ...(decision.params || [])].join("/");
+    if (page !== this.lastPage) {
+      this.lastPage = page;
+      const work = globalThis.document.getElementById("work");
+      if (work) work.scrollTop = 0;
+    }
   }
 
   decision() {
@@ -259,7 +266,7 @@ const CONNECTION_LABEL = {
 const CONNECTION_TITLE = {
   connecting: "Opening the update stream.",
   live: "Receiving server-sent updates.",
-  polling: "The update stream is unavailable; falling back to polling every 2.5 s.",
+  polling: "The update stream is unavailable: polling every 2.5 s until it is back.",
   error: "No updates are arriving. What is on screen may be out of date.",
 };
 const THEME_ICON = { dark: "moon", light: "sun", system: "auto" };

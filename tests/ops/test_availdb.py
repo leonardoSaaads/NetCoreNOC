@@ -16,7 +16,7 @@ import pytest
 
 from kubefake import NAMESPACE, FakeApi, kube
 from netcorenoc.crosscutting.process.kube import KubeError
-from netcorenoc.engine.operate import availdb
+from netcorenoc.engine.operate import availdb, availfix
 from netcorenoc.engine.operate.availability import Availability
 from netcorenoc.store.upkeep.availability import DEFAULT_THRESHOLDS
 
@@ -98,6 +98,44 @@ async def test_a_cluster_short_of_an_instance_warns(tmp_path: Path) -> None:
     failover = _checks(await database.read(), now=1797155098.0)["failover"]
     assert failover["state"] == "warn"
     assert "2 of 3 instances ready (Failing over)" in failover["detail"]
+
+
+async def test_a_replica_ahead_of_the_primary_is_named_with_what_rebuilds_it(
+    tmp_path: Path,
+) -> None:
+    """ADR #623, seen on k3s: a node was restarting when the primary's was lost, the replica
+    promoted was behind the other, and the operator stopped that one. *2 of 3 ready* did not say
+    that it held writes nobody else has, nor that it never comes back by itself."""
+    cluster = _cluster(ready=2)
+    reason = {"type": "ReplicasHealthy", "status": "False", "reason": "ReplicasDiverged"}
+    cluster["status"]["conditions"] = [reason]
+    for fenced, named in (
+        ('["noc-db-1"]', True),
+        ('["*"]', False),  # all of them, by a person: nothing to rebuild
+        ("not json", False),
+    ):
+        cluster["metadata"] = {"annotations": {"cnpg.io/fencedInstances": fenced}}
+        _, database = _api(tmp_path, cluster, _store())
+        failover = _checks(await database.read(), now=1797155098.0)["failover"]
+        attached = availfix.attach([failover], "kubernetes", True)[0]
+        assert failover["state"] == "warn"
+        assert ("noc-db-1 holds writes that noc-db-2 does not" in failover["detail"]) is named
+        assert (attached.get("fix") or {}).get("copy") == (
+            f"kubectl cnpg destroy -n {NAMESPACE} noc-db noc-db-1" if named else None
+        )
+
+
+async def test_the_screen_says_when_nobody_waits_to_take_over() -> None:
+    """ADR #623: with the standby away the next fault stops everything; only an empty place in
+    the picture said so. Compose and one replica have no standby to miss."""
+    watch = Availability(SimpleNamespace(store=None), standbys=("noc-1",))  # type: ignore[arg-type]
+    seen = {"name": "noc-1", "role": "standby", "seen_s": 4.0}
+    assert [c["state"] for c in watch._standby([seen], None)] == ["ok"]
+    for instances in ([], [{**seen, "seen_s": 300.0}], [{**seen, "role": "leader"}]):
+        (missing,) = watch._standby(instances, None)
+        assert missing["state"] == "warn" and "noc-1 is back" in missing["detail"]
+    assert watch._standby([], "TimeoutError") == [], "the database's own check says that one"
+    assert Availability(SimpleNamespace(store=None))._standby([], None) == []  # type: ignore[arg-type]
 
 
 async def test_a_refused_read_is_unknown_and_says_why(tmp_path: Path) -> None:

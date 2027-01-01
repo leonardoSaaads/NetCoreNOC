@@ -22,15 +22,13 @@ import { get } from "../../../core/api.js";
 import { Dialog } from "../../../widgets/dialog.js";
 import { Icon } from "../../../widgets/icons.js";
 import { Badge, Segmented } from "../../../widgets/widgets.js";
-import { age, plural, timeTitle } from "../../../core/format.js";
+import { age, plural, situationName, timeTitle } from "../../../core/format.js";
 import * as store from "../../../core/store.js";
 
 const SURE = [["0.4", "Unsure", "Recorded, and the models learn nothing from it"],
   ["0.8", "Likely", "The models learn from it"], ["1", "Certain", "The models learn the most from it"]];
 /** More rows than this and the list is worth a filter. */
 const MANY = 5;
-
-const name = (s) => s.operator_name || s.model_name || s.derived_name || "unnamed";
 
 /** The console's own list, for when the server cannot rank. */
 function peers(sid, status) {
@@ -83,7 +81,7 @@ export class MergeBox extends Component {
   render({ sid, count, moving, whole, joins, busy, error, onClose }, { list, filter, pick, sure }) {
     const target = this.picked();
     const needle = filter.trim().toLowerCase();
-    const shown = (list || []).filter((s) => !needle || `#${s.id} ${name(s)}`.toLowerCase().includes(needle));
+    const shown = (list || []).filter((s) => !needle || `#${s.id} ${situationName(s)}`.toLowerCase().includes(needle));
     const leaves = target && target !== "split" && (moving || joins(target));
     const act = !target ? (moving && !whole ? "Move" : "Merge")
       : target === "split" ? "Move to a new situation"
@@ -99,7 +97,7 @@ export class MergeBox extends Component {
         ${moving && !whole ? html`<${Pick} on=${pick === "split"} onPick=${() => this.setState({ pick: "split" })}
           kind="split" title="A new situation" facts=${["on their own"]} />` : null}
         ${shown.map((s) => html`<${Pick} key=${s.id} on=${pick === s.id} kind=${s.status} row=${s}
-          title=${name(s)} facts=${reasons(s)} onPick=${() => this.setState({ pick: s.id })} />`)}
+          title=${situationName(s)} facts=${reasons(s)} onPick=${() => this.setState({ pick: s.id })} />`)}
       </ul>
       ${list === null ? html`<p class="hint" role="status">Finding the likely ones…</p>`
         : shown.length === 0 && !moving ? html`<p class="hint">${needle ? "None matches." : "There is no other live situation."}</p>` : null}

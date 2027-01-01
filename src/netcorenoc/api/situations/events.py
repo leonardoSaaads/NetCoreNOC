@@ -12,6 +12,7 @@ ended: a sign-out, an expired or revoked session, a revoked token, or a role or 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from collections.abc import AsyncIterator
@@ -152,6 +153,10 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             }
             return "event: update\ndata: " + json.dumps(payload) + "\n\n"
 
+        #: Set by `QuietServer.stop`: a stream that went on would hold the server's shutdown to its
+        #: limit, and a planned hand-over with it, while a console is open.
+        stopping: asyncio.Event = request.app.state.stopping
+
         async def gen() -> AsyncIterator[str]:
             yield ": connected\n\n"
             first = await snapshot()
@@ -160,7 +165,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             yield first
             last_beat = time.monotonic()
             while True:
-                await asyncio.sleep(SSE_UPDATE_S)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(stopping.wait(), SSE_UPDATE_S)
+                    return
                 event = await snapshot()
                 if event is None:
                     return

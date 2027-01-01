@@ -57,6 +57,7 @@ def outage_view(row: Mapping[str, Any], zone: ZoneInfo, role: str | None) -> dic
         "ended_at": row["ended_at"],
         "began": outage.written(row["began_at"], zone),
         "ended": outage.written(row["ended_at"], zone),
+        "zone": zone.key,
         "follows": row["follows"],
         "counts": row["counts"],
         "less_minutes": round(float(row["less_s"]) / 60.0, 2),

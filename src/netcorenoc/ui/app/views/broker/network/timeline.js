@@ -20,7 +20,7 @@ import { html, Component } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { withBroker } from "../../../core/brokers.js";
 import { Loading, Empty, Failed } from "../../../widgets/widgets.js";
-import { plural } from "../../../core/format.js";
+import { plural, situationName } from "../../../core/format.js";
 import { can } from "../../../core/session.js";
 import { Bursts, DEFAULTS, LANE_BUCKETS, Lanes, PAGE, WINDOWS } from "./marks.js";
 import { FilterBar } from "./tlfilters.js";
@@ -134,7 +134,7 @@ export class Timeline extends Component {
       return html`<${Failed} error=${error} retry=${this.reload} what="the timeline" />`;
     }
     const config = this.config();
-    const sname = situation ? situation.operator_name || situation.model_name || situation.derived_name : null;
+    const sname = situation ? situationName(situation) : null;
     return html`<div class="timelineview">
       <${FilterBar} config=${config} elements=${elements} orgs=${orgs} traps=${traps}
         situation=${sname} set=${(key, value) => this.set(key, value)} clear=${() => this.clear()} />

@@ -13,11 +13,12 @@ import { Icon } from "../../../widgets/icons.js";
 import { Empty } from "../../../widgets/widgets.js";
 import { AttachButton, carried, joined, send } from "./attach.js";
 import { FileViewer, facts } from "./fileviewer.js";
+import { SessionsCard } from "./sessions.js";
 
 const gone = (f) => `taken out${f.removed_by ? ` by ${f.removed_by}` : ""}, ${relative(f.removed_at)}`;
 
 /** Under a post: what it is, and the phrases a routine looked for in it. A press on it opens it; on a
- * phrase, the lines that have it. */
+ * phrase, the lines that have it. What a RADIUS file says is drawn under its line. */
 export class FileCard extends Component {
   constructor(props) {
     super(props);
@@ -37,7 +38,8 @@ export class FileCard extends Component {
         title="Open the lines that have it" onClick=${() => show(phrase)}>${phrase} <b>${count(times)}</b></button>`)}
       ${open ? html`<${FileViewer} sid=${sid} file=${file} find=${find} frozen=${frozen} onChanged=${onChanged}
         onClose=${() => this.setState({ open: false })} />` : null}
-    </div>`;
+    </div>
+    ${file.about.radius ? html`<${SessionsCard} name=${file.name} about=${file.about} href=${`/api/noc/cases/${sid}/files/${file.id}`} />` : null}`;
   }
 }
 
@@ -103,7 +105,7 @@ export class CaseFiles extends Component {
         ? html`<table class="data cf-list"><thead><tr><th scope="col">File</th><th scope="col" class="wide-only">From</th>
             <th scope="col">Added</th><th scope="col"><span class="visually-hidden">Download</span></th></tr></thead>
           <tbody>${files.map((f) => this.row(f))}</tbody></table>`
-        : html`<${Empty} icon="doc" title="No files yet" will="A log, a configuration, a capture, an OTDR trace: attach it, or let a routine bring it." />`}
+        : html`<${Empty} icon="doc" title="No files yet" will="A log, a configuration, a capture, an OTDR trace, a concentrator's RADIUS file: attach it, or let a routine bring it." />`}
       ${open ? html`<${FileViewer} sid=${sid} file=${open} frozen=${frozen} onChanged=${() => this.changed()}
         onClose=${() => this.setState({ open: null })} />` : null}
     </section>`;

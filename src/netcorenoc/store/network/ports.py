@@ -6,6 +6,7 @@ import json
 from collections.abc import Collection, Mapping
 from typing import Any
 
+from netcorenoc.ingest.vocabulary.ports import NAMED
 from netcorenoc.store.core.base import StoreBase
 
 __all__ = ["BY_INDEX", "KEEP_SAMPLES_S", "PortsMixin"]
@@ -31,8 +32,12 @@ _READ = (
     ("tx_dbm", "float8"),
 )
 _SAMPLE = "in_bps, out_bps, errors_s, rx_dbm, tx_dbm"
-#: How a port is called that nobody named: the broker's own, read because it is in alarm.
+#: How a port is called that no circuit names: the broker's own, read because it is in alarm. After
+#: it, the interface's number, or its name where only a syslog line told of it.
 BY_INDEX = "ifIndex."
+#: An alarm that we raised ourselves: only what is ours is of that kind, and no packet makes it.
+_OURS = "a.varbinds @> jsonb_build_array(jsonb_build_object('oid', ?::text, 'kind', 'own'))"
+_NUMBER = "a.instance ~ '^[0-9]{1,10}$'"
 _BROKER = "JOIN broker b ON b.id = n.broker_id AND b.enabled AND b.removed_at IS NULL "
 #: Agreed on both sides (`store/network/access.py`), and the element is that customer's.
 _LENT = (
@@ -76,12 +81,12 @@ class PortsMixin(StoreBase):
 
     async def ports_in_alarm(self, oid: str, mark: str, most: int) -> list[tuple[int, str]]:
         """The ports that a device said are down, class ``oid``, and has not said are up: whose
-        broker can ask it. The last ``most``, and none that carries ``mark``: those are ours."""
+        broker can ask it. The last ``most``, and none that carries our own ``mark``."""
         cur = await self.conn.execute(
             "SELECT a.ne_id, a.instance FROM alarm a "  # nosec B608 - fixed text
             f"JOIN alarm_class c ON c.id = a.class_id JOIN ne n ON n.id = a.ne_id {_BROKER}"
-            "WHERE c.oid = ? AND a.status = 'active' AND a.instance ~ '^[0-9]{1,10}$' "
-            f"AND position(? IN a.varbinds::text) = 0 AND {_READABLE} "
+            "WHERE c.oid = ? AND a.status = 'active' AND length(a.instance) BETWEEN 1 AND 110 "
+            f"AND NOT {_OURS} AND {_READABLE} "
             "ORDER BY a.last_seen DESC LIMIT ?",
             (oid, mark, most),
         )
@@ -130,14 +135,53 @@ class PortsMixin(StoreBase):
 
     async def port_alarms(self, oid: str, mark: str) -> list[dict[str, Any]]:
         """The ports with an active alarm of class ``oid``: where, since when, and ``ours`` when
-        the alarm carries ``mark``, so that nobody but us says when it is over."""
+        the alarm carries our own ``mark``, so that nobody but us says when it is over. A syslog
+        line's text is in the same object, and is the device's word (ADR #615)."""
         cur = await self.conn.execute(
-            "SELECT a.ne_id, a.instance, a.last_seen, position(? IN a.varbinds::text) > 0 AS ours, "
+            f"SELECT a.ne_id, a.instance, a.last_seen, {_OURS} AS ours, "  # nosec B608
             "n.ip, n.broker_id FROM alarm a JOIN alarm_class c ON c.id = a.class_id "
             "JOIN ne n ON n.id = a.ne_id WHERE c.oid = ? AND a.status = 'active' ORDER BY a.id",
             (mark, oid),
         )
         return [dict(r) for r in await cur.fetchall()]
+
+    async def port_names(self, ne_id: int, class_id: int) -> list[tuple[int, str]]:
+        """``(ifIndex, name)`` of the element's interfaces, as far as anything here says them: the
+        ports that are read, the wiring, and the traps of class ``class_id`` that named theirs."""
+        cur = await self.conn.execute(
+            "SELECT if_index, name FROM watched_port "  # nosec B608 - fixed text
+            "WHERE ne_id = ? AND if_index IS NOT NULL AND name <> '' "
+            "UNION SELECT a_index, a_port FROM element_link "
+            "WHERE a_ne_id = ? AND a_index IS NOT NULL AND a_port <> '' "
+            "UNION SELECT z_index, z_port FROM element_link "
+            "WHERE z_ne_id = ? AND z_index IS NOT NULL AND z_port <> '' "
+            "UNION (SELECT CASE WHEN n.at ~ '^[0-9]{1,10}$' THEN n.at::bigint END, n.name "
+            "FROM (SELECT substr(v.value->>'oid', length(c.oid) + 1) AS at, "
+            "v.value->>'value' AS name FROM alarm a, jsonb_array_elements(a.varbinds) v, "
+            "unnest(?::text[]) AS c (oid) WHERE a.ne_id = ? AND a.class_id = ? "
+            "AND starts_with(v.value->>'oid', c.oid)) n LIMIT 5000)",
+            (ne_id, ne_id, ne_id, list(NAMED), ne_id, class_id),
+        )
+        return [(int(r[0]), str(r[1])) for r in await cur.fetchall() if r[0] and r[1]]
+
+    async def active_port(self, ne_id: int, class_id: int, instance: str) -> list[Any] | None:
+        """What the active alarm of that port carries; None: it has none."""
+        cur = await self.conn.execute(
+            "SELECT varbinds FROM alarm "
+            "WHERE ne_id = ? AND class_id = ? AND instance = ? AND status = 'active'",
+            (ne_id, class_id, instance),
+        )
+        row = await cur.fetchone()
+        return None if row is None else list(json.loads(row[0]))
+
+    async def active_named_ports(self, ne_id: int, class_id: int) -> dict[str, list[Any]]:
+        """The element's active port alarms that a name tells, and what each carries."""
+        cur = await self.conn.execute(
+            "SELECT a.instance, a.varbinds FROM alarm a "  # nosec B608 - fixed text
+            f"WHERE a.ne_id = ? AND a.class_id = ? AND a.status = 'active' AND NOT {_NUMBER}",
+            (ne_id, class_id),
+        )
+        return {str(r[0]): list(json.loads(r[1])) for r in await cur.fetchall()}
 
     async def ports_of(self, elements: Collection[int]) -> list[dict[str, Any]]:
         """What is known of the ports that circuits pass on these elements: the ones that a broker

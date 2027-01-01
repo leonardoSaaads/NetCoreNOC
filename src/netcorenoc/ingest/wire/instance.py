@@ -7,7 +7,7 @@ one either merges two faults (one recovery clears both) or splits one (its clear
 
 from __future__ import annotations
 
-from netcorenoc.ingest.vocabulary import known_oids, trappack
+from netcorenoc.ingest.vocabulary import columns, known_oids
 from netcorenoc.ingest.wire.events import Varbind
 
 __all__ = ["MAX_INSTANCE_CHARS", "ROW_INDEXED_ENTRIES", "instance_of", "of_kind", "row_index"]
@@ -48,8 +48,8 @@ def of_kind(place: str, varbinds: list[Varbind]) -> str:
     `ceAlarmAsserted`, told apart by the alarm's type alone: as one alarm, the first to clear
     cleared both.
     """
-    kind = next((vb.value for vb in varbinds if vb.oid.startswith(trappack.KIND_COLUMNS)), "")
-    said = f"{trappack.KIND_MARK}{kind[:20]}" if kind else ""
+    kind = next((vb.value for vb in varbinds if columns.says_kind(vb.oid)), "")
+    said = f"{columns.KIND_MARK}{kind[:20]}" if kind else ""
     return place[: MAX_INSTANCE_CHARS - len(said)] + said
 
 
@@ -60,13 +60,8 @@ def instance_of(varbinds: list[Varbind]) -> str:
 
 def _place(varbinds: list[Varbind]) -> str:
     """Instance heuristic: ifIndex when present, else the row of a table that names its rows by
-    index (a BGP peer, an OSPF neighbour: `row_index`, ADR #543), else the first payload
-    varbind value that is neither an X.733 severity word nor a scalar's number.
-
-    A vendor that sends its severity first made its raise `major` and its clear `cleared`: two rows
-    for one fault (v0.28.0, ADR #432). A scalar (`.0`) holds the device's one value, and a number
-    there is a reading — MikroTik's `mtxrHlTemperature.0 = 810` made each temperature a new alarm
-    that no trap clears (ADR #476); a scalar's text (an address) still identifies.
+    index (a BGP peer, an OSPF neighbour: `row_index`, ADR #543), else what the payload says
+    (`_payload`): the parts of a place its MIB names, `0/1/3/12` (ADR #620), or its first value.
     """
     for vb in varbinds:
         if vb.oid.startswith(known_oids.IF_INDEX_PREFIX):
@@ -74,10 +69,46 @@ def _place(varbinds: list[Varbind]) -> str:
     for vb in varbinds:
         if (row := row_index(vb.oid)) is not None:
             return row[:MAX_INSTANCE_CHARS]
-    payload = [vb for vb in varbinds if vb.oid not in _SKIP]
-    payload = [vb for vb in payload if vb.oid not in _FRAMING] or payload
-    payload = [vb for vb in payload if not (vb.oid[-2:] == ".0" and vb.value.lstrip("-").isdigit())]
-    for vb in payload:
+    payload = _payload(varbinds)
+    for at, (vb, role) in enumerate(payload):
+        if role == columns.PLACE or vb.value.isdigit():
+            return (_named(payload[at:]) or vb.value)[:MAX_INSTANCE_CHARS]
         if known_oids.severity_rank(vb.value) is None:
             return vb.value[:MAX_INSTANCE_CHARS]
-    return payload[0].value[:MAX_INSTANCE_CHARS] if payload else ""
+    # Only states and times: `mplsTunnelDown` names its tunnel in the row they stand in.
+    return next(filter(None, (columns.row(vb.oid) for vb in varbinds)), "")[:MAX_INSTANCE_CHARS]
+
+
+def _payload(varbinds: list[Varbind]) -> list[tuple[Varbind, str | None]]:
+    """What may name the place, each with its role.
+
+    Never the time or the sequence number a vendor puts first (ADR #620): they made every notice of
+    a Cisco ONS 15454 or a Nokia 1830 an alarm of its own, which no clear ends. Nor a severity
+    (v0.28.0, ADR #432): a raise said `major` and its clear `cleared`. Nor a scalar's number: a
+    scalar (`.0`) holds the device's one value, so MikroTik's `mtxrHlTemperature.0 = 810` is a
+    reading (ADR #476); its text (an address) still identifies, and so does a slot's number. Nor
+    the device's own serial, which every one of its faults has.
+    """
+    payload = [vb for vb in varbinds if vb.oid not in _SKIP]
+    payload = [vb for vb in payload if vb.oid not in _FRAMING] or payload
+    said = ((vb, columns.role(vb.oid)) for vb in payload)
+    return [
+        (vb, role)
+        for vb, role in said
+        if role in (columns.PLACE, columns.NAME)
+        or (role is None and not (vb.oid.endswith(".0") and vb.value.lstrip("-").isdigit()))
+    ]
+
+
+def _named(payload: list[tuple[Varbind, str | None]]) -> str:
+    """The first place the payload names: the parts of it in the order the vendor lists them,
+    `shelf/slot/port`, or the name of a port. Empty when it has neither."""
+    run: list[str] = []
+    for vb, role in payload:
+        if role == columns.PLACE:
+            run.append(vb.value)
+        elif run:
+            break
+        elif role == columns.NAME:
+            return vb.value
+    return "/".join(run)

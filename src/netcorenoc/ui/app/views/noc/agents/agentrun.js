@@ -102,7 +102,7 @@ export class RunSettings extends Component {
     return html`<div class="run-groups">
       ${shown.length ? html`<div class="run-pick" role="radiogroup" aria-label="AI provider">
         ${shown.map((pv) => html`<button type="button" key=${pv.id} role="radio" aria-checked=${here === pv.id}
-            class=${cx("run-card", here === pv.id && "on")} onClick=${() => this.props.onChange(choose(pv))}>
+            class=${cx("run-card", here === pv.id && "on")} onClick=${() => { if (here !== pv.id) this.props.onChange(choose(pv)); }}>
           <${BrandMark} brand=${pv.id} size=${36} />
           <span><b>${pv.label}</b><span class="muted">${pv.product}</span></span>
         </button>`)}

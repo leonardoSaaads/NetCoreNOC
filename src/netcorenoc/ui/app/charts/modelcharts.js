@@ -236,38 +236,6 @@ export function Versus({ label, model, formula, lower }) {
 }
 
 /**
- * Signed horizontal bars around zero — an ablation's loss change, which can go either way. HTML,
- * like `compare.js`'s `Bars`: a category is a name and needs the room.
- */
-export function Diverging({ title, rows, source, n, note }) {
-  const readable = (rows || []).filter((r) => r.value != null && Number.isFinite(r.value));
-  if (!readable.length) {
-    return html`<section class="chart-block mchart"><h4 class="chart-title">${title}</h4>
-      <${Unmeasured} what=${title} why=${note || "not recorded"} />
-      <${Caption} source=${source} span=${n} /><//>`;
-  }
-  const top = Math.max(...readable.map((r) => Math.abs(r.value))) || 1;
-  return html`<section class="chart-block mchart">
-    <h4 class="chart-title">${title}</h4>
-    <div class="chart diverging" role="img"
-         aria-label=${`${title}. ${readable.map((r) => `${r.label}: ${fmt(r.value, 4)}`).join(", ")}.`}>
-      ${readable.map((r) => {
-        const width = (Math.abs(r.value) / top) * 50;
-        return html`<div class="chart-bar-row" key=${r.label}>
-          <span class="chart-bar-label">${r.label}</span>
-          <span class="diverging-track">
-            <span class=${cx("chart-bar-fill", r.tone && `chart-${r.tone}`)}
-              style=${`width:${width.toFixed(2)}%;${r.value < 0 ? `right:50%` : "left:50%"}`}></span>
-          </span>
-          <span class="chart-bar-value">${r.value > 0 ? "+" : ""}${fmt(r.value, 4)}</span>
-        </div>`;
-      })}
-    </div>
-    <${Caption} source=${source} span=${n} note=${note} />
-  <//>`;
-}
-
-/**
  * A distribution over fixed bins — a classifier's residuals ``y − p`` split by the true class
  * (v0.27.0, ADR #427). Series side by side per bin, each a share of the weighted pairs. Mass near
  * the ends is confident error; mass near zero is confident truth.

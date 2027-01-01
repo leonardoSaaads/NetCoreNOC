@@ -232,7 +232,7 @@ hostname, certificate and allowed networks (`allowedCIDRs`, required on the exte
    one-time password is printed, once.
 
 ```sh
-helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.34.0 \
+helm install netcorenoc oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.35.0 \
   -n noc -f your-values.yaml --wait --timeout 20m
 ```
 
@@ -243,10 +243,10 @@ organization's registry (Harbor, zot, ECR, Artifact Registry, ACR), copy both th
 the image is; its digest is the same everywhere:
 
 ```sh
-helm pull oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.34.0     # netcorenoc-0.34.0.tgz
-helm push netcorenoc-0.34.0.tgz oci://registry.example/charts
-docker buildx imagetools create --tag registry.example/noc/netcorenoc:0.34.0 \
-  ghcr.io/leonardosaaads/netcorenoc:0.34.0                                    # every processor's
+helm pull oci://ghcr.io/leonardosaaads/charts/netcorenoc --version 0.35.0     # netcorenoc-0.35.0.tgz
+helm push netcorenoc-0.35.0.tgz oci://registry.example/charts
+docker buildx imagetools create --tag registry.example/noc/netcorenoc:0.35.0 \
+  ghcr.io/leonardosaaads/netcorenoc:0.35.0                                    # every processor's
 helm install netcorenoc oci://registry.example/charts/netcorenoc@sha256:<digest> \
   -n noc -f your-values.yaml --set image.repository=registry.example/noc/netcorenoc --wait --timeout 20m
 ```
@@ -337,18 +337,36 @@ and both operators' leaders:
 | the worker | +74 s | +83 s | +84 s | 813 of 4 800 |
 | the control plane's node (leader and primary on the worker) | — | +329 s, after it returned | — | 2 396 of 4 800 |
 
-About 80 s is Kubernetes' own floor: the node controller marks a silent node's pods not Ready after
-its grace (`node-monitor-grace-period`, 50 s), CloudNativePG promotes the replica then, and the
-standby takes the lock at once. Nothing was lost when the node came back. **Broker proxies** at the
-sites hold the traps through such a switch and send them after: none was lost through any server's
-loss in the k3d drills ([the lab](../deploy/helm/lab/README.md#k3s-three-servers-on-k3d-adr-546-547)).
-
 **The control plane's node is the one two nodes cannot lose.** With no API server nothing is
 rescheduled or relabelled, and CloudNativePG's primary — on the surviving node too — steps down
 within seconds, its primary lease not renewed, rather than risk a second primary. The appliance
 spools what arrives for its watchdog's 60 s, then steps down until the control plane returns. For
 that, three control-plane nodes: etcd keeps a majority with one of three gone, never with one of
 two.
+
+### How soon a dead server is noticed
+
+About 80 s is Kubernetes' own floor: the node controller marks a silent node's pods not Ready after
+its grace (`node-monitor-grace-period`, 50 s), CloudNativePG promotes the replica then, and the
+standby takes the lock at once. Nothing was lost when the node came back. **Broker proxies** at the
+sites hold the traps through such a switch and send them after: none was lost through any server's
+loss in the k3d drills ([the lab](../deploy/helm/lab/README.md#k3s-three-servers-on-k3d-adr-546-547)).
+
+**Only a server with both the leader and the primary on it waits for that**: with the leader alone it takes 5 s (ADR
+#623). Where 80 s is too long, the cluster's own grace can be shorter. On k3s, in `/etc/rancher/k3s/config.yaml` of each
+server, then a restart of k3s one server at a time:
+
+```yaml
+kube-controller-manager-arg:
+  - node-monitor-grace-period=20s
+  - node-monitor-period=2s
+kubelet-arg:
+  - node-status-update-frequency=4s
+```
+
+Measured with it: 44 s instead of 80. The price: a server too busy to report for 20 s is called lost, and its pods are
+taken out of every Service until it does. Leave it as it is where servers run hot, the network between them is long, or
+other applications share the cluster.
 
 Sources: Kubernetes, [Options for highly available topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/)
 and [taint-based evictions](https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/#taint-based-evictions);
@@ -454,7 +472,7 @@ docker run -d --name netcorenoc \
   -e NETCORENOC_DATABASE_URL=postgresql://netcorenoc@db.example:5432/netcorenoc \
   -e NETCORENOC_DATABASE_PASSWORD_FILE=/run/secrets/db_password \
   -v /etc/netcorenoc/db_password:/run/secrets/db_password:ro \
-  ghcr.io/leonardosaaads/netcorenoc:0.34.0     # or yours: docker build -t netcorenoc .
+  ghcr.io/leonardosaaads/netcorenoc:0.35.0     # or yours: docker build -t netcorenoc .
 docker logs netcorenoc     # the one-time bootstrap admin password is here
 ```
 
@@ -611,10 +629,10 @@ Every image, the chart and every file of a release is signed by the workflow tha
 [GitHub CLI](https://cli.github.com/), signed in to any account:
 
 ```sh
-gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc:0.34.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc-postgres:0.34.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify oci://ghcr.io/leonardosaaads/charts/netcorenoc:0.34.0 --repo leonardoSaaads/NetCoreNOC
-gh attestation verify netcorenoc-0.34.0-src.tar.gz --repo leonardoSaaads/NetCoreNOC   # any file of it
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc:0.35.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/netcorenoc-postgres:0.35.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify oci://ghcr.io/leonardosaaads/charts/netcorenoc:0.35.0 --repo leonardoSaaads/NetCoreNOC
+gh attestation verify netcorenoc-0.35.0-src.tar.gz --repo leonardoSaaads/NetCoreNOC   # any file of it
 ```
 
 It prints the workflow and the commit; anything built or changed elsewhere fails. Add
@@ -623,9 +641,9 @@ Where `gh` is signed in, `install.sh` checks its download so by itself. The imag
 signatures are in `ghcr.io` too: `--bundle-from-oci` reads them there. A network that blocks the
 check: [`troubleshoot.md`](troubleshoot.md#the-downloads-signature-is-not-confirmed).
 
-**What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.34.0-amd64.spdx.json` and its like for arm64 and
+**What is inside** (SBOM, SPDX 2.3): `netcorenoc-0.35.0-amd64.spdx.json` and its like for arm64 and
 for PostgreSQL's image are files of the release, for your scanner; the same is in the registry, with
-BuildKit's own provenance: `docker buildx imagetools inspect ghcr.io/leonardosaaads/netcorenoc:0.34.0
+BuildKit's own provenance: `docker buildx imagetools inspect ghcr.io/leonardosaaads/netcorenoc:0.35.0
 --format '{{json .SBOM}}'`. Which releases get security fixes: [`SECURITY.md`](../SECURITY.md).
 
 ## Verifying what you installed

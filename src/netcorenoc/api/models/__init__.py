@@ -30,6 +30,7 @@ from collections.abc import Iterator
 from typing import Annotated, Any, Literal
 
 import uvicorn
+from fastapi import FastAPI
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from netcorenoc.api.models.decider import AutonomyIn as AutonomyIn
@@ -423,7 +424,11 @@ class QuietServer(uvicorn.Server):
         """Tell the server to exit and give it ``within_s`` to finish its own shutdown, as
         uvicorn's signal handler would (ADR #476). ``serving`` must have been shielded from the
         process's cancellation: cancelled mid-serve, uvicorn's lifespan never shut down and every
-        stop logged "Task was destroyed but it is pending!" and a traceback."""
+        stop logged "Task was destroyed but it is pending!" and a traceback. The live streams end
+        themselves (``app.state.stopping``): uvicorn would wait `HTTP_STOP_S` for each open console,
+        then cancel it with a traceback."""
+        if isinstance(self.config.app, FastAPI):
+            self.config.app.state.stopping.set()
         self.should_exit = True
         with contextlib.suppress(Exception, asyncio.CancelledError):
             await asyncio.wait_for(asyncio.shield(serving), within_s)

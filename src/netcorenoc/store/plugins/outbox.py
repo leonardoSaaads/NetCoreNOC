@@ -13,15 +13,19 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import WHOSE
-
-_TITLE = (
-    "COALESCE(NULLIF(c.title, ''), s.operator_name, s.model_name, s.derived_name, "
-    "'Case ' || c.situation_id)"
-)
+from netcorenoc.store.noc.whose import NAMES, WHOSE
 
 
 class OutboxMixin(StoreBase):
+    async def _titled(self, rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """Each row with the ``title`` of its case: its own or, while nobody gave it one, what its
+        situation is called (ADR #622)."""
+        named = await self.called_by_root([dict(r) for r in rows])  # type: ignore[attr-defined]
+        for row in named:
+            name = row["title"] or row["situation_name"]
+            row["title"] = name or (row["situation_id"] and f"Case {row['situation_id']}")
+        return named  # type: ignore[no-any-return]
+
     # -- what happened -------------------------------------------------------------------------
 
     async def case_changes(self, limit: int) -> list[dict[str, Any]]:
@@ -75,14 +79,14 @@ class OutboxMixin(StoreBase):
     async def customer_open_cases(self, customer_id: int, limit: int = 300) -> list[dict[str, Any]]:
         """The cases of one customer that are not over, newest first."""
         cur = await self.conn.execute(
-            f"SELECT c.situation_id, {_TITLE} AS title, c.status "  # nosec B608 - literals
+            f"SELECT c.situation_id, c.title, {NAMES}, c.status "  # nosec B608 - literals
             "FROM noc_case c JOIN situation s ON s.id = c.situation_id "
             "WHERE c.status NOT IN ('resolved', 'closed') "
             f"AND {WHOSE.format(case='c.situation_id')} = ? "
             "ORDER BY c.opened_at DESC, c.situation_id DESC LIMIT ?",
             (customer_id, limit),
         )
-        return [dict(r) for r in await cur.fetchall()]
+        return await self._titled(await cur.fetchall())
 
     # -- the outbox ----------------------------------------------------------------------------
 
@@ -190,16 +194,19 @@ class OutboxMixin(StoreBase):
     # -- what people read, and what is dropped -------------------------------------------------
 
     async def deliveries(self, plugin_id: int, limit: int) -> list[dict[str, Any]]:
-        """The last things a plugin was told, newest first."""
+        """The last things a plugin was told, newest first. A case that has met a second
+        customer's equipment since is named to neither: by its number alone."""
         cur = await self.conn.execute(
             "SELECT d.id, d.situation_id, d.events[1] AS event, d.did, d.status, d.attempts, "
-            f"d.detail, d.created_at, d.ended_at, {_TITLE} AS title "  # nosec B608 - literals
-            "FROM plugin_delivery d LEFT JOIN noc_case c ON c.situation_id = d.situation_id "
+            f"d.detail, d.created_at, d.ended_at, c.title, {NAMES} "  # nosec B608 - literals
+            "FROM plugin_delivery d JOIN plugin p ON p.id = d.plugin_id "
+            "LEFT JOIN noc_case c ON c.situation_id = d.situation_id "
             "LEFT JOIN situation s ON s.id = d.situation_id "
+            f"AND {WHOSE.format(case='d.situation_id')} = p.organization_id "
             "WHERE d.plugin_id = ? ORDER BY d.id DESC LIMIT ?",
             (plugin_id, limit),
         )
-        return [dict(r) for r in await cur.fetchall()]
+        return await self._titled(await cur.fetchall())
 
     async def deliveries_waiting(self, customer_id: int) -> dict[int, int]:
         """How many things each of a customer's plugins is owed."""

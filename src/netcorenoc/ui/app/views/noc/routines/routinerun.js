@@ -13,6 +13,7 @@ import { Readings } from "../cases/caseevidence.js";
 import { Lines } from "../files/filetext.js";
 import { facts } from "../files/fileviewer.js";
 import { TraceCard } from "../files/trace.js";
+import { SessionsCard } from "../files/sessions.js";
 
 export function Contract({ contract }) {
   const inputs = Object.entries(contract.inputs || {});
@@ -83,6 +84,7 @@ export class RunNow extends Component {
         ${(answer.readings || []).length ? html`<${Readings} readings=${answer.readings} />` : null}
         ${(answer.files || []).map((f, i) => (f.points ? html`<${TraceCard} key=${i} name=${f.name} about=${f.about} drawn=${f} />`
           : html`<details key=${i} class="rt-file"><summary><b>${f.name}</b> <span class="muted">${facts(f)}</span></summary>
+            ${f.sessions ? html`<${SessionsCard} name=${f.name} about=${f.about} drawn=${f.sessions} />` : null}
             ${f.lines ? html`<${Lines} at=${f.at} lines=${f.lines} label=${f.name} />` : null}</details>`))}
         ${Object.keys(answer.values || {}).length ? html`<p class="muted">${Object.entries(answer.values)
           .map(([k, v]) => `${k} = ${v}`).join(" · ")}</p>` : null}

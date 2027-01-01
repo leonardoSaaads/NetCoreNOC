@@ -11,6 +11,7 @@ allows and no more: ``get`` on that ``Cluster`` and on its ``ObjectStore``, by n
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,7 @@ __all__ = ["SWITCH_SHOWN_S", "CloudNativePG", "age", "archive", "check", "failov
 SWITCH_SHOWN_S = 86_400.0
 PLUGIN = "barman-cloud.cloudnative-pg.io"
 HEALTHY = "Cluster in healthy state"
+_INSTANCE = re.compile(r"[a-z0-9][a-z0-9.-]{0,251}-\d{1,9}")
 
 
 def check(key: str, state: str, label: str, detail: str, **extra: Any) -> dict[str, Any]:
@@ -45,6 +47,20 @@ def _epoch(text: Any) -> float | None:
         return datetime.fromisoformat(str(text)).timestamp() if text else None
     except ValueError:
         return None
+
+
+def _set_aside(cluster: dict[str, Any]) -> list[str]:
+    """The replicas the operator stopped because they hold writes the primary does not: promoted
+    past them, it can never stream to them again (CloudNativePG 1.31, `ReplicasDiverged`)."""
+    conditions = (cluster.get("status") or {}).get("conditions") or []
+    if not any(c.get("reason") == "ReplicasDiverged" for c in conditions):
+        return []
+    notes = (cluster.get("metadata") or {}).get("annotations") or {}
+    try:
+        names = json.loads(notes.get("cnpg.io/fencedInstances") or "[]")
+    except ValueError:
+        return []
+    return [n for n in names if isinstance(n, str) and _INSTANCE.fullmatch(n)]
 
 
 class CloudNativePG:
@@ -73,6 +89,8 @@ class CloudNativePG:
             instances=int(status.get("instances") or 0),
             ready=int(status.get("readyInstances") or 0),
             primary=str(status.get("currentPrimary") or ""),
+            diverged=_set_aside(cluster),
+            namespace=self.kube.namespace,
         )
         plugins = (cluster.get("spec") or {}).get("plugins") or []
         plugin = next((p for p in plugins if p.get("name") == PLUGIN), None)
@@ -168,6 +186,11 @@ def _operator(db: dict[str, Any], sync: str, monitor: bool) -> tuple[str, str]:
             f"CloudNativePG's cluster {name} has one instance: a lost one is an outage until "
             "it is rebuilt (database.cnpg.instances)."
         )
+    if aside := db.get("diverged"):
+        return "warn", (
+            f"{' and '.join(aside)} holds writes that {db.get('primary')} does not, from before it "
+            "was promoted, and was stopped. Save what it has if it matters, then rebuild it."
+        )
     if db.get("phase") != HEALTHY or ready < total:
         return "warn", (
             f"CloudNativePG's cluster {name}: {ready} of {total} instances ready "
@@ -213,7 +236,12 @@ def failover(
     sync = [r for r in replicas if r.get("sync_state") in ("sync", "quorum")]
     if db is not None:
         state, detail = _operator(db, _synchronous(role, sync), bool(role.get("monitor")))
-        return check("failover", state, label, detail)
+        if not (aside := db.get("diverged")):
+            return check("failover", state, label, detail)
+        # The one fix that needs what the operator said: which instance, of which cluster.
+        again = f"kubectl cnpg destroy -n {db['namespace']} {db['cluster']} {aside[0]}"
+        fix = {"label": f"Rebuild {aside[0]}", "copy": again}
+        return check("failover", state, label, detail, fix=fix)
     if len(hosts) < 2:
         return check(
             "failover",

@@ -45,8 +45,6 @@ from netcorenoc.engine.model.cart import Node, extremes, fit
 from netcorenoc.engine.model.training import TrainingRow
 
 __all__ = [
-    "DEFAULT_MTRY",
-    "DEFAULT_N_ESTIMATORS",
     "KEYS",
     "KIND",
     "MIN_ESTIMATORS",
@@ -67,10 +65,6 @@ KEYS = ("base_value", "max_depth", "min_samples_leaf", "mtry", "n_estimators", "
 # **F2's floor as a constant.** A forest of one is a tree with a misleading name, and a name that
 # misleads about what a model is would reach the audit log.
 MIN_ESTIMATORS = 2
-DEFAULT_N_ESTIMATORS = 8
-# All three features by default. `mtry = 3` is "no feature subsampling", which is the honest default
-# on a three-dimensional feature space — see the module docstring.
-DEFAULT_MTRY = 3
 
 _MASK64 = (1 << 64) - 1
 

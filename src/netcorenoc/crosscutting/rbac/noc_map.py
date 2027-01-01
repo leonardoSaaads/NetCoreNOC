@@ -65,6 +65,7 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"): "cases.read",
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "cases.work",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "cases.read",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"): "cases.read",
     ("GET", "/api/noc/cases/{sid}/readings"): "cases.read",
     ("GET", "/api/noc/cases/{sid}/log"): "cases.work",  # ADR #606: a device's own words
     ("GET", "/api/noc/cases/{sid}/impact"): "cases.read",  # ADR #609
@@ -214,6 +215,7 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"): "scoped",
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "scoped",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"): "scoped",
     ("GET", "/api/noc/cases/{sid}/readings"): "scoped",
     ("GET", "/api/noc/cases/{sid}/log"): "scoped",
     ("GET", "/api/noc/cases/{sid}/impact"): "scoped",
@@ -253,21 +255,20 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     # ADR #533: a draft's check stores nothing; the routines it calls are read under the caller's
     # tier and customers, as a write reads them.
     ("POST", "/api/noc/playbooks/check"): "unscoped",
-    # The agents (ADRs #465-#467): an agent is a member of the NOC's staff, not an element; every
-    # scope reads the same organization. The cases each one has are listed by number.
-    ("GET", "/api/noc/agents"): "unscoped",
+    # The agents (ADRs #465-#467): an agent is a member of the NOC's staff, and every scope reads
+    # the same organization; the open cases of each are counted within the caller's (ADR #617).
+    ("GET", "/api/noc/agents"): "scoped",
     ("POST", "/api/noc/agents"): "admin_only",
     # An agent's own record: its identity, decided by its token, never by scope.
     ("GET", "/api/noc/agents/me"): "unscoped",
-    # One agent's page: the organization's, the same for every scope.
-    ("GET", "/api/noc/agents/{agent_id}"): "unscoped",
+    # One agent's page: its runs, cases and counts are those of the caller's customers.
+    ("GET", "/api/noc/agents/{agent_id}"): "scoped",
     ("POST", "/api/noc/agents/{agent_id}"): "admin_only",
-    # Waking one: an agent is staff, not an element; an agent caller only below itself.
-    ("POST", "/api/noc/agents/{agent_id}/invoke"): "unscoped",
-    # Pausing one is a kill switch: reachable from any scope.
-    ("POST", "/api/noc/agents/{agent_id}/pause"): "unscoped",
-    # Resuming one: the same switch, the other way.
-    ("POST", "/api/noc/agents/{agent_id}/resume"): "unscoped",
+    # Waking, pausing and resuming one: a caller who sees every customer it serves, or the work of
+    # the others would stop at a stranger's word (ADR #617); an agent, those below it.
+    ("POST", "/api/noc/agents/{agent_id}/invoke"): "scoped",
+    ("POST", "/api/noc/agents/{agent_id}/pause"): "scoped",
+    ("POST", "/api/noc/agents/{agent_id}/resume"): "scoped",
     ("POST", "/api/noc/agents/{agent_id}/terminate"): "admin_only",
     ("POST", "/api/noc/agents/{agent_id}/key"): "admin_only",
     # A run's steps: what an agent did, naming cases by number, each opened under its own scope.

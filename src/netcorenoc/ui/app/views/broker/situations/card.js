@@ -29,7 +29,7 @@ import { Icon } from "../../../widgets/icons.js";
 import { RESOLUTION_TEXT } from "./lifecycle.js";
 import { Badge } from "../../../widgets/widgets.js";
 import { brokerList, brokerName } from "../../../core/brokers.js";
-import { age, plural, timeTitle } from "../../../core/format.js";
+import { age, plural, rootName, situationName, timeTitle } from "../../../core/format.js";
 import { Detail } from "./judge.js";
 import { MaintenanceMark } from "../maintenance/mwmarker.js";
 import * as store from "../../../core/store.js";
@@ -41,6 +41,8 @@ export function SituationCard({ situation, onToggle, onChanged }) {
   const expanded = store.isExpanded(sid);
   const withheld = store.withheldCount(sid);
   const detail = store.heldDetail(sid);
+  const named = situation.operator_name || situation.model_name;
+  const root = rootName(situation);
 
   return html`<article class=${cx("sit", expanded && "expanded")} data-sid=${sid}>
     <div class="sit-head">
@@ -49,11 +51,9 @@ export function SituationCard({ situation, onToggle, onChanged }) {
         <span class=${expanded ? "sit-chevron open" : "sit-chevron"}>
           <${Icon} name="chevron" /></span>
         <span class="sid">#${sid}</span>
-        ${situationName(situation)
-          ? html`<span class=${cx("sit-name", situation.operator_name && "sit-name-operator")}
-                       title=${NAME_TITLE[situation.operator_name ? "operator"
-                         : situation.model_name ? "model" : "derived"]}
-                 >${situationName(situation)}</span>` : null}
+        <span class=${cx("sit-name", situation.operator_name && "sit-name-operator")}
+              title=${NAME_TITLE[named ? (situation.operator_name ? "operator" : "model") : root ? "root" : "derived"]}
+          >${situationName(situation)}</span>
         <${Badge} tone=${situation.status === "resolved" ? "quiet" : situation.status === "pending"
           ? "pending" : "alarm"}>${situation.status}<//>
         ${situation.status === "resolved" && situation.resolution
@@ -64,9 +64,9 @@ export function SituationCard({ situation, onToggle, onChanged }) {
               broker's, always. */ (brokerList() || []).length > 1 && situation.broker_id
           ? html`<span class="sit-broker" title="The broker (network) it formed in"><${Icon}
               name="network" />${brokerName(situation.broker_id)}</span>` : null}
-        ${situation.root_class ? html`<span class="sit-root muted" title="Its probable root"
-          >${situation.root_class} on ${situation.device_label}${
-            situation.root_port ? ` (${situation.root_port})` : ""}</span>` : null}
+        ${/* Beside the name, what the name does not say: the root of a renamed one, and where the
+              alarms of one called by its root are. */ root ? html`<span class="sit-root muted"
+          title=${named ? "Its probable root" : "Where its alarms are"}>${named ? root : situation.derived_name}</span>` : null}
         ${situation.stale ? html`<${Badge} tone="stale" title=${STALE_TITLE}>stale<//>` : null}
         ${/* **IV.3.** At least one member element is under planned work, so this situation's
               alarm counts may be incomplete — and an operator reading it is entitled to know
@@ -108,16 +108,12 @@ export function SituationCard({ situation, onToggle, onChanged }) {
   </article>`;
 }
 
-/** An operator's own name if there is one, else the server's projection of the membership. */
-export function situationName(situation) {
-  return situation.operator_name || situation.model_name || situation.derived_name || "";
-}
-
 const NAME_TITLE = {
   operator: "A name an operator gave this situation. The id above it is still the identity.",
   // v0.26.0 (ADR #412): autonomy's naming grade, when an admin has switched it on.
   model: "Named by the model deciding links (autonomy). An operator's rename replaces it, and " +
          "tells autonomy it was wrong.",
+  root: "Called by its probable root until somebody names it.",
   derived: "Derived from this situation's members and recomputed when they change. An operator " +
            "can override it.",
 };

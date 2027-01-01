@@ -27,7 +27,6 @@ from netcorenoc.crosscutting.mailing import inbox
 from netcorenoc.crosscutting.mailing.mail import MailConfig
 
 __all__ = [
-    "IMAP_HOSTS",
     "META_KEY",
     "STATE_KEY",
     "ReadConfig",
@@ -43,15 +42,6 @@ __all__ = [
 META_KEY = "config.email.inbox"
 STATE_KEY = "state.email.inbox"
 SECURITY_MODES = ("tls", "starttls")
-#: Where each provider's mail is read (IMAPS, 993). The sending-only services have none.
-IMAP_HOSTS = {
-    "gmail": "imap.gmail.com",
-    "outlook": "outlook.office365.com",
-    "microsoft": "outlook.office365.com",
-    "yahoo": "imap.mail.yahoo.com",
-    "icloud": "imap.mail.me.com",
-    "zoho": "imap.zoho.com",
-}
 _HOST = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 
 

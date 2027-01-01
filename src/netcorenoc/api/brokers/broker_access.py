@@ -46,11 +46,12 @@ _BOUND = ("host", "port", "protocol_version")
 def register(app: FastAPI, ctx: AppContext) -> None:
     """Register a broker's access routes on `app`."""
     store, security, guarded = ctx.store, ctx.security, ctx.guarded
-    audit_row, write_txn, reader, ports = (
+    audit_row, write_txn, reader, ports, wiring = (
         ctx.perimeter.audit_row,
         ctx.write_txn,
         ctx.reader,
         ctx.ports,
+        ctx.wiring,
     )
     route = DeclaredRoutes(app)
 
@@ -169,6 +170,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             out = await _view(broker_id)
         ports.stale()
+        wiring.ask(broker_id)  # what nobody could read until now, not hours from now
         return {**out, "id": made}
 
     @route.post("/api/brokers/{broker_id}/access/{access_id}")
@@ -221,6 +223,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             out = await _view(broker_id)
         ports.stale()
+        wiring.ask(broker_id)
         return out
 
     @route.post("/api/brokers/{broker_id}/access/{access_id}/delete")

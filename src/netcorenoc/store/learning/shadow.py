@@ -204,18 +204,6 @@ class ShadowMixin(StoreBase):
             rows,
         )
 
-    async def shadow_opinions(self, run_id: int | None = None) -> list[dict[str, Any]]:
-        """The sampled opinions, oldest first. The online half of the skew test."""
-        if run_id is None:
-            cur = await self.conn.execute(
-                "SELECT * FROM shadow_opinion ORDER BY id",
-            )
-        else:
-            cur = await self.conn.execute(
-                "SELECT * FROM shadow_opinion WHERE challenger_run_id = ? ORDER BY id", (run_id,)
-            )
-        return [dict(r) for r in await cur.fetchall()]
-
     async def shadow_skew_rows(self) -> list[dict[str, Any]]:
         """**The skew test's join**: each sampled online opinion beside what capture recorded.
 

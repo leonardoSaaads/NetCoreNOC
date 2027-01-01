@@ -21,6 +21,14 @@ from netcorenoc.engine.noc.routine_walk import Loader
 NO_SUCH = "no such routine"
 
 
+def works_on(row: Mapping[str, Any], facts: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Where on the case the routine would work (ADR #616); nothing without a case."""
+    if facts is None:
+        return {}
+    there = playbook.located(json.loads(row["document"]), facts)
+    return {"works_on": {k: there.get(k) for k in ("ip", "interface")}}
+
+
 def routine_view(
     row: dict[str, Any],
     *,
@@ -36,6 +44,7 @@ def routine_view(
         "description": document.get("description", ""),
         # ADR #533: none for a tool, run on demand only.
         "match": document.get("match"),
+        "on_demand": not playbook.runs_alone(document),
         # ADR #533: how to call it — its inputs and the results it may answer — and what it calls.
         "contract": playbook.contract(document),
         "calls": playbook.callees(document),

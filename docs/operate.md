@@ -292,11 +292,11 @@ higher one is a database a newer release migrated, which the console also warns 
 **Upgrade:** take a backup, then run the installer again (from a clone: `git pull && docker compose
 up -d --build`). The database is
 upgraded automatically at start and cannot be downgraded — the backup is your way back. From
-v0.30.0 or earlier, the SQLite file is imported once, before the first start: see
-[`MIGRATION.md`](../MIGRATION.md), which also lists what each version changed.
+v0.30.0 or earlier, which kept a SQLite file, see [`MIGRATION.md`](../MIGRATION.md) first; it also
+lists what each version changed.
 
 The analysis reports for contributors (`make bias-report`, `make agreement-report`,
-`make shadow-report`, `make census`) are described in [`correlation.md`](correlation.md).
+`make shadow-report`) are described in [`correlation.md`](correlation.md).
 
 ## 9. The NOC: customers, cases and AI agents
 
@@ -364,8 +364,9 @@ own way. In the customer's **Circuits**, *Service level*, *Turn on*, and write w
 availability, the time down, the mean or 95th percentile of the time to repair, the longest outage or how
 many — over a month, three, six or a year, of every circuit or of those some words find (`10G DWDM`). Then:
 
-* on a case, **Circuits down** says which circuits the fault put down. Each is down from the first alarm until
-  the case is restored; *Change* corrects it, or leaves out a maintenance window or the customer's own side;
+* on a case, **Circuits down** says which circuits the fault put down: those the case reaches at one press, or
+  any other by its name. Each is down from the first alarm until
+  the last one cleared; *Change* corrects it, or leaves out a maintenance window or the customer's own side;
 * what no alarm said is written by hand, with *Add an outage*;
 * the month is one page per customer: *Print* gives the PDF, *CSV* the figures of every circuit and each
   outage, for whoever measures another way. `GET /api/noc/customers/{id}/sla?month=2027-01` is the same.

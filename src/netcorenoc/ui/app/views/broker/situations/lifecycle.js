@@ -45,15 +45,11 @@ export class NameField extends Component {
     }
   }
 
-  render({ derivedName }, { draft, busy, outcome }) {
-    // **The placeholder IS the explanation** (v0.20.0). A 24-word sentence under the field said
-    // that the greyed-out name in the field is the one the appliance derived — which the field
-    // was already showing. The fact that survives is *where that name comes from*, and a title
-    // is where a fact that only some readers want belongs.
+  render(_props, { draft, busy, outcome }) {
     return html`<section class="lifecycle-name">
       <label for="lcName">Name this situation</label>
       <input id="lcName" type="text" maxlength="120" value=${draft} disabled=${busy}
-             placeholder=${derivedName || "#id"} title=${NAME_TITLE}
+             placeholder="Your own name for it" title=${NAME_TITLE}
              onInput=${(e) => this.setState({ draft: e.target.value })} />
       <button type="button" disabled=${busy} onClick=${() => this.save()}>Save</button>
       ${outcome ? html`<p class=${outcome.ok ? "ok-note" : "err"} role="status">
@@ -66,9 +62,8 @@ export class NameField extends Component {
 }
 
 const NAME_TITLE =
-  "Your own name for this situation. With none, the greyed name shown here is the one the " +
-  "appliance derives from the members, and it is recomputed when they change. The id above " +
-  "stays the identity either way; a name is never a key.";
+  "With none, it is called by its probable root, which changes when its alarms do. The id stays " +
+  "the identity either way.";
 
 /* What has been done to this situation, and by whom.
  *

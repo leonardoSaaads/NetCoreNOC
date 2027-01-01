@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from netcorenoc.engine.noc import cases, feed, kpi
+from netcorenoc.engine.noc import cases, feed, hearing, kpi
 from netcorenoc.engine.noc.cases import CaseError
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "src/netcorenoc/migrations"
@@ -154,3 +154,21 @@ def test_who_reads_a_post() -> None:
     assert not feed.requeues(pending, author_kind="person", author_ref="user:2")
     assert not feed.requeues(pending, author_kind="agent", author_ref="token:1")
     assert not feed.requeues({**pending, "status": "working"}, author_kind="person", author_ref="x")
+
+
+def test_a_cut_pon_is_one_line_of_the_feed_and_not_a_list_of_its_onts() -> None:
+    """Seen in the lab: seventeen alarms cleared and the sentence named the OLT's trap six times."""
+    olt = {"element": "olt-1", "flapping": False}
+    alarms = [
+        {**olt, "what": "oltLos", "instance": "0/1/3"},
+        *({**olt, "what": "ontLos", "instance": f"0/1/3/{n}"} for n in range(1, 17)),
+        {**olt, "what": "ontLos", "instance": "0/1/3/17", "flapping": True},
+        {**olt, "what": "coldStart", "instance": ""},
+    ]
+    assert hearing.sentence(hearing.News(cleared=tuple(alarms))) == (
+        "Its alarms on the Broker — cleared: oltLos on olt-1 (0/1/3), "
+        "ontLos on olt-1 (0/1/3/1, 0/1/3/2, 0/1/3/3 and 13 more), "
+        "ontLos on olt-1 (0/1/3/17) [flapping], coldStart on olt-1."
+    )
+    many = [{**olt, "what": f"trap{n}", "instance": ""} for n in range(9)]
+    assert hearing.sentence(hearing.News(joined=tuple(many))).endswith("trap5 on olt-1 and 3 more.")

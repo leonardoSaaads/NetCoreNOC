@@ -76,11 +76,6 @@
   .topbar .tz, .topbar-sep { display: none; }
   .topbar-who { margin-left: auto; }
   .fact { grid-template-columns: 1fr; }
-  /* F80: `max-content` sizes a grid column to its longest row UNWRAPPED, so the account
-     screen's capability list became one 2 443 px column with no scrollable ancestor —
-     thirty elements outside the viewport that did not scroll and could not be reached. */
-  .kv, .class-legend { grid-template-columns: 1fr; }
-  .kv dt, .class-legend dt { margin-top: var(--space-2); }
   /* The frozen first column. `.table-scroll` already scrolled; what was missing is that the
      row lost its identity as soon as it did. */
   .table-scroll { overflow-x: auto; }

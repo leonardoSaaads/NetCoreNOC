@@ -27,7 +27,6 @@ import argparse
 import json
 import os
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -163,18 +162,6 @@ def clear_lab(directory: Path | None = None) -> None:
     """Remove the descriptor when the lab stops, so the next reader is not told a lie."""
     directory = directory or state_dir()
     (directory / LAB_FILE).unlink(missing_ok=True)
-
-
-def wait_for_change(previous: Phase, poll_s: float = 0.25, timeout_s: float = 0.0) -> Phase:
-    """Block until the phase or the sequence moves. `timeout_s = 0` waits forever."""
-    deadline = time.monotonic() + timeout_s if timeout_s else None
-    while True:
-        current = read()
-        if (current.name, current.seq) != (previous.name, previous.seq):
-            return current
-        if deadline is not None and time.monotonic() >= deadline:
-            return current
-        time.sleep(poll_s)
 
 
 def _no_lab_message() -> str:

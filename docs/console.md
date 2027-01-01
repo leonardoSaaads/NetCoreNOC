@@ -121,7 +121,8 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
   in Jira, ServiceNow or a TMF621 system, a link to it, how it is there and when it was read. Without one,
   *Open a ticket* or *Link existing*.
 * **Circuits down** (ADR #587), where the customer's service level is on ([`operate.md`](operate.md)): the
-  circuits this fault put down, each from its first alarm until the case is restored, by itself. *Change*
+  circuits this fault put down, each from its first alarm until the last one cleared, by itself. *Add the N
+  affected* takes those the case's **Impact** names (ADR #615); any other is searched for. *Change*
   corrects the times, or says how much does not count and why.
 * **Measurements** (ADR #594): what the routines read on the devices, optical power, OSNR, error rate, the
   distance to the end of the fibre, each with the limit it should keep and how it moved while the case was open.
@@ -171,6 +172,10 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **An OTDR trace on the feed** (ADR #595) is drawn from the equipment's own file: where the fibre ends, what it
   loses, each event in a table, and the value under the pointer. *Picture* saves it as an image to send to a carrier,
   *SOR file* is the original, for any OTDR program.
+* **A concentrator's RADIUS file on the feed** (ADR #621) is drawn the same way: the worst moment in a sentence, who was
+  online, why sessions ended, how sign-ins went, and a table by port. It is recognised by what it says, whatever its name:
+  accel-ppp's log, VyOS's (`show log` of the PPPoE server), FreeRADIUS's `detail`, `radacct` as CSV, and `radius.log`.
+  The pointer reads one instant on every chart. No subscriber is named.
 * **Files of any kind** (ADR #602): **Attach**, drop them on the case, or paste a screenshot. A log, a configuration,
   JSON, a capture (`.pcapng`), a BGP dump (`.mrt`), a backup… up to 12 MB each; a program is refused. **Files** lists
   them all. A press opens one:
@@ -190,7 +195,8 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **A routine is also a tool** (ADR #533). It may declare **inputs** (`host`, `text`, `number`) and
   then runs with them alone — no case needed — from its page (*Run now*) or by an agent
   (`noc_run_playbook` with `inputs`). Without a `match` it never runs on its own: it is a tool,
-  called on demand. Its page shows its **contract** — what it takes and each result it may answer
+  called on demand. *When asked* (`on_demand`) keeps the `match` and waits all the same: it says which
+  alarm of a case it works on (ADR #616), and the case shows the element and interface before *Run*. Its page shows its **contract** — what it takes and each result it may answer
   — the same one the API serves, so an agent reads how to call it as it reads an MCP tool's schema.
   A step may **ping** or **trace** a host (an mtr-style report: loss and latency per hop, and where
   the path degrades) with **no credential**; may read **another device** (`host` per step), so two

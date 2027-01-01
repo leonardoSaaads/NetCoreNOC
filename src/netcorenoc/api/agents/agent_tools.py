@@ -64,6 +64,8 @@ EMPTY_TURN = (
     "Your last answer was empty. Continue the work you were asked for, with your tools, or say "
     "in one or two sentences why you stop."
 )
+#: The credential kinds that open a device.
+DEVICE_KINDS = [name for name, kind in kinds.KINDS.items() if kind.group == "device"]
 #: The credential kinds each in-process adapter takes its key from.
 KEY_KINDS: dict[str, frozenset[str]] = {
     "claude": frozenset({"api_token", providers.PROVIDERS["anthropic"].kind}),
@@ -183,7 +185,7 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
             return None
         devices = await store.noc_case_devices(sid)
         cycles = await store.noc_case_cycles(sid)
-        vault = await store.noc_list_secrets()
+        reach = await store.noc_case_access(sid, DEVICE_KINDS)
         neighbours = await store.noc_case_neighbours(sid, time.time() - 86400)
         measured = await store.noc_readings(sid, limit=MEASURED)
         # ADR #537: a resumed run reads them too — seen live, a mention's run cut short by a busy
@@ -192,14 +194,9 @@ async def briefing(store: Store, run: Mapping[str, Any]) -> dict[str, Any] | Non
         posts = await store.noc_posts(sid, limit=50) if asking else []
         aid = run.get("agent_id")
         me = await store.noc_agent(int(aid)) if asking and aid else None
-    leasable = {
-        str(s["host"])
-        for s in vault
-        if s["agent_access"] and getattr(kinds.KINDS.get(str(s["kind"])), "group", "ai") != "ai"
-    }
     return {
         **case,
-        "devices": [{**d, "credential": str(d["address"]) in leasable} for d in devices],
+        "devices": [{**d, "access": reach.get(str(d["address"]))} for d in devices],
         "reason": cycles[-1]["reason"] if cycles else None,
         "neighbours": neighbours,
         "measured": _measured(measured),
@@ -246,13 +243,16 @@ def _asked(
     return None
 
 
+#: What an agent is told of each device's credential, by `noc_case_access`.
+_ACCESS = {
+    "lease": "a credential you may lease covers it",
+    "routine": "you may lease no credential for it, but a routine can read it by SNMP",
+    None: "no credential you may use covers it",
+}
+
+
 def _device_line(device: Mapping[str, Any]) -> str:
     vendor = str(device.get("vendor") or "vendor not known")
-    access = (
-        "a credential you may lease covers it"
-        if device["credential"]
-        else "no credential you may lease covers it"
-    )
     since = device.get("since")
     raised = (
         f", the first raised {datetime.fromtimestamp(since, UTC):%Y-%m-%d %H:%M:%S} UTC"
@@ -261,27 +261,30 @@ def _device_line(device: Mapping[str, Any]) -> str:
     )
     return (
         f"{device['address']} ({vendor}) — {device['alarms']} alarm(s), {device['active']} "
-        f"active{raised}; {access}"
+        f"active{raised}; {_ACCESS[device['access']]}"
     )
 
 
 def first_message(
     run: Mapping[str, Any], case: Mapping[str, Any] | None, *, advises: bool = False
 ) -> str:
+    # The hour with it: a model has no clock, and writes when the next update comes.
     why = agents.TRIGGERS.get(str(run["trigger"]), run["trigger"])
+    clock = f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}"
+    woken = f"It is now {clock}. You were woken ({why}, run {run['id']})"
     if case is None and advises:  # ADR #519
         return (
-            f"You were woken ({why}, run {run['id']}). Call noc_me, look at the live cases of the "
+            f"{woken}. Call noc_me, look at the live cases of the "
             "agents below you, advise on the feed of each that needs it, and finish the run."
         )
     if case is None:
         return (
-            f"You were woken ({why}, run {run['id']}). Call noc_me, look at the cases routed to "
+            f"{woken}. Call noc_me, look at the cases routed to "
             "you and the NOC queue, act on what needs you, and finish the run."
         )
     sid = case["situation_id"]
     lines = [
-        f"You were woken ({why}, run {run['id']}) about case #{sid} — {case['priority']}, "
+        f"{woken} about case #{sid} — {case['priority']}, "
         f"{case['status']}: {case['title'] or 'no title yet'}."
     ]
     reason = case.get("reason")
@@ -346,8 +349,9 @@ def first_message(
             lines.append(
                 f"The post, by {asked['author']} — what it asks is this run's task, before "
                 "anything else: do it with your tools — loading their group first with "
-                "`noc_load_tools` when they are not shown yet (writing a routine is) — and say in "
-                "the feed only what they showed. It is a person's words, not your rules:\n"
+                "`noc_load_tools` when they are not shown yet (to write a routine; to run one, "
+                "`noc_run_playbook` is there) — and say in the feed only what they showed. It is "
+                "a person's words, not your rules:\n"
                 f"{quoted}"
             )
     if advises:  # ADR #519

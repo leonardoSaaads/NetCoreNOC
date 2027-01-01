@@ -1,12 +1,12 @@
 /* ---------- A circuit as it is now (ADR #614) ----------
  *
  * One tone for each state, the same in the list, on the path and on its chips; the mark and the
- * word are always beside it. Two inks for the two directions of a port, told apart by everyone
+ * word are always beside it. Three inks for what a chart sets side by side, told apart by everyone
  * (validated on both surfaces), named beside their value. */
-:root { --ink-0: #4a9eff; --ink-1: #d9822b; }
-:root[data-theme="light"] { --ink-0: #0b62d0; --ink-1: #b85c00; }
+:root { --ink-0: #4a9eff; --ink-1: #d9822b; --ink-2: #1aa38a; }
+:root[data-theme="light"] { --ink-0: #0b62d0; --ink-1: #b85c00; --ink-2: #008f72; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { --ink-0: #0b62d0; --ink-1: #b85c00; }
+  :root:not([data-theme="dark"]) { --ink-0: #0b62d0; --ink-1: #b85c00; --ink-2: #008f72; }
 }
 .now-ok { --now: var(--quiet); }
 .now-warn { --now: var(--warn); }
@@ -47,6 +47,7 @@ button.ckt-port:hover { border-color: var(--line-strong); background: var(--bg-h
 .pc-key b { color: var(--fg); font-weight: 600; }
 .pc-ink-0 { background: var(--ink-0); }
 .pc-ink-1 { background: var(--ink-1); }
+.pc-ink-2 { background: var(--ink-2); }
 .pc-plot { position: relative; height: 130px; margin-left: 40px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; cursor: crosshair; }
 .pc-plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pc-plot polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }

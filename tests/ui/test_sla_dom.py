@@ -163,6 +163,7 @@ async def test_a_case_says_which_circuits_it_put_down(store: Store) -> None:
         "ended_at": 1_770_009_000.0,
         "began": "2026-02-01T23:40",
         "ended": "2026-02-02T02:10",
+        "zone": "America/Sao_Paulo",
         "follows": True,
         "counts": True,
         "less_minutes": 0,
@@ -187,3 +188,24 @@ async def test_a_case_says_which_circuits_it_put_down(store: Store) -> None:
     )
     assert done["posts"][-1]["body"] == {"circuit_id": 3, "situation_id": sid}
     assert "SP-RJ-10G" in done["added"]["screen"] and "2h 30m" in done["added"]["screen"]
+    # The console's clock, as everywhere on the case; the customer's, named, where it is changed.
+    assert "2026-02-02 02:40:00 Z" in done["added"]["screen"]
+    routes[f"/api/noc/cases/{sid}"]["json"]["sla"]["outages"] = [outage]
+    done = _run(routes, at, ["press", "Change the outage of SP-RJ-10G"], ["see", "form"])
+    assert "Went down · America/Sao_Paulo" in done["form"]["screen"]
+    routes[f"/api/noc/cases/{sid}"]["json"]["sla"]["outages"] = []
+    # What the faults reach is one press, and only of the customers whose service level is on.
+    reached = [
+        {"id": n, "customer_id": customer, "designation": name, "state": state, "why": "x"}
+        for n, customer, name, state in (
+            (3, 7, "SP-RJ-10G", "affected"),
+            (4, 7, "SP-BH-10G", "at_risk"),
+            (9, 8, "GLX-1", "affected"),
+        )
+    ]
+    said = {"over": False, "known": 3, "unplaced": 0, "affected": 2, "at_risk": 1}
+    routes[f"/api/noc/cases/{sid}/impact"] = said | {"customers": [], "circuits": reached}
+    done = _run(routes, at, ["press", "Add the affected one"], ["see", "added"])
+    assert [p["body"] for p in done["posts"]] == [{"circuit_id": 3, "situation_id": sid}]
+    assert "2h 30m" in done["added"]["screen"], "and there is nothing left to press"
+    assert "Add the" not in done["added"]["screen"] and "Add a circuit" in done["added"]["screen"]

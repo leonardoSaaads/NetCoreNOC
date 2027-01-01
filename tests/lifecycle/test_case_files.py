@@ -84,6 +84,7 @@ def test_a_secret_goes_however_the_vendor_writes_it(line: str, secret: str) -> N
         " key 1",
         '{"token": null, "password": "", "rx": -12.5}',
         "The secret is out: password reset by the customer",
+        '(7) pap: ERROR: Cleartext password does not match "known good" password',
         "interface Tunnel0\n tunnel protection ipsec profile VPN",
     ],
 )

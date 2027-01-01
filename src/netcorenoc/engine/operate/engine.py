@@ -258,6 +258,7 @@ class Engine(MaintenanceMixin, GapMixin, LanesMixin, EngineBase):
         lane = self.lanes.of(broker_id)
         device_id = await self.store.device_id(item.device, item.ts, broker_id)
         ne_id = device_id  # the device is the element (ADR #452)
+        item = await self.lanes.settle(item, ne_id, broker_id)  # ADR #615: one port, one alarm
         varbinds = [(vb.oid, vb.value) for vb in item.varbinds]
         # Varbind profiling: in-memory, under the batch lock, on every trap (repeats are the
         # signal). No lock, no I/O, no effect on grouping — observe-only until S5 (invariant 2).

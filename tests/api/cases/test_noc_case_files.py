@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 import equipment
+import radiusfile
 from equipment import run
 from netcorenoc.crosscutting.sealing import hiding
 from netcorenoc.engine.noc import casefiles, routine_examples
@@ -264,6 +265,30 @@ async def test_in_a_case_of_two_customers_each_sees_their_own_equipments_files(
     )
     file_id = (await _files(estate.admin, sid))[0]["id"]
     assert (await ana.get(f"/api/noc/cases/{sid}/files/{file_id}")).status_code == 404
+
+
+async def test_a_concentrators_file_is_read_as_sessions_by_who_sees_the_case(
+    estate: Estate,
+) -> None:
+    """ADR #621: the same file, its text and its picture; no subscriber in either the picture or
+    the answer, and the shared secret's fields hidden before anything was kept."""
+    sid = await estate.case("Acme")
+    made = await _attach(estate.admin, sid, "detail-20260101", radiusfile.detail())
+    assert made.status_code == 200, made.text
+    file = made.json()
+    assert (file["kind"], file["about"]["label"]) == ("text", "RADIUS")
+    path = f"/api/noc/cases/{sid}/files/{file['id']}/sessions"
+    ana = await estate.person("ana", "editor", "Acme")
+    seen = await ana.get(path)
+    assert seen.status_code == 200, seen.text
+    first = seen.json()["places"][0]
+    assert (first["place"], first["lost_at"]) == ("pon2", radiusfile.CUT)
+    assert "user1" not in seen.text
+    vera = await estate.person("vera", "editor", "Vivo")
+    assert (await vera.get(path)).status_code == 404
+    log = (await _attach(estate.admin, sid, "core1.log", LOG)).json()
+    said = await estate.admin.get(f"/api/noc/cases/{sid}/files/{log['id']}/sessions")
+    assert said.status_code == 404 and "nothing of sessions" in said.json()["detail"]
 
 
 # -- an agent --------------------------------------------------------------------------------------

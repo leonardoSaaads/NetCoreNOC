@@ -148,10 +148,6 @@ set_retention  # unused function (netcorenoc/api/routes_admin.py)
 sampled
 score_ns
 trained
-# `Store.shadow_opinions` is the admin-side read of the sampled opinions. Not called from the
-# report (which uses the richer `shadow_skew_rows` join) and kept because it is the only way to
-# read the table without the join — the surface a later release's evaluator needs.
-shadow_opinions
 # `LabelledPair` fields carried for provenance rather than for the fit: `incumbent_linked` is the
 # champion's decision (a comparison basis, never a target) and `evaluated_at` is the leakage
 # vector's clock. Both are read by tests and by v0.10.0's split; neither is a feature.
@@ -242,6 +238,7 @@ import_file  # netcorenoc/api/network/catalogue.py
 clear_imported  # netcorenoc/api/network/catalogue.py
 element  # netcorenoc/api/network/elements.py
 grade  # netcorenoc/ingest/vocabulary/trappack.py — called by tools/trappack_build.py, which builds the pack
+ends_its_opposite  # netcorenoc/ingest/vocabulary/trappack.py — as `grade`, asked when the pack is built
 set_subject_access  # netcorenoc/api/access/governance.py
 set_my_avatar  # netcorenoc/api/access/people.py
 drop_my_avatar  # netcorenoc/api/access/people.py
@@ -495,6 +492,7 @@ _.http_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urlli
 _.https_open  # unused method (netcorenoc/crosscutting/net/outbound.py) — urllib's protocol
 case_file  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #595
 case_trace  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #595
+case_sessions  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #621
 case_readings  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #594
 case_files  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #602
 case_file_text  # unused function (netcorenoc/api/cases/case_files.py) — a route, ADR #602

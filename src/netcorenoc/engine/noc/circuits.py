@@ -15,8 +15,10 @@ above it that name more than one thing are its bands — sites, then segments �
 rightwards over the columns its merged cell spanned. A column under a segment is part of the
 path, grouped with its neighbours under the same site and segment into one hop (a segment that
 names a field twice, a line card's two ports, is two hops); a column the circuit's own fields
-recognise (:data:`ALIASES`) is that field; any other column is kept as an attribute. ``NA`` and
-``-`` are nothing. An Excel date that arrives as its serial number is written as a date.
+recognise (:data:`ALIASES`) is that field; any other column is kept as an attribute. **A sheet of
+one header row** has no band to say what is a hop: there each column that names a device starts
+one, and the ports and slots after it are its own (ADR #622). ``NA`` and ``-`` are nothing. An
+Excel date that arrives as its serial number is written as a date.
 
 Pure.
 """
@@ -58,19 +60,54 @@ FIELDS: dict[str, tuple[str, int]] = {
 }
 #: Header words each field is recognised by, most specific first (lower case, spaces collapsed).
 ALIASES: dict[str, tuple[str, ...]] = {
-    "designation": ("circuit designation", "circuit name", "circuit id", "circuit", "service id"),
-    "a_end": ("terminal a", "a end", "a-end", "site a", "a side", "end a"),
-    "z_end": ("terminal b", "z end", "z-end", "b end", "b-end", "site b", "z side", "end b"),
-    "bandwidth": ("bw", "bandwidth", "speed"),
-    "service": ("capacity type", "service type", "service", "interface type"),
-    "status": ("status",),
-    "owner": ("circuit owner/operational owner", "circuit owner", "operational owner", "owner"),
-    "provider": ("front ending party", "provider", "carrier", "vendor"),
+    "designation": (
+        "circuit designation",
+        "circuit name",
+        "circuit id",
+        "circuit",
+        "service id",
+        "designação",
+        "id do circuito",
+        "circuito",
+    ),
+    "a_end": ("terminal a", "a end", "a-end", "site a", "a side", "end a", "ponta a"),
+    "z_end": (
+        "terminal b",
+        "z end",
+        "z-end",
+        "b end",
+        "b-end",
+        "site b",
+        "z side",
+        "end b",
+        "ponta b",
+        "ponta z",
+    ),
+    "bandwidth": ("bw", "bandwidth", "speed", "velocidade", "banda"),
+    "service": ("capacity type", "service type", "service", "interface type", "serviço"),
+    "status": ("status", "situação"),
+    "owner": (
+        "circuit owner/operational owner",
+        "circuit owner",
+        "operational owner",
+        "owner",
+        "cliente",
+    ),
+    "provider": ("front ending party", "provider", "carrier", "vendor", "operadora"),
     "rfs_date": ("rfs date", "rfs", "ready for service"),
     "cease_date": ("cease date", "cease"),
 }
+#: What the header row calls the circuit, in the words of a sheet in English or Portuguese.
+_NAMES_IT = frozenset(ALIASES["designation"]) - {"service id"}
 #: Columns that only number the rows.
 _SERIAL = {"sr", "sr.", "s.no", "s.no.", "no", "no.", "#", "item"}
+#: With no band over it: a column that names a device, and one that says where in it.
+_DEVICE = re.compile(
+    r"\b(device|equipment|element|node|host(name)?|router|switch|olt|bng|bras|ne|equipamento)\b"
+)
+_WHERE = re.compile(
+    r"\b(shelf|chassis|rack|fpc|slot|card|module|port|interface|pon|onu|ont|line|lane|porta|placa)\b"
+)
 _EMPTY = {"", "na", "n/a", "-", "--", "none", "null"}
 MAX_CIRCUITS = 5000
 MAX_HOPS = 60
@@ -98,18 +135,20 @@ def _date(value: str) -> str:
 
 
 def read_text_table(text: str) -> list[list[str]]:
-    """Rows from pasted or exported text: tab-separated when it has tabs, else comma-separated.
-    Quoted cells may span lines, as a spreadsheet writes a cell with a line break."""
+    """Rows from pasted or exported text: tab-separated when it has tabs, else by semicolons where
+    they outnumber the commas (Excel, where the comma is the decimal mark), else by commas. Quoted
+    cells may span lines, as a spreadsheet writes a cell with a line break."""
     if len(text) > MAX_TABLE:
         raise CircuitError(f"the table is larger than {MAX_TABLE // (1024 * 1024)} MiB")
-    delimiter = "\t" if "\t" in text else ","
+    first = text[:8000]
+    delimiter = "\t" if "\t" in text else ";" if first.count(";") > first.count(",") else ","
     return [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
 
 
 def _header_row(rows: Sequence[Sequence[str]]) -> int:
     for index, row in enumerate(rows[:50]):
         cells = {_norm(c) for c in row}
-        if cells & {"circuit designation", "circuit name", "circuit id", "circuit"}:
+        if cells & _NAMES_IT:
             return index
     raise CircuitError(
         "no header row: one row must name the circuit (Circuit Designation, Circuit ID or Circuit)"
@@ -168,9 +207,16 @@ def parse_table(rows: Sequence[Sequence[str]]) -> list[dict[str, Any]]:
     sites = bands[0] if len(bands) > 1 else [""] * width
     groups: list[tuple[str, str, list[int]]] = []
     attributes: list[int] = []
+    flat = not bands
     for col in range(width):
         name = header[col]
         if col in core or not name or _norm(name) in _SERIAL:
+            continue
+        if flat and _WHERE.search(_norm(name)) and groups:
+            groups[-1][2].append(col)
+            continue
+        if flat and _DEVICE.search(_norm(name)):
+            groups.append(("", "", [col]))
             continue
         if not segments[col]:
             attributes.append(col)
@@ -206,6 +252,8 @@ def parse_table(rows: Sequence[Sequence[str]]) -> list[dict[str, Any]]:
                 circuit["attributes"][key] = cell(col)
         path = []
         for site, segment, cols in groups:
+            if flat:  # the device is where the hop is, and the rest its coordinates in it
+                site, cols = cell(cols[0]), cols[1:]
             values: dict[str, str] = {}
             for col in cols:
                 value = cell(col)
@@ -215,7 +263,7 @@ def parse_table(rows: Sequence[Sequence[str]]) -> list[dict[str, Any]]:
                 while key in values:
                     key, n = f"{header[col]} {n}", n + 1
                 values[key] = value
-            if values:
+            if values or (flat and site):
                 path.append({"site": site, "segment": segment, "fields": values})
         circuit["path"] = path
         circuits.append(circuit)

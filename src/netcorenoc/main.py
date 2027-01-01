@@ -24,6 +24,9 @@ import logging
 import os
 import signal
 import sys
+import threading
+import traceback
+import warnings
 from collections.abc import Callable
 
 from netcorenoc import __version__
@@ -108,17 +111,37 @@ def main(argv: list[str] | None = None) -> None:
             file=sys.stderr,
         )
         raise SystemExit(2)
+    code = 0
     try:
         _main()
     except _OPERATOR_ERRORS as exc:
         logging.getLogger("netcorenoc").error("%s", exc)
-        raise SystemExit(2) from None
+        code = 2
+    except Exception:
+        traceback.print_exc()
+        code = 1
+    _leave(code)
+
+
+def _leave(code: int) -> None:
+    """End, and at once if a thread still waits for somebody's answer: a model may take ten minutes
+    to give it, and Python would wait for the thread. By now what had to be kept is kept and the
+    schema's lock is free, so nobody needs that answer."""
+    main_thread = threading.main_thread()
+    if any(t is not main_thread and not t.daemon for t in threading.enumerate()):
+        logging.getLogger("netcorenoc").info("stopped, without waiting for an answer not yet given")
+        logging.shutdown()
+        os._exit(code)
+    if code:
+        raise SystemExit(code)
 
 
 #: ADR #498: how long a stop may take. Each of the runner's steps is bounded (§A.5) and the whole
 #: stop takes about 15 s under a storm; past this the process writes every thread's stack to stderr
 #: and exits, so a stop that hangs can never hold the schema's lock (the soak's held it an hour).
 STOP_LIMIT_S = 60.0
+#: How long the threads of a finished stop are given to end by themselves.
+THREADS_LIMIT_S = 1.0
 
 
 def _stopper(task: asyncio.Task[None]) -> Callable[[], None]:
@@ -148,8 +171,13 @@ def _main() -> None:
     stop = _stopper(task)
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop_main.add_signal_handler(sig, stop)
-    with contextlib.suppress(asyncio.CancelledError):
-        loop_main.run_until_complete(task)
+    try:
+        with contextlib.suppress(asyncio.CancelledError):
+            loop_main.run_until_complete(task)
+    finally:
+        # The idle threads end here; one that waits for an answer is left to `_leave`.
+        with warnings.catch_warnings(action="ignore", category=RuntimeWarning):
+            loop_main.run_until_complete(loop_main.shutdown_default_executor(THREADS_LIMIT_S))
 
 
 if __name__ == "__main__":
