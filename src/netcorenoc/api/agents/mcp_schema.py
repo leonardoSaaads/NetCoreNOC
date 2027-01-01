@@ -1,5 +1,6 @@
 """A route's OpenAPI entry as a model reads it (ADRs #466, #537): one flat schema with every
-`$ref` in its place, nothing FastAPI derives from a name, and one sentence of what the route does.
+`$ref` in its place, nothing FastAPI derives from a name, and one sentence of what the route does;
+and its answer, without what a model has no use for.
 
 Split from `mcp_tools.py`, which is the table of the tools. Pure functions of a document.
 """
@@ -10,7 +11,36 @@ import copy
 from collections.abc import Mapping
 from typing import Any
 
-__all__ = ["brief", "lean", "resolve"]
+__all__ = ["brief", "facts", "lean", "resolve"]
+
+#: What an answer carries for a screen alone, by tool. A situation's is how each pair of its alarms
+#: was scored: three fifths of it, and enough to push its case past what a model is sent.
+FOR_SCREENS = {
+    "get_situation": frozenset({"links", "link_terms", "threshold", "score_scale", "decider"})
+}
+
+
+def facts(tool: str, answer: Any) -> Any:
+    """A tool's answer as a model reads it: a row of a list says only what it has, and what is for
+    a screen is left out. A field of the answer itself stays when it is empty: *no owner* is news.
+    """
+    if isinstance(answer, dict):
+        skip = FOR_SCREENS.get(tool, frozenset())
+        return {key: _rows(value) for key, value in answer.items() if key not in skip}
+    return _rows(answer)
+
+
+def _rows(node: Any) -> Any:
+    if isinstance(node, dict):
+        return {key: _rows(value) for key, value in node.items()}
+    if not isinstance(node, list):
+        return node
+    return [
+        {key: _rows(value) for key, value in row.items() if value is not None}
+        if isinstance(row, dict)
+        else _rows(row)
+        for row in node
+    ]
 
 
 def lean(node: Any) -> Any:

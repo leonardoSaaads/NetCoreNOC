@@ -241,6 +241,12 @@ def case_view(
             "restore": kpi.restore(case, now),
         },
         "missing": cases.missing(case, "pending_customer", now=now),
+        # The cause and the solution are asked for as it is resolved.
+        "missing_to_resolve": [
+            name
+            for name in cases.missing(case, "resolved", now=now)
+            if name not in ("cause", "solution")
+        ],
         "actions": actions(case, reader),
         # ADR #524: closed is frozen — kept as it was, nothing posted, sent or changed.
         "frozen": str(case["status"]) in cases.FROZEN,

@@ -121,6 +121,33 @@ async def test_an_outage_on_a_case_follows_it(k: Kept) -> None:
     assert (await k.month())["since"] == since
 
 
+async def test_a_service_is_back_when_its_last_alarm_cleared_and_not_when_the_case_heard(
+    k: Kept,
+) -> None:
+    """ADR #618, found in the lab: a quiet situation waits five minutes for a bounce before it is
+    over, and each outage, and the case's own time to restore, was five minutes longer for it."""
+    await k.post("/sla", **ON)
+    await k.post("/outages", circuit_id=k.circuit, situation_id=k.sid)
+    async with k.store.lock:
+        clock = await k.store.noc_case_clock(k.sid, k.customers["Acme"])
+        assert clock is not None
+        back = float(clock["alarm"]) + 60.0
+        for alarm in await k.store.noc_case_members_active(k.sid):
+            await k.store.manual_clear_alarm(alarm, back)
+        owner = ("user:1", "Ana", "person")
+        await k.store.noc_case_move(k.sid, "working", back, "noc", owner=owner)
+        await k.store.close_situation(k.sid, back + 300.0)
+        await k.store.commit()
+    assert (await k.on_the_case(k.sid))[0]["ended_at"] is None, "it may still bounce"
+    assert (await case_loop.tick(k.store))["validate"] == 1
+    assert (await k.on_the_case(k.sid))[0]["ended_at"] == back
+    case = (await k.admin.get(f"/api/noc/cases/{k.sid}")).json()
+    assert case["clocks"]["restore"]["elapsed_s"] <= 60.0
+    # Taken back to be worked, then restored again: the same moment, since nothing came back.
+    assert (await k.moves(k.sid, "working", back + 400.0))["ended_at"] is None
+    assert (await k.moves(k.sid, "validate", back + 500.0))["ended_at"] == back
+
+
 async def test_a_merged_case_takes_its_outages_along(k: Kept) -> None:
     await k.post("/sla", **ON)
     into = await k.case(device="10.0.0.3")

@@ -25,14 +25,11 @@ import { Login } from "./app/signin/login.js";
 import { backWhereItWas, signedOutHere } from "./app/signin/sso.js";
 import { Shell } from "./app/shell/shell.js";
 import * as store from "./app/core/store.js";
+import { startUpdates, stopUpdates } from "./app/core/updates.js";
 import { apply as applyTheme } from "./app/core/theme.js";
 import { currentFragment } from "./app/core/router.js";
 
-const POLL_INTERVAL_MS = 2500;
 const ROOT_ID = "root";
-
-let stream = null;
-let pollTimer = null;
 
 function root() { return globalThis.document.getElementById(ROOT_ID); }
 
@@ -55,13 +52,12 @@ async function signedIn(me) {
   if (session().mustChangePassword) { draw(); return; }
   backWhereItWas();
   draw();
-  startStream();
-  await poll();
+  await startUpdates();
 }
 
 async function signOut() {
   try { await post("/api/logout", {}); } catch { /* the session is going away regardless */ }
-  stopStream();
+  stopUpdates();
   store.reset();
   setSession(null);
   signedOutHere();
@@ -70,65 +66,10 @@ async function signOut() {
   draw();
 }
 
-/* ---------- live updates: SSE primary, polling fallback ---------- */
-
-// ADR #496: the shell moved to another broker's screens; the stream re-opens on that network.
-store.onBrokerChange(() => { if (session() && !session().mustChangePassword) { startStream(); poll(); } });
-
-function startStream() {
-  stopStream();
-  try {
-    stream = new globalThis.EventSource(`/api/events${store.brokerQuery("?")}`);
-    stream.addEventListener("update", (event) => {
-      try { store.applyUpdate(JSON.parse(event.data)); store.setConnection("live"); }
-      catch { /* a malformed frame is not a reason to tear down the stream */ }
-    });
-    stream.onerror = () => { stopStream(); startPolling(); };
-  } catch {
-    startPolling();
-  }
-}
-
-function stopStream() {
-  if (stream) { stream.close(); stream = null; }
-  if (pollTimer) { globalThis.clearInterval(pollTimer); pollTimer = null; }
-}
-
-function startPolling() {
-  if (pollTimer) return;
-  store.setConnection("polling");
-  pollTimer = globalThis.setInterval(poll, POLL_INTERVAL_MS);
-}
-
-/**
- * One read of the three live things.
- *
- * Every screen renders from the store, so this is the only place the live triple is fetched; a
- * screen that needs something else fetches it itself (principle 4, applied to the client).
- */
-async function poll() {
-  if (!session()) return;
-  const broker = store.get().broker;
-  try {
-    const [stats, graph, situations] = await Promise.all([
-      get(`/api/stats${store.brokerQuery("?")}`),
-      get(`/api/graph${store.brokerQuery("?")}`),
-      // v0.16.0: no status filter — three tabs filter this page client-side, and the correlator
-      // creates `new` (DECISIONS #254), so `open` would empty the default tab. Bounded at 50.
-      get(`/api/situations?limit=50${store.brokerQuery("&")}`),
-    ]);
-    if (store.get().broker !== broker) return;  // another broker's answer, arriving late
-    store.applyUpdate({ stats, graph, situations });
-    if (!stream) store.setConnection("polling");
-  } catch {
-    store.setConnection("error");
-  }
-}
-
 /* ---------- boot ---------- */
 
 setUnauthenticatedHandler(() => {
-  stopStream();
+  stopUpdates();
   store.reset();
   setSession(null);
   draw();

@@ -159,7 +159,9 @@ def guide() -> dict[str, Any]:
             "match": "optional — vendors, interfaces (how their name starts: Optics, Ots), "
             "trap_oids, severities: it runs on its own on matching cases (every input then needs "
             "a default), on the first alarm of that vendor and interface; without it, it is a "
-            "tool, run on demand",
+            "tool, run on demand on the element of the probable root",
+            "on_demand": "optional — true: it waits to be asked, and `match` still says which "
+            "cases it is for and the alarm it works on",
             "timeout_s": f"{playbook.TIMEOUT_RANGE[0]} to {playbook.TIMEOUT_RANGE[1]}, default "
             f"300 (on demand at most {ON_DEMAND_S})",
             "start": "the first step's name (required)",

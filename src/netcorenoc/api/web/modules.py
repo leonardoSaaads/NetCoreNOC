@@ -32,6 +32,7 @@ UI_MODULES = (
     "app/core/dom.js",
     "app/core/files.js",
     "app/core/format.js",
+    "app/core/live.js",
     "app/core/markdown.js",
     "app/core/parameters.js",
     "app/core/plane.js",
@@ -41,6 +42,7 @@ UI_MODULES = (
     "app/core/session.js",
     "app/core/store.js",
     "app/core/theme.js",
+    "app/core/updates.js",
     # app/shell/
     "app/shell/disclosure.js",
     "app/shell/heading.js",

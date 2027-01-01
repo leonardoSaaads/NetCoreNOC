@@ -420,6 +420,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/core/dom.js"),
     ("GET", "/app/core/files.js"),
     ("GET", "/app/core/format.js"),
+    ("GET", "/app/core/live.js"),
     ("GET", "/app/core/markdown.js"),
     ("GET", "/app/core/parameters.js"),
     ("GET", "/app/core/plane.js"),
@@ -429,6 +430,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/core/session.js"),
     ("GET", "/app/core/store.js"),
     ("GET", "/app/core/theme.js"),
+    ("GET", "/app/core/updates.js"),
     ("GET", "/app/shell/disclosure.js"),
     ("GET", "/app/shell/heading.js"),
     ("GET", "/app/shell/health.js"),
@@ -1757,7 +1759,7 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     assert pins.is_source(ordinary), "an ordinary module must be included"
     built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
     assert not pins.is_source(built), "build output is not src"
-    assert __version__ == "0.34.0", "the version this release carries"
+    assert __version__ == "0.34.1", "the version this release carries"
 
 
 def test_no_runtime_path_is_derived_by_counting_parents() -> None:

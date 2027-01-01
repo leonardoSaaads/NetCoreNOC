@@ -117,6 +117,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/shell/sidebar.js",
         "/app/core/store.js",
         "/app/core/theme.js",
+        "/app/core/updates.js",
         "/app/views/admin/account/account.js",
         "/app/views/admin/account/profile.js",
         "/app/views/admin/audit/audit.js",
@@ -371,6 +372,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/cases/caseimpact.js",
         "/app/widgets/zones.js",
         "/app/core/files.js",
+        "/app/core/live.js",
         # ADR #494: the brokers, and the work area's heading.
         "/app/core/brokers.js",
         "/app/shell/heading.js",

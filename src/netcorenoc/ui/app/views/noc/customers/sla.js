@@ -84,7 +84,7 @@ export class ServiceLevel extends Component {
           <button type="button" onClick=${() => this.setState({ mode: "settings" })}><${Icon} name="settings" /> Contract</button></span>
       </div>
       ${mode === "settings" ? this.settings() : null}
-      ${mode === "add" ? html`<${OutageForm} customer=${c.id} reasons=${sla.reasons} onDone=${() => this.again()}
+      ${mode === "add" ? html`<${OutageForm} customer=${c.id} zone=${sla.zone} reasons=${sla.reasons} onDone=${() => this.again()}
         onCancel=${() => this.setState({ mode: null })} />` : null}
       <${Figures} report=${r} />
       <${Goals} report=${r} />

@@ -25,7 +25,7 @@ from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc.noc_gate import is_agent
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import circuitlive, impact
+from netcorenoc.engine.noc import circuitlive, impact, samples
 from netcorenoc.ingest.vocabulary import own
 
 #: The circuits an answer lists; the counts are of all.
@@ -61,14 +61,22 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         agent = await is_agent(ctx, principal)  # ADR #515: only what a person released to agents
         async with store.reading():
             found = await store.impact_alarms(sid, (own.SILENT, circuitlive.LINK_DOWN))
-            circuits = await store.impact_circuits(orgs, case["customers"], released_only=agent)
+            circuits = await store.impact_circuits(
+                orgs, case["customers"], released_only=agent, but=samples.ACTOR
+            )
             elements = await store.elements_owned(orgs) if circuits else []
             cables = await store.cables(orgs) if circuits else []
         failed = impact.faults(
             (a for a in found["alarms"] if scope.allows_ne(a["ne_id"])), own.SILENT
         )
         found_in = await asyncio.to_thread(
-            impact.reached, failed, elements, cables, circuits, scope.allows_ne
+            impact.reached,
+            failed,
+            elements,
+            cables,
+            circuits,
+            scope.allows_ne,
+            past=found["over"],
         )
         hit = found_in.circuits
         affected = [r for r in hit if r.state == impact.AFFECTED]

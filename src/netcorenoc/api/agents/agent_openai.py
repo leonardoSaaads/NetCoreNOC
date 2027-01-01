@@ -181,6 +181,8 @@ def openai_runner(app: Any, store: Store, *, chat: Chat = llm_http.chat) -> Runn
                     keys.provider, keys.base_url, keys.api_key, payload, timeout=left
                 )
             except ProviderCallError as exc:
+                if time.monotonic() >= deadline:  # The agent's limit cut it, not the provider.
+                    return ended("timed_out", error="past the agent's time limit")
                 # ADR #478: a local Ollama at 127.0.0.1, called from a container, says why.
                 hint = providers.loopback_hint(urlsplit(keys.base_url).hostname or "")
                 # ADR #520, #533: still busy after its pauses, or not reachable — the run resumes

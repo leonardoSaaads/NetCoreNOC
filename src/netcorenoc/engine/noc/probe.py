@@ -53,8 +53,8 @@ class CheckResult:
 
 
 def _printable(raw: bytes) -> str:
-    text = raw[:MAX_GREETING].decode("ascii", errors="replace")
-    return "".join(c if " " <= c <= "~" else "?" for c in text).strip()[:80]
+    text = raw[:MAX_GREETING].strip().decode("ascii", errors="replace")
+    return "".join(c if " " <= c <= "~" else "?" for c in text)[:80]
 
 
 async def check(method: str, host: str, port: int, *, timeout: float = TIMEOUT_S) -> CheckResult:

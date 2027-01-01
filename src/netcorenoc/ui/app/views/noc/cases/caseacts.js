@@ -52,8 +52,7 @@ export class PendForm extends Component {
       <h3>Set pending</h3>
       <p class="hint">The case waits until its next update, then returns to the NOC queue — sooner if
         a person posts on its feed.</p>
-      ${missing.length ? html`<p class="warnbox">Complete the customer update first: ${missing
-        .map((m) => (fields[m] ? fields[m].label : m)).join(", ")}.</p>` : null}
+      <${Lacking} names=${missing} fields=${fields} />
       <div class="pe-fields">
         <div class="pe-field"><label for=${`${p}-status`}>Waiting on</label>
           <select id=${`${p}-status`} value=${st.status}
@@ -76,6 +75,12 @@ export class PendForm extends Component {
   }
 }
 
+/** What the case still lacks, before anybody fills in the rest. */
+function Lacking({ names, fields }) {
+  return names.length ? html`<p class="warnbox">Complete the customer update first: ${names
+    .map((m) => (fields[m] ? fields[m].label : m)).join(", ")}.</p>` : null;
+}
+
 export class ResolveForm extends Component {
   constructor(props) {
     super(props);
@@ -96,12 +101,13 @@ export class ResolveForm extends Component {
     }
   }
 
-  render({ c, causes, onCancel }, st) {
-    const p = `resolve-${c.id}`;
+  render({ c, causes, fields, lacks, onCancel }, st) {
+    const p = `resolve-${c.id}`, over = c.situation.status === "resolved";
     return html`<form class="case-act panel-block" onSubmit=${(e) => this.submit(e)}>
       <h3>Resolve</h3>
-      <p class="hint">Resolving closes situation #${c.id} on the Broker. A day later, with nothing
-        new, the case closes.</p>
+      <p class="hint">${over ? "Its situation is over." : `Resolving closes situation #${c.id} on the Broker.`} A day
+        later, with nothing new, the case closes.</p>
+      <${Lacking} names=${lacks} fields=${fields} />
       <div class="pe-fields">
         <div class="pe-field"><label for=${`${p}-cause`}>Cause</label>
           <select id=${`${p}-cause`} required value=${st.cause}
@@ -113,13 +119,13 @@ export class ResolveForm extends Component {
           <textarea id=${`${p}-solution`} rows="4" required maxlength="8000" value=${st.solution}
             onInput=${(e) => this.setState({ solution: e.currentTarget.value })}></textarea></div>
       </div>
-      <label class="check-row resolve-verify"><input type="checkbox" checked=${st.verified}
+      ${over ? null : html`<label class="check-row resolve-verify"><input type="checkbox" checked=${st.verified}
         onChange=${(e) => this.setState({ verified: e.currentTarget.checked })} />
         <span>I checked the device: these alarms are no longer active. Clear them (the clear trap
-          never arrived).</span></label>
+          never arrived).</span></label>`}
       ${st.error ? html`<p class="err" role="alert">${st.error}</p>` : null}
       <div class="stepup-acts">
-        <button type="submit" class="primary" disabled=${st.busy || !st.cause || !st.solution.trim()}>
+        <button type="submit" class="primary" disabled=${st.busy || lacks.length > 0 || !st.cause || !st.solution.trim()}>
           ${st.busy ? "Resolving…" : "Resolve the case"}</button>
         <button type="button" onClick=${onCancel}>Cancel</button>
       </div>

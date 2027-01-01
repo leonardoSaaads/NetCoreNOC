@@ -378,6 +378,14 @@ def drawn(data: bytes) -> dict[str, Any]:
     }
 
 
+#: What each kind of event is called: told `reflection` alone, a model took a connector for the cut.
+_WHAT = {
+    "loss": "loss: a splice or a bend",
+    "reflection": "reflection: a connector",
+    "end": "the light ends here",
+}
+
+
 def _told(trace: otdr.Trace) -> str:
     """The trace in words: what an agent reads, and the feed's line."""
     ends = " to ".join(part for part in (trace.a_end, trace.z_end) if part)
@@ -386,14 +394,17 @@ def _told(trace: otdr.Trace) -> str:
     facts = [f"{trace.wavelength_nm:g} nm", f"pulse {trace.pulse_ns} ns", f"taken {when}"]
     lines = [f"OTDR trace {where}".rstrip() + ": " + ", ".join(facts) + "."]
     if trace.end_km is not None:
-        lines.append(f"The fibre ends at {spelled(trace.end_km)} km.")
+        lines.append(
+            f"The fibre ends at {spelled(trace.end_km)} km from where it was measured: a cut, when "
+            "it is longer than that. The light went through all that is listed before it."
+        )
     if trace.loss_db is not None:
         lines.append(f"Total loss {spelled(trace.loss_db)} dB.")
     if trace.events:
         lines.append("  km        loss dB   reflectance dB  what")
     for event in trace.events[:_TOLD]:
         back = "-" if event.reflectance_db is None else f"{event.reflectance_db:.1f}"
-        lines.append(f"  {event.km:<9.3f} {event.loss_db:<9.2f} {back:<15} {event.kind}")
+        lines.append(f"  {event.km:<9.3f} {event.loss_db:<9.2f} {back:<15} {_WHAT[event.kind]}")
     if len(trace.events) > _TOLD:
         lines.append(f"  … and {len(trace.events) - _TOLD} more")
     return "\n".join(lines)

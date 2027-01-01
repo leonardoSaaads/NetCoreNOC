@@ -142,6 +142,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                         status_code=409, detail="that alarm is no longer in this situation"
                     )
                 membership.moved(engine, alarm, sid, body.to_situation_id)
+            await membership.reroot(engine, sid, body.to_situation_id)
             # ADR #489: no promotion. Moving members out corrects a grouping; it does not accept
             # it, so the source stays where it was until somebody presses Confirm grouping.
             single = len(moving) == 1
@@ -221,6 +222,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             peer = await gestures.snapshot(store, body.from_situation_id)
             await store.operator_merge(sid, body.from_situation_id, now)
             membership.merged(engine, sid, body.from_situation_id)
+            await membership.reroot(engine, sid)
             # ADR #489: a merge into a `new` situation leaves it `new` — only a confirm opens it.
             await gestures.record(
                 store,
@@ -286,6 +288,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             new_id = await store.operator_split(sid, departing, now)
             membership.split(engine, sid, new_id, set(departing))
+            await membership.reroot(engine, sid, new_id)
             # ADR #489: neither side is opened; both wait for Confirm grouping.
             peer = await gestures.snapshot(store, new_id)
             await gestures.record(

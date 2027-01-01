@@ -11,6 +11,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get, post } from "../../../core/api.js";
+import { keepFresh } from "../../../core/live.js";
 import { can } from "../../../core/session.js";
 import { AgentRelease } from "../overview/nocui.js";
 import { plural, relative, timeTitle } from "../../../core/format.js";
@@ -143,12 +144,10 @@ export class Circuits extends Component {
   componentDidMount() {
     if (!this.props.circuitId) this.search();
     // How they are now is what the list is for: it is read again while somebody looks at it.
-    this.timer = setInterval(() => {
-      if (!this.props.circuitId && !this.state.mode && !globalThis.document?.hidden) this.search(this.state.offset);
-    }, EVERY_MS);
+    this.stop = keepFresh(() => { if (!this.props.circuitId && !this.state.mode) this.search(this.state.offset); }, EVERY_MS);
   }
 
-  componentWillUnmount() { clearInterval(this.timer); }
+  componentWillUnmount() { this.stop(); }
 
   componentDidUpdate(previous) {
     const asked = this.props.query?.get("state") || "";

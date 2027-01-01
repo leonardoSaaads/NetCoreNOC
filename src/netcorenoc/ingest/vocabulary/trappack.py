@@ -254,6 +254,22 @@ SEVERITY_COLUMNS: dict[str, dict[str, str]] = {
     "1.3.6.1.4.1.9.9.138.1.3.3.1.5": {"1": "critical", "2": "major", "3": "minor"},
 }
 
+#: State columns whose protocol has **one** notification for a session lost and for its return, and
+#: the values that say it is back (ADR #615). RFC 4750 sends `ospfNbrStateChange` when a neighbour
+#: regresses and when it "progresses to a terminal state (e.g., 2-Way or Full)"; RFC 5643 repeats
+#: it for OSPFv3; Cisco sends its own for every step of a BGP session. Any other value ends nothing.
+_NEIGHBOUR = {"4": "cleared", "8": "cleared"}  # twoWay, full
+_PEER = {"6": "cleared"}  # established
+STATE_COLUMNS: dict[str, dict[str, str]] = {
+    "1.3.6.1.2.1.14.10.1.6": _NEIGHBOUR,  # OSPF-MIB ospfNbrState
+    "1.3.6.1.2.1.14.11.1.5": _NEIGHBOUR,  # OSPF-MIB ospfVirtNbrState
+    "1.3.6.1.2.1.191.1.9.1.8": _NEIGHBOUR,  # OSPFV3-MIB ospfv3NbrState
+    "1.3.6.1.2.1.191.1.11.1.8": _NEIGHBOUR,  # OSPFV3-MIB ospfv3VirtNbrState
+    "1.3.6.1.2.1.15.3.1.2": _PEER,  # BGP4-MIB bgpPeerState
+    "1.3.6.1.4.1.9.9.187.1.2.5.1.3": _PEER,  # CISCO-BGP4-MIB cbgpPeer2State
+}
+_SPELLED = {**SEVERITY_COLUMNS, **STATE_COLUMNS}
+
 
 #: The column that says **which** fault a trap reports, where a MIB has one notification for all of
 #: them (ADR #599), as a prefix. CISCO-ENTITY-ALARM-MIB `ceAlarmHistAlarmType`.
@@ -263,9 +279,9 @@ KIND_MARK = " type "
 
 
 def column_severity(oid: str, value: str) -> str | None:
-    """The X.733 word for a numeric severity, when its column is one of the above."""
-    column = next((c for c in SEVERITY_COLUMNS if oid.startswith(f"{c}.")), None)
-    return SEVERITY_COLUMNS[column].get(value.strip()) if column else None
+    """The X.733 word for a numeric severity or state, when its column is one of the above."""
+    column = next((c for c in _SPELLED if oid.startswith(f"{c}.")), None)
+    return _SPELLED[column].get(value.strip()) if column else None
 
 
 def _fault_name(recovery: str, names: dict[str, str]) -> str | None:

@@ -7,12 +7,14 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
+import { keepFresh } from "../../../core/live.js";
 import { count, plural } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 
 const FIRST = 4;
 const LOOK_MS = 30000;
 const STATE = { affected: ["Affected", "alarm"], at_risk: ["At risk", "warn"] };
+const BACK = ["Restored", "ok"];
 
 export class CaseImpact extends Component {
   constructor(props) {
@@ -22,10 +24,10 @@ export class CaseImpact extends Component {
 
   componentDidMount() {
     this.read();
-    this.timer = setInterval(() => { if (!this.props.frozen) this.read(); }, LOOK_MS);
+    this.stop = keepFresh(() => { if (!this.props.frozen) this.read(); }, LOOK_MS);
   }
 
-  componentWillUnmount() { clearInterval(this.timer); }
+  componentWillUnmount() { this.stop(); }
 
   componentDidUpdate(previous) {
     if (previous.sid !== this.props.sid || previous.asked !== this.props.asked) this.read();
@@ -35,7 +37,9 @@ export class CaseImpact extends Component {
     const { sid } = this.props;
     try {
       const found = await get(`/api/noc/cases/${sid}/impact`);
-      if (sid === this.props.sid) this.setState({ found });
+      if (sid !== this.props.sid) return;
+      this.setState({ found });
+      this.props.onFound?.(found);
     } catch { /* the page it stands on says why nothing can be read */ }
   }
 
@@ -45,7 +49,7 @@ export class CaseImpact extends Component {
     return html`<section class="panel-block case-impact" aria-label="Impact">
       <h3>Impact</h3>
       ${f.circuits.length ? html`<${Share} f=${f} />
-        <ul>${shown.map((c) => html`<${Circuit} key=${c.id} c=${c} />`)}</ul>
+        <ul>${shown.map((c) => html`<${Circuit} key=${c.id} c=${c} over=${f.over} />`)}</ul>
         ${f.circuits.length > FIRST ? html`<button type="button" class="tap" onClick=${() => this.setState({ all: !all })}>
           ${all ? "Show fewer" : `Show all ${count(f.circuits.length)}`}</button>` : null}`
         : html`<p class="muted">${f.unplaced < f.known ? `None of the ${count(f.known - f.unplaced)} circuits on this network passes there.`
@@ -70,8 +74,8 @@ function Share({ f }) {
     <p class="impact-key muted">${f.at_risk ? html`<b>${count(f.at_risk)}</b> at risk · ` : null}${count(f.known - f.unplaced)} checked</p>`;
 }
 
-function Circuit({ c }) {
-  const [word, tone] = STATE[c.state];
+function Circuit({ c, over }) {
+  const [word, tone] = over ? BACK : STATE[c.state];
   return html`<li class=${cx("impact-one", `is-${tone}`)}>
     <p class="tk-head"><a class="mono" href=${`#/customers/${c.customer_id}/circuits/${c.id}`}>${c.designation}</a>
       <span class=${cx("badge", `badge-${tone}`)}>${word}</span></p>

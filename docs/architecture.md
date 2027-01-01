@@ -252,7 +252,9 @@ it is given (`stepact.Lend`): neither domain imports the other.
 customer's inventory (`engine/plugins/inventory.py`) or by hand. `engine/noc/impact.py` reads it with the
 circuits' own paths to say whom a case reaches (#609). It informs: neither correlation nor priority reads it.
 `engine/watch/ports.py` reads the ports those paths name every minute, and `engine/noc/circuitstate.py` says how each
-circuit is (#614). A port found down goes on the queue as the `linkDown` that did not come.
+circuit is (#614). A port found down goes on the queue as the `linkDown` that did not come. Between two readings it
+glances at the elements that have just spoken, to show and not to raise; `engine/operate/oneport.py` makes one alarm of
+what a trap, a line and a reading say of one port (#615).
 
 ## The NOC plane (#454–#539)
 

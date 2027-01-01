@@ -3,7 +3,6 @@
 .banners:empty { display: none; }
 .banner { padding: var(--space-2) var(--space-4); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
 .banner-urgent { background: var(--alarm-bg); color: var(--alarm); }
-.banner-warn { background: var(--warn-bg); color: var(--warn); }
 
 /* ---------- states ---------- */
 
@@ -19,7 +18,7 @@
 /* A part of a form already answered (`widgets/fold.js`): one line, its value on it. */
 /* The rest of a long table, asked for. */
 .more-rows { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin: var(--space-2) 0 0; }
-.folds { display: grid; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
+.folds { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--bg-raised); }
 .folds .fold + .fold { border-top: 1px solid var(--line); }
 .fold > summary { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; border-radius: var(--radius-2); }
 .fold > summary::-webkit-details-marker { display: none; }

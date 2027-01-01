@@ -31,7 +31,12 @@ import { Toggle } from "../../../widgets/toggle.js";
 
 const TIER_WORD = { 1: "Any agent", 2: "Tier 2 and above", 3: "Tier 3 and above", 4: "Tier 4 only" };
 
-export function matchText(m) {
+/** When it runs, and on what: "when asked · on Ots · critical". */
+export function whenText(p) {
+  return [p.on_demand ? "when asked" : null, matchText(p.match)].filter(Boolean).join(" · ");
+}
+
+function matchText(m) {
   if (!m) return "";
   return [...(m.vendors || []), ...(m.interfaces || []).map((i) => `on ${i}`), ...(m.severities || []), ...(m.trap_oids || []).map((o) => `trap ${o}`)].join(" · ");
 }
@@ -132,7 +137,7 @@ export class RoutineDetail extends Component {
           <button type="button" onClick=${() => onEdit(p)}><${Icon} name="wrench" /> Edit</button></span>` : null}
       </header>
       ${p.description ? html`<p class="rt-desc">${p.description}</p>` : null}
-      <p class="rt-when"><b>When</b> ${p.match ? matchText(p.match) : "on demand only — a tool agents call"}
+      <p class="rt-when"><b>Runs</b> ${whenText(p)}
         <span class="muted"> · stops after ${p.timeout_s} s</span></p>
       <${Contract} contract=${p.contract} />
       <div class="pb-tree"><${Step} doc=${p.document} name=${p.document.start} seen=${new Set()} labels=${labels} /></div>
@@ -226,7 +231,7 @@ export class Routines extends Loader {
             class=${cx("rt-card", selected === p.id && "is-on", !p.enabled && "is-off")} onClick=${() => this.open(p.id)}>
           <span class="rt-card-top"><${TierBadge} tier=${p.tier} /><b>${p.name}</b>
             <span class=${cx("run-state", p.enabled ? "run-ok" : "run-off")}>${p.enabled ? "On" : "Off"}</span></span>
-          <span class="rt-card-when">${p.match ? matchText(p.match) : "on demand"}</span>
+          <span class="rt-card-when">${whenText(p)}</span>
           <span class="rt-card-foot"><span>${plural(p.checks, "check")}</span><span>${plural(p.runs || 0, "run")}</span>
             <span title=${timeTitle(p.last_run_at)}>${p.last_run_at ? relative(p.last_run_at) : "never run"}</span></span>
         </button>`)}</div>

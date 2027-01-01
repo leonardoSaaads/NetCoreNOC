@@ -306,7 +306,7 @@ All on **the broker's own page**, live, and each broker's alone.
 | Setting | Default | What it does, and what it costs |
 |---|---|---|
 | Who answers | on, every 60 s, after 3 | Asks each element whether it is there (ICMP, then TCP 22, 443, 23, 80) and raises an alarm when one that used to answer stops (ADR #605). Behind a remote proxy, the proxy asks. Up to 20 000 addresses for each asker |
-| Syslog | off; *notice* and worse; 100 lines a second | Takes syslog over UDP **on the broker's own trap port** (ADR #606). A line that matches a message becomes an alarm; any other is kept beside its device. One device never takes more than half the quota, and its last quarter is for errors and worse |
+| Syslog | off; *notice* and worse; 100 lines a second | Takes syslog over UDP **on the broker's own trap port** (ADR #606). A line that matches a message becomes an alarm, the same one the port's trap raises (ADR #615); any other is kept beside its device. One device never takes more than half the quota, and its last quarter is for errors and worse |
 | Access | none | What the broker signs in to its devices with (below) |
 | gNMI | — | The steps for [gNMIc](https://gnmic.openconfig.net), which runs beside the devices and sends what they stream as traps (ADR #607). It asks the broker for its devices and their gNMI access, with a token shown once; its configuration is served at `/proxy/gnmic.yaml`; its address goes under *Trap forwarders* |
 | Wiring | off | Reads who is wired to whom, by LLDP (below) |
@@ -423,8 +423,8 @@ plugins:
 ```
 
 The plugin's address is then `http://netcorenoc-plugin-acme-mqtt:8080/mcp`, for a release called
-`netcorenoc`. It needs `networkPolicy.enabled` and a cluster whose network enforces policies. With Compose, copy
-[`examples/plugins/mqtt/compose.yaml`](../examples/plugins/mqtt/compose.yaml).
+`netcorenoc`. It needs `networkPolicy.enabled` and a cluster whose network enforces policies. For Compose, see
+[`plugins.md`](plugins.md#a-device-netcorenoc-does-not-speak-to).
 
 ## Retention: three tiers, and lowering one deletes rows
 

@@ -18,7 +18,7 @@ from netcorenoc.ingest.vocabulary.trappack import KIND_MARK
 #: The kind of interface before its place: `HundredGigE`, `xe-`, Huawei's `25GE`.
 _KIND = re.compile(r"\d*[A-Za-z][A-Za-z_ -]*(?=\d)")
 #: The columns that name an interface, the one people type first: ifName, ifDescr.
-_NAMED = ("1.3.6.1.2.1.31.1.1.1.1.", "1.3.6.1.2.1.2.2.1.2.")
+NAMED = ("1.3.6.1.2.1.31.1.1.1.1.", "1.3.6.1.2.1.2.2.1.2.")
 
 
 def position(interface: str) -> str:
@@ -26,6 +26,17 @@ def position(interface: str) -> str:
     (`1/2/L1`) or has none."""
     kind = _KIND.match(interface)
     return interface[kind.end() :] if kind else interface
+
+
+def same(one: str, other: str) -> bool:
+    """Whether two names are one interface's: `Gi0/1` and `GigabitEthernet0/1`, as one device writes
+    it in its log and in its table. The place is the same, and one kind is short for the other."""
+    one, other = one.strip().casefold(), other.strip().casefold()
+    if one == other:
+        return bool(one)
+    place = position(one)
+    short, long = sorted((one[: -len(place)], other[: -len(place)]), key=len) if place else ("", "")
+    return len(short) > 1 and position(other) == place and long.startswith(short)
 
 
 def _row(alarm: Mapping[str, Any]) -> tuple[str, str] | None:
@@ -37,7 +48,7 @@ def _row(alarm: Mapping[str, Any]) -> tuple[str, str] | None:
         except ValueError:
             return None
     found = [vb for vb in varbinds or [] if isinstance(vb, dict) and vb.get("value")]
-    for prefix in _NAMED:
+    for prefix in NAMED:
         for vb in found:
             if str(vb.get("oid")).startswith(prefix):
                 return str(vb["oid"])[len(prefix) :], str(vb["value"])[:64]

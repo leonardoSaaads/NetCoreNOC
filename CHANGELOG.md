@@ -7,6 +7,59 @@ Every change in full, with its measurements, is in [`docs/changelog/`](docs/chan
 minor version. `#N` is a decision in [`docs/adr/`](docs/adr/README.md); `FN` is a finding. What to do
 to upgrade is in [`MIGRATION.md`](MIGRATION.md).
 
+## [0.34.1] - 2026-12-31 — "one port, one alarm"
+
+A dark fibre with three 10G services was cut and spliced in a Kubernetes laboratory, with traps, syslog and the reading
+of the ports all on, and a language model took the case and ran the OTDR. This release is what that showed. No
+migration and no setting; each item in full in [`docs/changelog/0.34.md`](docs/changelog/0.34.md).
+
+### Fixed
+
+- **Every outage in a customer's service level was five minutes too long**, and longer when an alarm kept coming back:
+  it ended when the case heard of the repair. It ends when the last alarm of the fault cleared, and so does the case's
+  time to restore. Outages already written keep their times; *Change* corrects one (#618).
+- **An alarm raised by syslog could be cleared while its port was still down**, and stayed for ever when the line of its
+  recovery was lost. The reading of the ports now follows an alarm kept under the port's name too (#615).
+- **A port told by a trap and by syslog was two alarms.** It is one, and either recovery ends it (#615).
+- **OSPF and BGP neighbours that came back never cleared**, so a situation stayed open after the repair (#615).
+- **A repaired circuit stayed *affected* for up to a minute**, and its screen for thirty seconds more. Both follow the
+  alarms now, within a few seconds (#615).
+- **A measured value could be read as a port**, `-10.5 dBm` as port 10/5, and put a sound circuit in a case's impact.
+- *Since* on a circuit is the alarm's time, not the reading's. The example circuit of a new installation is not counted.
+- **A stop waited for an agent's model**: up to a minute for the process to end, and up to ten when a leader had stepped
+  down. It ends as soon as everything is kept.
+- An access added to a broker is used for its wiring at once, and not at the next round, hours later.
+- **A routine template chosen on a customer's page was made for every customer.** It stays with that customer.
+- **A console that lost its live stream polled until it was reloaded**, as after a change of leader. It tries again.
+- **The probable root of a situation merged, split or corrected by hand** is picked again from the alarms it has now.
+- **A routine run by an agent or a person could work on the wrong device**: to wait to be asked, it had to give up the
+  interface it was for. It keeps it, and the case says where it will work before it runs (#616).
+- **An agent's run past its own time limit began again**, as if its provider had not answered. It ends there.
+- **An agent was never told the hour**, and guessed when the next update to the customer comes: the case refused it,
+  without saying what time it was. It is told both ways.
+- An agent waited for an access its routines already had, when it was the network's; and one of another customer, at the
+  same address, was counted as its own.
+- **An agent was sent a situation without its end**, the case, when the cut had many alarms. The answer is a quarter of
+  its size.
+- *Hire an agent*: pressing the provider already chosen emptied its server and its model.
+- *Start working this* could not be read under the pointer.
+- *Resolve* says what the case still lacks before it is filled in, and no longer asks whether alarms that cleared are
+  clear.
+
+### Security
+
+- **A person limited to one customer could pause an agent that also serves the others**, and read how many cases those
+  had. They act only on an agent whose customers they all see, and the counts are of their own (#617).
+
+### Changed
+
+- **Circuits down**: the circuits a case reaches are added at one press. After the repair the case says *Restored*.
+
+### Removed
+
+- What nothing used: `examples/`, laboratories and simulations run once by hand, and styles and code no screen drew.
+  Nothing an installation runs (#619).
+
 ## [0.34.0] - 2026-12-28 — "hear the silence, know whom it reaches"
 
 **What sends no trap is heard too**: a device that is off, syslog, gNMI. **Whom a cut reaches**: the cables read from
@@ -145,7 +198,7 @@ A backup tool of your own must dump as the schema's owner
   Slack, is posted in that customer's open case, and what the NOC writes to everyone goes back (#582).
 - **Routines and agents use plugins**: a step *Use a plugin*, and `noc_list_plugins` and `noc_use_plugin` for the
   agents. A device NetCoreNOC does not speak to, as over MQTT, is an MCP server in the customer's own container:
-  [`examples/plugins/mqtt`](examples/plugins/mqtt/README.md), and `plugins.servers` in the chart (#583).
+  `examples/plugins/mqtt`, and `plugins.servers` in the chart (#583).
 - **A case and its ticket, each up to date with the other**, in Jira, ServiceNow or a TMF621 system: a comment or a
   status there is on the case within half a minute, and the case's own go there. Open one from the case, or link
   one there is (#584).

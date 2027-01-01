@@ -31,7 +31,7 @@ from netcorenoc.engine.correlate.rootcause import Member
 if TYPE_CHECKING:  # pragma: no cover - type-only, no runtime edge (tests/repo/test_layers.py)
     from netcorenoc.engine.operate.engine import Engine
 
-__all__ = ["cleared", "merged", "moved", "reload", "split"]
+__all__ = ["cleared", "merged", "moved", "reload", "reroot", "split"]
 
 
 async def reload(engine: Engine) -> None:
@@ -126,6 +126,21 @@ def split(engine: Engine, situation_id: int, new_situation: int, departing: set[
     engine.members[new_situation] = leaving
     for member in leaving:
         engine.sit_of[member.alarm_id] = new_situation
+
+
+async def reroot(engine: Engine, *situations: int) -> None:
+    """The probable root of each, picked again from the members it has now, by the rule an arriving
+    alarm uses. Until v0.34.1 the root stayed the one it was: a merge kept the destination's own
+    when the other's explained both, and a split or a move could leave it on an alarm that had gone.
+    The caller holds the transaction of the rows it moved."""
+    brokers = await engine.store.situation_brokers(list(situations))
+    rows: list[tuple[int | None, int]] = []
+    for sid in situations:
+        members = engine.members.get(sid)
+        if members and sid in brokers:
+            precedence = engine.lanes.of(brokers[sid]).precedence
+            rows.append((precedence.pick_root(members, engine.upkeep.earliest(sid, members)), sid))
+    await engine.store.set_roots(rows)
 
 
 def cleared(engine: Engine, alarm_id: int) -> None:

@@ -63,6 +63,8 @@ def test_what_a_file_is_comes_from_its_bytes() -> None:
     known = dict(trace.values)
     assert known["end_km"].startswith("47.2") and known["worst_loss_db"] == "1.85"
     assert "The fibre ends at 47.2" in trace.text and set(known) <= casefiles.FIELDS
+    # Told `reflection` and no more, a model took the connector at 31.4 km for the cut.
+    assert "reflection: a connector" in trace.text and "the light ends here" in trace.text
 
     for data, mime in ((PNG, "image/png"), (JPEG, "image/jpeg")):
         picture = casefiles.of("trace.sor", data)

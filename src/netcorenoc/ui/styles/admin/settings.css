@@ -33,7 +33,6 @@
 .snmp-snippet { margin: var(--space-3) 0; }
 .snmp-snippet summary { cursor: pointer; font-weight: 600; }
 
-.provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-2); }
 /* ADR #493: a provider is its mark, its name and where it sends from — Paperclip's adapter cards. */
 .provider {
   position: relative; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; text-align: left;
@@ -42,13 +41,7 @@
 }
 .provider:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-hover); }
 .provider.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
-.provider-text { display: grid; gap: 1px; min-width: 0; }
-.provider-text small { color: var(--fg-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .provider-own { width: 32px; height: 32px; background: var(--bg-sunken); color: var(--fg-muted); font-size: 16px; }
-.provider-check {
-  position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 18px; height: 18px;
-  border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: 11px;
-}
 .brand-monogram { font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
 .email-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .email-server-head {
@@ -61,7 +54,6 @@
 .email-server-chev { margin-left: auto; display: inline-flex; transition: transform 120ms ease; }
 .email-server-chev.is-open { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .email-server-chev { transition: none; } }
-.provider-note { margin-top: var(--space-3); }
 .email-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); align-items: start; margin-bottom: var(--space-3); }
 .email-grid input, .email-grid select { width: 100%; }
 /* A tick box in the grid is a tick box: the rule above once stretched it across the row and pushed
@@ -75,7 +67,6 @@
 .apiref-bar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-3); }
 .apiref-bar input[type="search"] { min-width: 16rem; flex: 1; }
 .apiref-who { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-xs); color: var(--fg-muted); }
-.apiref-group h4 { margin: var(--space-4) 0 var(--space-1); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg-muted); }
 .apiref-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-2); }
 .apiref-list > li + li { border-top: 1px solid var(--line); }
 .apiref-row { display: grid; grid-template-columns: 4.5rem minmax(12rem, 22rem) minmax(0, 1fr); gap: var(--space-3); align-items: center; width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: var(--space-2) var(--space-3); }
@@ -148,14 +139,6 @@
 .pipe-key.chart-warn i { background: var(--warn); }
 .pipe-key.chart-alarm i { background: var(--alarm); }
 .pipe-key b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-/* The KPI's two numbers on Settings (ADR #451): one group inside the live-configuration form, so
-   the two are saved together and read as one rule. */
-.kpi-fields {
-  display: grid; gap: var(--space-2); margin: 0; padding: var(--space-3);
-  border: 1px solid var(--line); border-radius: var(--radius-2);
-}
-.kpi-fields legend { padding: 0 var(--space-1); font-size: var(--fs-sm); color: var(--fg-muted); }
-
 /* ---------- email in three steps — provider, account, test (ADR #510) ---------- */
 .mail-wizard { display: grid; gap: var(--space-4); }
 .mw-stepper { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -202,14 +185,12 @@
 .mw-result p { margin: 2px 0; }
 .mw-problem { margin: 0; color: var(--warn); }
 .mw-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); }
-.email-summary-head, .cm-box { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.email-summary-head > div, .cm-box > div { flex: 1 1 16rem; min-width: 0; }
-.email-summary-head p, .cm-box p { margin: 2px 0 0; }
+.email-summary-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.email-summary-head > div { flex: 1 1 16rem; min-width: 0; }
+.email-summary-head p { margin: 2px 0 0; }
 .email-inbox { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0 0; }
 .email-inbox .linkish { padding: 0; }
 .email-extra { display: grid; gap: var(--space-2); }
-.cm-empty { display: grid; gap: var(--space-2); justify-items: start; }
-.cm-empty p { margin: 0; }
 .mw-own { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--bg-sunken); color: var(--fg-muted); }
 /* ADRs #526, #590: the Config area in the manner of Paperclip's settings — cards of rows (name and
    one line of cost on the left, the control on the right), a tag per card for what you may do with

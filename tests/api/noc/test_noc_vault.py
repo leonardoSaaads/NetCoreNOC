@@ -274,6 +274,8 @@ async def test_check_now_follows_a_real_connection(
         checked = await admin.post(f"/api/noc/secrets/{sid}/check")
         assert checked.status_code == 200
         assert checked.json()["status"]["state"] == state, checked.json()["status"]
+        if state == "up":
+            assert "SSH-2.0-test." in checked.json()["status"]["reason"], "without its line's end"
     finally:
         await admin.aclose()
         server.close()

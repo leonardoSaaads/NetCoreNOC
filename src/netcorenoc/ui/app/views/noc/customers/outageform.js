@@ -90,7 +90,7 @@ export class OutageForm extends Component {
       ...(outage ? { version: outage.version } : { circuit_id: circuit.id }) }));
   }
 
-  render({ customer, outage, reasons, onCancel }, { circuit, busy, error, removing, began, ended, part, less, reason, note }) {
+  render({ customer, outage, reasons, zone = outage && outage.zone, onCancel }, { circuit, busy, error, removing, began, ended, part, less, reason, note }) {
     const id = `outage-${outage ? outage.id : "new"}`;
     const set = (name) => (e) => this.setState({ [name]: e.currentTarget.value });
     const onCase = outage && outage.case;
@@ -102,7 +102,7 @@ export class OutageForm extends Component {
     return html`<form class="panel-block sla-outage" onSubmit=${(e) => this.save(e)}>
       <h4 class="mono">${(outage || circuit).designation}</h4>
       <div class="pe-fields">
-        <div class="pe-field"><label for=${`${id}-began`}>Went down</label>
+        <div class="pe-field"><label for=${`${id}-began`}>Went down <span class="muted">· ${zone}</span></label>
           <input id=${`${id}-began`} type="datetime-local" required=${!onCase} value=${began} onInput=${set("began")} /></div>
         <div class="pe-field"><label for=${`${id}-ended`}>Was back <span class="muted">· ${onCase ? "empty: with the case" : "empty: still down"}</span></label>
           <input id=${`${id}-ended`} type="datetime-local" value=${ended} onInput=${set("ended")} /></div>

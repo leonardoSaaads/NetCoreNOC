@@ -79,7 +79,6 @@
 .permalink { font-size: var(--fs-xs); color: var(--fg-dim); }
 .detail { padding: 0 var(--space-3) var(--space-3); border-top: 1px solid var(--line); }
 .detail[hidden] { display: none; }
-.held-note { color: var(--warn); font-size: var(--fs-xs); }
 .root { padding-top: var(--space-2); }
 .warnbox {
   background: var(--warn-bg); border-left: 3px solid var(--warn);
@@ -100,7 +99,8 @@
 .decide .fb { flex: 1 1 auto; align-items: center; }
 .decide .bulkclear { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 0 auto; }
 /* ADR #480: on an open situation, Start working this is the decision left — the primary action. */
-.decide .promote { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+.decide .promote, .decide .promote:hover:not(:disabled) { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+.decide .promote:hover:not(:disabled) { filter: brightness(0.9); }
 .decide .promote .icon-svg { color: inherit; }
 /* The case this situation opened (ADR #480): its link, where the button was. */
 .decide .case-link { display: inline-flex; align-items: center; gap: 6px; }

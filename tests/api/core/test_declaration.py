@@ -819,7 +819,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # modules, and the file gNMIc runs from.
     # ADRs #612-#614: 617 -> 637 — thirteen /api pairs (a broker's access, its share with the NOC
     # and its collector; the circuits as they are now), five UI modules and two stylesheets.
-    assert len(served) == 637, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #615: 637 -> 639 — two UI modules (`live`, the one stream; `updates`, who it tells).
+    assert len(served) == 639, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1107,7 +1108,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # modules, and the file gNMIc runs from.
     # ADRs #612-#614: 617 -> 637 — thirteen /api pairs (a broker's access, its share with the NOC
     # and its collector; the circuits as they are now), five UI modules and two stylesheets.
-    assert len(served) == 637, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #615: 637 -> 639 — two UI modules (`live`, the one stream; `updates`, who it tells).
+    assert len(served) == 639, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1243,7 +1245,8 @@ def test_every_unscoped_declaration_carries_a_written_justification() -> None:
     # check reads the routines it calls under the caller's own tier and customers), and a person's
     # profile (an account, read under the photo's rule).
     # ADR #535: 64 -> 65 — the OpenAPI schema, the routes' shapes, which name no element.
-    assert len(entries) == 65, entries
+    # ADR #617: 65 -> 60 — the agents' list, one's page, and waking, pausing and resuming it.
+    assert len(entries) == 60, entries
     unjustified = [lines[i].strip() for i in entries if not lines[i - 1].strip().startswith("#")]
     assert not unjustified, (
         "every `unscoped` route must be preceded by a comment saying why it is not scoped:\n  "
@@ -1272,6 +1275,7 @@ _CONCRETE = {
     "{circuit_id}": "1",
     "{outage_id}": "1",  # ADR #587
     "{plugin_id}": "1",  # ADR #579
+    "{agent_id}": "1",  # ADR #617
 }
 
 
@@ -1488,7 +1492,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # ADR #535: 64 -> 65, the schema, named at the justification test above.
     # ADR #573: 65 -> 67. A confirmation at the identity provider, begun and asked after: about the
     # caller's own session, like the rest of `/api/me`.
-    assert len(UNSCOPED) == 67, UNSCOPED
+    # ADR #617: 67 -> 62, the five named at the justification test above, now scoped.
+    assert len(UNSCOPED) == 62, UNSCOPED
     # v0.16.0: 12 -> 17. Every one of the five gestures names a network element and every one
     # is below `admin`, so every one is `scoped` — the write perimeter F34 established,
     # widened by exactly the routes this release adds.
@@ -1550,7 +1555,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # whom a case reaches (targeted).
     # ADRs #613, #614: 128 -> 133. The brokers a customer reads through, and whether it does; a
     # circuit as it is and what passed its port (targeted); how many are affected (a collection).
-    assert len(SCOPED) == 133, SCOPED
+    # ADR #617: 133 -> 138, the five named at the justification test above.
+    assert len(SCOPED) == 138, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1843,11 +1849,48 @@ ATTACHES = {
     ("POST", "/api/noc/customers/{customer_id}/docs"),
     ("POST", "/api/noc/cases/{sid}/files"),
 }
-SCOPED_COLLECTION = [r for r in SCOPED if r not in SCOPED_TARGETED]
+#: ADR #617: acts on an agent, which every scope may name and only who sees all it serves may do.
+SCOPED_ACTS = [
+    ("POST", f"/api/noc/agents/{{agent_id}}/{act}") for act in ("invoke", "pause", "resume")
+]
+SCOPED_COLLECTION = [r for r in SCOPED if r not in SCOPED_TARGETED + SCOPED_ACTS]
 
 
 def test_the_scoped_split_covers_every_scoped_route() -> None:
-    assert sorted(SCOPED_TARGETED + SCOPED_COLLECTION) == SCOPED
+    assert sorted(SCOPED_TARGETED + SCOPED_ACTS + SCOPED_COLLECTION) == SCOPED
+
+
+async def _an_agent_with_every_case(store: Store) -> int:
+    """ADR #617: an agent that serves every customer and has a case of each scope."""
+    await _open_every_situation(store)
+    job = {"name": "Everyone's", "role": "engineer", "adapter": "external"}
+    async with store.lock:
+        agent = await store.noc_create_agent(job, BASE, "test")
+        for row in await store.list_situations(None, 100, None):
+            await store.noc_case_assign(int(row["id"]), agent, BASE)
+        await store.commit()
+    return agent
+
+
+@pytest.mark.parametrize("route", SCOPED_ACTS, ids=lambda r: f"{r[0]} {r[1]}")
+async def test_scoped_acts_are_refused_to_who_sees_only_a_part(
+    store: Store, route: tuple[str, str]
+) -> None:
+    """`scoped`, act form: the same act, on the same agent, is done for a caller who sees every
+    customer it serves and refused to one who sees some."""
+    engine, queue, app = await authutil.make_env(store)
+    await _out_of_scope_ids(store, engine, queue)
+    path = route[1].replace("{agent_id}", str(await _an_agent_with_every_case(store)))
+    answers = []
+    for document in (NARROW, None):
+        await activate_scope(store, document)
+        client = await authutil.client_as(app, "editor")
+        try:
+            answers.append((await client.request(route[0], path, json={})).status_code)
+        finally:
+            await client.aclose()
+    # 409 is the agent's own answer: nothing to resume, no run to begin. The scope let it by.
+    assert answers[0] == 403 and answers[1] in (200, 409), (path, answers)
 
 
 @pytest.mark.parametrize("route", SCOPED_TARGETED, ids=lambda r: f"{r[0]} {r[1]}")
@@ -1948,6 +1991,8 @@ async def test_scoped_collection_routes_answer_differently_under_a_policy(
         await _open_every_situation(store)
     if path == "/api/me/mentions":
         await _mention_on_every_case(store)
+    if path.startswith("/api/noc/agents"):
+        await _an_agent_with_every_case(store)
     if path.startswith(("/api/noc/customers", "/api/noc/circuits")):
         # ADR #473: a customer whose one element is on the hidden /24, with a circuit.
         await _out_of_scope_customer(store, hidden_ids["ne"])

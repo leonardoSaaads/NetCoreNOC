@@ -6,15 +6,27 @@ are the rows they read and write.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import CUSTOMERS
+from netcorenoc.store.noc.whose import COVERS, CUSTOMERS, IN_SCOPE
 
 #: Statuses in which a case is still the agents' to conclude: not waiting on someone outside the
 #: NOC, not confirming a resolution, not over.
 _ACTIVE = "('new', 'auto', 'queue', 'working')"
+#: The elements ``n`` the alarms of the case ``c`` came from, on their brokers ``b``.
+_CASE_ELEMENTS = (
+    "JOIN situation_alarm sa ON sa.situation_id = c.situation_id "
+    "JOIN alarm a ON a.id = sa.alarm_id JOIN ne n ON n.id = a.ne_id "
+    "JOIN broker b ON b.id = n.broker_id "
+)
+#: Whether the credential ``s`` is for the element ``n``: its address, its customer or none.
+_ITS_SECRET = (
+    f"{COVERS.format(ip='n.ip', name='host(n.ip)')} AND (s.organization_id IS NULL "
+    "OR s.organization_id = COALESCE(n.organization_id, b.organization_id))"
+)
 
 
 class NocRoutingMixin(StoreBase):
@@ -71,16 +83,26 @@ class NocRoutingMixin(StoreBase):
         )
         return [dict(r) for r in await cur.fetchall()]
 
-    async def noc_cases_awaiting(self, host: str, statuses: tuple[str, ...]) -> list[int]:
-        """Cases in ``statuses`` with an alarm from the element at ``host`` (ADR #478)."""
+    async def noc_cases_awaiting(self, secret_id: int, statuses: tuple[str, ...]) -> list[int]:
+        """Cases in ``statuses`` with an alarm from an element the credential is for (ADR #478)."""
         cur = await self.conn.execute(
-            "SELECT DISTINCT c.situation_id FROM noc_case c "
-            "JOIN situation_alarm sa ON sa.situation_id = c.situation_id "
-            "JOIN alarm a ON a.id = sa.alarm_id JOIN ne n ON n.id = a.ne_id "
-            "WHERE c.status = ANY(?) AND host(n.ip) = ? ORDER BY c.situation_id",
-            (list(statuses), host),
+            f"SELECT DISTINCT c.situation_id FROM noc_case c {_CASE_ELEMENTS}"  # nosec B608
+            f"JOIN noc_secret s ON {_ITS_SECRET} WHERE c.status = ANY(?) AND s.id = ? "
+            "ORDER BY c.situation_id",
+            (list(statuses), secret_id),
         )
         return [int(r[0]) for r in await cur.fetchall()]
+
+    async def noc_case_access(self, situation_id: int, kinds: Sequence[str]) -> dict[str, str]:
+        """How the agents may sign in to each element of a case, by address: `lease`, or `routine`
+        where all there is is its network's credential, which a routine alone uses (ADR #608)."""
+        cur = await self.conn.execute(
+            "SELECT host(n.ip) AS address, bool_or(s.host NOT LIKE '%/%') AS lease "
+            f"FROM noc_case c {_CASE_ELEMENTS}JOIN noc_secret s ON {_ITS_SECRET} "  # nosec B608
+            "WHERE c.situation_id = ? AND s.agent_access AND s.kind = ANY(?) GROUP BY n.ip",
+            (situation_id, sorted(kinds)),
+        )
+        return {r["address"]: "lease" if r["lease"] else "routine" for r in await cur.fetchall()}
 
     async def noc_case_devices(self, situation_id: int) -> list[dict[str, Any]]:
         """The elements a case's alarms came from — address, vendor, alarms and how many are
@@ -110,11 +132,13 @@ class NocRoutingMixin(StoreBase):
             )
         return out
 
-    async def noc_agent_loads(self) -> dict[int, int]:
-        """Live cases per agent: what routing balances."""
+    async def noc_agent_loads(self, ne_ids: frozenset[int] | None = None) -> dict[int, int]:
+        """Live cases per agent: what routing balances. ``ne_ids``: those of a reader's scope."""
+        scope, args = (" AND " + IN_SCOPE, (sorted(ne_ids),)) if ne_ids is not None else ("", ())
         cur = await self.conn.execute(
-            "SELECT agent_id, COUNT(*) FROM noc_case WHERE agent_id IS NOT NULL "
-            "AND status NOT IN ('resolved', 'closed') GROUP BY agent_id"
+            "SELECT c.agent_id, COUNT(*) FROM noc_case c WHERE c.agent_id IS NOT NULL "  # nosec B608
+            f"AND c.status NOT IN ('resolved', 'closed'){scope} GROUP BY c.agent_id",
+            args,
         )
         return {int(r[0]): int(r[1]) for r in await cur.fetchall()}
 

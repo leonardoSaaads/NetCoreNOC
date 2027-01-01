@@ -213,11 +213,12 @@ export class CaseDetail extends Component {
     const s = c.situation;
     return html`<aside class="record-side">
       <${Milestones} c=${c} now=${now} />
-      <${CaseImpact} sid=${c.id} asked=${this.state.asked} frozen=${c.frozen} />
+      <${CaseImpact} sid=${c.id} asked=${this.state.asked} frozen=${c.frozen}
+        onFound=${(found) => this.setState({ reached: found.circuits })} />
       <${Measurements} sid=${c.id} newest=${c.newest_post} asked=${this.state.asked} />
       <${Assignment} c=${c} onMode=${(mode) => this.open(mode)} />
       <${CaseTickets} c=${c} onChanged=${(desks) => this.setState({ c: { ...this.state.c, desks } })} />
-      <${CaseCircuits} c=${c} onChanged=${(sla) => this.setState({ c: { ...this.state.c, sla } })} />
+      <${CaseCircuits} c=${c} reached=${this.state.reached} onChanged=${(sla) => this.setState({ c: { ...this.state.c, sla } })} />
       ${(c.organizations || []).some((o) => o.customer) ? html`<section class="panel-block" aria-label="Its customers">
         <h3>Its customers</h3>
         ${c.organizations.filter((o) => o.customer).map((o) => html`<p key=${o.id}><a class="tap"
@@ -261,8 +262,8 @@ export class CaseDetail extends Component {
       ${mode === "pend" ? html`<${PendForm} c=${held} pending=${catalogue.pending} targets=${catalogue.targets}
         statuses=${catalogue.statuses} fields=${catalogue.fields} onDone=${(x) => this.done(x)}
         onCancel=${close} />` : null}
-      ${mode === "resolve" ? html`<${ResolveForm} c=${held} causes=${catalogue.causes}
-        onDone=${(x) => this.done(x.id ? x : c)} onCancel=${close} />` : null}
+      ${mode === "resolve" ? html`<${ResolveForm} c=${held} causes=${catalogue.causes} fields=${catalogue.fields}
+        lacks=${c.missing_to_resolve} onDone=${(x) => this.done(x.id ? x : c)} onCancel=${close} />` : null}
       <${MoveForm} mode=${mode} c=${held || c} onDone=${(x) => this.done(x)} onCancel=${close} />
       <div class="record-body">
         ${this.main(c, catalogue)}

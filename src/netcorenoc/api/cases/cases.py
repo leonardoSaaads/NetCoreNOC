@@ -330,7 +330,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                     fields=fields,
                     summaries=summaries,
                     organizations=orgs,
-                    admin=manages(request),
                 )
                 names = sorted({*fields, *(f"summary:{o}" for o in summaries)})
                 await audited(request, principal, "noc.case.update", sid, fields=names)
@@ -366,7 +365,6 @@ def register(app: FastAPI, ctx: AppContext) -> None:
                         fields={"next_update_at": when},
                         summaries={},
                         organizations=frozenset(),
-                        admin=admin,
                     )
                 await case_ops.pend(
                     store, case, actor, now, status=body.status, admin=admin, note=body.note

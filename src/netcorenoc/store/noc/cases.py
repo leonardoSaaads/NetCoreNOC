@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import CUSTOMERS
+from netcorenoc.store.noc.whose import CUSTOMERS, IN_SCOPE
 
 #: The case row as every read returns it, with the situation's own facts beside it.
 _CASE = (
@@ -61,9 +61,13 @@ EDITABLE = (
     "next_update_at",
     "priority",
 )
-IN_SCOPE = (
-    "EXISTS (SELECT 1 FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
-    "WHERE sa.situation_id = c.situation_id AND a.ne_id = ANY(?))"
+#: The service came back when the last alarm of its fault cleared (ADR #618), and not when the case
+#: heard of it: a quiet situation waits before it is over. One still on, and it is the move's own
+#: moment, which the trigger of 0036 writes; the trigger also empties it when the case goes on.
+_RESTORED = (
+    "restored_at = COALESCE(restored_at, (SELECT max(a.cleared_at) FROM situation_alarm sa "
+    "JOIN alarm a ON a.id = sa.alarm_id WHERE sa.situation_id = noc_case.situation_id "
+    "HAVING bool_and(a.status = 'cleared'))), "
 )
 
 
@@ -294,8 +298,9 @@ class NocCaseMixin(StoreBase):
             )
             return
         clear = "" if keep_owner else "owner_ref = NULL, owner_name = NULL, owner_kind = NULL, "
+        back = _RESTORED if status in ("validate", "resolved") else ""
         await self.conn.execute(
-            f"UPDATE noc_case SET status = ?, status_at = ?, {clear}"  # nosec B608 - literal
+            f"UPDATE noc_case SET {back}status = ?, status_at = ?, {clear}"  # nosec B608
             "version = version + 1, updated_at = ?, updated_by = ? WHERE situation_id = ?",
             (status, now, now, actor, situation_id),
         )
@@ -374,7 +379,8 @@ class NocCaseMixin(StoreBase):
         alarms_cleared: bool,
     ) -> None:
         await self.conn.execute(
-            "UPDATE noc_case SET status = 'resolved', status_at = ?, resolution = ?, cause = ?, "
+            f"UPDATE noc_case SET {_RESTORED}status = 'resolved', status_at = ?, "  # nosec B608
+            "resolution = ?, cause = ?, "
             "solution = ?, alarms_cleared = ?, resolved_at = ?, resolved_by = ?, "
             "version = version + 1, updated_at = ?, updated_by = ? WHERE situation_id = ?",
             (

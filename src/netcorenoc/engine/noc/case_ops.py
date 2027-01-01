@@ -12,6 +12,7 @@ are the broker's gestures (`engine/dataset/gestures.py`), which the NOC domain m
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -118,15 +119,13 @@ async def update(
     fields: Mapping[str, Any],
     summaries: Mapping[int, str],
     organizations: frozenset[int],
-    admin: bool,
 ) -> dict[str, Any]:
     """The customer update: any subset of the fields, and per-organization summaries. Returns the
     case as it now reads (fields merged), for the caller's documentation check.
 
     Not only the owner's (ADR #470): the update follows the facts, so whoever works cases — the
     agent it is routed to, the one it climbed to, a person helping — keeps it current, each edit
-    in the feed under their name. ``admin`` is kept for the callers; it no longer decides."""
-    del admin
+    in the feed under their name."""
     sid = int(case["situation_id"])
     cases.ensure_not_frozen(case)  # ADR #524
     if str(case["status"]) == "resolved":
@@ -138,7 +137,8 @@ async def update(
         raise CaseError(f"priority: one of {', '.join(cases.PRIORITIES)}", 400)
     when = fields.get("next_update_at")
     if when is not None and float(when) <= now:
-        raise CaseError("next_update_at: must be in the future", 400)
+        clock = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+        raise CaseError(f"next_update_at: must be in the future; it is now {clock}", 400)
     unknown = sorted(set(summaries) - organizations)
     if unknown:
         raise CaseError(

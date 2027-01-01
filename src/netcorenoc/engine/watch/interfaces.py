@@ -85,8 +85,10 @@ def _short_for(short: str, name: str) -> bool:
 def find(port: str, interfaces: Iterable[Interface]) -> Interface | None:
     """The interface that ``port`` means, when exactly one does."""
     wanted, every = port.strip().casefold(), list(interfaces)
-    if (index := wanted.removeprefix("ifindex.")) != wanted:
-        return _only(every, lambda i: str(i.index) == index)
+    if (own := wanted.removeprefix("ifindex.")) != wanted:
+        if own.isdigit():
+            return _only(every, lambda i: str(i.index) == own)
+        wanted = own
     for i in every:
         if wanted in (i.name.casefold(), i.descr.casefold()):
             return i

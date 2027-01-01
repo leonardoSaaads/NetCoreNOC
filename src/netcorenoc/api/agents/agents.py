@@ -50,8 +50,13 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             return True
         return sid is not None and await ctx.perimeter.situation_in_scope(int(sid), scope)
 
-    async def everyone() -> dict[int, dict[str, Any]]:
-        return {int(a["id"]): a for a in await store.noc_agents()}
+    async def everyone(scope: Any = None) -> dict[int, dict[str, Any]]:
+        """Every agent; for a scoped reader, with the open cases they see and no more."""
+        people = {int(a["id"]): a for a in await store.noc_agents()}
+        if scope is not None and not scope.unrestricted:
+            seen = await store.noc_agent_loads(scope.ne_ids)
+            people = {i: {**a, "open_cases": seen.get(i, 0)} for i, a in people.items()}
+        return people
 
     async def caller(principal: auth.Principal) -> dict[str, Any] | None:
         """The agent the caller is, when the caller is one."""
@@ -65,11 +70,16 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             raise HTTPException(status_code=404, detail=NO_SUCH)
         return agent
 
-    async def may_run(principal: auth.Principal, agent_id: int) -> None:
-        """A person with `agents.run` acts on any agent; an agent only on those below it."""
+    async def may_run(principal: auth.Principal, agent_id: int, case: bool = False) -> None:
+        """A person with `agents.run` acts on any agent whose customers they all see, or wakes it
+        on a case of theirs (``case``); an agent only on those below it."""
+        scope = await ctx.scope_for(principal)
         async with store.reading():
             me = await caller(principal)
-            below = agents.subtree(await everyone(), int(me["id"])) if me else set()
+            people = await everyone()
+        below = agents.subtree(people, int(me["id"])) if me else set()
+        if not case and agent_id in people and not agent_scope.theirs(people[agent_id], scope):
+            raise HTTPException(status_code=403, detail=agent_scope.NOT_THEIRS)
         if me is not None and agent_id not in below:
             raise HTTPException(
                 status_code=403, detail="an agent wakes or pauses only the agents below it"
@@ -102,8 +112,9 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     async def list_agents(principal: auth.Principal = Depends(security)) -> dict[str, Any]:
         """The NOC's organization: every agent (status, role, tier, open cases), the tree of who
         reports to whom, and the catalogue a hiring form is built from."""
+        scope = await ctx.scope_for(principal)
         async with store.reading():
-            people = await everyone()
+            people = await everyone(scope)
         return {
             "agents": [agent_view(a, people, whole=False) for a in people.values()],
             "org": org_tree(people),
@@ -169,14 +180,16 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         """One agent: its settings and instructions, chain of command, latest runs, cases, and
         its activity over ``days`` (runs per day and status, cases by priority and status)."""
         span = min(max(days, 1), 90)
+        scope = await ctx.scope_for(principal)
         async with store.reading():
-            people = await everyone()
+            people = await everyone(scope)
             if agent_id not in people:
                 raise HTTPException(status_code=404, detail=NO_SUCH)
             runs = await store.noc_agent_runs(agent_id, limit=20)
             cases_ = await store.noc_agent_cases(agent_id)
-            activity = await store.noc_agent_activity(agent_id, time.time() - span * DAY)
-        scope = await ctx.scope_for(principal)
+            activity = await store.noc_agent_activity(
+                agent_id, time.time() - span * DAY, None if scope.unrestricted else scope.ne_ids
+            )
         if not scope.unrestricted:  # ADR #499: what it did for the caller's customers only
             runs = [r for r in runs if await in_scope(r["situation_id"], scope)]
             cases_ = [c for c in cases_ if await in_scope(c["situation_id"], scope)]
@@ -185,6 +198,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             "runs": [run_view(r) for r in runs],
             "cases": cases_,
             "activity": {"days": span, **activity},
+            "may_act": agent_scope.theirs(people[agent_id], scope),
         }
 
     @route.post("/api/noc/agents/{agent_id}", operation_id="noc_update_agent")
@@ -247,7 +261,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         principal: auth.Principal = Depends(security),
     ) -> dict[str, Any]:
         """Wake an agent now (merged into the run it already has queued, if any)."""
-        await may_run(principal, agent_id)
+        await may_run(principal, agent_id, case=body.situation_id is not None)
         # ADR #531: a case outside the caller's customers is answered as one that does not exist —
         # a person limited to Globex could otherwise set an agent to work an Acme case.
         sid = body.situation_id

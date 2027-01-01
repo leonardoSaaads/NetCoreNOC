@@ -65,18 +65,24 @@ class NocImpactMixin(StoreBase):
         return await self._serious([dict(r) for r in await cur.fetchall()], always)
 
     async def impact_circuits(
-        self, organizations: Collection[int] | None, first: Collection[int], *, released_only: bool
+        self,
+        organizations: Collection[int] | None,
+        first: Collection[int],
+        *,
+        released_only: bool,
+        but: str = "",
     ) -> list[dict[str, Any]]:
         """These customers' circuits (None: every customer's), ``first``'s first. ``released_only``
-        as in `noc_circuits`."""
+        as in `noc_circuits`. ``but``: none that is still as that author wrote it — the example a
+        new appliance comes with is nobody's circuit."""
         ids = None if organizations is None else sorted(organizations)
         cur = await self.conn.execute(
             "SELECT k.id, k.organization_id AS customer_id, o.name AS customer, k.designation, "
             "k.a_end, k.z_end, k.bandwidth, k.service, k.status, k.owner, k.path "
             "FROM noc_circuit k JOIN organization o ON o.id = k.organization_id "
             "WHERE (?::integer[] IS NULL OR k.organization_id = ANY(?)) "
-            "AND (NOT ? OR k.agent_visible) "
+            "AND (NOT ? OR k.agent_visible) AND k.updated_by <> ? "
             "ORDER BY k.organization_id = ANY(?) DESC, k.id LIMIT ?",
-            (ids, ids, released_only, sorted(first), MAX_CIRCUITS),
+            (ids, ids, released_only, but, sorted(first), MAX_CIRCUITS),
         )
         return [{**dict(r), "path": json.loads(r["path"])} for r in await cur.fetchall()]

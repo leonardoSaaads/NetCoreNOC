@@ -47,6 +47,8 @@ export class RunRoutine extends Component {
         <select value=${id} onChange=${(e) => this.setState({ id: Number(e.currentTarget.value), values: {} })}>
           ${list.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>`
         : html`<p class="muted">No routine is for this case yet. <a class="tap" href="#/routines">Routines →</a></p>`}
+      ${chosen && chosen.works_on && chosen.works_on.ip ? html`<p class="hint">On <b class="mono">${chosen.works_on.ip}</b>${chosen.works_on.interface
+        ? html` · <span class="mono">${chosen.works_on.interface}</span>` : null}</p>` : null}
       ${chosen && chosen.description ? html`<p class="hint">${chosen.description}</p>` : null}
       ${chosen ? html`<div class="rt-grid"><${RoutineInputs} inputs=${chosen.contract.inputs || {}} values=${values}
         onChange=${(next) => this.setState({ values: next })} /></div>` : null}

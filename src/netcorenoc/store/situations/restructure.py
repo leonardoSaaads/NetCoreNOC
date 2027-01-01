@@ -19,6 +19,8 @@ is the pre-registration's question and this module is SQL.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from netcorenoc.store.situations.situations import LIVE, SituationMixin
 
 __all__ = ["RestructureMixin"]
@@ -126,6 +128,10 @@ class RestructureMixin(SituationMixin):
         await self.refresh_derived_name(situation_id)
         await self.refresh_derived_name(new_id)
         return new_id
+
+    async def set_roots(self, rows: Sequence[tuple[int | None, int]]) -> None:
+        """``(probable root, situation)`` of each, as `membership.reroot` picked them."""
+        await self.conn.executemany("UPDATE situation SET root_alarm_id=? WHERE id=?", rows)
 
     async def manual_clear_alarm(self, alarm_id: int, ts: float) -> bool:
         """Hand-clear one **active** alarm. Returns False if it was not active.

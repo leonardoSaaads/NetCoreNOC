@@ -380,7 +380,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
             )
             # A device's access, granted, wakes the cases that waited for it (ADR #478).
             device = moved and body.enabled and kinds.KINDS[str(row["kind"])].group == "device"
-            woken = await access.granted(store, str(row["host"]), now) if device else []
+            woken = await access.granted(store, row, now) if device else []
             if moved or ended:
                 await audit_row(
                     request,

@@ -4,6 +4,14 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
+## v0.34.1
+
+- [615](0615-one-port-one-alarm-and-a-screen-that-keeps-up.md) One port, one alarm, and a screen that keeps up
+- [616](0616-a-routine-that-waits-to-be-asked-says-where-it-works.md) A routine that waits to be asked says where it works
+- [617](0617-an-agent-is-stopped-by-who-sees-all-it-serves.md) An agent is stopped by who sees all it serves
+- [618](0618-a-service-is-back-when-its-last-alarm-cleared.md) A service is back when its last alarm cleared
+- [619](0619-what-nobody-runs-leaves-the-tree.md) What nobody runs leaves the tree
+
 ## v0.34.0
 
 - [588](0588-a-merge-is-one-window-that-draws-its-result.md) A merge is one window that draws its result

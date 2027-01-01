@@ -28,7 +28,12 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
-from netcorenoc.api.cases.routine_access import NO_SUCH, RoutineAccess, routine_view
+from netcorenoc.api.cases.routine_access import (
+    NO_SUCH,
+    RoutineAccess,
+    routine_view,
+    works_on,
+)
 from netcorenoc.api.cases.routine_drafts import RoutineDrafts
 from netcorenoc.api.core.context import AppContext
 from netcorenoc.api.core.declare import DeclaredRoutes
@@ -90,7 +95,8 @@ def register(app: FastAPI, ctx: AppContext) -> None:
     ) -> dict[str, Any]:
         """Every routine the caller may see: its customer, tier, match, state and runs. With
         `customer_id`, that customer's and every customer's; with `situation_id`, only the enabled
-        ones that apply to that case — the question an agent asks before it acts."""
+        ones that apply to that case, each with the element and interface it `works_on` — the
+        question an agent asks before it acts."""
         await require_lead(ctx, request, principal)
         top, _agent = await ceiling(principal)
         facts = await case_facts(situation_id, principal) if situation_id is not None else None
@@ -107,7 +113,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         if facts is not None:
             rows = [r for r in rows if r["enabled"] and runbook.applies(r, facts)]
         return {
-            "playbooks": [routine_view(r) for r in rows],
+            "playbooks": [{**routine_view(r), **works_on(r, facts)} for r in rows],
             # ADR #492: whom a routine may be for, and the tiers it may have.
             "customers": [{"id": c["id"], "name": c["name"]} for c in customers],
             "tiers": [t for t in (1, 2, 3, 4) if t <= top],

@@ -97,6 +97,18 @@ async def test_the_sidebar_lists_each_agent_and_the_pages_render_them(store: Sto
     assert f"GET /api/noc/agents/{ids['Vega']}?days=14" in page["requestPaths"]
     org = _render(tables["admin"], "#/org")
     assert '"The NOC team"' in org["dump"] and org["dump"].count(".org-card") >= 3
+    # ADR #617: who sees only some of its customers is not offered what stops it for the others.
+    path = f"/api/noc/agents/{ids['Vega']}?days=14"
+    answer = tables["admin"][path]["json"] | {"may_act": False}
+    theirs = tables["admin"] | {path: {"status": 200, "json": answer}}
+    heads = [
+        domdriver.run_scenario(
+            "plugins", {"routes": routes, "at": f"#/agents/{ids['Vega']}", "steps": [["see", "it"]]}
+        )["it"]["buttons"]
+        for routes in (tables["admin"], theirs)
+    ]
+    for word, offered in (("Pause", False), ("Assign a case", True)):
+        assert word in heads[0] and (word in heads[1]) is offered, word
     # A viewer holds no `agents.read`: the plane offers no agents, and nothing asks for them.
     viewer = _render(tables["viewer"], "#/cases")
     assert "All agents" not in viewer["navItems"]

@@ -34,6 +34,7 @@ from netcorenoc.engine.correlate.rootcause import Precedence
 from netcorenoc.engine.evaluation.league_shadow import LeagueShadow
 from netcorenoc.engine.model import league as league_model
 from netcorenoc.engine.operate import routing
+from netcorenoc.engine.operate.oneport import OnePort
 from netcorenoc.engine.operate.scorer_lifecycle import ScorerLifecycleMixin
 from netcorenoc.engine.operate.snmp_gate import SnmpGate
 from netcorenoc.engine.operate.syslog_gate import SyslogGate
@@ -92,6 +93,7 @@ class Lanes:
         self.names: dict[int, str] = {routing.DEFAULT_BROKER: "Default"}
         self.default = self._new(routing.DEFAULT_BROKER)
         self.snmp = SnmpGate()  # ADR #525: each broker's own SNMP policy
+        self.one_port = OnePort(store)
         self.syslog = SyslogGate()  # ADR #606: what each broker takes of syslog, and its messages
 
     def _new(self, broker_id: int) -> Lane:
@@ -126,6 +128,12 @@ class Lanes:
         if isinstance(item, SyslogLine):
             return self.syslog.admit(self.resolve(item), item)
         return self.snmp.admit(self.resolve(item), item) if isinstance(item, TrapEvent) else item
+
+    async def settle(self, item: TrapEvent, ne_id: int, broker_id: int) -> TrapEvent:
+        """A port's trap or line as its one alarm takes it: told of twice only where its broker
+        takes syslog (ADR #615)."""
+        settings = self.syslog.settings.get(broker_id)
+        return await self.one_port.settle(item, ne_id, lines=settings is not None and settings.on)
 
     # -- across every lane: cheap, and each id lives in exactly one lane --------------------------
 

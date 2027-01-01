@@ -81,3 +81,4 @@ async def test_nothing_is_said_where_nothing_is_known(store: Store) -> None:
     assert "No circuit's path names a device here." in _screen(case, _said([], 5, unplaced=5))
     over = _screen(case, _said([_circuit(1)], 3, over=True))
     assert "1 circuit was affected" in over
+    assert "Restored" in over and "Affected" not in over, "it is back, and the case says so"

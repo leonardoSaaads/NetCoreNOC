@@ -29,7 +29,7 @@ export function Clock({ clock, now, label }) {
   if (clock.state === "withdrawn") text = "withdrawn";
   else if (clock.state === "paused") text = over > 0 ? `paused · late ${span(over)}` : `paused · ${span(-over)} left`;
   else if (clock.state === "met") text = `met in ${span(elapsed)}`;
-  else if (clock.state === "missed") text = `missed by ${span(over)}`;
+  else if (clock.state === "missed") text = over > 0 ? `missed by ${span(over)}` : "missed";  // left undone, in time
   else text = over > 0 ? `late ${span(over)}` : `${span(-over)} left`;
   const state = (clock.state === "running" && over > 0) ? "late" : clock.state;
   return html`<span class=${cx("clock", TONE[state])}

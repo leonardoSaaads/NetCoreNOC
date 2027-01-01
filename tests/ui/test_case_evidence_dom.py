@@ -112,6 +112,24 @@ async def test_refresh_reads_the_whole_case_and_leaves_a_form_open(store: Store)
 
 
 @dom_test
+async def test_a_resolution_says_what_it_lacks_and_asks_nothing_of_a_quiet_situation(
+    store: Store,
+) -> None:
+    """The form was filled in, then refused in the API's own names; and it asked whether alarms
+    that had all cleared were clear."""
+    case = await _case_routes(store)
+    sid, own = case[1], "I checked the device"
+    ways = ["resolve", "post"]
+    opened = ["press", "Resolve"], ["see", "it"]
+    seen = _run(_with(case, actions=ways, status="working"), f"#/cases/{sid}", *opened)["it"]
+    assert "Complete the customer update first: Title, " in seen["screen"] and own in seen["screen"]
+    over = {"status": "resolved", "severity": "critical", "name": "", "members": 1}
+    done = _with(case, actions=ways, status="validate", situation=over, missing_to_resolve=[])
+    seen = _run(done, f"#/cases/{sid}", *opened)["it"]
+    assert "Complete the customer update" not in seen["screen"] and own not in seen["screen"]
+
+
+@dom_test
 async def test_a_routine_is_run_from_the_case_and_goes_on_by_itself(store: Store) -> None:
     case = await _case_routes(store)
     sid = case[1]
@@ -121,6 +139,7 @@ async def test_a_routine_is_run_from_the_case_and_goes_on_by_itself(store: Store
         "description": "Measures the fibre.",
         "enabled": True,
         "contract": {"inputs": {"span_km": {"type": "number", "default": "80"}}, "results": []},
+        "works_on": {"ip": "10.0.0.7", "interface": "Ots0/0/0/0"},
     }
     routes = _with(case, actions=["run", "post"])
     routes[f"/api/noc/playbooks?situation_id={sid}"] = {"playbooks": [routine]}
@@ -138,6 +157,7 @@ async def test_a_routine_is_run_from_the_case_and_goes_on_by_itself(store: Store
         ["see", "after"],
     )
     assert "Measures the fibre." in ran["form"]["screen"]
+    assert "On 10.0.0.7 · Ots0/0/0/0" in ran["form"]["screen"], "where, before it is pressed"
     asked = {"situation_id": sid, "wait": False, "inputs": {"span_km": "92"}}
     assert ran["posts"][-1] == {"path": "/api/noc/playbooks/3/run", "body": asked}
     assert "OTDR trace is running, asked by ana" in ran["after"]["screen"]
@@ -168,6 +188,28 @@ async def test_the_optical_templates_write_routines_the_appliance_takes(store: S
         ]
         assert ("OSNR" in labels) == (title == "Optical channel")
         assert ("Fibre ends at" in labels) == (title == "OTDR trace")
+
+
+@dom_test
+async def test_a_template_keeps_the_customer_whose_page_it_is_chosen_on(store: Store) -> None:
+    """Found in the lab: it went back to *Every customer*, and would have run for all of them."""
+    routes = await _lead(store)
+    steps = [["press", "New routine"], ["press", "OTDR trace"], ["press", "Check"], ["see", "form"]]
+    ran = _run(routes, "#/customers/1/routines", *steps)
+    assert ran["posts"][-1]["body"]["customer_id"] == 1
+
+
+@dom_test
+async def test_a_routine_that_waits_to_be_asked_keeps_where_it_works(store: Store) -> None:
+    """ADR #616, found in the lab: to wait, it had to be for no interface at all, and an agent that
+    ran the OTDR reached the router whose link had gone down with the fibre."""
+    routes = await _lead(store)
+    steps = [["press", "New routine"], ["press", "OTDR trace"], ["press", "When asked"]]
+    written = _run(routes, "#/routines", *steps, ["press", "Check"])["posts"][-1]["body"][
+        "document"
+    ]
+    assert written["on_demand"] is True
+    assert written["match"] == {"interfaces": ["Ots"], "severities": ["critical"]}
 
 
 @dom_test

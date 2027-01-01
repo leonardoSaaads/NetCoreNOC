@@ -8,7 +8,7 @@ of them can answer for a different customer than another. Constants, no query of
 
 from __future__ import annotations
 
-__all__ = ["COVERS", "CUSTOMERS", "WHOSE"]
+__all__ = ["COVERS", "CUSTOMERS", "IN_SCOPE", "WHOSE"]
 
 _OWNERS = (
     "SELECT COALESCE(wn.organization_id, wb.organization_id) AS customer FROM situation_alarm wa "
@@ -21,6 +21,11 @@ CUSTOMERS = f"ARRAY(SELECT DISTINCT w.customer FROM ({_OWNERS}) w ORDER BY 1)"  
 WHOSE = (
     "(SELECT CASE WHEN min(w.customer) = max(w.customer) THEN min(w.customer) END "  # nosec B608
     f"FROM ({_OWNERS}) w)"
+)
+#: Whether the case ``c`` holds an element that a limited reader sees: their numbers, an array.
+IN_SCOPE = (
+    "EXISTS (SELECT 1 FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "
+    "WHERE sa.situation_id = c.situation_id AND a.ne_id = ANY(?))"
 )
 #: Whether the credential ``s`` is for the device at ``{ip}`` (an inet; NULL when all that is known
 #: is a name), called ``{name}``. An SNMP credential may be a whole network's (ADR #608).

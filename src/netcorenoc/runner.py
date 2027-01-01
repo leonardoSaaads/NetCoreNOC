@@ -320,7 +320,13 @@ async def _serve(settings: Settings, store: Store) -> None:
 
     silence, reader = Watch(store, engine.queue.put), Reader(store)
     wiring = Wiring(store, reader)
-    ports = Ports(store, reader, engine.queue.put, lambda: circuitlive.wanted(store))
+    ports = Ports(
+        store,
+        reader,
+        engine.queue.put,
+        lambda: circuitlive.wanted(store),
+        engine.lanes.one_port.take_moved,
+    )
     app = create_app(
         engine,
         extra_stats=receiver_stats,

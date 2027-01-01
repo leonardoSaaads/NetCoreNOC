@@ -498,6 +498,41 @@ async def test_an_operator_split_records_the_departing_members_as_the_negative(
     assert set(await store.situation_member_ids(sid)) == set(members) - set(departing)
 
 
+async def test_the_probable_root_is_picked_again_when_a_person_moves_alarms(store: Store) -> None:
+    """Found in the lab: two halves of one cut were merged, and the root stayed the port that fell
+    last. The root is always one of the situation's own alarms, and the one an arrival would give.
+    """
+    _engine, _queue, app = await seeded(store)
+    sid = int((await live_situations(store))[0]["id"])
+    members = await store.situation_member_ids(sid)
+
+    async def root(of: int) -> int:
+        detail = await store.situation_detail(of)
+        assert detail is not None
+        return int(detail["root_alarm_id"])
+
+    first = await root(sid)
+    assert first in members
+    client = await authutil.client_as(app, "editor")
+
+    async def gesture(name: str, of: int, **body: Any) -> None:
+        sent = await client.post(f"/api/situations/{of}/{name}", json={**body, "confidence": SURE})
+        assert sent.status_code == 200, sent.text
+
+    try:
+        other = next(a for a in members if a != first)
+        await gesture("split", sid, alarm_ids=[first, other])
+        apart = int((await _one_event(store, "operator_split"))["peer_situation_id"])
+        assert await root(sid) in set(members) - {first, other}, "not on an alarm that has gone"
+        assert await root(apart) in {first, other}
+        await gesture("move", apart, alarm_id=first, to_situation_id=sid)
+        assert (await root(sid), await root(apart)) == (first, other)
+        await gesture("merge", apart, from_situation_id=sid)
+        assert await root(apart) == first, "the root of both, not the one it had"
+    finally:
+        await client.aclose()
+
+
 # --- the prohibition ------------------------------------------------------------------------
 
 

@@ -21,8 +21,9 @@ Shape (`validate` is the authority; `docs/console.md` shows it whole)::
     {"name": "...", "description": "what it checks, when to call it",
      "inputs": {"host": {"type": "host", "description": "...", "default": "{ip}"},
                 "xcvr": {"type": "text", "description": "...", "required": true}},
-     # optional: on its own
+     # optional: the cases it is for, and the alarm it works on. It runs on them on its own…
      "match": {"vendors": [...], "interfaces": [...], "trap_oids": [...], "severities": [...]},
+     "on_demand": true,   # …unless it says it waits to be asked
      "timeout_s": 300, "start": "xcvr",
      "steps": {
         "xcvr": {"do": {"ssh": {"host": "{host}", "command": "xcvrs show xcvr {xcvr}"}},
@@ -91,15 +92,18 @@ def validate(document: Any) -> dict[str, Any]:
     doc = keys(
         "playbook",
         document,
-        {"name", "description", "inputs", "match", "timeout_s", "start", "steps"},
+        {"name", "description", "inputs", "match", "on_demand", "timeout_s", "start", "steps"},
         {"name", "start", "steps"},
     )
     if not (isinstance(doc["name"], str) and 0 < len(doc["name"].strip()) <= 80):
         raise PlaybookError("name: 1 to 80 characters")
     text("description", doc.get("description", ""), 2000)
     inputs = inputs_of(doc.get("inputs", {}))
+    if not isinstance(doc.get("on_demand", False), bool):
+        raise PlaybookError("on_demand: true or false")
     if "match" in doc:
         _match(doc["match"])
+    if runs_alone(doc):
         alone = [n for n, f in inputs.items() if f.get("required", "default" not in f)]
         if alone:
             raise PlaybookError(
@@ -180,8 +184,8 @@ def canonical(document: Mapping[str, Any]) -> str:
 
 def runs_alone(document: Mapping[str, Any]) -> bool:
     """Does it run on its own on a case it matches? Only with a `match` (ADR #533: one without is
-    a tool, run on demand)."""
-    return bool(document.get("match"))
+    a tool, run on demand), and not when it says it waits to be asked (ADR #616)."""
+    return bool(document.get("match")) and not document.get("on_demand")
 
 
 def matches(document: Mapping[str, Any], facts: Mapping[str, Any]) -> bool:

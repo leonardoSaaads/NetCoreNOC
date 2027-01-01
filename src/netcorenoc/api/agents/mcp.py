@@ -26,6 +26,7 @@ from typing import Any
 
 from netcorenoc import __version__
 from netcorenoc.api.agents import asgi_call
+from netcorenoc.api.agents.mcp_schema import facts
 from netcorenoc.api.agents.mcp_tools import Tool, split_arguments
 
 __all__ = [
@@ -225,14 +226,15 @@ def initialize(params: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def tool_result(tool: Tool, answer: asgi_call.Answer) -> dict[str, Any]:
-    """A route's answer as a tool result: the JSON as text and as structured content; a refusal
-    as `isError` with the route's own sentence."""
+    """A route's answer as a tool result: as text what a model needs of it (`mcp_schema.facts`), and
+    whole as structured content; a refusal as `isError` with the route's own sentence."""
     if not answer.ok:
         return {
             "content": [{"type": "text", "text": f"{answer.status}: {answer.detail()}"}],
             "isError": True,
         }
-    text = json.dumps(answer.body, ensure_ascii=False, separators=(",", ":"), default=str)
+    said = facts(tool.name, answer.body)
+    text = json.dumps(said, ensure_ascii=False, separators=(",", ":"), default=str)
     if len(text) > MAX_TEXT:
         text = text[:MAX_TEXT] + f"… (cut at {MAX_TEXT} characters of {len(text)})"
     out: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": False}

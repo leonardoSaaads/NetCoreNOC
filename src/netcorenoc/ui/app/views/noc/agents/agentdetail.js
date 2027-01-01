@@ -119,10 +119,10 @@ export class AgentDetail extends Component {
 
   go(tab) { this.props.navigate(`#/agents/${this.props.id}${tab === "overview" ? "" : `?tab=${tab}`}`); }
 
-  actions(a) {
+  actions(a, mayAct) {
     const { busy } = this.state;
     if (a.status === "terminated") return null;
-    const run = can("agents.run");
+    const run = can("agents.run") && mayAct !== false;
     return html`<div class="agent-actions">
       ${can("cases.work") ? html`<button type="button" disabled=${busy}
         onClick=${() => this.setState({ assigning: true })}>Assign a case</button>` : null}
@@ -137,7 +137,7 @@ export class AgentDetail extends Component {
     </div>`;
   }
 
-  header(a) {
+  header(a, mayAct) {
     return html`<header class="agent-head">
       <${AgentGlyph} agent=${a} size="lg" />
       <div class="agent-head-text">
@@ -159,7 +159,7 @@ export class AgentDetail extends Component {
             last run ${a.last_run_at ? relative(a.last_run_at) : "never"}</span>
         </p>
       </div>
-      ${this.actions(a)}
+      ${this.actions(a, mayAct)}
     </header>`;
   }
 
@@ -170,7 +170,7 @@ export class AgentDetail extends Component {
     const tab = this.tab();
     return html`<article class="agent-detail" aria-labelledby=${`agent-${a.id}-heading`}>
       <button type="button" class="linkish" onClick=${onBack}>← Agents</button>
-      ${this.header(a)}
+      ${this.header(a, d.may_act)}
       ${a.status === "paused" ? html`<p class="warnbox" role="status"><b>Paused${a.paused_at
         ? ` ${relative(a.paused_at)}` : ""}.</b> ${a.pause_reason || "Its key opens nothing and it is not woken until it is resumed."}</p>` : null}
       ${a.status === "error" ? html`<p class="err" role="status"><b>Its last wake-up failed.</b> ${a.error_reason}</p>` : null}

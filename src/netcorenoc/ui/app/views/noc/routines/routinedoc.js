@@ -130,7 +130,7 @@ export function fromRoutine(r) {
   }
   const end = (kind) => Object.values(doc.steps).find((s) => s.end === kind) || {};
   return { name: doc.name, description: doc.description || "", customer: r.customer_id == null ? "" : String(r.customer_id),
-    tier: r.tier, vendors: (m.vendors || []).join(", "), interfaces: (m.interfaces || []).join(", "), oids: (m.trap_oids || []).join(", "),
+    tier: r.tier, asked: Boolean(doc.on_demand || !doc.match), vendors: (m.vendors || []).join(", "), interfaces: (m.interfaces || []).join(", "), oids: (m.trap_oids || []).join(", "),
     severities: m.severities || [], timeout: doc.timeout_s || 300, tasks,
     cause: end("resolve").cause || "cleared_before_isolation", solution: end("resolve").solution || "",
     clear: Boolean(end("resolve").clear_alarms), status: end("pending").status || "pending_connectivity",
@@ -190,11 +190,12 @@ export function compile(st) {
   if (list(st.interfaces).length) match.interfaces = list(st.interfaces);
   if (list(st.oids).length) match.trap_oids = list(st.oids);
   if (st.severities.length) match.severities = st.severities;
-  // ADR #533: no vendor, trap or severity — a tool, run on demand only.
+  // What it is for stays when it waits to be asked: it is also where it works (ADR #616).
   return { name: st.name.trim(), description: st.description.trim(), ...(Object.keys(match).length ? { match } : {}),
+    ...(st.asked || !Object.keys(match).length ? { on_demand: true } : {}),
     timeout_s: Number(st.timeout) || 300, start: first("t0"), steps };
 }
 
-export const BLANK = { name: "", description: "", customer: "", tier: 1, vendors: "", interfaces: "", oids: "", severities: ["critical"], timeout: 300,
+export const BLANK = { name: "", description: "", customer: "", tier: 1, asked: false, vendors: "", interfaces: "", oids: "", severities: ["critical"], timeout: 300,
   tasks: [task({ action: "reach", then: "next", else: "wait" })], cause: "cleared_before_isolation", solution: "", clear: false,
   status: "pending_connectivity", told: "" };
