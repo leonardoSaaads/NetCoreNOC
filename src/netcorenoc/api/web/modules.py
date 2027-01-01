@@ -25,6 +25,7 @@ UI_MODULES = (
     "app/charts/netgraph.js",
     "app/charts/otdr.js",
     "app/charts/portchart.js",
+    "app/charts/sessions.js",
     "app/charts/stack.js",
     # app/core/
     "app/core/api.js",
@@ -242,6 +243,9 @@ UI_MODULES = (
     "app/views/noc/files/filetext.js",
     "app/views/noc/files/fileviewer.js",
     "app/views/noc/files/otdrpicture.js",
+    "app/views/noc/files/picture.js",
+    "app/views/noc/files/sessions.js",
+    "app/views/noc/files/sessionspicture.js",
     "app/views/noc/files/trace.js",
     # app/views/noc/overview/
     "app/views/noc/overview/nockpis.js",

@@ -66,7 +66,9 @@ _ACTIONS: dict[str, dict[str, Any]] = {
         "about": "a file of any kind — log, configuration, backup, capture, picture, OTDR trace — "
         "by SFTP with the host's SFTP or SSH credential, put in the case (at most "
         f"{casefiles.MAX_BYTES // (1024 * 1024)} MiB; no program, no key file). Of a trace: "
-        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db",
+        "end_km (where the fibre ends), loss_db, worst_km, worst_loss_db. Of a RADIUS file "
+        "(FreeRADIUS detail, radacct or log, accel-ppp log): online, peak, ended, refused, "
+        "unanswered, and its worst moment: lost, lost_place, lost_cause, back",
     },
     "plugin": {
         "credential": False,

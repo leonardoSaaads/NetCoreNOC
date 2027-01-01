@@ -414,6 +414,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/charts/netgraph.js"),
     ("GET", "/app/charts/otdr.js"),
     ("GET", "/app/charts/portchart.js"),
+    ("GET", "/app/charts/sessions.js"),
     ("GET", "/app/charts/stack.js"),
     ("GET", "/app/core/api.js"),
     ("GET", "/app/core/brokers.js"),
@@ -614,6 +615,9 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/app/views/noc/files/filetext.js"),
     ("GET", "/app/views/noc/files/fileviewer.js"),
     ("GET", "/app/views/noc/files/otdrpicture.js"),
+    ("GET", "/app/views/noc/files/picture.js"),
+    ("GET", "/app/views/noc/files/sessions.js"),
+    ("GET", "/app/views/noc/files/sessionspicture.js"),
     ("GET", "/app/views/noc/files/trace.js"),
     ("GET", "/app/views/noc/overview/nockpis.js"),
     ("GET", "/app/views/noc/overview/nocoverview.js"),
@@ -883,6 +887,7 @@ ROUTE_ORDER_BASELINE: list[tuple[str, str]] = [
     ("GET", "/api/noc/cases/{sid}/files"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/text"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"),
     ("GET", "/api/noc/cases/{sid}/readings"),
@@ -1221,7 +1226,8 @@ async def test_the_api_route_order_is_unchanged_by_the_ui_rewrite(store: Store) 
     # ADR #602: a case's files listed, attached, read in part, compared and taken out — 294.
     # ADRs #605-#609: how a broker hears its devices and what they log, a cable by hand, a case's
     # impact, all below an id — 307. ADR #611: a customer's records and its audit rows — 311.
-    assert len(live) == 324, (
+    # ADR #621: a case file's sessions, beside its trace — 325.
+    assert len(live) == 325, (
         f"the /api surface is {len(live)} pairs; v0.16.0 adds exactly five, v0.16.2 exactly one, "
         f"v0.16.3 exactly one, v0.16.5 exactly one — `POST /api/alarms/clear` — v0.18.0 exactly "
         f"one, `GET /api/correlation`, and v0.21.0 exactly thirteen for maintenance windows, "
@@ -1759,7 +1765,7 @@ def test_the_version_file_is_the_only_thing_the_digest_forgives() -> None:
     assert pins.is_source(ordinary), "an ordinary module must be included"
     built = "src/netcorenoc/__pycache__/learn.cpython-312.pyc"
     assert not pins.is_source(built), "build output is not src"
-    assert __version__ == "0.34.1", "the version this release carries"
+    assert __version__ == "0.35.0", "the version this release carries"
 
 
 def test_no_runtime_path_is_derived_by_counting_parents() -> None:

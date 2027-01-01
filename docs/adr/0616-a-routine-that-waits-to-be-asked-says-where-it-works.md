@@ -1,6 +1,6 @@
 # 616. A routine that waits to be asked says where it works
 
-Release: v0.34.1
+Release: v0.35.0
 
 - **Context**: a dark fibre was cut in the laboratory and an agent took the case. The customer's instructions said to
   run the OTDR first, and the agent did. The commands went to a router, on the port whose link had gone down with the

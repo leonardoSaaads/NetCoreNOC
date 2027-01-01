@@ -311,6 +311,23 @@ class ActivityMixin(ClassRuleMixin, TimelineMixin):
             )
         return out
 
+    async def called_by_root(
+        self, rows: list[dict[str, Any]], ne_ids: frozenset[int] | None = None
+    ) -> list[dict[str, Any]]:
+        """Each row with ``situation_name``, what its situation is called (ADR #622): the name
+        somebody gave it (``given_name``), else its probable root as its card says it, else its
+        devices' addresses (``derived_name``). ``root_name`` is that root alone: empty when it is
+        outside ``ne_ids``, the reader's scope."""
+        out = []
+        for row, seen in zip(rows, await self.with_roots(rows, ne_ids), strict=True):
+            root = ""
+            if seen["root_class"] is not None:
+                port = f" ({seen['root_port']})" if seen["root_port"] else ""
+                root = f"{seen['root_class']} on {seen['device_label']}{port}"
+            name = row["given_name"] or root or row["derived_name"]
+            out.append({**row, "root_name": root, "situation_name": name})
+        return out
+
     async def _class_names(self, class_ids: list[int]) -> dict[int, dict[str, Any]]:
         """`{class_id: {class, class_oid, class_named}}` — the name if anything gives one.
 

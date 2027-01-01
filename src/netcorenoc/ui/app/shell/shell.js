@@ -107,6 +107,13 @@ export class Shell extends Component {
       this.lastViewId = viewId;
       if (this.headingRef && this.headingRef.focus) this.headingRef.focus();
     }
+    // Another page starts at its top: the work area is one element, and kept the last page's scroll.
+    const page = [viewId, ...(decision.params || [])].join("/");
+    if (page !== this.lastPage) {
+      this.lastPage = page;
+      const work = globalThis.document.getElementById("work");
+      if (work) work.scrollTop = 0;
+    }
   }
 
   decision() {

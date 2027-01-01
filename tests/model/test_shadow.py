@@ -633,11 +633,6 @@ def test_the_wall_clock_floor_is_off_by_default_and_is_never_the_only_lower_boun
     switch, so a deployment that sets a wall-clock floor **adds** to them and cannot replace them.
     Asserted by driving the floor to zero and observing that a degenerate model is still refused.
     """
-    assert shadow_admission.resolve_wall_clock_floor(None) == 0.0
-    assert shadow_admission.resolve_wall_clock_floor("not a number") == 0.0
-    assert shadow_admission.resolve_wall_clock_floor("-5") == 0.0
-    assert shadow_admission.resolve_wall_clock_floor("2.5") == 2.5
-
     champion = {"contract_version": "1.0", "p99_us": 2.0}
     degenerate = {
         "explainable": True,

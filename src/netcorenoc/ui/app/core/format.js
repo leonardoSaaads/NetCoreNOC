@@ -248,6 +248,16 @@ export function deviceName(alarm) {
   return alarm.device_label || alarm.device_ip;
 }
 
+/** A situation's probable root in words, where its row carries one this reader may see. */
+export function rootName(s) {
+  return s.root_class ? `${s.root_class} on ${s.device_label}${s.root_port ? ` (${s.root_port})` : ""}` : "";
+}
+/** What a situation is called, as its case is (ADR #622): the name somebody gave it, else its
+ *  probable root, else its devices. */
+export function situationName(s) {
+  return s.operator_name || s.model_name || rootName(s) || s.derived_name || "unnamed";
+}
+
 /**
  * The vendor, **only when the name above fell through to the raw OID** (v0.16.3, DECISIONS #282).
  *

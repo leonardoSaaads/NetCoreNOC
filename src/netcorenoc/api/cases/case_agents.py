@@ -38,7 +38,7 @@ def register(app: FastAPI, ctx: AppContext) -> None:
 
     async def visible_case(sid: int, scope: shaping.Scope) -> dict[str, Any]:
         async with store.reading():
-            case = await store.noc_case(sid)
+            case = await store.noc_case(sid, None if scope.unrestricted else scope.ne_ids)
         if case is None or not await ctx.perimeter.situation_in_scope(sid, scope):
             raise HTTPException(status_code=404, detail=NO_SUCH)
         return case

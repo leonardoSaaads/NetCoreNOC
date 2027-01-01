@@ -97,7 +97,6 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/widgets/devicelog.js",
         "/app/widgets/mailwizard.js",
         "/app/signin/mssignin.js",
-        # v0.16.6: the chart vocabulary and the arithmetic behind it (DECISIONS #305, #307).
         "/app/charts/charts.js",
         "/app/charts/compare.js",
         "/app/charts/chartdata.js",
@@ -138,38 +137,25 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/situations/mergebox.js",
         "/app/views/broker/situations/situations.js",
         "/app/views/broker/network/timeline.js",
-        # v0.15.3: the four modules under `views/` that were never views (#239).
         "/app/views/admin/settings/facts.js",
         "/app/views/broker/learning/model.js",
         "/app/views/admin/settings/retention.js",
         "/app/views/broker/situations/verdict.js",
-        # v0.16.0: the operator gestures, their confidence control and the history list.
         "/app/views/broker/situations/lifecycle.js",
         "/app/views/broker/situations/restructure.js",
         "/app/views/broker/network/declare.js",
         "/app/views/broker/situations/members.js",
         "/app/views/broker/situations/why.js",
-        # v0.16.1: the situation card, split out when the server-side search pushed
-        # `views/broker/situations/situations.js` over the module-graph guard (DECISIONS #265).
         "/app/views/broker/situations/card.js",
         "/app/views/broker/overview/correlation.js",
-        # v0.19.0: the Overview's model line. A static module like every other one — it resolves
-        # no identity; the two routes it calls do.
         "/app/views/broker/overview/models.js",
-        # v0.16.4: the judgement surface, split out when the state-dependent action surface pushed
-        # `views/broker/situations/card.js` over the same guard (DECISIONS #291, #293).
         "/app/views/broker/situations/judge.js",
         "/app/views/broker/situations/bulkclear.js",
         "/app/views/broker/situations/decide.js",
-        # v0.16.4: the controls that narrow the situation list — the count cards, the search box
-        # and the tabs — split out when they became a block (DECISIONS #288, item 3, item 5).
         "/app/views/broker/situations/finder.js",
-        # v0.16.6: the Overview's five chart bands (DECISIONS #304).
         "/app/views/broker/overview/pulse.js",
-        # v0.16.7: the Overview's appliance half (DECISIONS #318).
         "/app/views/broker/overview/keeping.js",
         "/app/views/broker/overview/pipeline.js",
-        # v0.16.7: active alarms by band, and what is on no band (DECISIONS #312).
         "/app/views/broker/overview/severity.js",
         # v0.21.0: the maintenance window. Four modules, on the seams Part IV draws — the
         # stepper, the per-target rule chips, the two time controls, and the marker every
@@ -184,10 +170,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/broker/maintenance/mwsummary.js",
         "/app/views/broker/maintenance/mwreview.js",
         "/app/views/broker/maintenance/mwwhen.js",
-        # v0.16.6: the Graph screen's second projection and its tables (DECISIONS #307, #310).
-        # v0.16.6: the timeline's controls, column chart and summary (DECISIONS #311).
         "/app/views/broker/network/marks.js",
-        # v0.16.6: evidence over time, and what cannot be drawn (DECISIONS #308).
         "/app/views/broker/learning/evidence.js",
         # v0.16.1: the console icon (F96). `img-src 'self'` forbids a data: URI.
         "/favicon.svg",
@@ -202,6 +185,7 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/charts/netgraph.js",
         "/app/charts/otdr.js",
         "/app/charts/portchart.js",
+        "/app/charts/sessions.js",
         "/app/views/broker/network/element.js",
         "/app/views/broker/network/oidtree.js",
         "/app/views/broker/network/importbox.js",
@@ -286,6 +270,9 @@ UNAUTHENTICATED_PATHS: frozenset[str] = frozenset(
         "/app/views/noc/files/filetext.js",
         "/app/views/noc/files/fileviewer.js",
         "/app/views/noc/files/otdrpicture.js",
+        "/app/views/noc/files/picture.js",
+        "/app/views/noc/files/sessions.js",
+        "/app/views/noc/files/sessionspicture.js",
         "/app/views/noc/files/trace.js",
         "/app/views/noc/overview/nockpis.js",
         "/app/views/noc/cases/caseclock.js",

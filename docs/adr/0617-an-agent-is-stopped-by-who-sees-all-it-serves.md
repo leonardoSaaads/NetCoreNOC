@@ -1,6 +1,6 @@
 # 617. An agent is stopped by who sees all it serves
 
-Release: v0.34.1
+Release: v0.35.0
 
 - **Context**: pausing an agent was a kill switch, reachable from any scope. In the laboratory a person limited to one
   customer was offered *Pause* on the agent that worked the case of another, and the server would have done it. The

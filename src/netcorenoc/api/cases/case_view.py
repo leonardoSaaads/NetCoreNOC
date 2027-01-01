@@ -169,7 +169,7 @@ def case_view(
     whole: bool = True,
 ) -> dict[str, Any]:
     """``whole`` is False for a scoped reader: the situation's derived name is built from every
-    member's address, in scope or not, so it is withheld and the case reads by its own title."""
+    member's address, in scope or not, so they read its root's alone, when it is theirs."""
     text = _text(reader)
     status = str(case["status"])
     current = cycles[-1] if cycles else None
@@ -229,7 +229,7 @@ def case_view(
         "situation": {
             "status": case["situation_status"],
             "severity": case["severity"],
-            "name": text(case["situation_name"] or "") if whole else "",
+            "name": text(case["situation_name" if whole else "root_name"] or ""),
             "members": case["members"],
         },
         "clocks": {

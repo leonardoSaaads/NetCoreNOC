@@ -186,7 +186,7 @@ pushed: no tag is on the remote before `v0.31.0` (F74), and nothing rests on the
 `PREREGISTRATION-0.14.0.md` §5.1 registers *"a fixed seed recorded in the gate"* without writing the
 number, so the gate document was the only place it existed outside the code. Same discipline, same
 move: the seed is **`20140000`**, copied from `docs/gates/v0.14.0-phase-6.md` §1 at `3ecf237`. The
-network, its operator and the ten-increment loop left the tree in v0.34.1: the loop had returned its
+network, its operator and the ten-increment loop left the tree in v0.35.0: the loop had returned its
 verdict, and nothing ran it. They are at `29823cd`, under `eval/simulation/`.
 
 ## The frozen `eval` output

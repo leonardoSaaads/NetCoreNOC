@@ -65,7 +65,6 @@ __all__ = [
     "is_sealed",
     "load_or_create",
     "parse_keys",
-    "read_key",
     "read_keys",
     "token_kid",
 ]
@@ -244,12 +243,6 @@ def load_or_create(path: Path) -> tuple[Vault, bool]:
     """
     keys, created = read_keys(path)
     return Vault.from_keys(keys), created
-
-
-def read_key(path: Path) -> tuple[bytes, bool]:
-    """The key in use in the key file at ``path`` — its first — and whether the file was created."""
-    keys, created = read_keys(path)
-    return keys[0], created
 
 
 def read_keys(path: Path) -> tuple[list[bytes], bool]:

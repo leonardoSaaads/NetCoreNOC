@@ -129,6 +129,9 @@ export class Situations extends Component {
         TABS.some(([value]) => value === state)) {
       this.setState({ status: state, pinned: new Set([sid]) });
     }
+    // Once the list has drawn it: a card halfway down a long list is not where the link led.
+    globalThis.setTimeout(() => globalThis.document.querySelector(`[data-sid="${sid}"]`)
+      ?.scrollIntoView?.({ block: "start" }), 0);
   }
 
   /** Re-read one open card's payload and re-freeze it (the operator, not the stream, asked). */

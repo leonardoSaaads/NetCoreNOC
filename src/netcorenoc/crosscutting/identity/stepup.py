@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from netcorenoc.store import Store
 
 __all__ = [
-    "SECOND_FACTOR_STATES",
     "StepUpOutcome",
     "confirm",
     "confirm_at_provider",
@@ -39,8 +38,6 @@ __all__ = [
     "second_factor",
 ]
 
-#: What the second-factor check may answer.
-SECOND_FACTOR_STATES = frozenset({"verified", "not-enrolled", "failed"})
 
 REFUSED = "confirm your username, password and authenticator code to do this"
 TOKEN_REFUSED = "a service token cannot confirm an identity; a person must do this"  # nosec B105

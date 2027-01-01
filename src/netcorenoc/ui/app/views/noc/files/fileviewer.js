@@ -1,7 +1,8 @@
 /* One file of a case, opened (ADR #602).
  *
  * What it is shown with is chosen by its kind, from `SHOWN`: a trace is drawn, a picture is a
- * picture, a text is read line by line. Anything else is taken away with Download, or read by a
+ * picture, a text is read line by line — with, before its lines, what a RADIUS file says
+ * (`sessions.js`). Anything else is taken away with Download, or read by a
  * plugin of the customer's (`fileplugin.js`). To show another kind is one line in that table.
  */
 
@@ -16,6 +17,7 @@ import { Destructive } from "../../../widgets/destructive.js";
 import { FileText, FileChanges } from "./filetext.js";
 import { ReadWith } from "./fileplugin.js";
 import { TraceCard } from "./trace.js";
+import { SessionsCard } from "./sessions.js";
 
 const text = ({ file, href, find }) => html`<${FileText} href=${href} name=${file.name} marks=${file.about.marks} find=${find} />`;
 
@@ -39,19 +41,20 @@ export function facts({ about, size, kind }) {
 export class FileViewer extends Component {
   constructor(props) {
     super(props);
-    this.state = { view: "file" };
+    this.state = { view: props.file.about.radius && !props.find ? "sessions" : "file" };
   }
 
   render({ sid, file, find, frozen, onClose, onChanged }, { view }) {
     const href = `/api/noc/cases/${sid}/files/${file.id}`;
     const compared = file.host && (file.kind === "text" || file.kind === "json");
+    const views = [file.about.radius ? ["sessions", "Sessions"] : null, ["file", "File"], compared ? ["changes", "What changed"] : null].filter(Boolean);
     const from = [file.host ? `from ${file.host}` : null, file.created_at ? relative(file.created_at) : null];
     const worked = can("cases.work") && !frozen;
     return html`<${Dialog} title=${file.name} icon=${file.about.icon} wide=${SHOWN[file.kind] === SHOWN.data ? true : "full"} onClose=${onClose}
         sub=${[facts(file), ...from].filter(Boolean).join(" · ")}>
       <div class="fv-bar">
-        ${compared ? html`<div class="seg" role="tablist" aria-label="Show">
-          ${[["file", "File"], ["changes", "What changed"]].map(([id, label]) => html`<button type="button" role="tab"
+        ${views.length > 1 ? html`<div class="seg" role="tablist" aria-label="Show">
+          ${views.map(([id, label]) => html`<button type="button" role="tab"
             key=${id} aria-selected=${view === id} class=${cx("seg-btn", view === id && "on")}
             onClick=${() => this.setState({ view: id })}>${label}</button>`)}</div>` : null}
         <a class="fv-get" href=${href} download=${file.name}><${Icon} name="download" /> Download</a>
@@ -61,7 +64,8 @@ export class FileViewer extends Component {
           apply=${() => post(`${href}/remove`)} onDone=${() => { onChanged(); onClose(); }} />` : null}
         ${worked ? html`<${ReadWith} sid=${sid} file=${file} onAnswer=${onChanged} />` : null}
       </div>
-      ${view === "changes" ? html`<${FileChanges} href=${href} host=${file.host} />` : (SHOWN[file.kind] || SHOWN.data)({ file, href, find })}
+      ${view === "sessions" ? html`<${SessionsCard} name=${file.name} about=${file.about} href=${href} open=${true} />`
+        : view === "changes" ? html`<${FileChanges} href=${href} host=${file.host} />` : (SHOWN[file.kind] || SHOWN.data)({ file, href, find })}
     </${Dialog}>`;
   }
 }

@@ -17,11 +17,10 @@
 import { html, Component, cx } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { Badge } from "../../../widgets/widgets.js";
-import { corpusFact, count, relative, timeTitle } from "../../../core/format.js";
+import { corpusFact, count, relative, situationName, timeTitle } from "../../../core/format.js";
 import { Icon } from "../../../widgets/icons.js";
 import { can } from "../../../core/session.js";
 import * as store from "../../../core/store.js";
-import { situationName } from "../situations/card.js";
 import { ModelHealth } from "../overview/models.js";
 import { LearningDiagram } from "./learnuml.js";
 
@@ -45,7 +44,7 @@ function JudgeList({ pending, judgeable }) {
   return html`<ul class="learn-list">
     ${rows.map(({ s, kind }) => html`<li key=${s.id} class="learn-row">
       <span class=${cx("learn-kind", kind === "proposal" && "is-proposal")}>${kind === "proposal" ? "Proposal" : "Verdict"}</span>
-      <a class="learn-name" href=${`#/situations/${s.id}`}>#${s.id} ${situationName(s) || "Situation"}</a>
+      <a class="learn-name" href=${`#/situations/${s.id}`}>#${s.id} ${situationName(s)}</a>
       <span class="learn-meta">${kind === "proposal"
         ? html`would join <a href=${`#/situations/${s.proposed_into}`}>#${s.proposed_into}</a>
             ${s.proposal_confidence == null ? "" : ` · ${Math.round(100 * s.proposal_confidence)}% sure`}`

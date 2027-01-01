@@ -1,6 +1,6 @@
 # 618. A service is back when its last alarm cleared
 
-Release: v0.34.1
+Release: v0.35.0
 
 - **Context**: in the laboratory a fibre was spliced at 05:38, the ports came back in seconds and the last alarm
   cleared at 05:38:32. The three outages on the case ended at 05:43:40. A situation whose alarms all cleared waits five

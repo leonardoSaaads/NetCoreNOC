@@ -270,7 +270,7 @@ export class Detail extends Component {
       ${/* A name is a label for the record (an RFO reads it), not an act on the situation: a
             resolved one can still be named. */ null}
       ${canEdit() ? html`<${NameField} sid=${sid} post=${post}
-          operatorName=${detail.operator_name} derivedName=${detail.derived_name}
+          operatorName=${detail.operator_name}
           onDone=${() => this.props.onChanged()} />` : null}
 
       ${detail.events && detail.events.length ? html`<${History} events=${detail.events} />` : null}

@@ -4,12 +4,12 @@
 .check-row { display: flex; align-items: flex-start; gap: var(--space-2); margin: var(--space-2) 0; color: var(--fg); }
 .check-row input { flex: none; margin-left: 0; }
 /* A password field inside a settings grid labels itself like the fields beside it. */
-.email-grid .pw-field > label, .snmp-user-grid .pw-field > label {
+.snmp-user-grid .pw-field > label {
   display: block; margin-bottom: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--fg-muted);
 }
 /* The same height as the inputs beside it (ADR #493): the sign-in screen's taller box is its own. */
-.email-grid .pw-row, .snmp-user-grid .pw-row { min-height: 0; }
-.email-grid .pw-field, .snmp-user-grid .pw-field { margin-bottom: 0; }
+.snmp-user-grid .pw-row { min-height: 0; }
+.snmp-user-grid .pw-field { margin-bottom: 0; }
 .save-bar { position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 2; padding: var(--space-3) 0; background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -8px 16px -12px rgba(0, 0, 0, 0.5); }
 .inline-add { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; }
 .inline-add input { min-width: 14rem; }
@@ -43,26 +43,6 @@
 .provider.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
 .provider-own { width: 32px; height: 32px; background: var(--bg-sunken); color: var(--fg-muted); font-size: 16px; }
 .brand-monogram { font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
-.email-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
-.email-server-head {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: 0; border: 0; background: transparent;
-  color: var(--fg); text-align: left; cursor: pointer;
-}
-.email-server-head:disabled { cursor: default; opacity: 1; }
-.email-server-head:hover:not(:disabled) { background: transparent; color: var(--accent); }
-.email-server-head + .email-grid { margin-top: var(--space-3); }
-.email-server-chev { margin-left: auto; display: inline-flex; transition: transform 120ms ease; }
-.email-server-chev.is-open { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .email-server-chev { transition: none; } }
-.email-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); align-items: start; margin-bottom: var(--space-3); }
-.email-grid input, .email-grid select { width: 100%; }
-/* A tick box in the grid is a tick box: the rule above once stretched it across the row and pushed
- * its words out of the panel (the "Server details" defect, ADR #493). */
-.email-grid .check-row { margin: 0; }
-.email-grid .check-row input { width: auto; }
-.email-wide { grid-column: 1 / -1; }
-.email-test { margin-top: var(--space-3); }
-
 .apiref-start ol { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--space-2); }
 .apiref-bar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin-bottom: var(--space-3); }
 .apiref-bar input[type="search"] { min-width: 16rem; flex: 1; }

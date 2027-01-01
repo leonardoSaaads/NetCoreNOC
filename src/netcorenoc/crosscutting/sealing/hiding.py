@@ -7,10 +7,10 @@ customer. So :func:`hide` writes :data:`HIDDEN` in their place where the text en
 answer (`executor.py`, `telnet.py`), a file a routine brings, one a person attaches
 (`casefiles.py`). What is hidden is never stored, so there is nothing to protect afterwards.
 
-It knows the ways of Cisco, Juniper, Nokia, Huawei, Arista, Ciena and MikroTik, of JSON, XML and
-``name=value``, and what a hash looks like whatever stands before it. **It is not a proof**: a
-vendor may write a secret in a way nobody listed here, so a routine names others with ``hide``. What
-is not text cannot be cleaned, and is said to be so where it is shown.
+It knows the ways of Cisco, Juniper, Nokia, Huawei, Arista, Ciena and MikroTik, of FreeRADIUS's own
+log, of JSON, XML and ``name=value``, and what a hash looks like whatever stands before it. **It is
+not a proof**: a vendor may write a secret in a way nobody listed here, so a routine names others
+with ``hide``. What is not text cannot be cleaned, and is said to be so where it is shown.
 
 A BGP community is not a secret and stays; so does *Failed password for root*.
 
@@ -40,7 +40,7 @@ _TYPE = (
 _VALUE = r"(?P<value>\"(?:[^\"\\]|\\.)*\"|'[^']*'|\S+)"
 #: What follows `password` when a sentence is about one.
 _PROSE = (
-    r"(?!(?:for|from|is|was|has|have|not|of|to|on|and|or|the|by|with|at|in|expire[sd]?|changed?|"
+    r"(?!(?:for|from|is|was|has|have|does|did|do|not|of|to|on|and|or|the|by|with|at|in|expire[sd]?|changed?|"
     r"encryption|recovery|strength-check|policy|required|prompt|attempts?|failure|failed|aging|"
     r"history|length|ok|reset|updated?|login|none|null|true|false|add|set|print|remove|disable|enable|\{|\[|\(|<hidden>)"
     r"(?=[\s.,;:\"']|\Z))"
@@ -66,6 +66,12 @@ _RULES = (
         rf"[-_ ]?(?:key|token)|\btoken|\bpwd|[_-]pass){_IS}{_TYPE}{_PROSE}{_VALUE}"
     ),
     _rule(rf"(?:tacacs|radius)\S{{0,40}}[ \t][^\n]{{0,200}}?\bkey[ \t]{{1,8}}{_TYPE}{_VALUE}"),
+    # What FreeRADIUS logs of a sign-in, `[user/password]`, and the keys it gives a concentrator.
+    _rule(
+        r"\bLogin[ ](?:OK|incorrect)\b[^\n\[]{0,300}\[[^\s/\]]{1,253}/(?!<)(?P<value>.{1,256}?)"
+        r"(?=\][ ]\(from[ ]client)"
+    ),
+    _rule(r"\bMPPE-(?:send|recv)-key[ \t=:]{1,8}(?P<value>\"[^\"]*\"|[^\s>]+)"),
     _rule(rf"\A[ \t]*key[ \t]{{1,8}}(?:\d|hexadecimal|ascii-text)[ \t]{{1,8}}{_VALUE}"),
     _rule(rf"message-digest-key[ \t]{{1,8}}\d{{1,3}}[ \t]{{1,8}}\w+[ \t]{{1,8}}{_TYPE}{_VALUE}"),
     _rule(rf"isakmp[ \t]{{1,8}}key[ \t]{{1,8}}{_TYPE}{_VALUE}"),
@@ -96,7 +102,7 @@ _RULES = (
 #: A line with none of these has none of the above: most lines are asked this and nothing more.
 _MAY = _rule(
     r"pass|secret|key|token|psk|pre-?shared|community|cipher|snmp|tacacs|radius|auth|priv|pwd|"
-    r"bearer|\$\w{1,4}\$|%[\^$@]%|://"
+    r"bearer|login|\$\w{1,4}\$|%[\^$@]%|://"
 )
 #: A document on one line is read in pieces of about this size, each ending before a JSON name or
 #: between two tags: one search over all of it would hold up everything else this process does.

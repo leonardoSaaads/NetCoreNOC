@@ -12,7 +12,7 @@
 
 import { html, Component, cx } from "../../../core/dom.js";
 import { Badge, SectionMark } from "../../../widgets/widgets.js";
-import { count, plural, relative, timeTitle } from "../../../core/format.js";
+import { count, plural, relative, situationName, timeTitle } from "../../../core/format.js";
 
 const SHOWN = 6;
 
@@ -56,7 +56,7 @@ export class SituationSummary extends Component {
         ? html`<ul class="sitsum-list" role="tabpanel">${rows.map((s) => html`<li key=${s.id}>
             <a href=${`#/situations/${s.id}`} class="sitsum-row">
               <span class="sitsum-id">#${s.id}</span>
-              <span class="sitsum-name">${s.operator_name || s.model_name || s.derived_name || "unnamed"}</span>
+              <span class="sitsum-name">${situationName(s)}</span>
               ${s.maintenance ? html`<${Badge} tone="warn">MW<//>` : null}
               <span class="sitsum-size">${plural(s.alarm_count, "alarm")}</span>
               <span class="sitsum-age" title=${timeTitle(s.updated_at)}>${relative(s.updated_at)}</span>

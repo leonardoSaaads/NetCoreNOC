@@ -8,7 +8,8 @@ from typing import Any
 from test_case_evidence_dom import _lead
 from test_noc_dom import _case_routes
 
-from netcorenoc.engine.noc import casefiles, playbook
+import radiusfile
+from netcorenoc.engine.noc import casefiles, playbook, radiusview
 from netcorenoc.engine.noc.casefiles import Keep
 from netcorenoc.store import Store
 
@@ -133,6 +134,33 @@ async def test_the_feed_says_what_a_file_is_and_a_press_opens_it(store: Store) -
     assert "From the first line" in ran["around"]["buttons"]
     assert said("Lines 102-501 of 501") in ran["end"]["screen"]
     assert "Last lines" not in ran["end"]["buttons"]
+
+
+@dom_test
+async def test_a_concentrators_file_is_drawn_in_the_feed_and_read_by_port(store: Store) -> None:
+    """ADR #621: what fell, how much of it came back and why, before the file is opened."""
+    routes, here = await _routes(store)
+    evening = casefiles.of("detail-20260101", radiusfile.detail().encode())
+    file = KEPT | {"id": 7, "kind": "text", "name": "detail-20260101", "about": evening.about}
+    for post in routes[f"{here}/feed"]["json"]["posts"]:
+        post["files"] = [file]
+    routes[f"{here}/files"] = {"files": [file]}
+    routes[f"{here}/files/7/sessions"] = radiusview.sessions(casefiles.readable(evening.data))
+    ran = _run(routes, here, ["see", "feed"], ["press", "detail-20260101"], ["see", "open"])
+    feed = ran["feed"]["screen"]
+    assert "00:10:00 4 of 4 fell on pon2" in feed and "Lost-Carrier 3 came back" in feed
+    for words in (
+        "Online at the end 11",
+        "Ended by",
+        "As a table",
+        "The line 4",
+        "Most at once 13",
+    ):
+        assert words in feed, words
+    assert "Picture" in ran["feed"]["buttons"] and "user1" not in feed
+    opened = ran["open"]["screen"]
+    assert "Sessions" in ran["open"]["buttons"] and "File" in ran["open"]["buttons"]
+    assert "pon1" in opened and "Worst moment" in opened
 
 
 @dom_test

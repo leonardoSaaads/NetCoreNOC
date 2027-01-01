@@ -13,7 +13,7 @@
 import { html, Component } from "../../../core/dom.js";
 import { CopyButton } from "../../../widgets/copy.js";
 import { SeverityChip } from "../../../widgets/widgets.js";
-import { band, absolute, count, TIMEZONE } from "../../../core/format.js";
+import { band, absolute, count, situationName, TIMEZONE } from "../../../core/format.js";
 import { spanText } from "../../../charts/chartdata.js";
 
 const ROWS = 30;
@@ -58,7 +58,7 @@ export class Sequence extends Component {
   text(rows, t0) {
     const s = this.props.situation;
     return [
-      `Situation #${s.id} — ${s.operator_name || s.model_name || s.derived_name || "unnamed"}`,
+      `Situation #${s.id} — ${situationName(s)}`,
       `Sequence of events (times ${TIMEZONE})`,
       ...rows.map((r) => `${offset(r.first - t0).padEnd(10)} ${absolute(r.first)}  ${r.element}  ` +
         `${r.trap}${r.alarms > 1 ? `  (x${r.alarms})` : ""}${r.rank != null ? `  [${band(r.rank).label}]` : ""}`),

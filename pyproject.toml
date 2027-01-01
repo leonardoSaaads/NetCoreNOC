@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "netcorenoc"
-version = "0.34.1"
+version = "0.35.0"
 description = "Zero-configuration SNMP trap correlator: devices, topology, and root cause learned from the raw trap stream"
 readme = "README.md"
 license = "Apache-2.0"
@@ -110,6 +110,7 @@ netcorenoc = [
     # `tools/trappack_build.py`. Without these lines a wheel would ship a pack that is empty.
     "ingest/vocabulary/trappack.tsv.gz",
     "ingest/vocabulary/trapobjects.tsv.gz",
+    "ingest/vocabulary/trapcolumns.tsv.gz",
     "ingest/vocabulary/syslog.yaml",  # ADR #606: the syslog messages that are alarms
     # ADR #512: the proxy's installers, service unit, sample configuration and its guide — the
     # appliance serves them at /proxy/ for a customer's host to download.

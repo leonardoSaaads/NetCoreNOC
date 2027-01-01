@@ -65,6 +65,7 @@ NOC_ROUTE_PERMISSIONS: dict[tuple[str, str], str] = {
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"): "cases.read",
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "cases.work",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "cases.read",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"): "cases.read",
     ("GET", "/api/noc/cases/{sid}/readings"): "cases.read",
     ("GET", "/api/noc/cases/{sid}/log"): "cases.work",  # ADR #606: a device's own words
     ("GET", "/api/noc/cases/{sid}/impact"): "cases.read",  # ADR #609
@@ -214,6 +215,7 @@ NOC_ROUTE_SCOPE: dict[tuple[str, str], Literal["scoped", "unscoped", "admin_only
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/changes"): "scoped",
     ("POST", "/api/noc/cases/{sid}/files/{file_id}/remove"): "scoped",
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"): "scoped",
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"): "scoped",
     ("GET", "/api/noc/cases/{sid}/readings"): "scoped",
     ("GET", "/api/noc/cases/{sid}/log"): "scoped",
     ("GET", "/api/noc/cases/{sid}/impact"): "scoped",

@@ -132,6 +132,42 @@ def test_a_workbook_reads_as_its_rows_and_one_with_a_dtd_is_refused() -> None:
         circuits.parse_table([["a", "b"], ["1", "2"]])
 
 
+@pytest.mark.parametrize("mark", [",", ";", "\t"])
+@pytest.mark.parametrize(
+    "header",
+    [
+        ("Circuit ID", "Site A", "Site B", "BW", "Device", "Port", "Device", "PON", "Notes"),
+        (
+            "Circuito",
+            "Ponta A",
+            "Ponta B",
+            "Velocidade",
+            "Equipamento",
+            "Porta",
+            "OLT",
+            "PON",
+            "Notes",
+        ),
+    ],
+)
+def test_a_sheet_of_one_header_row_still_says_what_each_circuit_crosses(
+    header: tuple[str, ...], mark: str
+) -> None:
+    """ADR #622, seen in the lab: a plain sheet of a provider, in English or Portuguese and with
+    the semicolons Excel writes there, lost its path to loose attributes, and with the path went
+    the circuits a fault reaches."""
+    row = ("FTTH-01", "Centro", "Norte", "1G", "BNG-01", "ge-0/0/1", "OLT-01", "0/1/3", "VIP")
+    (found,) = circuits.parse_table(
+        circuits.read_text_table("\n".join(mark.join(line) for line in (header, row)))
+    )
+    assert (found["designation"], found["a_end"], found["bandwidth"]) == (*row[:2], "1G")
+    assert [(h["site"], list(h["fields"].values())) for h in found["path"]] == [
+        ("BNG-01", ["ge-0/0/1"]),
+        ("OLT-01", ["0/1/3"]),
+    ]
+    assert found["attributes"] == {"Notes": "VIP"}
+
+
 def test_a_document_is_what_its_first_bytes_say() -> None:
     assert doctext.classify("topology.pdf", _pdf("Rack R1C3")).ext == "pdf"
     with pytest.raises(doctext.DocError, match="does not start"):

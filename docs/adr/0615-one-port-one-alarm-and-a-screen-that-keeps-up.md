@@ -1,6 +1,6 @@
 # 615. One port, one alarm, and a screen that keeps up
 
-Release: v0.34.1
+Release: v0.35.0
 
 - **Context**: a dark fibre with three 10G services was cut and spliced in a Kubernetes laboratory, with traps, syslog
   and the reading of the ports all on. Each part was right and together they were not: a port was two alarms, one of

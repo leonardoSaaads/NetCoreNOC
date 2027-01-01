@@ -45,7 +45,6 @@ def test_a_key_file_holds_the_key_in_use_first_then_the_previous_ones(tmp_path: 
     path.chmod(0o600)
     keys, created = vault.read_keys(path)
     assert keys == [NEW, OLD] and not created
-    assert vault.read_key(path) == (NEW, False)
     keyring = vault.Vault.from_keys(keys)
     assert keyring.kids == (keyring.kid, vault.Vault.from_key(OLD).kid)
     with pytest.raises(vault.VaultError, match="same key twice"):

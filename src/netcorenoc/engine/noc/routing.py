@@ -46,7 +46,6 @@ __all__ = [
     "not_served",
     "pick_entry",
     "serves",
-    "tier_label",
     "tiers_for",
     "with_people",
 ]
@@ -293,8 +292,3 @@ def pick_entry(
 def anyone_ready(everyone: Mapping[int, Mapping[str, Any]], loads: Mapping[int, int]) -> bool:
     """Whether any agent could take a queued case of some priority — the loop's quick check."""
     return any(pick_entry(everyone, loads, priority=level) is not None for level in START_TIER)
-
-
-def tier_label(tier: int | None, with_team: bool) -> str:
-    """The handbook's Working status for a case's level."""
-    return "With the NOC team" if with_team else f"With NOC Tier {tier or 1}"

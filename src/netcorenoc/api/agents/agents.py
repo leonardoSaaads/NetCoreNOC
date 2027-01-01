@@ -181,15 +181,14 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         its activity over ``days`` (runs per day and status, cases by priority and status)."""
         span = min(max(days, 1), 90)
         scope = await ctx.scope_for(principal)
+        theirs = None if scope.unrestricted else scope.ne_ids
         async with store.reading():
             people = await everyone(scope)
             if agent_id not in people:
                 raise HTTPException(status_code=404, detail=NO_SUCH)
             runs = await store.noc_agent_runs(agent_id, limit=20)
-            cases_ = await store.noc_agent_cases(agent_id)
-            activity = await store.noc_agent_activity(
-                agent_id, time.time() - span * DAY, None if scope.unrestricted else scope.ne_ids
-            )
+            cases_ = await store.noc_agent_cases(agent_id, ne_ids=theirs)
+            activity = await store.noc_agent_activity(agent_id, time.time() - span * DAY, theirs)
         if not scope.unrestricted:  # ADR #499: what it did for the caller's customers only
             runs = [r for r in runs if await in_scope(r["situation_id"], scope)]
             cases_ = [c for c in cases_ if await in_scope(c["situation_id"], scope)]

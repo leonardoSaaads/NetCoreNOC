@@ -12,7 +12,7 @@
 import { html, Component } from "../../../core/dom.js";
 import { get } from "../../../core/api.js";
 import { SeverityChip, Badge } from "../../../widgets/widgets.js";
-import { SCALE, UNPLACED, count, plural, relative, timeTitle } from "../../../core/format.js";
+import { SCALE, UNPLACED, count, plural, relative, situationName, timeTitle } from "../../../core/format.js";
 import { MaintenanceMark } from "../maintenance/mwmarker.js";
 import { repeats } from "./marks.js";
 
@@ -91,7 +91,7 @@ export class ElementPanel extends Component {
               <a class="elp-row" href=${`#/situations/${s.id}`}>
                 <span class="elp-sid">#${s.id}</span>
                 <span class="elp-body">
-                  <span class="elp-text">${s.operator_name || s.model_name || s.derived_name || "unnamed"}</span>
+                  <span class="elp-text">${situationName(s)}</span>
                   <span class="elp-sub"><${Badge} tone=${s.status === "new" ? "warn" : null}>${s.status}<//>
                     ${" "}${plural(s.alarm_count, "alarm")}</span>
                 </span>

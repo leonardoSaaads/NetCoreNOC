@@ -218,6 +218,7 @@ button.pl-row:hover { background: color-mix(in srgb, var(--accent) 6%, transpare
 .acct-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; margin: var(--space-2) 0; }
 .acct-chips b { width: 100%; font-size: var(--fs-xs); font-weight: 500; color: var(--fg-muted); }
 .chip-static { font-size: var(--fs-xs); padding: 1px var(--space-2); border: 1px solid var(--line-strong); border-radius: 999px; }
+.chip-static .mono { font-size: inherit; }
 @media (max-width: 460px) { .acct-cats li { grid-template-columns: 8rem minmax(0, 1fr) 2.5rem; } }
 .danger-link { color: var(--alarm); }
 .token-row .destructive, .pe-foot .destructive { flex-basis: 100%; }

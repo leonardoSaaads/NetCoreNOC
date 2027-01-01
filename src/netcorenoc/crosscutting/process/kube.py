@@ -70,7 +70,6 @@ _MEMORY_UNITS = {
     "Ti": 2**40,
 }
 _QUANTITY = re.compile(r"^([0-9]+(?:\.[0-9]+)?)([a-zA-Z]*)$")
-_RESIZING = {"PodResizePending": "pending", "PodResizeInProgress": "in_progress"}
 #: An operator's API (group/version), and a name (RFC 1123 subdomain): nothing else is ever put
 #: in a request's path.
 _API = re.compile(r"^[a-z0-9]([-a-z0-9.]*[a-z0-9])?/v[0-9]+((alpha|beta)[0-9]+)?$")

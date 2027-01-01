@@ -40,9 +40,6 @@
 .light-grey .light-word { color: var(--fg-muted); }
 .light-compact .light-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
-.secrets-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
-.secrets-counts { display: inline-flex; align-items: center; gap: var(--space-2); }
-.secrets-count { font-variant-numeric: tabular-nums; margin-right: var(--space-2); }
 .secrets-table .row-selected { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 table.secrets-table td { vertical-align: middle; }
 .secret-open { padding: 0; text-align: left; }

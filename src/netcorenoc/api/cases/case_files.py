@@ -29,7 +29,7 @@ from netcorenoc.api.core.declare import DeclaredRoutes
 from netcorenoc.api.noc.noc_gate import is_agent
 from netcorenoc.crosscutting import shaping
 from netcorenoc.crosscutting.identity import auth
-from netcorenoc.engine.noc import casefiles, feed, filelines
+from netcorenoc.engine.noc import casefiles, feed, filelines, radiusview
 from netcorenoc.engine.noc.readings import Reading
 
 NO_FILE = "no such file"
@@ -183,7 +183,20 @@ def register(app: FastAPI, ctx: AppContext) -> None:
         found, _case = await file_of(ctx, sid, file_id, request, principal)
         if found["kind"] != "otdr":
             raise HTTPException(status_code=404, detail="that file is not a trace")
-        return casefiles.drawn(bytes(found["content"]))
+        return await asyncio.to_thread(casefiles.drawn, bytes(found["content"]))
+
+    @route.get("/api/noc/cases/{sid}/files/{file_id}/sessions")
+    async def case_sessions(
+        sid: int, file_id: int, request: Request, principal: auth.Principal = Depends(security)
+    ) -> dict[str, Any]:
+        """What a concentrator's RADIUS file says: the sessions along the time, why they ended and
+        on which port. It names no subscriber."""
+        found, _case = await file_of(ctx, sid, file_id, request, principal)
+        content = bytes(found["content"])
+        said = await asyncio.to_thread(lambda: radiusview.sessions(casefiles.readable(content)))
+        if said is None:
+            raise HTTPException(status_code=404, detail="that file says nothing of sessions")
+        return said
 
     @route.get("/api/noc/cases/{sid}/files/{file_id}/text", operation_id="noc_read_case_file")
     async def case_file_text(

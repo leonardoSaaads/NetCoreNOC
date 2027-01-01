@@ -38,7 +38,6 @@ from netcorenoc.engine.noc.cases import FIELD_LIMITS, PENDING
 
 __all__ = [
     "MAX_BODY",
-    "MAX_READERS",
     "MENTION",
     "VISIBILITIES",
     "Reader",
@@ -66,8 +65,6 @@ MENTION = re.compile(r"@\[([^\]\n]{1,80})\]\((user|agent):(\d{1,9})\)")
 _TYPED = re.compile(r"(?:\A|(?<=[\s(]))@([^\W\d_][\w.\-]{0,39})")
 #: The most a post may mention: a feed is not a mailing list.
 MAX_MENTIONS = 10
-#: The most people one `specified` post may name.
-MAX_READERS = 20
 
 #: Candidates only; each is confirmed by `ipaddress` before anything is replaced. Both patterns are
 #: single character classes under a bounded repeat: linear, whatever the input.

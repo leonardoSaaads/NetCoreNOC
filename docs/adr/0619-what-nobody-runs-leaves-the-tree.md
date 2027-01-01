@@ -1,6 +1,6 @@
 # 619. What nobody runs leaves the tree
 
-Release: v0.34.1
+Release: v0.35.0
 
 - **Context**: rounds of work left files behind. An MQTT server nobody asked for (`examples/`), three laboratories run
   once by hand (`tests/lab/`), a simulated network and its ten-increment loop whose verdict v0.14.0 recorded

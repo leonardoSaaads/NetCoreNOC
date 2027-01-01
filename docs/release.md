@@ -33,8 +33,8 @@ asked to upgrade.
 
    ```sh
    git switch main && git pull --ff-only
-   git tag -a v0.34.1 -m "v0.34.1 — one port, one alarm"
-   git push origin v0.34.1
+   git tag -a v0.35.0 -m "v0.35.0 — one port, one alarm, one server less"
+   git push origin v0.35.0
    ```
 
 4. **Follow the [`Release` workflow](https://github.com/leonardoSaaads/NetCoreNOC/actions/workflows/release.yml)**:

@@ -61,11 +61,9 @@ from netcorenoc.engine.model.background import BACKGROUND
 __all__ = [
     "MIN_SCORE_SPREAD",
     "SPREAD_META_KEY",
-    "WALL_CLOCK_META_KEY",
     "admission",
     "probe_features",
     "resolve_spread_floor",
-    "resolve_wall_clock_floor",
     "verdict",
 ]
 
@@ -78,8 +76,6 @@ MIN_SCORE_SPREAD = 0.01
 # persists operator configuration (DECISIONS #111/#114) — no route and no capability for a value no
 # scoped principal may read anyway.
 SPREAD_META_KEY = "config.min_score_spread"
-# The optional wall-clock lower bound. **Mechanism class, default zero, and a proxy.**
-WALL_CLOCK_META_KEY = "config.min_score_us"
 
 
 def probe_features() -> list[LinkFeatures]:
@@ -122,21 +118,6 @@ def resolve_spread_floor(stored: str | None) -> tuple[float, str | None]:
             f"ignored; the project floor {MIN_SCORE_SPREAD} is in effect. It may only ever be "
             "raised."
         )
-
-
-def resolve_wall_clock_floor(stored: str | None) -> float:
-    """The optional wall-clock lower bound, in microseconds. **Mechanism class, default zero.**
-
-    Zero means *no wall-clock floor*, which is the shipped state and the honest one: §4.1 measured
-    that the clock cannot separate a working model from a degenerate one. A deployment may set it,
-    and the surface tells them it is a proxy and which check is the real one.
-    """
-    if stored is None:
-        return 0.0
-    try:
-        return max(0.0, float(stored))
-    except TypeError, ValueError:
-        return 0.0
 
 
 def admission(

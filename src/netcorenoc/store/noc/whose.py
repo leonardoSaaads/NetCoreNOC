@@ -8,7 +8,7 @@ of them can answer for a different customer than another. Constants, no query of
 
 from __future__ import annotations
 
-__all__ = ["COVERS", "CUSTOMERS", "IN_SCOPE", "WHOSE"]
+__all__ = ["COVERS", "CUSTOMERS", "IN_SCOPE", "NAMES", "WHOSE"]
 
 _OWNERS = (
     "SELECT COALESCE(wn.organization_id, wb.organization_id) AS customer FROM situation_alarm wa "
@@ -22,6 +22,8 @@ WHOSE = (
     "(SELECT CASE WHEN min(w.customer) = max(w.customer) THEN min(w.customer) END "  # nosec B608
     f"FROM ({_OWNERS}) w)"
 )
+#: What the situation ``s`` is called from, as `called_by_root` reads it (ADR #622).
+NAMES = "COALESCE(s.operator_name, s.model_name) AS given_name, s.derived_name, s.root_alarm_id"
 #: Whether the case ``c`` holds an element that a limited reader sees: their numbers, an array.
 IN_SCOPE = (
     "EXISTS (SELECT 1 FROM situation_alarm sa JOIN alarm a ON a.id = sa.alarm_id "

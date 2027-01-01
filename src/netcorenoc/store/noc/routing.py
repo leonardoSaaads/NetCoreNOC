@@ -11,7 +11,7 @@ from typing import Any
 
 from netcorenoc.ingest.vocabulary import known_oids
 from netcorenoc.store.core.base import StoreBase
-from netcorenoc.store.noc.whose import COVERS, CUSTOMERS, IN_SCOPE
+from netcorenoc.store.noc.whose import COVERS, CUSTOMERS, IN_SCOPE, NAMES
 
 #: Statuses in which a case is still the agents' to conclude: not waiting on someone outside the
 #: NOC, not confirming a resolution, not over.
@@ -142,18 +142,25 @@ class NocRoutingMixin(StoreBase):
         )
         return {int(r[0]): int(r[1]) for r in await cur.fetchall()}
 
-    async def noc_agent_cases(self, agent_id: int, limit: int = 50) -> list[dict[str, Any]]:
-        """The cases an agent has, or took, most recent first — for its page."""
+    async def noc_agent_cases(
+        self, agent_id: int, limit: int = 50, ne_ids: frozenset[int] | None = None
+    ) -> list[dict[str, Any]]:
+        """The cases an agent has, or took, most recent first — for its page. A reader limited to
+        ``ne_ids`` is told a root only when it is one of theirs."""
         cur = await self.conn.execute(
             "SELECT c.situation_id, c.status, c.priority, c.title, c.tier, c.updated_at, "
-            "COALESCE(s.operator_name, s.model_name, s.derived_name) AS situation_name "
+            f"{NAMES} "  # nosec B608 - literals
             "FROM noc_case c JOIN situation s ON s.id = c.situation_id "
             "WHERE c.agent_id = ? OR c.situation_id IN (SELECT DISTINCT situation_id "
             "FROM noc_agent_run WHERE agent_id = ? AND situation_id IS NOT NULL) "
             "ORDER BY c.updated_at DESC LIMIT ?",
             (agent_id, agent_id, limit),
         )
-        return [dict(r) for r in await cur.fetchall()]
+        rows = [dict(r) for r in await cur.fetchall()]
+        named = await self.called_by_root(rows, ne_ids)  # type: ignore[attr-defined]
+        kept = ("situation_id", "status", "priority", "title", "tier", "updated_at")
+        name = "situation_name" if ne_ids is None else "root_name"
+        return [{k: row[k] for k in kept} | {"situation_name": row[name]} for row in named]
 
     async def noc_case_neighbours(self, situation_id: int, since: float) -> list[dict[str, Any]]:
         """Other cases on the same devices as this one — live, or changed since ``since`` — newest

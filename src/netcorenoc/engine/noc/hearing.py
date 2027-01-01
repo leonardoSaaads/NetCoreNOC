@@ -43,6 +43,8 @@ __all__ = ["MAX_NAMED", "QUIET_S", "News", "apply", "plan", "sentence"]
 
 #: Alarms named in one event, per kind; the rest are counted.
 MAX_NAMED = 6
+#: Places named of one trap on one device: a cut PON raises the same one for each of its ONTs.
+MAX_PLACES = 3
 #: How long an alarm the case was just told of waits before its next news.
 QUIET_S = 300.0
 
@@ -116,10 +118,9 @@ def plan(
     return out
 
 
-def _named(alarm: Mapping[str, Any]) -> str:
-    """`linkDown on tim-rjo-barra-crs326 (ether5) [flapping, cleared since]` — the qualifiers in
-    brackets, so a list of several alarms reads as a list (ADR #476's lab)."""
-    where = f" ({alarm['instance']})" if alarm.get("instance") else ""
+def _said(alarm: Mapping[str, Any]) -> str:
+    """What is true of it now, in brackets, so a list of several alarms reads as a list (ADR #476's
+    lab): ` [flapping, cleared since]`."""
     said = [
         word
         for word, on in (("flapping", alarm.get("flapping")), ("cleared since", alarm.get("since")))
@@ -127,9 +128,23 @@ def _named(alarm: Mapping[str, Any]) -> str:
     ]
     if alarm.get("elsewhere"):
         said.append(f"now in situation #{alarm['elsewhere']}")
-    return f"{alarm['what']} on {alarm['element']}{where}" + (
-        f" [{', '.join(said)}]" if said else ""
-    )
+    return f" [{', '.join(said)}]" if said else ""
+
+
+def _listed(alarms: Sequence[Mapping[str, Any]]) -> str:
+    """`linkDown on crs326 (ether5), ontLos on olt-1 (0/1/3/1, 0/1/3/2, 0/1/3/3 and 13 more)`: the
+    same trap of the same device once, with its places."""
+    groups: dict[tuple[str, str], list[str]] = {}
+    for alarm in alarms:
+        name = f"{alarm['what']} on {alarm['element']}"
+        groups.setdefault((name, _said(alarm)), []).append(str(alarm.get("instance") or ""))
+    names = []
+    for (name, said), places in list(groups.items())[:MAX_NAMED]:
+        shown, more = [p for p in places if p][:MAX_PLACES], len(places) - MAX_PLACES
+        where = f" ({', '.join(shown)}{f' and {more} more' if more > 0 else ''})" if shown else ""
+        names.append(f"{name}{where}{said}")
+    left = sum(len(places) for places in list(groups.values())[MAX_NAMED:])
+    return ", ".join(names) + (f" and {left} more" if left else "")
 
 
 def sentence(found: News) -> str:
@@ -140,11 +155,8 @@ def sentence(found: News) -> str:
         ("raised again", found.raised),
         ("cleared", found.cleared),
     ):
-        if not rows:
-            continue
-        names = ", ".join(_named(a) for a in rows[:MAX_NAMED])
-        more = len(rows) - MAX_NAMED
-        parts.append(f"{word}: {names}{f' and {more} more' if more > 0 else ''}")
+        if rows:
+            parts.append(f"{word}: {_listed(rows)}")
     return "Its alarms on the Broker — " + "; ".join(parts) + "."
 
 

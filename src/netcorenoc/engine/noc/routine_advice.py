@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from netcorenoc.engine.noc import case_ops, casefiles, filelines, stepact
+from netcorenoc.engine.noc import case_ops, casefiles, filelines, radiusview, stepact
 from netcorenoc.engine.noc.case_ops import Actor
 from netcorenoc.engine.noc.readings import told
 from netcorenoc.engine.noc.routine_walk import Loader, Run, base_values, walk
@@ -57,7 +57,8 @@ def _opened(file: casefiles.CaseFile) -> dict[str, Any]:
     if file.kind == "otdr":
         return casefiles.drawn(file.data)
     if file.kind in filelines.TEXTS:
-        return filelines.part(filelines.lines_of(file.kind, file.data), most=_FIRST_LINES)
+        part = filelines.part(filelines.lines_of(file.kind, file.data), most=_FIRST_LINES)
+        return part | {"sessions": radiusview.sessions(casefiles.readable(file.data))}
     return {}
 
 

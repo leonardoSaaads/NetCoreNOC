@@ -4,13 +4,17 @@ Written by `make adr-index` from the files of this folder; do not edit it. `#N`,
 `DECISIONS #N` anywhere in this repository name the file whose name starts with that number. The
 rules are in [`README.md`](README.md).
 
-## v0.34.1
+## v0.35.0
 
 - [615](0615-one-port-one-alarm-and-a-screen-that-keeps-up.md) One port, one alarm, and a screen that keeps up
 - [616](0616-a-routine-that-waits-to-be-asked-says-where-it-works.md) A routine that waits to be asked says where it works
 - [617](0617-an-agent-is-stopped-by-who-sees-all-it-serves.md) An agent is stopped by who sees all it serves
 - [618](0618-a-service-is-back-when-its-last-alarm-cleared.md) A service is back when its last alarm cleared
 - [619](0619-what-nobody-runs-leaves-the-tree.md) What nobody runs leaves the tree
+- [620](0620-what-a-trap-says-is-read-from-its-mib.md) What a trap says is read from its MIB
+- [621](0621-a-concentrators-file-is-read-as-sessions.md) A concentrator's file is read as sessions
+- [622](0622-a-case-is-called-by-its-probable-root.md) A case is called by its probable root
+- [623](0623-a-server-that-dies-is-noticed-in-seconds.md) A server that dies is noticed in seconds
 
 ## v0.34.0
 

@@ -79,30 +79,9 @@ p.verdict {
   align-items: center; gap: var(--space-2); margin-bottom: var(--space-2);
   font-size: var(--fs-sm);
 }
-.models-bar {
-  display: flex; align-items: center; gap: var(--space-2);
-  margin-top: var(--space-2); font-size: var(--fs-xs);
-}
-.models-head {
-  margin: 0 0 var(--space-2); font-size: var(--fs-xs); text-transform: uppercase;
-  letter-spacing: .04em; color: var(--fg-muted);
-}
-.models-none { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg-muted); }
-.models-said { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--fg); }
-.models-acts {
-  margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line);
-  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
-}
 @media (max-width: 560px) {
   .floor { grid-template-columns: minmax(0, 1fr) auto; }
 }
-
-.models-next {
-  margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-3);
-  background: var(--bg-raised); border-left: 3px solid var(--accent);
-  border-radius: var(--radius-1); font-size: var(--fs-sm);
-}
-.models-acts .models-none { flex: 1 1 100%; margin: 0; }
 
 /* The window picker as one segmented control (ADR #479): a sunken track, the chosen window a
    raised chip on it — the shape Paperclip and every modern console uses for "one of these". */

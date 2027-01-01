@@ -819,8 +819,8 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # modules, and the file gNMIc runs from.
     # ADRs #612-#614: 617 -> 637 — thirteen /api pairs (a broker's access, its share with the NOC
     # and its collector; the circuits as they are now), five UI modules and two stylesheets.
-    # ADR #615: 637 -> 639 — two UI modules (`live`, the one stream; `updates`, who it tells).
-    assert len(served) == 639, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #621: 639 -> 644 — what a RADIUS file says, and four UI modules that draw it.
+    assert len(served) == 644, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -839,7 +839,7 @@ async def test_f43_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #605-#606: 294 -> 304, who answers (three), a broker's syslog and what devices logged.
     # ADRs #608, #609, #611: 304 -> 311, two for cables, a case's impact, a customer's records.
     # ADRs #612-#614: 311 -> 324, a broker's access, its share and collector; circuits as they are.
-    assert len(api_pairs) == 324, (
+    assert len(api_pairs) == 325, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1108,8 +1108,8 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # modules, and the file gNMIc runs from.
     # ADRs #612-#614: 617 -> 637 — thirteen /api pairs (a broker's access, its share with the NOC
     # and its collector; the circuits as they are now), five UI modules and two stylesheets.
-    # ADR #615: 637 -> 639 — two UI modules (`live`, the one stream; `updates`, who it tells).
-    assert len(served) == 639, f"the served surface moved: {len(served)} method/path pairs"
+    # ADR #621: 639 -> 644 — what a RADIUS file says, and four UI modules that draw it.
+    assert len(served) == 644, f"the served surface moved: {len(served)} method/path pairs"
     api_pairs = {(method, path) for method, path in served if path.startswith("/api")}
     # **v0.19.0: 53 -> 55.** `GET /api/models` and `POST /api/models/register`: what the
     # models are doing, and turning one of this appliance's own fits into an artefact.
@@ -1128,7 +1128,7 @@ async def test_f42_every_path_served_today_still_registers(store: Store) -> None
     # ADRs #605-#606: 294 -> 304, who answers (three), a broker's syslog and what devices logged.
     # ADRs #608, #609, #611: 304 -> 311, two for cables, a case's impact, a customer's records.
     # ADRs #612-#614: 311 -> 324, a broker's access, its share and collector; circuits as they are.
-    assert len(api_pairs) == 324, (
+    assert len(api_pairs) == 325, (
         f"the /api surface moved: {len(api_pairs)} pairs. v0.16.0 adds exactly five — the "
         f"operator's five gestures — v0.16.2 adds exactly one, `POST …/promote` (DECISIONS #273), "
         f"v0.16.5 adds exactly one, `POST /api/alarms/clear` (DECISIONS #301), "
@@ -1555,8 +1555,8 @@ def test_the_three_postures_are_all_populated() -> None:
     # whom a case reaches (targeted).
     # ADRs #613, #614: 128 -> 133. The brokers a customer reads through, and whether it does; a
     # circuit as it is and what passed its port (targeted); how many are affected (a collection).
-    # ADR #617: 133 -> 138, the five named at the justification test above.
-    assert len(SCOPED) == 138, SCOPED
+    # ADR #621: 138 -> 139, a case file's sessions, which a case's reader sees.
+    assert len(SCOPED) == 139, SCOPED
     assert len(rbac.ROUTE_SCOPE) == len(ADMIN_ONLY) + len(UNSCOPED) + len(SCOPED)
 
 
@@ -1818,6 +1818,7 @@ SCOPED_TARGETED = [
     # ADRs #594, #595: what a check brought to one case.
     ("GET", "/api/noc/cases/{sid}/files/{file_id}"),
     ("GET", "/api/noc/cases/{sid}/files/{file_id}/trace"),
+    ("GET", "/api/noc/cases/{sid}/files/{file_id}/sessions"),
     ("GET", "/api/noc/cases/{sid}/readings"),
     # ADR #606: what the devices of one element, situation or case logged.
     ("GET", "/api/noc/cases/{sid}/log"),

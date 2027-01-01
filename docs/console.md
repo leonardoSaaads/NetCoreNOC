@@ -172,6 +172,10 @@ A situation the Broker opens becomes a case in the NOC queue (ADR #459). A case 
 * **An OTDR trace on the feed** (ADR #595) is drawn from the equipment's own file: where the fibre ends, what it
   loses, each event in a table, and the value under the pointer. *Picture* saves it as an image to send to a carrier,
   *SOR file* is the original, for any OTDR program.
+* **A concentrator's RADIUS file on the feed** (ADR #621) is drawn the same way: the worst moment in a sentence, who was
+  online, why sessions ended, how sign-ins went, and a table by port. It is recognised by what it says, whatever its name:
+  accel-ppp's log, VyOS's (`show log` of the PPPoE server), FreeRADIUS's `detail`, `radacct` as CSV, and `radius.log`.
+  The pointer reads one instant on every chart. No subscriber is named.
 * **Files of any kind** (ADR #602): **Attach**, drop them on the case, or paste a screenshot. A log, a configuration,
   JSON, a capture (`.pcapng`), a BGP dump (`.mrt`), a backup… up to 12 MB each; a program is refused. **Files** lists
   them all. A press opens one:

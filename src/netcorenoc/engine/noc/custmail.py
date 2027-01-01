@@ -27,14 +27,12 @@ from email.utils import formataddr, formatdate, make_msgid, parseaddr
 from typing import Any
 
 from netcorenoc.crosscutting.mailing import inbox, mail
-from netcorenoc.engine.noc import feed
 
 __all__ = [
     "MAX_REPLY",
     "Reply",
     "addresses",
     "compose",
-    "compose_update",
     "mailbox",
     "match",
     "message_id",
@@ -45,7 +43,6 @@ __all__ = [
     "reply_subject",
     "smtp_config",
     "strip_quoted",
-    "subject_for",
     "tagged",
 ]
 
@@ -93,39 +90,6 @@ def addresses(text: str) -> list[str]:
         if address and mail.valid_address(address) and address.lower() not in map(str.lower, out):
             out.append(address)
     return out
-
-
-def subject_for(sid: int, title: str) -> str:
-    return f"[NetCoreNOC #{sid}] {(title or 'Case update').strip()}"[:200]
-
-
-def compose_update(
-    case: Mapping[str, Any],
-    *,
-    sender: str,
-    sender_name: str,
-    to: Iterable[str],
-    cc: Iterable[str] = (),
-) -> EmailMessage:
-    """The customer update as an email. Headers go through `email`'s policy, which refuses
-    injection; the Message-ID is the appliance's own, kept to match replies."""
-    sid = int(case["situation_id"])
-    message = EmailMessage()
-    message["From"] = formataddr((sender_name or "NetCoreNOC", sender))
-    message["To"] = ", ".join(to)
-    copies = list(cc)
-    if copies:
-        message["Cc"] = ", ".join(copies)
-    message["Subject"] = subject_for(sid, str(case.get("title") or ""))
-    message["Date"] = formatdate(localtime=False)
-    message["Message-ID"] = message_id(sender)
-    message["X-NetCoreNOC-Case"] = str(sid)
-    message.set_content(
-        f"{feed.customer_update(case)}\n\n"
-        f"-- \nReply to this email to answer the NOC: your reply is added to case #{sid}. "
-        f"Please keep [NetCoreNOC #{sid}] in the subject.\n"
-    )
-    return message
 
 
 def tagged(sid: int, subject: str) -> str:
